@@ -782,7 +782,7 @@
   <div id="killFeed" aria-live="polite"></div>
   <div id="portalPrompt">Press E to Enter Portal</div>
 
-  <div id="resumeHint">CLICK TO RESUME</div>
+  <div id="resumeHint">PAUSED · CLICK ANYWHERE TO RESUME</div>
 
   <div id="overlay">
     <div class="panel">
@@ -3303,19 +3303,16 @@
 	        shaftMat: new THREE.MeshStandardMaterial({ color: 0xd8e4dc, roughness: 0.38, metalness: 0.18, flatShading: true }),
 	        tipGeo: new THREE.ConeGeometry(0.07, 0.22, 6),
 	        tipMat: new THREE.MeshStandardMaterial({
-	          color: 0x3d6e2a, emissive: 0x44bb22, emissiveIntensity: 0.6, roughness: 0.6, metalness: 0.0, flatShading: true,
+	          color: 0x3d6e2a, emissive: 0x44bb22, emissiveIntensity: 1.1, roughness: 0.6, metalness: 0.0, flatShading: true,
 	        }),
 	        finGeo: new THREE.BoxGeometry(0.02, 0.18, 0.12),
 	        finMat: new THREE.MeshLambertMaterial({ color: 0x7f9186, flatShading: true }),
-	        glowGeo: new THREE.SphereGeometry(0.42, 8, 8),
-	        glowMat: new THREE.MeshBasicMaterial({
-	          color: 0x66ff44, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending,
-	        }),
 	      };
 	      return maulaDartParts;
 	    }
 
 	    // Darts share geometry and materials, so removing one from the scene leaks nothing.
+	    // No per-dart PointLight: adding/removing lights recompiles every lit shader (a hitch per shot).
 	    function createMaulaProjectileMesh() {
 	      const parts = getMaulaDartParts();
 	      const group = new THREE.Group();
@@ -3336,11 +3333,6 @@
 	        fin.rotation.y = angle;
 	        group.add(fin);
 	      }
-
-	      // Additive glow keeps the dart readable in flight without a per-dart light.
-	      const glow = new THREE.Mesh(parts.glowGeo, parts.glowMat);
-	      glow.position.y = 0.4;
-	      group.add(glow);
 
 	      group.scale.setScalar(1.6);
 	      return group;
@@ -10999,6 +10991,11 @@
         controls.lock();
       });
 
+      // After the first start, clicking anywhere on the game view resumes, not just the hint.
+      renderer.domElement.addEventListener("click", () => {
+        if (state.hasPlayed && !controls.isLocked) controls.lock();
+      });
+
       ui.devHudToggle.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -11029,7 +11026,7 @@
 	        DEFAULT_OVERLAY_COPY.hint,
 	        DEFAULT_OVERLAY_COPY.cta
 	      );
-      ui.resumeHint.textContent = IS_MOBILE ? "TAP TO RESUME" : "CLICK TO RESUME";
+      ui.resumeHint.textContent = IS_MOBILE ? "PAUSED · TAP ANYWHERE TO RESUME" : "PAUSED · CLICK ANYWHERE TO RESUME";
       setDevHudCollapsed(true);
 	    }
 
