@@ -23,6 +23,19 @@ The server serves both the static game files and the local Socket.IO multiplayer
 
 The default bind address is `127.0.0.1`. For LAN testing, explicitly set `HOST=0.0.0.0`.
 
+## Map
+
+The desert is 4,000 units across. Its size, the two team bases, and the number of spice
+patches and rock outposts are set once in `CONFIG` at the top of `world.js`; the server
+and the page both read it. Each team spawns and banks at its own base. The page builds
+terrain in tiles around the camera, so the map can grow without a longer load.
+
+## Visuals
+
+Sand ripples, dust, the worm model and the final colour pass live in `fx.js`. They are
+rendering only and read game state without changing it. Desktop browsers render through
+a glow and grading pass; add `?post=0` to the URL to turn that pass off. Phones skip it.
+
 ## Checks
 
 ```bash

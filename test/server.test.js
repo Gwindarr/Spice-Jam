@@ -37,7 +37,7 @@ function request(port,url) {
 
 test('public routes work; dotfiles, source, raw/encoded traversal and symlink escape do not', async t=>{
   const f=await fixture(t);
-  for(const url of ['/','/world.js','/mobile-controls.js','/vendor/socket.io.min.js']) assert.equal((await request(f.port,url)).status,200,url);
+  for(const url of ['/','/world.js','/fx.js','/mobile-controls.js','/vendor/socket.io.min.js']) assert.equal((await request(f.port,url)).status,200,url);
   for(const url of ['/.git/HEAD','/.env','/server.js','/package.json','/review/server-checks.json','/missing.js','/../server.js','/%2e%2e/server.js','/assets/%2e%2e/server.js','/assets/..%5cserver.js']) {
     assert.equal((await request(f.port,url)).status,404,url);
   }
@@ -88,7 +88,7 @@ test('a real timed harvest and bank trip updates authoritative carry and team sc
   a.s.emit('beginHarvest',{id:0});await delay(4500);
   carry=event(a.s,'playerCarryUpdated');a.s.emit('harvestNode',{id:0});const amount=(await carry).spiceCarry;assert.ok(amount>0 && amount<=3);
   const rejected=event(a.s,'spiceDepositRejected');a.s.emit('spiceDeposited');assert.equal((await rejected).reason,'not_at_depot');
-  await travel({x:-380,z:-390});const deposited=event(a.s,'spiceDepositAccepted');a.s.emit('spiceDeposited');const result=await deposited;
+  await travel({x:World.CONFIG.playerStart.x,z:World.CONFIG.playerStart.z-10});const deposited=event(a.s,'spiceDepositAccepted');a.s.emit('spiceDeposited');const result=await deposited;
   assert.equal(result.amount,amount);assert.equal(result.spiceCarry,0);assert.equal(result.scores[a.w.team],amount);assert.deepEqual(corrections,[]);
 });
 
@@ -108,7 +108,7 @@ test('a nearby thumper attracts a warning and breach at its location; remote pla
   await travel(node,false);await delay(150);
   let consumed=false;a.s.once('wormConsumedThumper',()=>{consumed=true;});
   a.s.emit('noiseHotspot',{kind:'thumper',x:node.x,z:node.z,strength:1});
-  await travel({x:-380,z:-390},true);
+  await travel({x:World.CONFIG.playerStart.x,z:World.CONFIG.playerStart.z-10},true);
   const deadline=Date.now()+22000;
   while(!consumed && Date.now()<deadline)await delay(100);
   assert.equal(consumed,true);
@@ -136,7 +136,8 @@ test('a quick reconnect with the same session keeps position and carried spice',
 });
 
 test('a player cannot detonate their own shield, and leaving while in danger forfeits the restore', {timeout:20000}, async t=>{
-  const f=await fixture(t);const a=await f.connect(),b=await f.connect({playerToken:'danger-test-token'});
+  const f=await fixture(t);const a=await f.connect();await f.connect(); // the second joins the other team, at the far base
+  const b=await f.connect({playerToken:'danger-test-token'});assert.equal(b.w.team,a.w.team);
   const kills=[];b.s.on('playerKilled',k=>kills.push(k));await delay(1100);
   const apos={...a.w.spawn,y:World.groundHeight(terrain,a.w.spawn.x,a.w.spawn.z),rotY:0};
   a.s.emit('move',{...apos,equipped:'lasgun',shieldActive:true});await delay(100);
@@ -166,4 +167,12 @@ test('other players see darts and beams but not internal anti-cheat state', {tim
   const beam=new Promise(r=>b.s.on('playerMoved',m=>{if(m.beamEnd)r(m);}));
   a.s.emit('move',{...a.w.spawn,y,rotY:0,equipped:'lasgun',beamEnd:{x:a.w.spawn.x,y,z:a.w.spawn.z+40}});
   assert.equal((await beam).beamEnd.z,a.w.spawn.z+40);
+});
+
+test('each team spawns at its own base and can only bank there', {timeout:15000}, async t=>{
+  const f=await fixture(t);const a=await f.connect(),b=await f.connect();
+  assert.notEqual(a.w.team,b.w.team);
+  for(const p of [a,b]){const base=World.CONFIG.bases[p.w.team];assert.ok(Math.hypot(p.w.spawn.x-base.x,p.w.spawn.z-base.z)<=19,p.w.team+' spawns at its base');}
+  const A=World.CONFIG.bases[a.w.team],B=World.CONFIG.bases[b.w.team];
+  assert.ok(Math.hypot(A.x-B.x,A.z-B.z)>1500,'bases are far apart');
 });

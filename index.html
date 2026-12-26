@@ -858,6 +858,16 @@
     import { Capsule } from "three/addons/math/Capsule.js";
     import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
     import {
+      createSandMaterial,
+      createDustSystem,
+      createWormMaterials,
+      buildWormMaw,
+      wormFlapAngle,
+      createWormBody,
+      createFootprints,
+      createPostFX,
+    } from "./fx.js";
+    import {
       MeshBVH,
       StaticGeometryGenerator,
       acceleratedRaycast,
@@ -872,8 +882,10 @@
     }
 
     const CONFIG = {
-      worldSize: 1500,
-      terrainSegments: 220,
+      worldSize: GameWorld.CONFIG.worldSize,
+      terrainTileSize: 250,
+      terrainTileSegments: 50,
+      terrainViewTiles: 3,   // tiles kept around the camera in each direction
 
       starCount: 400,
       starRadius: 500,
@@ -882,7 +894,7 @@
       cycleDuration: 300,
       dayTimeStart: 0,    // 0=noon, 0.25=6pm, 0.5=midnight, 0.75=dawn
 
-      playerStart: new THREE.Vector3(-380, 3, -380),
+      playerStart: new THREE.Vector3(GameWorld.CONFIG.playerStart.x, 3, GameWorld.CONFIG.playerStart.z),
       harkonnenBase: new THREE.Vector3(380, 3, 380),
       playerSpeed: 16.5,
       playerRunMultiplier: 1.65,
@@ -940,7 +952,7 @@
       noiseSignRockDecayRate: 0.28,
       noiseHotspotMaxEvents: 24,
 
-      spiceNodeCount: 8,
+      spiceNodeCount: GameWorld.CONFIG.spiceNodeCount,
       spiceMaxCarry: 10,
       spiceTutorialNodeId: 0,
       spiceTutorialYieldMin: 1,
@@ -1098,81 +1110,21 @@
       cameraPitchDown: -0.28,
 
       shadowEnabled: true,
-      shadowMapSize: 1024,
+      shadowMapSize: 2048,
 
     };
 
+    // sky = zenith, fog = horizon haze (also the scene fog colour).
     const DAY_NIGHT_KEYS = [
-      {
-        t: 0.0,
-        name: "Day",
-        sky: 0x6ab8e8,
-        fog: 0xe0a840,
-        hemiSky: 0xa8d8f8,
-        hemiGround: 0xd49850,
-        sunColor: 0xfff4cc,
-        sunIntensity: 1.4,
-      },
-      {
-        t: 0.25,
-        name: "Sunset",
-        sky: 0xff5020,
-        fog: 0xff7020,
-        hemiSky: 0xffb060,
-        hemiGround: 0xb05820,
-        sunColor: 0xff9940,
-        sunIntensity: 0.88,
-      },
-      {
-        t: 0.34,
-        name: "Night",
-        sky: 0x070711,
-        fog: 0x09080f,
-        hemiSky: 0x16213c,
-        hemiGround: 0x080706,
-        sunColor: 0x38486f,
-        sunIntensity: 0.14,
-      },
-      {
-        t: 0.5,
-        name: "Night",
-        sky: 0x020309,
-        fog: 0x04050b,
-        hemiSky: 0x0c1428,
-        hemiGround: 0x050404,
-        sunColor: 0x26345f,
-        sunIntensity: 0.08,
-      },
-      {
-        t: 0.66,
-        name: "Night",
-        sky: 0x07050c,
-        fog: 0x09070d,
-        hemiSky: 0x12182f,
-        hemiGround: 0x070504,
-        sunColor: 0x38456e,
-        sunIntensity: 0.12,
-      },
-      {
-        t: 0.75,
-        name: "Dawn",
-        sky: 0xff7830,
-        fog: 0xe89040,
-        hemiSky: 0xffcc88,
-        hemiGround: 0xb07040,
-        sunColor: 0xffcc88,
-        sunIntensity: 0.72,
-      },
-      {
-        t: 1.0,
-        name: "Day",
-        sky: 0x6ab8e8,
-        fog: 0xe0a840,
-        hemiSky: 0xa8d8f8,
-        hemiGround: 0xd49850,
-        sunColor: 0xfff4cc,
-        sunIntensity: 1.4,
-      },
+      { t: 0.0,  name: "Day",    sky: 0xa4b8c4, fog: 0xe2cda8, hemiSky: 0xbfd4e6, hemiGround: 0xc79a62, sunColor: 0xfff0d2, sunIntensity: 1.5 },
+      { t: 0.17, name: "Day",    sky: 0xa3b0b8, fog: 0xe6c79a, hemiSky: 0xc8cfd6, hemiGround: 0xc79258, sunColor: 0xffe2b0, sunIntensity: 1.35 },
+      { t: 0.25, name: "Sunset", sky: 0x7a5f78, fog: 0xf0934e, hemiSky: 0xe0a070, hemiGround: 0xa85e2c, sunColor: 0xff9a4a, sunIntensity: 0.88 },
+      { t: 0.34, name: "Night",  sky: 0x070711, fog: 0x0b0a12, hemiSky: 0x16213c, hemiGround: 0x080706, sunColor: 0x38486f, sunIntensity: 0.14 },
+      { t: 0.5,  name: "Night",  sky: 0x020309, fog: 0x05060c, hemiSky: 0x0c1428, hemiGround: 0x050404, sunColor: 0x26345f, sunIntensity: 0.08 },
+      { t: 0.66, name: "Night",  sky: 0x07050c, fog: 0x0a080e, hemiSky: 0x12182f, hemiGround: 0x070504, sunColor: 0x38456e, sunIntensity: 0.12 },
+      { t: 0.75, name: "Dawn",   sky: 0x6f7896, fog: 0xeba56a, hemiSky: 0xf0c090, hemiGround: 0xa8703c, sunColor: 0xffc890, sunIntensity: 0.72 },
+      { t: 0.83, name: "Day",    sky: 0xa3b2bc, fog: 0xe8cba0, hemiSky: 0xc8d2da, hemiGround: 0xc79258, sunColor: 0xffe6ba, sunIntensity: 1.3 },
+      { t: 1.0,  name: "Day",    sky: 0xa4b8c4, fog: 0xe2cda8, hemiSky: 0xbfd4e6, hemiGround: 0xc79a62, sunColor: 0xfff0d2, sunIntensity: 1.5 },
     ];
 
     const MAX_SUN_INTENSITY = DAY_NIGHT_KEYS.reduce(
@@ -1232,7 +1184,7 @@
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x5ab4e8);
-    scene.fog = new THREE.Fog(0xc27a2e, 45, 320);
+    scene.fog = new THREE.Fog(0xdcc6a0, 30, 560);
 
     const StaticCollisionGroup = new THREE.Group();
     StaticCollisionGroup.name = "StaticCollisionGroup";
@@ -1253,6 +1205,22 @@
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.setClearColor(scene.background, 1);
     document.body.appendChild(renderer.domElement);
+
+    // Final colour pass (glow, grade, tone map). Phones and ?post=0 render directly.
+    let postFX = null;
+    function renderFrame() {
+      if (postFX) {
+        try {
+          postFX.render(scene, camera, performance.now() / 1000);
+          return;
+        } catch (error) {
+          console.warn("Post-processing disabled:", error);
+          postFX = null;
+          renderer.setRenderTarget(null);
+        }
+      }
+      renderer.render(scene, camera);
+    }
 
 
     function isProbablyMobile() {
@@ -1326,10 +1294,12 @@
     sun.shadow.mapSize.set(CONFIG.shadowMapSize, CONFIG.shadowMapSize);
     sun.shadow.camera.near = 1;
     sun.shadow.camera.far = 420;
-    sun.shadow.camera.left = -180;
-    sun.shadow.camera.right = 180;
-    sun.shadow.camera.top = 180;
-    sun.shadow.camera.bottom = -180;
+    sun.shadow.camera.left = -110;
+    sun.shadow.camera.right = 110;
+    sun.shadow.camera.top = 110;
+    sun.shadow.camera.bottom = -110;
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.6;
     scene.add(sun);
     scene.add(sun.target);
 
@@ -1638,16 +1608,60 @@
     let mpSendTimer = 0;
 
     ui.hudSeed.textContent = `Seed: ${MAP_SEED.toString(16).toUpperCase().padStart(6, "0")}`;
+    const sandMaterial = createSandMaterial({ detail: IS_MOBILE ? 0 : 1 });
+    const terrainTiles = new Map();
+    const terrainPalette = {
+      valley: new THREE.Color(0xb88c5a), // shaded trough
+      crest: new THREE.Color(0xe8c690),  // sun-bleached crest
+      rock: new THREE.Color(0x8d7355),
+      sand: new THREE.Color(),
+    };
+    let terrainTileIndex = null;
+
     createTerrain();
       const { visualGroup: rockMesh, collisionMesh: rockCollisionMesh } = buildRockInstances();
       StaticCollisionGroup.add(rockMesh);
       const worldCollisionMesh = generateCollisionBVH(rockCollisionMesh);
+    const wormMaterials = createWormMaterials();
 	    const wormHazard = createWormHazard();
+    const dustFX = createDustSystem(scene, { capacity: IS_MOBILE ? 700 : 1600 });
+    const wormBody = createWormBody(scene, {
+      materials: wormMaterials,
+      groundHeight: sampleGroundHeight,
+      shadows: CONFIG.shadowEnabled,
+      segments: IS_MOBILE ? 14 : 20,
+    });
+    const footprints = createFootprints(scene, { capacity: IS_MOBILE ? 90 : 180 });
+    // Prevailing wind: sand veils, crest spray and dust all move this way.
+    const WIND = new THREE.Vector2(0.92, 0.39).normalize();
+    const dustDevils = [];
+    const tempGroundNormal = new THREE.Vector3();
+    let footSide = 1;
+    let windGust = 0.6;
+    const dustTint = new THREE.Color();
+    const SAND_DUST_COLOR = new THREE.Color(0xe6cda4);
+    let footDustTimer = 0;
+    let windDustTimer = 0;
+
+    dustFX.setViewport(window.innerHeight, CAMERA_BASE_FOV);
+    if (!IS_MOBILE && queryParams.get("post") !== "0") {
+      try {
+        // High-density screens need less multisampling for the same edge quality.
+        postFX = createPostFX(renderer, { samples: window.devicePixelRatio > 1.5 ? 2 : 4 });
+      } catch (error) {
+        console.warn("Post-processing unavailable:", error);
+      }
+    }
 	    const thumper = createThumper();
     // Must be initialized before createSpiceObjective so the initial plume event can fire
     var plumeEventState = { active: false, elapsed: 0, burstRing: null, dustPuffs: [], coreNode: null };
     const spiceObjective = createSpiceObjective();
-    const spiceDepot = createSpiceDepot();
+    // One bank per team base (rock patches 0 and 1). Offline play uses the first.
+    const spiceDepots = { fremen: createSpiceDepot(ROCK_PATCHES[0]), harkonnen: createSpiceDepot(ROCK_PATCHES[1]) };
+    const spiceDepot = spiceDepots.fremen;
+    function homeDepot() {
+      return (mp.connected && spiceDepots[mp.team]) || spiceDepot;
+    }
     const portalSystem = createPortalSystem();
 	    const trainingDummy = createTrainingDummy();
     const extraTrainingDummies = [];
@@ -2245,7 +2259,7 @@
 	      const slopeRockRng = mulberry32((MAP_SEED ^ 0x7f4a7c15) >>> 0);
 	      const scatterHalfWorld = (CONFIG.worldSize * 0.5) - 30;
 	      const slopeThreshold = CONFIG.slopeSpeedAngleMax * 0.93;
-	      const slopeSpawnAttempts = 130;
+	      const slopeSpawnAttempts = 480;
 	      let slopeRockCount = 0;
 
 	      for (let attempt = 0; attempt < slopeSpawnAttempts; attempt += 1) {
@@ -2290,7 +2304,7 @@
 	      // partially buried. Not safe zones — just cover and visual texture.
 	      const ridgeRng = mulberry32((MAP_SEED ^ 0xd3a1b2c4) >>> 0);
 	      const ridgeHalfWorld = (CONFIG.worldSize * 0.5) - 40;
-	      const ridgeClusterCount = 30;
+	      const ridgeClusterCount = 110;
 
 	      for (let ci = 0; ci < ridgeClusterCount; ci += 1) {
 	        const hubX = randomRange(-ridgeHalfWorld, ridgeHalfWorld, ridgeRng);
@@ -2547,223 +2561,123 @@
       return getRockPlatformSupport(player.position.x, player.position.z, feetY, velocityY) ? "rock" : "sand";
     }
 
-    // Procedural sand normal map. Multi-octave value noise gives natural
-    // scale variation: large swells modulate the amplitude of medium ripples,
-    // which sit on top of fine grain. Tiles across the terrain.
-    function createSandNormalTexture(size = 512) {
-      const canvas = document.createElement("canvas");
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext("2d");
-      const img = ctx.createImageData(size, size);
-      const data = img.data;
+    // The desert is built in square tiles around the camera. The haze hides anything
+    // farther than a few tiles, so distant tiles are never built and old ones are freed.
+    function buildTerrainTile(ix, iz) {
+      const size = CONFIG.terrainTileSize;
+      const segments = CONFIG.terrainTileSegments;
+      const step = size / segments;
+      const side = segments + 1;
+      const ring = side + 2; // one extra sample all round, for seamless normals
+      const heights = new Float32Array(ring * ring);
+      const x0 = ix * size;
+      const z0 = iz * size;
+      for (let j = 0; j < ring; j += 1) {
+        for (let i = 0; i < ring; i += 1) {
+          heights[(j * ring) + i] = sampleGroundHeight(x0 + ((i - 1) * step), z0 + ((j - 1) * step));
+        }
+      }
 
-      // Fixed-seed PRNG so the texture is identical every reload, independent
-      // of the world seed.
-      const seedRng = mulberry32(0xC0FFEE);
+      const positions = new Float32Array(side * side * 3);
+      const normals = new Float32Array(side * side * 3);
+      const colors = new Float32Array(side * side * 3);
+      const rockData = new Float32Array(side * side);
+      const CREST_HEIGHT = 38;
+      const { valley, crest, rock, sand } = terrainPalette;
+      for (let j = 0; j < side; j += 1) {
+        for (let i = 0; i < side; i += 1) {
+          const v = (j * side) + i;
+          const h = ((j + 1) * ring) + (i + 1);
+          const x = x0 + (i * step);
+          const z = z0 + (j * step);
+          const y = heights[h];
+          positions[v * 3] = x;
+          positions[(v * 3) + 1] = y;
+          positions[(v * 3) + 2] = z;
 
-      // Tiling value-noise layer: gridSize x gridSize random values, bilinear
-      // upsampled to (size x size) with smoothstep for soft interpolation.
-      // Wraparound on the grid coords so the layer tiles seamlessly.
-      function makeNoiseLayer(gridSize) {
-        const grid = new Float32Array(gridSize * gridSize);
-        for (let i = 0; i < grid.length; i += 1) grid[i] = seedRng();
+          // Normal from the height field itself, so neighbouring tiles agree at the seam.
+          const nx = heights[h - 1] - heights[h + 1];
+          const nz = heights[h - ring] - heights[h + ring];
+          const ny = 2 * step;
+          const inv = 1 / Math.hypot(nx, ny, nz);
+          normals[v * 3] = nx * inv;
+          normals[(v * 3) + 1] = ny * inv;
+          normals[(v * 3) + 2] = nz * inv;
 
-        const out = new Float32Array(size * size);
-        const scale = gridSize / size;
-        for (let y = 0; y < size; y += 1) {
-          const fy = y * scale;
-          const y0 = Math.floor(fy);
-          const y1 = (y0 + 1) % gridSize;
-          const ty = fy - y0;
-          const sy = ty * ty * (3 - 2 * ty);
-          for (let x = 0; x < size; x += 1) {
-            const fx = x * scale;
-            const x0 = Math.floor(fx);
-            const x1 = (x0 + 1) % gridSize;
-            const tx = fx - x0;
-            const sx = tx * tx * (3 - 2 * tx);
-            const v00 = grid[y0 * gridSize + x0];
-            const v10 = grid[y0 * gridSize + x1];
-            const v01 = grid[y1 * gridSize + x0];
-            const v11 = grid[y1 * gridSize + x1];
-            const a = v00 * (1 - sx) + v10 * sx;
-            const b = v01 * (1 - sx) + v11 * sx;
-            out[y * size + x] = a * (1 - sy) + b * sy;
+          // Height tint only: the lights and the sand shader do the rest, so the dunes
+          // stay correct as the sun moves.
+          const heightFactor = THREE.MathUtils.clamp(y / CREST_HEIGHT, 0, 1);
+          sand.lerpColors(valley, crest, Math.pow(heightFactor, 0.7));
+          sand.offsetHSL(0, 0, Math.sin(x * 0.008) * Math.sin(z * 0.01) * 0.025);
+          const blend = sampleRockPatchBlend(x, z);
+          rockData[v] = blend;
+          tempRockColor.copy(sand).lerp(rock, blend * 0.9);
+          colors[v * 3] = tempRockColor.r;
+          colors[(v * 3) + 1] = tempRockColor.g;
+          colors[(v * 3) + 2] = tempRockColor.b;
+        }
+      }
+
+      if (!terrainTileIndex) {
+        const index = [];
+        for (let j = 0; j < segments; j += 1) {
+          for (let i = 0; i < segments; i += 1) {
+            const a = (j * side) + i;
+            const b = a + 1;
+            const c = a + side;
+            const d = c + 1;
+            index.push(a, c, b, b, c, d);
           }
         }
-        return out;
+        terrainTileIndex = new THREE.Uint16BufferAttribute(index, 1);
       }
 
-      // Octaves: broad swells -> medium ripples -> fine grain.
-      // Plus a pair of low-frequency layers used as a domain-warp displacement
-      // field, so medium/fine sampling drifts and bends instead of grid-aligning.
-      const broad  = makeNoiseLayer(8);   // ~64 px features (broad amplitude variation)
-      const medium = makeNoiseLayer(32);  // ~16 px features (the visible "ripples")
-      const fine   = makeNoiseLayer(128); // ~4 px features (grain)
-      const warpX  = makeNoiseLayer(12);  // low-freq displacement
-      const warpY  = makeNoiseLayer(12);
-
-      // Bilinear sample of an upsampled (size x size) layer at fractional
-      // coords with wraparound — used for domain-warped lookups.
-      function sampleLayer(layer, fx, fy) {
-        const xi = ((fx % size) + size) % size;
-        const yi = ((fy % size) + size) % size;
-        const x0 = Math.floor(xi);
-        const y0 = Math.floor(yi);
-        const x1 = (x0 + 1) % size;
-        const y1 = (y0 + 1) % size;
-        const tx = xi - x0;
-        const ty = yi - y0;
-        const v00 = layer[y0 * size + x0];
-        const v10 = layer[y0 * size + x1];
-        const v01 = layer[y1 * size + x0];
-        const v11 = layer[y1 * size + x1];
-        const a = v00 * (1 - tx) + v10 * tx;
-        const b = v01 * (1 - tx) + v11 * tx;
-        return a * (1 - ty) + b * ty;
-      }
-
-      // Sum with diminishing amplitudes. The broad layer modulates the medium
-      // layer's effective amplitude, so ripples are tighter/stronger in some
-      // areas and softer in others. Warp displaces the medium/fine sample
-      // points so the noise drifts and bends.
-      const WARP_AMT = 16; // pixels
-      const heights = new Float32Array(size * size);
-      for (let y = 0; y < size; y += 1) {
-        for (let x = 0; x < size; x += 1) {
-          const idx = y * size + x;
-          const wx = (warpX[idx] - 0.5) * 2 * WARP_AMT;
-          const wy = (warpY[idx] - 0.5) * 2 * WARP_AMT;
-          const broadVal  = broad[idx];
-          const mediumVal = sampleLayer(medium, x + wx, y + wy);
-          const fineVal   = sampleLayer(fine,   x + wx * 0.6, y + wy * 0.6);
-          const broadMod  = 0.4 + broadVal * 1.2; // 0.4 .. 1.6
-          heights[idx] =
-            broadVal  * 0.55 +
-            mediumVal * 0.45 * broadMod +
-            fineVal   * 0.18;
-        }
-      }
-
-      // Central differences -> tangent-space normal, encoded as RGB.
-      const STRENGTH = 5.0;
-      for (let y = 0; y < size; y += 1) {
-        for (let x = 0; x < size; x += 1) {
-          const xL = (x - 1 + size) % size;
-          const xR = (x + 1) % size;
-          const yU = (y - 1 + size) % size;
-          const yD = (y + 1) % size;
-          const dhx = (heights[y * size + xR] - heights[y * size + xL]) * STRENGTH;
-          const dhy = (heights[yD * size + x] - heights[yU * size + x]) * STRENGTH;
-          const nx = -dhx;
-          const ny = -dhy;
-          const nz = 1.0;
-          const len = Math.sqrt(nx * nx + ny * ny + nz * nz);
-          const i = (y * size + x) * 4;
-          data[i]     = ((nx / len) * 0.5 + 0.5) * 255;
-          data[i + 1] = ((ny / len) * 0.5 + 0.5) * 255;
-          data[i + 2] = ((nz / len) * 0.5 + 0.5) * 255;
-          data[i + 3] = 255;
-        }
-      }
-
-      ctx.putImageData(img, 0, 0);
-      const texture = new THREE.CanvasTexture(canvas);
-      texture.wrapS = THREE.RepeatWrapping;
-      texture.wrapT = THREE.RepeatWrapping;
-      texture.anisotropy = 4;
-      texture.needsUpdate = true;
-      return texture;
-    }
-
-    function createTerrain() {
-      const geometry = new THREE.PlaneGeometry(
-        CONFIG.worldSize, CONFIG.worldSize,
-        CONFIG.terrainSegments, CONFIG.terrainSegments
-      );
-      geometry.rotateX(-Math.PI / 2);
-
-      const positions = geometry.attributes.position;
-      const colorData = new Float32Array(positions.count * 3);
-
-      // Sun direction (normalised from sun.position 130, 120, 40)
-      const SUN_X = 0.717, SUN_Y = 0.662, SUN_Z = 0.221;
-      const valleyColor    = new THREE.Color(0x8f6030); // warm sand shadow
-      const crestColor     = new THREE.Color(0xe7bc6a); // sun-caught crest
-      const rockPatchColor = new THREE.Color(0x9a7b55);
-      const sandColor      = new THREE.Color();
-
-      const STEP = 1.2;
-      const CREST_HEIGHT = 38;
-      for (let i = 0; i < positions.count; i += 1) {
-        const x = positions.getX(i);
-        const z = positions.getZ(i);
-        positions.setY(i, sampleGroundHeight(x, z));
-        const y = positions.getY(i);
-
-        // Height factor: 0 at valley, 1 at crest — curved to push contrast toward extremes
-        const heightFactor = THREE.MathUtils.clamp(y / CREST_HEIGHT, 0, 1);
-
-        // Sun-facing factor
-        const gdx = sampleGroundHeight(x + STEP, z) - sampleGroundHeight(x - STEP, z);
-        const gdz = sampleGroundHeight(x, z + STEP) - sampleGroundHeight(x, z - STEP);
-        const nnx = -gdx / (2 * STEP);
-        const nnz = -gdz / (2 * STEP);
-        const nlen = Math.sqrt(nnx * nnx + 1 + nnz * nnz);
-        const facing = THREE.MathUtils.clamp(
-          (nnx * SUN_X + SUN_Y + nnz * SUN_Z) / nlen, 0, 1
-        );
-
-        const upness = THREE.MathUtils.clamp(1 / nlen, 0, 1);
-        const slopeFade = upness * upness;
-
-        // Wind ripples — phase warped along Z so ripple lines drift and bend
-        // rather than running in a straight global direction.
-        const dirWarp =
-          Math.sin(z * 0.03) * 0.8 +
-          Math.sin(x * 0.02) * 0.6;
-        const ripple = Math.sin((x + dirWarp) * 0.25) * 0.035 * slopeFade;
-
-        const t = THREE.MathUtils.clamp(
-          Math.pow(heightFactor, 0.65) * (0.3 + facing * 0.7) + ripple, 0, 1
-        );
-        sandColor.lerpColors(valleyColor, crestColor, t);
-        // Subtle Macro Variation
-        const macro = Math.sin(x * 0.008) * Math.sin(z * 0.01);
-        sandColor.offsetHSL(0.0, 0.0, macro * 0.02);
-
-        // Rock patch overlay
-        const blend = sampleRockPatchBlend(x, z);
-        tempRockColor.copy(sandColor).lerp(rockPatchColor, blend * 0.9);
-
-        colorData[i * 3]     = tempRockColor.r;
-        colorData[i * 3 + 1] = tempRockColor.g;
-        colorData[i * 3 + 2] = tempRockColor.b;
-      }
-
-      positions.needsUpdate = true;
-      geometry.setAttribute("color", new THREE.Float32BufferAttribute(colorData, 3));
-      geometry.computeVertexNormals();
-
-      const sandNormalMap = createSandNormalTexture(512);
-      // Tile across the world. 30 repeats over worldSize=1500 -> 50u/tile.
-      sandNormalMap.repeat.set(30, 30);
-
-      const sandMaterial = new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        roughness: 1.0,
-        metalness: 0.0,
-        normalMap: sandNormalMap,
-        polygonOffset: true,
-        polygonOffsetFactor: 2,
-        polygonOffsetUnits: 2
-      });
-      sandMaterial.normalScale.set(0.7, 0.7);
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+      geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      geometry.setAttribute("aRock", new THREE.BufferAttribute(rockData, 1));
+      geometry.setIndex(terrainTileIndex);
+      geometry.computeBoundingSphere();
+      geometry.computeBoundingBox();
 
       const mesh = new THREE.Mesh(geometry, sandMaterial);
       mesh.receiveShadow = CONFIG.shadowEnabled;
+      mesh.matrixAutoUpdate = false;
       scene.add(mesh);
+      return mesh;
+    }
+
+    // Build missing tiles near (x, z), nearest first, and free those left far behind.
+    function updateTerrainTiles(x, z, buildBudget = 1) {
+      const size = CONFIG.terrainTileSize;
+      const reach = CONFIG.terrainViewTiles;
+      const cx = Math.floor(x / size);
+      const cz = Math.floor(z / size);
+      let built = 0;
+      for (let ringIndex = 0; ringIndex <= reach && built < buildBudget; ringIndex += 1) {
+        for (let dz = -ringIndex; dz <= ringIndex && built < buildBudget; dz += 1) {
+          for (let dx = -ringIndex; dx <= ringIndex && built < buildBudget; dx += 1) {
+            if (Math.max(Math.abs(dx), Math.abs(dz)) !== ringIndex) continue;
+            const key = `${cx + dx},${cz + dz}`;
+            if (terrainTiles.has(key)) continue;
+            terrainTiles.set(key, { ix: cx + dx, iz: cz + dz, mesh: buildTerrainTile(cx + dx, cz + dz) });
+            built += 1;
+          }
+        }
+      }
+      if (terrainTiles.size > ((reach * 2) + 3) ** 2) {
+        for (const [key, tile] of terrainTiles) {
+          if (Math.max(Math.abs(tile.ix - cx), Math.abs(tile.iz - cz)) <= reach + 2) continue;
+          scene.remove(tile.mesh);
+          tile.mesh.geometry.dispose();
+          terrainTiles.delete(key);
+        }
+      }
+    }
+
+    function createTerrain() {
+      updateTerrainTiles(CONFIG.playerStart.x, CONFIG.playerStart.z, Infinity);
     }
 
     function getStartSpawnPoint(out = tempWormTarget) {
@@ -5477,9 +5391,10 @@
       const pulseTime = state.elapsed * 1.8;
       const horizontalSpeed = Math.hypot(player.userData.velocity.x, player.userData.velocity.z);
       // Deposit spice at the sietch depot — E key while in range
-	      const _dpDx = player.position.x - spiceDepot.worldPos.x;
-	      const _dpDz = player.position.z - spiceDepot.worldPos.z;
-	      const nearDepot = (_dpDx * _dpDx) + (_dpDz * _dpDz) <= spiceDepot.depositRadius * spiceDepot.depositRadius;
+	      const depot = homeDepot();
+	      const _dpDx = player.position.x - depot.worldPos.x;
+	      const _dpDz = player.position.z - depot.worldPos.z;
+	      const nearDepot = (_dpDx * _dpDx) + (_dpDz * _dpDz) <= depot.depositRadius * depot.depositRadius;
 	      state.nearDepot = nearDepot;
 	      const ePressed = keyState.KeyE && !state.paused && controls.isLocked;
 	      if (nearDepot && state.spiceCarry > 0 && state.wormPhase !== "devour" && ePressed && !state.depositKeyConsumed) {
@@ -5498,7 +5413,7 @@
 	            ? `Spice deposited  ✦  Bank: ${state.spiceScore}  ✦  Darts refilled`
 	            : `Spice deposited  ✦  Bank: ${state.spiceScore}`;
 	          ui.depositToast.classList.remove("show");
-	          spiceDepot.triggerDeposit();
+	          depot.triggerDeposit();
 	        }
 	      }
       if (!keyState.KeyE) state.depositKeyConsumed = false;
@@ -5515,7 +5430,9 @@
         }
       }
 
-	      spiceDepot.update(delta, state.elapsed, state.spiceCarry > 0, nearDepot);
+	      for (const each of Object.values(spiceDepots)) {
+	        each.update(delta, state.elapsed, each === depot && state.spiceCarry > 0, each === depot && nearDepot);
+	      }
       if (state.depositToastTimer > 0) {
         state.depositToastTimer -= delta;
         if (state.depositToastTimer <= 0) {
@@ -5935,8 +5852,8 @@
 	      };
 	      const makeMesh = (geometry, material) => applyShadow(new THREE.Mesh(geometry, material));
 
-	      const underSuitMaterial = new THREE.MeshLambertMaterial({ color: 0x3a2f25, flatShading: true });
-	      const clothMaterial = new THREE.MeshLambertMaterial({ color: 0x7e6a53, flatShading: true });
+	      const underSuitMaterial = new THREE.MeshStandardMaterial({ color: 0x4d4034, roughness: 0.9 });
+	      const clothMaterial = new THREE.MeshStandardMaterial({ color: 0x8a7458, roughness: 0.95, side: THREE.DoubleSide });
 	      const armorMaterial = new THREE.MeshStandardMaterial({
 	        color: 0x998468,
 	        roughness: 0.72,
@@ -5967,18 +5884,46 @@
 		        flatShading: true,
 		      });
 
-	      const torso = createCapsuleBody(underSuitMaterial);
-	      torso.position.y = 1.88;
-	      torso.scale.set(1.02, 0.96, 0.9);
+	      // Torso: broad at the shoulders, narrow at the waist, flattened front to back.
+	      const torso = makeMesh(new THREE.CylinderGeometry(0.8, 0.5, 1.7, 14, 3), underSuitMaterial);
+	      torso.position.y = 2.42;
+	      torso.scale.set(1, 1, 0.62);
 	      root.add(torso);
 
+	      const hips = makeMesh(new THREE.CylinderGeometry(0.5, 0.56, 0.62, 12), underSuitMaterial);
+	      hips.position.y = 1.36;
+	      hips.scale.set(1, 1, 0.72);
+	      root.add(hips);
+
+	      for (const side of [-1, 1]) {
+	        const shoulder = makeMesh(new THREE.SphereGeometry(0.34, 12, 10), armorMaterial);
+	        shoulder.position.set(side * 0.82, 3.2, 0.06);
+	        shoulder.scale.set(1.1, 0.8, 1);
+	        root.add(shoulder);
+	      }
+
 	      const chestPlate = makeMesh(
-	        new THREE.CylinderGeometry(0.76, 0.7, 1.28, 9),
+	        new THREE.CylinderGeometry(0.74, 0.56, 1.12, 10, 1, false, -Math.PI * 0.42, Math.PI * 0.84),
 	        armorMaterial
 	      );
-	      chestPlate.position.set(0, 2.2, 0.1);
-	      chestPlate.scale.set(1, 1, 0.82);
+	      chestPlate.position.set(0, 2.62, 0.06);
+	      chestPlate.scale.set(1, 1, 0.74);
 	      root.add(chestPlate);
+
+	      // Cloak: hangs from the shoulders down the back and flares toward the knees.
+	      const cloak = makeMesh(
+	        new THREE.CylinderGeometry(0.72, 1.22, 2.9, 14, 5, true, Math.PI * 0.58, Math.PI * 0.84),
+	        clothMaterial
+	      );
+	      cloak.position.set(0, 1.92, 0.1);
+	      cloak.rotation.x = -0.09;
+	      root.add(cloak);
+
+	      // Cowl over the shoulders.
+	      const cowl = makeMesh(new THREE.CylinderGeometry(0.42, 0.96, 0.62, 14, 1, true), clothMaterial);
+	      cowl.position.y = 3.34;
+	      cowl.scale.set(1, 1, 0.78);
+	      root.add(cowl);
 
 	      const chestHarness = makeMesh(
 	        new THREE.TorusGeometry(0.72, 0.08, 6, 18),
@@ -6002,14 +5947,14 @@
 	        new THREE.BoxGeometry(0.66, 1.02, 0.34),
 	        armorMaterial
 	      );
-	      pack.position.set(0, 2.24, -0.56);
+	      pack.position.set(0, 2.3, -0.42);
 	      root.add(pack);
 
 	      const packCap = makeMesh(
 	        new THREE.CylinderGeometry(0.23, 0.27, 0.56, 8),
 	        trimMaterial
 	      );
-	      packCap.position.set(0, 2.6, -0.74);
+	      packCap.position.set(0, 2.62, -0.5);
 	      packCap.rotation.x = Math.PI / 2;
 	      root.add(packCap);
 
@@ -6063,25 +6008,25 @@
 	      root.add(neckSeal);
 
 	      const head = makeMesh(
-	        new THREE.SphereGeometry(0.53, 16, 14),
+	        new THREE.SphereGeometry(0.46, 16, 14),
 	        skinMaterial
 	      );
-	      head.position.y = 4.05;
+	      head.position.y = 4.02;
 	      root.add(head);
 
 	      const hood = makeMesh(
-	        new THREE.SphereGeometry(0.7, 16, 14),
+	        new THREE.SphereGeometry(0.58, 16, 14),
 	        clothMaterial
 	      );
-	      hood.position.y = 4.16;
-	      hood.scale.set(1.03, 1.08, 1.1);
+	      hood.position.set(0, 4.1, -0.05);
+	      hood.scale.set(1.0, 1.1, 1.08);
 	      root.add(hood);
 
 	      const visor = makeMesh(
 	        new THREE.CylinderGeometry(0.28, 0.31, 0.16, 10),
 	        visorMaterial
 	      );
-	      visor.position.set(0, 4.06, 0.53);
+	      visor.position.set(0, 4.04, 0.44);
 	      visor.rotation.x = Math.PI / 2;
 	      root.add(visor);
 
@@ -6089,21 +6034,21 @@
 	        new THREE.BoxGeometry(0.46, 0.24, 0.2),
 	        trimMaterial
 	      );
-	      respirator.position.set(0, 3.8, 0.54);
+	      respirator.position.set(0, 3.8, 0.46);
 	      root.add(respirator);
 
 			      const leftLens = makeMesh(
 			        new THREE.SphereGeometry(0.1, 10, 10),
 			        eyeMaterial
 			      );
-			      leftLens.position.set(-0.17, 4.05, 0.64);
+			      leftLens.position.set(-0.17, 4.04, 0.54);
 			      root.add(leftLens);
 
 			      const rightLens = makeMesh(
 			        new THREE.SphereGeometry(0.1, 10, 10),
 			        eyeMaterial
 			      );
-			      rightLens.position.set(0.17, 4.05, 0.64);
+			      rightLens.position.set(0.17, 4.04, 0.54);
 			      root.add(rightLens);
 		      root.userData.eyeMaterial = eyeMaterial;
 
@@ -6112,20 +6057,22 @@
 	      root.add(headAnchor);
 	      root.userData.headAnchor = headAnchor;
 
+	      root.userData.legs = [];
 	      const addLeg = (side) => {
 	        const legGroup = new THREE.Group();
+	        root.userData.legs.push(legGroup);
 	        legGroup.position.set(side * 0.34, 1.18, 0.02);
 	        root.add(legGroup);
 
 	        const thigh = makeMesh(
-	          new THREE.CapsuleGeometry(0.21, 0.76, 4, 8),
+	          new THREE.CapsuleGeometry(0.25, 0.76, 4, 8),
 	          clothMaterial
 	        );
 	        thigh.position.y = -0.12;
 	        legGroup.add(thigh);
 
 	        const shin = makeMesh(
-	          new THREE.CapsuleGeometry(0.17, 0.74, 4, 8),
+	          new THREE.CapsuleGeometry(0.2, 0.74, 4, 8),
 	          underSuitMaterial
 	        );
 	        shin.position.y = -1.04;
@@ -6194,6 +6141,8 @@
 	      root.add(shieldVisual.group);
 
 	      root.userData.rightArmPivot = rightArmPivot;
+	      root.userData.leftArmPivot = leftArmPivot;
+	      root.userData.stride = 0;
 	      root.userData.knifeRoot = knifeRoot;
 	      root.userData.maulaRoot = maulaRoot;
 	      root.userData.maulaMuzzle = maulaRoot.userData.muzzle;
@@ -7031,29 +6980,30 @@
         uniform vec3 uTopColor;
         uniform vec3 uHorizonColor;
         uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
         uniform float uSunIntensity;
         varying vec3 vDir;
         void main() {
           vec3 dir = normalize(vDir);
           float h = dir.y;
 
-          // Gradient: zenith → horizon
-          vec3 sky = mix(uHorizonColor, uTopColor, pow(clamp(h, 0.0, 1.0), 0.55));
+          // Dusty air: the haze colour holds for a wide band above the horizon, then
+          // gives way to the zenith colour.
+          float rise = clamp(h, 0.0, 1.0);
+          vec3 sky = mix(uHorizonColor, uTopColor, smoothstep(0.03, 0.8, pow(rise, 0.6)));
 
-          // Below horizon: darken toward ground
-          if (h < 0.0) {
-            sky = mix(sky, uHorizonColor * 0.18, clamp(-h * 4.0, 0.0, 1.0));
-          }
+          // Below the horizon the dome matches the fog so distant dunes dissolve into it.
+          if (h < 0.0) sky = uHorizonColor;
 
-          // Atmospheric scatter: warm glow at horizon
-          float horizonBand = exp(-h * h * 5.0);
-          sky += uHorizonColor * horizonBand * 0.28 * uSunIntensity;
-
-          // Sun halo + disc
-          float sunDot = dot(dir, normalize(uSunDir));
-          float halo = pow(max(sunDot, 0.0), 7.0) * 0.45 * uSunIntensity;
-          float disc = smoothstep(0.9993, 0.99975, sunDot) * uSunIntensity * 1.8;
-          sky += vec3(1.0, 0.90, 0.52) * (halo + disc);
+          vec3 sunDir = normalize(uSunDir);
+          float sunDot = max(dot(dir, sunDir), 0.0);
+          float day = clamp(uSunIntensity, 0.0, 1.5);
+          // Wide forward-scatter glow through the dust, tighter corona, then the disc.
+          float lowSun = 1.0 - smoothstep(0.0, 0.5, sunDir.y);
+          float scatter = pow(sunDot, 4.0) * (0.2 + 0.3 * lowSun) * (1.0 - smoothstep(0.0, 0.7, rise) * 0.6);
+          float corona = pow(sunDot, 48.0) * 0.55;
+          float disc = smoothstep(0.9992, 0.99975, sunDot) * 3.0;
+          sky += uSunColor * (scatter + corona + disc) * day;
 
           gl_FragColor = vec4(sky, 1.0);
         }
@@ -7066,6 +7016,7 @@
           uTopColor:      { value: new THREE.Color(0x5ab4e8) },
           uHorizonColor:  { value: new THREE.Color(0xd8c09a) },
           uSunDir:        { value: new THREE.Vector3(0.6, 0.8, 0.2) },
+          uSunColor:      { value: new THREE.Color(0xfff0d2) },
           uSunIntensity:  { value: 1.4 },
         },
         side: THREE.BackSide,
@@ -7419,12 +7370,12 @@
       group.add(holeWell);
 
       const holeRing = new THREE.Mesh(
-        new THREE.TorusGeometry(1, 0.4, 10, 30),
-        new THREE.MeshLambertMaterial({
-          color: 0xc89258,
+        new THREE.TorusGeometry(1, 0.4, 14, 48),
+        new THREE.MeshStandardMaterial({
+          color: 0xcfa878,
+          roughness: 0.95,
           transparent: true,
           opacity: 0,
-          flatShading: true,
         })
       );
       holeRing.rotation.x = Math.PI / 2;
@@ -7445,6 +7396,10 @@
       dust.position.y = 22;
       group.add(dust);
 
+      // The dust cone is now drawn by the particle system; keep it as an invisible handle
+      // because the breach animation drives its opacity and scale.
+      dust.visible = false;
+
       const mouthRoot = new THREE.Group();
       mouthRoot.visible = false;
       group.add(mouthRoot);
@@ -7452,173 +7407,9 @@
       const mouthSpin = new THREE.Group();
       mouthRoot.add(mouthSpin);
 
-      const bodyMaterial = new THREE.MeshLambertMaterial({
-        color: 0x6f513a,
-        flatShading: true,
-        side: THREE.DoubleSide,
-      });
-      const ridgeMaterial = new THREE.MeshLambertMaterial({
-        color: 0x4a3427,
-        flatShading: true,
-        side: THREE.DoubleSide,
-      });
-      const mouthMaterial = new THREE.MeshLambertMaterial({
-        color: 0xc49362,
-        flatShading: true,
-        side: THREE.DoubleSide,
-      });
-      const lobeMaterial = new THREE.MeshLambertMaterial({
-        color: 0x8f5234,
-        flatShading: true,
-        side: THREE.DoubleSide,
-      });
-      const throatMaterial = new THREE.MeshLambertMaterial({
-        color: 0x120907,
-        flatShading: true,
-        side: THREE.DoubleSide,
-      });
-      const toothMaterial = new THREE.MeshStandardMaterial({
-        color: 0xfff1d4,
-        emissive: 0xffb65c,
-        emissiveIntensity: 0.85,
-        roughness: 0.22,
-        metalness: 0.04,
-        flatShading: true,
-      });
-
-      const lowerBody = new THREE.Mesh(
-        new THREE.CylinderGeometry(14, 22, 32, 16, 1, true),
-        bodyMaterial
-      );
-      lowerBody.position.y = 0.5;
-      lowerBody.castShadow = CONFIG.shadowEnabled;
-      lowerBody.receiveShadow = CONFIG.shadowEnabled;
-      lowerBody.renderOrder = 4;
-      mouthSpin.add(lowerBody);
-
-      const body = new THREE.Mesh(
-        new THREE.CylinderGeometry(15.5, 24, 28, 16, 1, true),
-        bodyMaterial
-      );
-      body.position.y = -21.5;
-      body.castShadow = CONFIG.shadowEnabled;
-      body.receiveShadow = CONFIG.shadowEnabled;
-      body.renderOrder = 4;
-      mouthSpin.add(body);
-
-      const ridgeSpecs = [
-        { y: 13.5, radius: 14.8, tube: 0.9 },
-        { y: 9.5, radius: 16.2, tube: 0.82 },
-        { y: 5.5, radius: 17.7, tube: 0.76 },
-        { y: 1.5, radius: 19.4, tube: 0.72 },
-        { y: -3.2, radius: 20.7, tube: 0.66 },
-        { y: -8.1, radius: 21.8, tube: 0.62 },
-        { y: -13.3, radius: 22.8, tube: 0.58 },
-        { y: -18.8, radius: 21.7, tube: 0.54 },
-        { y: -24.0, radius: 20.0, tube: 0.5 },
-        { y: -28.6, radius: 18.0, tube: 0.46 },
-      ];
-
-      for (const ridge of ridgeSpecs) {
-        const ring = new THREE.Mesh(
-          new THREE.TorusGeometry(ridge.radius, ridge.tube, 10, 32),
-          ridgeMaterial
-        );
-        ring.rotation.x = Math.PI / 2;
-        ring.position.y = ridge.y;
-        ring.castShadow = CONFIG.shadowEnabled;
-        ring.receiveShadow = CONFIG.shadowEnabled;
-        ring.renderOrder = 5;
-        mouthSpin.add(ring);
-      }
-
-      const maw = new THREE.Mesh(
-        new THREE.TorusGeometry(24, 6, 14, 34),
-        mouthMaterial
-      );
-      maw.rotation.x = Math.PI / 2;
-      maw.position.y = 13.5;
-      maw.castShadow = CONFIG.shadowEnabled;
-      maw.receiveShadow = CONFIG.shadowEnabled;
-      maw.renderOrder = 5;
-      mouthSpin.add(maw);
-
-      const mawInner = new THREE.Group();
-      mawInner.position.y = 13.5;
-      mouthSpin.add(mawInner);
-
-      const throat = new THREE.Mesh(
-        new THREE.CylinderGeometry(11.8, 18.4, 18, 18),
-        throatMaterial
-      );
-      throat.renderOrder = 4;
-      mawInner.add(throat);
-
-      const innerRidgeMaterial = new THREE.MeshLambertMaterial({
-        color: 0x2a130d,
-        flatShading: true,
-        side: THREE.DoubleSide,
-      });
-      const throatRidgeOffsets = [-6.3, -3.4, -0.4, 2.9, 6.1];
-      const throatRidgeRadii = [11.2, 12.5, 13.9, 15.1, 16.4];
-      for (let i = 0; i < throatRidgeOffsets.length; i += 1) {
-        const ridge = new THREE.Mesh(
-          new THREE.TorusGeometry(throatRidgeRadii[i], 0.18, 8, 28),
-          innerRidgeMaterial
-        );
-        ridge.rotation.x = Math.PI / 2;
-        ridge.position.y = throatRidgeOffsets[i];
-        ridge.renderOrder = 5;
-        mawInner.add(ridge);
-      }
-
-      const outerToothGeometry = new THREE.CylinderGeometry(0.26, 1.0, 10.2, 5, 1);
-      outerToothGeometry.rotateX(Math.PI / 2);
-      outerToothGeometry.translate(0, 0, 5.1);
-
-      const innerToothGeometry = new THREE.CylinderGeometry(0.18, 0.72, 7.4, 5, 1);
-      innerToothGeometry.rotateX(Math.PI / 2);
-      innerToothGeometry.translate(0, 0, 3.7);
-
-      function addToothRing(radius, count, geometry, tilt, yOffset) {
-        for (let i = 0; i < count; i += 1) {
-          const angle = (i / count) * Math.PI * 2;
-          const toothPivot = new THREE.Group();
-          toothPivot.position.set(Math.cos(angle) * radius, yOffset, Math.sin(angle) * radius);
-          toothPivot.rotation.y = angle - (Math.PI / 2);
-          toothPivot.rotation.x = tilt;
-
-          const tooth = new THREE.Mesh(geometry, toothMaterial);
-          tooth.castShadow = CONFIG.shadowEnabled;
-          tooth.receiveShadow = CONFIG.shadowEnabled;
-          tooth.renderOrder = 6;
-          toothPivot.add(tooth);
-          mawInner.add(toothPivot);
-        }
-      }
-
-      addToothRing(18.2, 18, outerToothGeometry, -0.24, 1.1);
-      addToothRing(13.6, 12, innerToothGeometry, -0.12, -1.2);
-
-      const lobePivots = [];
-      const lobeGeometry = new THREE.CylinderGeometry(0.5, 5.6, 14.5, 3, 1);
-      lobeGeometry.rotateX(Math.PI / 2);
-      lobeGeometry.translate(0, 0, -6.4);
-
-      for (let i = 0; i < 3; i += 1) {
-        const angle = (i / 3) * Math.PI * 2;
-        const lobePivot = new THREE.Group();
-        lobePivot.position.set(0, 1.2, 0);
-        lobePivot.rotation.y = angle + (Math.PI / 3);
-
-        const lobe = new THREE.Mesh(lobeGeometry, lobeMaterial);
-        lobe.castShadow = CONFIG.shadowEnabled;
-        lobe.receiveShadow = CONFIG.shadowEnabled;
-        lobe.renderOrder = 6;
-        lobePivot.add(lobe);
-        mawInner.add(lobePivot);
-        lobePivots.push(lobePivot);
-      }
+      const maw = buildWormMaw({ materials: wormMaterials, shadows: CONFIG.shadowEnabled });
+      mouthSpin.add(maw.root);
+      const { mawInner, throat, lobePivots } = maw;
 
       scene.add(group);
       return {
@@ -8882,8 +8673,7 @@
       plumeEventState.coreNode = null;
     }
 
-	    function createSpiceDepot() {
-	      const startPatch = ROCK_PATCHES[0];
+	    function createSpiceDepot(startPatch = ROCK_PATCHES[0]) {
 	      const depotX = startPatch.x;
       const depotZ = startPatch.z - 10;
       const depotY = sampleGroundHeight(depotX, depotZ);
@@ -9589,6 +9379,7 @@
 
       setWormTargetHotspot(tempWormTarget);
       worm.state = "retreat";
+      worm.retreatTime = 0;
       worm.noisePressure = Math.min(worm.noisePressure, 0.32);
     }
 
@@ -9664,17 +9455,14 @@
       );
       wormHazard.mouthSpin.rotation.y = state.elapsed * spinRate;
 
-      const mawScaleXZ = 0.94 + (openAmount * 0.42);
-      wormHazard.mawInner.scale.set(
-        mawScaleXZ,
-        0.94 + (openAmount * 0.14),
-        mawScaleXZ
-      );
-      wormHazard.throat.scale.setScalar(0.96 + (openAmount * 0.08));
+      // The throat dilates a little; the flaps do most of the opening.
+      const mawScaleXZ = 0.92 + (openAmount * 0.1);
+      wormHazard.mawInner.scale.set(mawScaleXZ, 1, mawScaleXZ);
 
-	      for (const lobePivot of wormHazard.lobePivots) {
-	        lobePivot.rotation.x = 0.16 + (openAmount * 0.76);
-	      }
+      const flapAngle = wormFlapAngle(openAmount);
+      for (let i = 0; i < wormHazard.lobePivots.length; i += 1) {
+        wormHazard.lobePivots[i].rotation.x = flapAngle + (Math.sin((state.elapsed * 5.2) + (i * 2.1)) * 0.035);
+      }
 	    }
 
     function updateWormUiTimers(delta) {
@@ -9798,7 +9586,12 @@
           delta
         );
 
-        if (!isInsideWorldBounds(worm.position.x, worm.position.z, -40)) {
+        // Same rule as the server: once clear of every player the worm dives rather
+        // than crossing the whole desert to reach the edge.
+        worm.retreatTime = (worm.retreatTime || 0) + delta;
+        const clear = worm.retreatTime > 5
+          && Math.hypot(worm.position.x - player.position.x, worm.position.z - player.position.z) > 420;
+        if (clear || worm.retreatTime > 18 || !isInsideWorldBounds(worm.position.x, worm.position.z, -40)) {
           worm.state = "off_map";
           worm.velocity.set(0, 0, 0);
           setWormTargetHotspot(null);
@@ -9874,6 +9667,175 @@
         : CONFIG.wormDevourDuration;
       state.wormShake = Math.max(state.wormShake, CONFIG.wormShakeBreach * 0.9);
       sfx.wormDevour.play({ volumeMultiplier: 1 });
+    }
+
+    // Leg and off-arm swing from ground speed. Works for any figure built by createPlayer.
+    function animateStride(figure, groundSpeed, grounded, delta) {
+      const data = figure.userData;
+      if (!data.legs) return;
+      const moving = grounded ? THREE.MathUtils.clamp(groundSpeed / 12, 0, 1.4) : 0.25;
+      data.stride += delta * (2.5 + (groundSpeed * 0.42)) * Math.min(1, moving * 4);
+      data.strideAmount = THREE.MathUtils.damp(data.strideAmount ?? 0, moving, 10, delta);
+      const swing = Math.sin(data.stride) * 0.62 * data.strideAmount;
+      data.legs[0].rotation.x = swing;
+      data.legs[1].rotation.x = -swing;
+      data.leftArmPivot.rotation.x = 0.04 + (swing * 0.7);
+    }
+
+    // Dust and the travelling worm body. Rendering only: reads worm and player state.
+    function updateDesertFX(delta) {
+      // Dust takes its brightness from the sun so clouds dim at dusk and go dark at night.
+      const lightLevel = THREE.MathUtils.clamp(0.1 + (sun.intensity * 0.62), 0.1, 1);
+      dustTint.copy(SAND_DUST_COLOR).lerp(sun.color, 0.25).multiplyScalar(lightLevel);
+      dustFX.material.uniforms.uColor.value.copy(dustTint);
+      dustFX.material.uniforms.uShade.value.copy(dustTint).multiplyScalar(0.6);
+
+      // The worm under way: plates arc out of the sand and throw dust where they cut it.
+      const wormState = getDisplayedWormState();
+      const wormPhase = mp.connected ? getDisplayedWormPhase() : state.wormPhase;
+      const travelling = wormPhase === "idle"
+        && (wormState === "inbound" || wormState === "hunting" || wormState === "retreat");
+      const cuts = wormBody.update(delta, worm.position, worm.velocity, travelling);
+      const wormSpeed = Math.hypot(worm.velocity.x, worm.velocity.z);
+      for (const cut of cuts) {
+        if (Math.random() > delta * (6 + (wormSpeed * 0.22))) continue;
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const sideX = -wormBody.heading.z * side;
+        const sideZ = wormBody.heading.x * side;
+        const reach = cut.girth * (0.7 + (Math.random() * 0.5));
+        dustFX.emit(
+          cut.x + (sideX * reach), cut.y + 0.5 + (Math.random() * cut.girth * 0.5 * cut.exposure), cut.z + (sideZ * reach),
+          (sideX * (5 + (Math.random() * 9))) + (worm.velocity.x * 0.25),
+          4 + (Math.random() * 9),
+          (sideZ * (5 + (Math.random() * 9))) + (worm.velocity.z * 0.25),
+          { size: 7 + (Math.random() * 6), grow: 22 + (Math.random() * 16), life: 2.6 + (Math.random() * 1.8), alpha: 0.34, drag: 0.9, gravity: 1.2 }
+        );
+      }
+
+      // Breach: sand thrown up around the hole, driven by the same value the old dust cone used.
+      if (wormHazard.group.visible) {
+        const intensity = wormHazard.dust.material.opacity;
+        const holeRadius = Math.max(8, wormHazard.holeDisk.scale.x);
+        const count = Math.min(14, Math.floor((intensity * 190 * delta) + Math.random()));
+        const origin = wormHazard.group.position;
+        for (let i = 0; i < count; i += 1) {
+          const angle = Math.random() * Math.PI * 2;
+          const radius = holeRadius * (0.72 + (Math.random() * 0.4));
+          const out = 4 + (Math.random() * 14);
+          dustFX.emit(
+            origin.x + (Math.cos(angle) * radius), origin.y + 0.5 + (Math.random() * 3), origin.z + (Math.sin(angle) * radius),
+            Math.cos(angle) * out, 12 + (Math.random() * 30 * (0.4 + intensity)), Math.sin(angle) * out,
+            { size: 8 + (Math.random() * 8), grow: 26 + (Math.random() * 22), life: 2.4 + (Math.random() * 2.2), alpha: 0.2 + (intensity * 0.4), drag: 1.1, gravity: 5 }
+          );
+        }
+      }
+
+      // Footfalls on sand.
+      const velocity = player.userData.velocity;
+      const groundSpeed = Math.hypot(velocity.x, velocity.z);
+      animateStride(player, groundSpeed, player.userData.grounded, delta);
+      footDustTimer -= delta * groundSpeed;
+      if (footDustTimer <= 0 && player.userData.grounded && state.surfaceType === "sand" && groundSpeed > 2) {
+        footDustTimer = 3.2;
+        // Leave a print under the foot that just landed.
+        const hx = velocity.x / groundSpeed;
+        const hz = velocity.z / groundSpeed;
+        footSide = -footSide;
+        const fx = player.position.x - (hz * 0.36 * footSide);
+        const fz = player.position.z + (hx * 0.36 * footSide);
+        tempGroundNormal.set(
+          sampleGroundHeight(fx - 0.6, fz) - sampleGroundHeight(fx + 0.6, fz),
+          1.2,
+          sampleGroundHeight(fx, fz - 0.6) - sampleGroundHeight(fx, fz + 0.6)
+        ).normalize();
+        footprints.add(fx, sampleGroundHeight(fx, fz), fz, tempGroundNormal, hx, hz);
+        if (groundSpeed > 6) {
+          dustFX.emit(
+            player.position.x + ((Math.random() - 0.5) * 0.8), player.position.y + 0.25, player.position.z + ((Math.random() - 0.5) * 0.8),
+            -velocity.x * 0.08, 0.7 + (Math.random() * 0.6), -velocity.z * 0.08,
+            { size: 0.9, grow: 3 + (Math.random() * 1.6), life: 1 + (Math.random() * 0.6), alpha: 0.26, drag: 2.2 }
+          );
+        }
+      }
+
+      // Wind comes in gusts: a slow swell with a faster flutter on top.
+      const t = state.elapsed;
+      windGust = THREE.MathUtils.clamp(
+        0.55 + (0.35 * Math.sin(t * 0.21)) + (0.2 * Math.sin((t * 0.67) + 1.3)), 0.12, 1
+      );
+      const sandUniforms = sandMaterial.userData.uniforms;
+      sandUniforms.uTime.value = t % 3600;
+      sandUniforms.uWind.value.copy(WIND);
+      sandUniforms.uGust.value = windGust;
+
+      // Sand lifting off the ground around the camera. A point that stands above the
+      // ground just upwind and downwind is a crest, and crests throw long streamers.
+      windDustTimer -= delta;
+      if (windDustTimer <= 0) {
+        windDustTimer = (IS_MOBILE ? 0.1 : 0.035) / (0.4 + windGust);
+        const angle = Math.random() * Math.PI * 2;
+        const distance = 14 + (Math.random() * 150);
+        const x = camera.position.x + (Math.cos(angle) * distance);
+        const z = camera.position.z + (Math.sin(angle) * distance);
+        if (getSurfaceType(x, z) === "sand") {
+          const ground = sampleGroundHeight(x, z);
+          const upwind = sampleGroundHeight(x - (WIND.x * 9), z - (WIND.y * 9));
+          const downwind = sampleGroundHeight(x + (WIND.x * 9), z + (WIND.y * 9));
+          const crest = ground > upwind + 0.5 && ground > downwind + 1.1;
+          const speed = (crest ? 15 : 8) + (Math.random() * 7 * windGust);
+          dustFX.emit(
+            x, ground + 0.3 + (Math.random() * (crest ? 0.6 : 1.2)), z,
+            WIND.x * speed, crest ? 1.6 + Math.random() : 0.4 + (Math.random() * 0.8), WIND.y * speed,
+            crest
+              ? { size: 2.2, grow: 12 + (Math.random() * 8), life: 2.4 + (Math.random() * 1.6), alpha: 0.2 * windGust, drag: 0.35, gravity: 0.9 }
+              : { size: 3 + (Math.random() * 3), grow: 9 + (Math.random() * 8), life: 3 + (Math.random() * 2.5), alpha: 0.1, drag: 0.15 }
+          );
+        }
+      }
+
+      // Dust devils: slow spinning columns that wander the open sand by day.
+      const devilsWanted = sun.intensity > 0.8 ? (IS_MOBILE ? 1 : 2) : 0;
+      if (dustDevils.length < devilsWanted && Math.random() < delta * 0.12) {
+        const angle = Math.random() * Math.PI * 2;
+        const distance = 110 + (Math.random() * 160);
+        const x = camera.position.x + (Math.cos(angle) * distance);
+        const z = camera.position.z + (Math.sin(angle) * distance);
+        if (getSurfaceType(x, z) === "sand") {
+          dustDevils.push({ x, z, age: 0, life: 22 + (Math.random() * 20), spin: Math.random() * 6, height: 26 + (Math.random() * 22), turn: Math.random() * 6 });
+        }
+      }
+      for (let i = dustDevils.length - 1; i >= 0; i -= 1) {
+        const devil = dustDevils[i];
+        devil.age += delta;
+        devil.turn += delta * 0.4;
+        devil.x += ((WIND.x * 5) + (Math.cos(devil.turn) * 4)) * delta;
+        devil.z += ((WIND.y * 5) + (Math.sin(devil.turn) * 4)) * delta;
+        const strength = Math.min(1, devil.age / 3) * Math.min(1, (devil.life - devil.age) / 4);
+        const far = Math.hypot(devil.x - camera.position.x, devil.z - camera.position.z) > 420;
+        if (devil.age >= devil.life || far || getSurfaceType(devil.x, devil.z) !== "sand") {
+          dustDevils.splice(i, 1);
+          continue;
+        }
+        const ground = sampleGroundHeight(devil.x, devil.z);
+        const puffs = Math.floor((delta * 70 * strength) + Math.random());
+        for (let n = 0; n < puffs; n += 1) {
+          const rise = Math.random();
+          const height = rise * rise * devil.height;
+          const radius = 1.2 + (height * 0.2);
+          devil.spin += 0.9;
+          const lean = Math.sin((height * 0.12) + (devil.age * 1.3)) * (1 + (height * 0.08));
+          const px = devil.x + (Math.cos(devil.spin) * radius) + (WIND.x * lean);
+          const pz = devil.z + (Math.sin(devil.spin) * radius) + (WIND.y * lean);
+          dustFX.emit(
+            px, ground + height, pz,
+            -Math.sin(devil.spin) * (7 + radius), 5 + (Math.random() * 4), Math.cos(devil.spin) * (7 + radius),
+            { size: 1.6 + (radius * 0.5), grow: 5 + radius, life: 1.1 + (Math.random() * 0.7), alpha: 0.22 * strength, drag: 1.4 }
+          );
+        }
+      }
+
+      footprints.update(delta);
+      dustFX.update(delta);
     }
 
 	    function updateWormBreach(delta) {
@@ -10079,7 +10041,7 @@
         wormHazard.dust.scale.setScalar(0.82 + (breachProgress * 0.58));
         wormHazard.dust.position.y = 19 + (breachProgress * 8.5);
         wormHazard.mouthRoot.visible = true;
-        wormHazard.mouthRoot.position.y = -24 + (emerge * 30);
+        wormHazard.mouthRoot.position.y = -34 + (emerge * 58);
         wormHazard.mouthRoot.scale.setScalar(1.01 + (emerge * 0.06));
         updateWormMawPose(
           delta,
@@ -10329,7 +10291,7 @@
       wormHazard.dust.scale.setScalar(0.82 + (breachProgress * 0.58));
       wormHazard.dust.position.y = 19 + (breachProgress * 8.5);
       wormHazard.mouthRoot.visible = true;
-      wormHazard.mouthRoot.position.y = -24 + (emerge * 30);
+      wormHazard.mouthRoot.position.y = -34 + (emerge * 58);
       wormHazard.mouthRoot.scale.setScalar(1.01 + (emerge * 0.06));
       updateWormMawPose(
         delta,
@@ -11057,6 +11019,8 @@
       camera.updateProjectionMatrix();
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       renderer.setSize(window.innerWidth, window.innerHeight);
+      postFX?.setSize();
+      dustFX.setViewport(window.innerHeight, CAMERA_BASE_FOV);
     }
 
     function updateMovement(delta) {
@@ -11441,7 +11405,7 @@
       copyLerpedColor(sun.color, current.a.sunColor, current.b.sunColor, amount);
       sun.intensity = THREE.MathUtils.lerp(current.a.sunIntensity, current.b.sunIntensity, amount);
       const nightFactor = THREE.MathUtils.clamp((0.86 - sun.intensity) / 0.66, 0, 1);
-      hemiLight.intensity = THREE.MathUtils.lerp(0.6, 0.22, nightFactor);
+      hemiLight.intensity = THREE.MathUtils.lerp(0.85, 0.24, nightFactor);
       fillLight.intensity = THREE.MathUtils.lerp(0.08, 0.1, nightFactor);
       renderer.toneMappingExposure = THREE.MathUtils.lerp(1.05, 0.72, nightFactor);
 	      rockMaterial.emissiveIntensity = THREE.MathUtils.lerp(0.08, 0.035, nightFactor);
@@ -11471,6 +11435,10 @@
       // Sky dome: follow camera so sphere is always exactly centred
       skyDome.mesh.position.copy(camera.position);
       skyDome.mat.uniforms.uSunIntensity.value = sun.intensity;
+      skyDome.mat.uniforms.uSunColor.value.copy(sun.color);
+      // Sand grains only sparkle under a real sun.
+      sandMaterial.userData.uniforms.uGlint.value = THREE.MathUtils.clamp((sun.intensity - 0.3) / 1.1, 0, 1)
+        * THREE.MathUtils.clamp((sun.position.y - tempSunTarget.y) / 60, 0, 1);
       skyDome.mat.uniforms.uSunDir.value
         .subVectors(sun.position, tempSunTarget).normalize();
 
@@ -11746,7 +11714,7 @@
 	      if (state.paused && state.hasPlayed && !mp.connected) {
 	        updateCameraRig(delta);
 	        refreshHud();
-	        renderer.render(scene, camera);
+	        renderFrame();
 	        return;
 	      }
 		      updateDayNight(delta);
@@ -11770,6 +11738,8 @@
       updateNoiseHotspots(delta);
       if (!mp.connected) updateWormActor(delta);
 	      updateWormBreach(delta);
+      updateDesertFX(delta);
+      updateTerrainTiles(camera.position.x, camera.position.z, 1);
       updateSpiceObjective(delta);
       portalSystem.update(delta);
       updatePlumeEvent(delta);
@@ -11779,7 +11749,7 @@
       updateCameraRig(delta);
       refreshHud();
       refreshDeathFeedback();
-      renderer.render(scene, camera);
+      renderFrame();
     }
 
     function randomRange(min, max, rand = Math.random) {
@@ -11998,7 +11968,7 @@
         : `Spice deposited  ✦  Bank: ${state.spiceScore}`;
       if (depositedAmount > 0) {
         ui.depositToast.classList.remove("show");
-        spiceDepot.triggerDeposit();
+        homeDepot().triggerDeposit();
       }
     }
 

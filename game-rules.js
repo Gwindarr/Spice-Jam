@@ -1,5 +1,6 @@
 const World = require('./world');
 const WEAPONS = new Set(['knife', 'maula', 'lasgun']);
+const WORLD_EDGE = (World.CONFIG.worldSize * 0.5) - 10;
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -59,7 +60,7 @@ function noiseFloor(player, dt) {
 function move(player, data, terrain, now = Date.now(), pullSpeed = 0) {
   if (!record(data) || !['x', 'y', 'z', 'rotY'].every(k => finite(data[k]))
       || !WEAPONS.has(data.equipped) || player.health <= 0
-      || Math.abs(data.x) > 740 || Math.abs(data.z) > 740) return false;
+      || Math.abs(data.x) > WORLD_EDGE || Math.abs(data.z) > WORLD_EDGE) return false;
   const ground = World.groundHeight(terrain, data.x, data.z);
   if (data.y < ground - 5 || data.y > ground + 28) return false;
   const dt = Math.max(0, (now - player.lastMoveAt) / 1000);

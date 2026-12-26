@@ -7,7 +7,7 @@ const staticFiles = require("./static-files");
 const PORT = process.env.PORT || 3001;
 const HOST = process.env.HOST || "127.0.0.1";
 const SPICE_RESPAWN_SECONDS = 32;
-const SPICE_NODE_COUNT = 8;
+const SPICE_NODE_COUNT = World.CONFIG.spiceNodeCount;
 const SPICE_SMALL_YIELD_MIN = 6;
 const SPICE_SMALL_YIELD_MAX = 9;
 const SPICE_PLUME_YIELD_MIN = 16;
@@ -25,7 +25,7 @@ const MAX_PLAYERS = 20;
 const SESSION_RESTORE_MS = 30000;        // reconnect window that keeps position, health and carried spice
 const SESSION_EXPIRY_MS = 60 * 60 * 1000;
 const WORM_TICK_MS = 100;
-const WORLD_SIZE = 1500;
+const WORLD_SIZE = World.CONFIG.worldSize;
 const WORLD_HALF = WORLD_SIZE * 0.5;
 const PLAYER_SPEED = 16.5;
 const PLAYER_RUN_MULTIPLIER = 1.65;
@@ -37,12 +37,14 @@ const HOLTZMAN_DAMAGE_RADIUS = 70;
 const HOLTZMAN_DAMAGE = 80;
 const HOLTZMAN_EVENT_COOLDOWN_MS = 250;
 const SPAWN_PROTECTION_SECONDS = 1.0;
-const PLAYER_SPAWN_CENTER_X = -380;
-const PLAYER_SPAWN_CENTER_Z = -380;
+const PLAYER_SPAWN_CENTER_X = World.CONFIG.playerStart.x;
+const PLAYER_SPAWN_CENTER_Z = World.CONFIG.playerStart.z;
 const PLAYER_SPAWN_RADIUS = 18;
 const PLAYER_SPAWN_MIN_SEPARATION = 6;
-const SPICE_DEPOT_X = PLAYER_SPAWN_CENTER_X;
-const SPICE_DEPOT_Z = PLAYER_SPAWN_CENTER_Z - 10;
+const SPICE_DEPOT_OFFSET_Z = -10;
+function baseFor(team) {
+  return World.CONFIG.bases[team] || World.CONFIG.bases.fremen;
+}
 const SPICE_DEPOSIT_RADIUS = 7.5;
 const SPICE_DEPOSIT_SERVER_PADDING = 2.5;
 const NPC_SPICE_DROP_AMOUNT = 1;
@@ -112,6 +114,9 @@ const WORM_CFG = {
   retreatSteering: 2.2,
   attackTriggerDistance: 36,
   offMapTravelDistance: 1900,
+  retreatMinSeconds: 5,
+  retreatMaxSeconds: 18,
+  retreatClearDistance: 420,
   inboundDuration: 2.2,
   warningDuration: 2.8,
   breachDuration: 4.0,
@@ -143,7 +148,7 @@ const socketSessionTokens = new Map(); // socketId -> playerToken
 // Spice nodes: server owns active state, remaining yield, type, and respawn timers.
 // The server owns patch positions and clients render the coordinates in snapshots.
 const spiceNodes = Array.from({ length: SPICE_NODE_COUNT }, (_, i) => {
-  const tutorial = i === SPICE_TUTORIAL_NODE_ID;
+  const tutorial = i === SPICE_TUTORIAL_NODE_ID || i === 1; // one starter patch per base
   const type = tutorial
     ? "small"
     : (hasInitialSpicePlume && i === (SPICE_NODE_COUNT - 1) ? "plume" : "small");
@@ -231,7 +236,8 @@ function fallbackPlayerName(socketId, playerToken = "") {
   return `Pilgrim-${stableSuffix}`;
 }
 
-function pickPlayerSpawnPoint(excludeId = null) {
+function pickPlayerSpawnPoint(excludeId = null, team = "fremen") {
+  const base = baseFor(team);
   const others = [];
   for (const p of players.values()) {
     if (!p || p.id === excludeId || p.health <= 0) continue;
@@ -246,8 +252,8 @@ function pickPlayerSpawnPoint(excludeId = null) {
   for (let i = 0; i < attempts; i += 1) {
     const angle = Math.random() * Math.PI * 2;
     const dist = Math.sqrt(Math.random()) * PLAYER_SPAWN_RADIUS;
-    const x = clampToPlayableBounds(PLAYER_SPAWN_CENTER_X + (Math.cos(angle) * dist));
-    const z = clampToPlayableBounds(PLAYER_SPAWN_CENTER_Z + (Math.sin(angle) * dist));
+    const x = clampToPlayableBounds(base.x + (Math.cos(angle) * dist));
+    const z = clampToPlayableBounds(base.z + (Math.sin(angle) * dist));
 
     let nearestSq = Infinity;
     for (const p of others) {
@@ -264,7 +270,7 @@ function pickPlayerSpawnPoint(excludeId = null) {
     if (nearestSq >= minSeparationSq) break;
   }
 
-  return best || { x: PLAYER_SPAWN_CENTER_X, z: PLAYER_SPAWN_CENTER_Z };
+  return best || { x: base.x, z: base.z };
 }
 
 function getWorldSnapshot() {
@@ -378,7 +384,8 @@ function emitPlayerCarry(player, targetSocket = null) {
 function isPlayerNearSpiceDepot(player) {
   if (!player) return false;
   const radius = SPICE_DEPOSIT_RADIUS + SPICE_DEPOSIT_SERVER_PADDING;
-  return dist2(player.x, player.z, SPICE_DEPOT_X, SPICE_DEPOT_Z) <= radius * radius;
+  const base = baseFor(player.team);
+  return dist2(player.x, player.z, base.x, base.z + SPICE_DEPOT_OFFSET_Z) <= radius * radius;
 }
 
 function isInsideWorldBounds(x, z, padding = 0) {
@@ -573,6 +580,7 @@ function startWormRetreat() {
     z: worm.position.z + dirZ,
   });
   worm.state = "retreat";
+  worm.retreatTime = 0;
   worm.noisePressure = Math.min(worm.noisePressure, 0.32);
 }
 
@@ -612,7 +620,7 @@ function schedulePlayerRespawn(targetId, delayMs = 3000) {
   setTimeout(() => {
     const target = players.get(targetId);
     if (!target) return;
-	    const spawn = pickPlayerSpawnPoint(targetId);
+	    const spawn = pickPlayerSpawnPoint(targetId, target.team);
 	    target.health = 100;
 	    target.x = spawn.x;
 	    target.z = spawn.z;
@@ -909,7 +917,13 @@ function tickWorm(dt) {
         WORM_CFG.retreatSteering,
         dt
       );
-      if (!isInsideWorldBounds(worm.position.x, worm.position.z, -40)) {
+      // On a big map the edge can be a long way off: once the worm has put distance
+      // between itself and every player it dives instead of crossing the whole desert.
+      worm.retreatTime = (worm.retreatTime || 0) + dt;
+      const clear = worm.retreatTime > WORM_CFG.retreatMinSeconds
+        && getNearestTrackedPlayerDistance(worm.position.x, worm.position.z) > WORM_CFG.retreatClearDistance;
+      if (clear || worm.retreatTime > WORM_CFG.retreatMaxSeconds
+          || !isInsideWorldBounds(worm.position.x, worm.position.z, -40)) {
         worm.state = "off_map";
         worm.velocity.x = 0;
         worm.velocity.z = 0;
@@ -1156,7 +1170,7 @@ io.on("connection", (socket) => {
   const saved = session?.saved && Date.now() < session.saved.until ? session.saved : null;
   if (session) session.saved = null;
   const team = session?.team || assignTeam();
-  const spawn = saved ? { x: saved.x, z: saved.z } : pickPlayerSpawnPoint(socket.id);
+  const spawn = saved ? { x: saved.x, z: saved.z } : pickPlayerSpawnPoint(socket.id, team);
   const rawName = sanitizePlayerName(socket.handshake.auth?.name);
   const name = rawName || session?.name || fallbackPlayerName(socket.id, sessionToken);
   const player = {
