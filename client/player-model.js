@@ -1,8 +1,9 @@
-// Player figure and hand weapons for Spice Jam: the body, cloak, crysknife, dart pistol
-// and lasgun models, plus the walk cycle. Rendering only. The page supplies its config,
+// Player figure for Spice Jam: the body, cloak and crysknife, plus the walk cycle. Arms are in
+// arms.js and the guns in weapon-models.js. Rendering only. The page supplies its config,
 // scene and shield builder, so this file has no hidden dependencies.
 import * as THREE from "three";
 import { createArms, solveArms } from "./arms.js";
+import { createLasgun, createMaulaPistol } from "./weapon-models.js";
 
 export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
   function createPlayer() {
@@ -65,13 +66,6 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
     hips.scale.set(1, 1, 0.72);
     root.add(hips);
 
-    for (const side of [-1, 1]) {
-      const shoulder = makeMesh(new THREE.SphereGeometry(0.34, 12, 10), armorMaterial);
-      shoulder.position.set(side * 0.82, 3.2, 0.06);
-      shoulder.scale.set(1.1, 0.8, 1);
-      root.add(shoulder);
-    }
-
     const chestPlate = makeMesh(
       new THREE.CylinderGeometry(0.74, 0.56, 1.12, 10, 1, false, -Math.PI * 0.42, Math.PI * 0.84),
       armorMaterial
@@ -90,19 +84,10 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
     root.add(cloak);
 
     // Cowl over the shoulders.
-    const cowl = makeMesh(new THREE.CylinderGeometry(0.42, 0.96, 0.62, 14, 1, true), clothMaterial);
-    cowl.position.y = 3.34;
-    cowl.scale.set(1, 1, 0.78);
+    const cowl = makeMesh(new THREE.CylinderGeometry(0.4, 0.86, 0.64, 18, 1, true), clothMaterial);
+    cowl.position.y = 3.31;
+    cowl.scale.set(1, 1, 0.94);
     root.add(cowl);
-
-    const chestHarness = makeMesh(
-      new THREE.TorusGeometry(0.72, 0.08, 6, 18),
-      trimMaterial
-    );
-    chestHarness.position.set(0, 2.56, 0.02);
-    chestHarness.scale.set(1, 0.56, 0.84);
-    chestHarness.rotation.x = Math.PI / 2;
-    root.add(chestHarness);
 
     const utilityBelt = makeMesh(
       new THREE.TorusGeometry(0.66, 0.11, 6, 16),
@@ -171,7 +156,7 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
     root.userData.spiceGlowMat = spiceGlowMat;
 
     const neckSeal = makeMesh(
-      new THREE.CylinderGeometry(0.44, 0.5, 0.28, 10),
+      new THREE.CylinderGeometry(0.42, 0.47, 0.28, 18),
       clothMaterial
     );
     neckSeal.position.y = 3.5;
@@ -259,16 +244,22 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
     addLeg(1);
 
     const knifeRoot = createCrysknife();
-    const maulaRoot = createMaulaPistol();
-    const lasgunRoot = createLasgun();
+    const maulaRoot = createMaulaPistol(CONFIG.shadowEnabled);
+    const lasgunRoot = createLasgun(CONFIG.shadowEnabled);
     maulaRoot.visible = false;
     lasgunRoot.visible = false;
+    // Everything above the waist except the head turns with the shoulders.
+    const chest = new THREE.Group();
+    chest.add(torso, chestPlate, cloak, cowl, pack, packCap, spiceCargo, spiceGlow);
+    root.add(chest);
     const armState = createArms({
       makeMesh,
       sleeve: clothMaterial,
       forearm: underSuitMaterial,
-      cuff: trimMaterial,
-      glove: new THREE.MeshStandardMaterial({ color: 0x5b4231, roughness: 0.85, flatShading: true }),
+      plate: armorMaterial,
+      trim: trimMaterial,
+      chest,
+      glove: new THREE.MeshStandardMaterial({ color: 0x5b4231, roughness: 0.85 }),
       weapons: { knife: knifeRoot, maula: maulaRoot, lasgun: lasgunRoot },
     });
     root.add(armState.rig);
@@ -368,292 +359,6 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
     return group;
   }
 
-  function createMaulaPistol() {
-    const group = new THREE.Group();
-    const setShadow = (mesh) => {
-      mesh.castShadow = CONFIG.shadowEnabled;
-      mesh.receiveShadow = CONFIG.shadowEnabled;
-      return mesh;
-    };
-
-    const gripMaterial = new THREE.MeshLambertMaterial({ color: 0x4a3728, flatShading: true });
-    const metalMaterial = new THREE.MeshStandardMaterial({
-      color: 0x8f836f,
-      roughness: 0.68,
-      metalness: 0.2,
-      flatShading: true,
-    });
-    const brassMaterial = new THREE.MeshStandardMaterial({
-      color: 0xa99466,
-      roughness: 0.58,
-      metalness: 0.24,
-      flatShading: true,
-    });
-    const dartMaterial = new THREE.MeshStandardMaterial({
-      color: 0xc8d4cc,
-      emissive: 0x25342c,
-      emissiveIntensity: 0.12,
-      roughness: 0.34,
-      metalness: 0.14,
-      flatShading: true,
-    });
-
-    const grip = setShadow(
-      new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.14, 0.66, 4, 8),
-        gripMaterial
-      )
-    );
-    grip.position.set(-0.4, 0.46, 0); // hangs below the frame so a hand can close round it
-    grip.rotation.z = -Math.PI / 2 + 0.25;
-    group.add(grip);
-
-    const gripPlate = setShadow(
-      new THREE.Mesh(
-        new THREE.BoxGeometry(0.16, 0.78, 0.22),
-        brassMaterial
-      )
-    );
-    gripPlate.position.set(-0.4, 0.42, 0);
-    gripPlate.rotation.z = -Math.PI / 2 + 0.25;
-    group.add(gripPlate);
-
-    const frame = setShadow(
-      new THREE.Mesh(
-        new THREE.BoxGeometry(0.38, 1.16, 0.34),
-        metalMaterial
-      )
-    );
-    frame.position.set(0.02, 0.96, 0);
-    group.add(frame);
-
-    const slide = setShadow(
-      new THREE.Mesh(
-        new THREE.BoxGeometry(0.3, 0.76, 0.24),
-        brassMaterial
-      )
-    );
-    slide.position.set(0.03, 1.5, 0);
-    group.add(slide);
-
-    const barrel = setShadow(
-      new THREE.Mesh(
-        new THREE.CylinderGeometry(0.075, 0.082, 1.52, 10),
-        metalMaterial
-      )
-    );
-    barrel.position.set(0.04, 1.7, 0);
-    group.add(barrel);
-
-    const shroud = setShadow(
-      new THREE.Mesh(
-        new THREE.CylinderGeometry(0.11, 0.12, 0.84, 10),
-        brassMaterial
-      )
-    );
-    shroud.position.set(0.04, 2.02, 0);
-    group.add(shroud);
-
-    const chamber = setShadow(
-      new THREE.Mesh(
-        new THREE.CylinderGeometry(0.12, 0.12, 0.42, 8),
-        metalMaterial
-      )
-    );
-    chamber.position.set(0.19, 1.2, 0);
-    chamber.rotation.z = Math.PI / 2;
-    group.add(chamber);
-
-    const triggerGuard = setShadow(
-      new THREE.Mesh(
-        new THREE.TorusGeometry(0.13, 0.024, 6, 14),
-        brassMaterial
-      )
-    );
-    triggerGuard.position.set(0.04, 0.7, 0);
-    triggerGuard.rotation.x = Math.PI / 2;
-    group.add(triggerGuard);
-
-    for (let i = 0; i < 3; i += 1) {
-      const coil = setShadow(
-        new THREE.Mesh(
-          new THREE.TorusGeometry(0.104, 0.013, 5, 12),
-          gripMaterial
-        )
-      );
-      coil.position.set(0.04, 1.92 + (i * 0.12), 0);
-      coil.rotation.x = Math.PI / 2;
-      group.add(coil);
-    }
-
-    const dart = setShadow(
-      new THREE.Mesh(
-        new THREE.CylinderGeometry(0.034, 0.045, 0.78, 7),
-        dartMaterial
-      )
-    );
-    dart.position.set(0.04, 1.72, 0);
-    group.add(dart);
-
-    const muzzle = new THREE.Object3D();
-    muzzle.position.set(0.04, 2.24, 0);
-    const muzzleLight = new THREE.PointLight(0xaaff44, 0, 5, 2);
-    muzzle.add(muzzleLight);
-    group.add(muzzle);
-    group.userData.muzzle = muzzle;
-    group.userData.muzzleLight = muzzleLight;
-
-    group.scale.setScalar(0.92);
-    return group;
-  }
-
-  function createLasgun() {
-    const group = new THREE.Group();
-    const setShadow = (mesh) => {
-      mesh.castShadow = CONFIG.shadowEnabled;
-      mesh.receiveShadow = CONFIG.shadowEnabled;
-      return mesh;
-    };
-
-    const stockMaterial = new THREE.MeshLambertMaterial({ color: 0x4f3f30, flatShading: true });
-    const metalMaterial = new THREE.MeshStandardMaterial({
-      color: 0x8f8067,
-      roughness: 0.48,
-      metalness: 0.22,
-      flatShading: true,
-    });
-    const accentMaterial = new THREE.MeshStandardMaterial({
-      color: 0xb7a174,
-      roughness: 0.42,
-      metalness: 0.28,
-      flatShading: true,
-    });
-    const lensMaterial = new THREE.MeshStandardMaterial({
-      color: 0xbde8ff,
-      emissive: 0x3876a0,
-      emissiveIntensity: 0.28,
-      roughness: 0.2,
-      metalness: 0.14,
-      flatShading: true,
-    });
-
-    const stock = setShadow(
-      new THREE.Mesh(
-        new THREE.BoxGeometry(0.3, 1.08, 0.38),
-        stockMaterial
-      )
-    );
-    stock.position.set(-0.08, 0.44, 0);
-    stock.rotation.z = -0.24;
-    group.add(stock);
-
-    const pistolGrip = setShadow(new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.17, 0.16), stockMaterial));
-    pistolGrip.position.set(-0.34, 0.66, 0);
-    pistolGrip.rotation.z = 0.25;
-    group.add(pistolGrip);
-
-    const buttPad = setShadow(
-      new THREE.Mesh(
-        new THREE.BoxGeometry(0.34, 0.28, 0.28),
-        accentMaterial
-      )
-    );
-    buttPad.position.set(-0.16, -0.02, 0);
-    group.add(buttPad);
-
-    const body = setShadow(
-      new THREE.Mesh(
-        new THREE.BoxGeometry(0.38, 1.8, 0.34),
-        metalMaterial
-      )
-    );
-    body.position.set(0.03, 1.08, 0);
-    group.add(body);
-
-    const ventSpine = setShadow(
-      new THREE.Mesh(
-        new THREE.BoxGeometry(0.16, 1.22, 0.14),
-        accentMaterial
-      )
-    );
-    ventSpine.position.set(0.16, 1.42, 0);
-    group.add(ventSpine);
-
-    const barrel = setShadow(
-      new THREE.Mesh(
-        new THREE.CylinderGeometry(0.08, 0.086, 2.22, 10),
-        metalMaterial
-      )
-    );
-    barrel.position.set(0.04, 2.08, 0);
-    group.add(barrel);
-
-    const shroud = setShadow(
-      new THREE.Mesh(
-        new THREE.CylinderGeometry(0.13, 0.14, 1.44, 10),
-        accentMaterial
-      )
-    );
-    shroud.position.set(0.04, 2.42, 0);
-    group.add(shroud);
-
-    for (let i = 0; i < 4; i += 1) {
-      const ring = setShadow(
-        new THREE.Mesh(
-          new THREE.TorusGeometry(0.12, 0.012, 5, 14),
-          stockMaterial
-        )
-      );
-      ring.position.set(0.04, 1.92 + (i * 0.2), 0);
-      ring.rotation.x = Math.PI / 2;
-      group.add(ring);
-    }
-
-    const scopeTube = setShadow(
-      new THREE.Mesh(
-        new THREE.CylinderGeometry(0.06, 0.06, 0.88, 8),
-        metalMaterial
-      )
-    );
-    scopeTube.position.set(-0.08, 1.92, 0);
-    group.add(scopeTube);
-
-    const scopeLens = setShadow(
-      new THREE.Mesh(
-        new THREE.CylinderGeometry(0.076, 0.076, 0.08, 8),
-        lensMaterial
-      )
-    );
-    scopeLens.position.set(-0.08, 2.36, 0);
-    group.add(scopeLens);
-
-    const sideCell = setShadow(
-      new THREE.Mesh(
-        new THREE.BoxGeometry(0.19, 0.74, 0.2),
-        lensMaterial
-      )
-    );
-    sideCell.position.set(0.24, 1.02, 0);
-    group.add(sideCell);
-
-    const muzzleCowl = setShadow(
-      new THREE.Mesh(
-        new THREE.CylinderGeometry(0.14, 0.15, 0.3, 10),
-        metalMaterial
-      )
-    );
-    muzzleCowl.position.set(0.04, 3.1, 0);
-    group.add(muzzleCowl);
-
-    const muzzle = new THREE.Object3D();
-    muzzle.position.set(0.04, 3.28, 0);
-    group.add(muzzle);
-    group.userData.muzzle = muzzle;
-
-    group.scale.setScalar(0.9);
-    return group;
-  }
-
   return { createPlayer };
 }
 
@@ -707,17 +412,23 @@ function buildStowed(figure) {
   knife.position.set(-0.56, 1.12, 0.1);
   knife.rotation.set(0.12, 0, -0.14);
 
+  // Pistol nose-down in a hip holster, butt to the back.
   const maula = new THREE.Group();
-  maula.add(part(new THREE.BoxGeometry(0.17, 0.44, 0.27), leather, 0, 0, 0));
-  maula.add(part(new THREE.BoxGeometry(0.11, 0.24, 0.13), metal, 0, 0.3, -0.05));
-  maula.position.set(0.56, 1.16, 0.08);
-  maula.rotation.set(0.1, 0, 0.14);
+  const pistol = createMaulaPistol(true, { light: false });
+  pistol.rotation.z = Math.PI;
+  pistol.position.set(0.2, 0.42, 0);
+  const holster = new THREE.Group();
+  holster.rotation.y = Math.PI / 2;
+  holster.add(pistol, part(new THREE.BoxGeometry(0.26, 0.6, 0.23), leather, 0.02, -0.1, 0), part(new THREE.BoxGeometry(0.18, 0.3, 0.19), leather, 0, -0.5, 0));
+  maula.add(holster);
+  maula.position.set(0.62, 1.2, 0.02);
+  maula.rotation.set(0.1, 0, 0.1);
 
   const lasgun = new THREE.Group();
-  lasgun.add(part(new THREE.BoxGeometry(0.13, 1.7, 0.15), metal, 0, 0, 0));
-  lasgun.add(part(new THREE.BoxGeometry(0.17, 0.5, 0.2), leather, 0, -0.78, 0));
-  lasgun.add(part(new THREE.CylinderGeometry(0.045, 0.045, 0.5, 6), metal, 0, 1.05, 0));
-  lasgun.position.set(0.05, 2.45, -1.02); // outside the cloak
+  const longGun = createLasgun(true);
+  longGun.position.y = -1.25;
+  lasgun.add(longGun);
+  lasgun.position.set(0.05, 2.35, -1.02); // outside the cloak
   lasgun.rotation.set(-0.1, 0, 0.62);
 
   const stowed = { knife, maula, lasgun };

@@ -108,9 +108,9 @@ animate();
       const at = (x, y) => gun.localToWorld(new THREE.Vector3(x, y, 0));
       const hand = side => arms.arms[side].hand.getWorldPosition(new THREE.Vector3());
       let left = Infinity;
-      for (let y = 0.8; y <= 1.36; y += 0.01) left = Math.min(left, hand('left').distanceTo(at(-0.24, y)));
+      for (let y = 1.4; y <= 1.8; y += 0.01) left = Math.min(left, hand('left').distanceTo(at(-0.1, y)));
       const barrel = at(0, 1).sub(at(0, 0)).normalize();
-      return { right: hand('right').distanceTo(at(-0.34, 0.66)), left,
+      return { right: hand('right').distanceTo(at(-0.23, 0.68)), left,
         beamAngle: new THREE.Vector3(0, 1, 0).applyQuaternion(lasgunBeam.group.quaternion).angleTo(barrel) * 57.3 };
     });
     const dummy = () => solo.evaluate(() => { const d = window.__t.trainingDummy; return { x: d.group.position.x, z: d.group.position.z, health: d.health, dead: d.dead }; });
