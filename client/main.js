@@ -1,0 +1,430 @@
+// Entry point: builds the world in order, then runs the frame loop. Everything else is in the
+// other modules. Startup order matters here: the map is drawn from one shared random sequence.
+import * as THREE from "three";
+import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
+import { createAdminPanel } from "./admin.js";
+import { createSfxBank } from "./audio.js";
+import { updateCameraRig } from "./camera.js";
+import { createClimbing } from "./climbing.js";
+import {
+  buildRockInstances, generateCollisionBVH, getPlayerSurfaceType, raycastWorldCollision,
+  resolveRockCollisions,
+} from "./collision.js";
+import { CONFIG, DAY_NIGHT_KEYS, IS_MOBILE, MOON_RENDER_LAYER, PAGE_PARAMS } from "./config.js";
+import { updateDesertFX } from "./desert-fx.js";
+import { createFlight } from "./flight.js";
+import {
+  createDustSystem, createFootprints, createPostFX, createSandMaterial, createWormBody,
+  createWormMaterials, installAtmosphere,
+} from "./fx.js";
+import { refreshDeathFeedback, refreshHud } from "./hud.js";
+import { bindEvents, createMobileControlsShim, initMobileControlScheme } from "./input.js";
+import { createKnifeHitFX, updateKnifeCombat, updateKnifeHitFX } from "./knife.js";
+import {
+  createLasgunBeam, createLasgunRockFX, updateLasgunBeam, updateLasgunCombat, updateLasgunRockFX,
+} from "./lasgun.js";
+import { createMaulaDustFX, updateMaulaCombat, updateMaulaDustFX, updateMaulaProjectiles } from "./maula.js";
+import { updateMovement } from "./movement.js";
+import { initMultiplayer, tickMultiplayer } from "./multiplayer.js";
+import { emitNoiseImpulse, updateNoiseHotspots, updateNoiseSystem } from "./noise.js";
+import { createNpc, npcs, updateNpcs } from "./npcs.js";
+import { createPlayerModels } from "./player-model.js";
+import { createPortalSystem } from "./portal.js";
+import { createRaceHud } from "./race-hud.js";
+import { createSandstoneMaterial } from "./scenery.js";
+import { mulberry32, readStoredServerSeed } from "./seed.js";
+import {
+  createHoltzmanExplosion, createShieldVisual, updateHoltzmanDeath, updateHoltzmanExplosion,
+  updateShieldSystem, updateShieldVisual,
+} from "./shield.js";
+import {
+  createHoltzmanWarningSign, createMesaWeaponSign, createSpiceCarrySign, createWormWarningSign,
+} from "./signs.js";
+import { createSkyDome, createStarField, updateDayNight } from "./sky.js";
+import { placePlayerOnGround } from "./spawn.js";
+import {
+  cancelHarvest, createSpiceDepot, createSpiceObjective, updateDroppedSpice, updatePlumeEvent,
+  updateSpiceObjective,
+} from "./spice.js";
+import { keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";
+import { createTrainingDummy, updateShieldedDummy, updateTrainingDummy } from "./targets.js";
+import {
+  createTerrain, sampleGroundHeight, samplePlayerGroundHeight, updateTerrainTiles,
+} from "./terrain.js";
+import { createThumper, updateThumper } from "./thumper.js";
+import { createWormHazard, updateWormBreach } from "./worm-breach.js";
+import { updateWormRide } from "./worm-ride.js";
+import { updateWormActor, updateWormUiTimers } from "./worm.js";
+
+if (location.protocol === "file:") {
+  console.warn("Run npm start and open http://localhost:3001 to play.");
+}
+
+export const MAX_SUN_INTENSITY = DAY_NIGHT_KEYS.reduce(
+  (max, key) => Math.max(max, key.sunIntensity),
+  0
+);
+
+export const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x5ab4e8);
+scene.fog = new THREE.Fog(0xdcc6a0, 30, 660);
+// Shared haze and sun rim for every material; must exist before the first render.
+export const atmosphere = installAtmosphere();
+
+const StaticCollisionGroup = new THREE.Group();
+StaticCollisionGroup.name = "StaticCollisionGroup";
+scene.add(StaticCollisionGroup);
+
+export const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 900);
+export const CAMERA_BASE_FOV = camera.fov;
+camera.rotation.order = "YXZ";
+camera.rotation.x = CONFIG.cameraPitchDown;
+
+export let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+} catch (error) {
+  document.body.classList.remove("spice-booting");
+  ui.overlayBody.textContent = "Spice Jam needs WebGL 2 to draw the desert.";
+  ui.overlayHint.textContent = "Enable hardware acceleration or try another browser, then reload.";
+  ui.overlayCta.style.display = "none";
+  throw error;
+}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = CONFIG.shadowEnabled;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.setClearColor(scene.background, 1);
+document.body.appendChild(renderer.domElement);
+
+// Final colour pass (glow, grade, tone map). Phones and ?post=0 render directly.
+export let postFX = null;
+function renderFrame() {
+  if (postFX) {
+    try {
+      postFX.render(scene, camera, performance.now() / 1000);
+      return;
+    } catch (error) {
+      console.warn("Post-processing disabled:", error);
+      postFX = null;
+      renderer.setRenderTarget(null);
+    }
+  }
+  renderer.render(scene, camera);
+}
+export const controls = IS_MOBILE
+  ? createMobileControlsShim()
+  : new PointerLockControls(camera, document.body);
+camera.layers.enable(MOON_RENDER_LAYER);
+scene.add(camera);
+
+export const hemiLight = new THREE.HemisphereLight(0xa0d8f8, 0xc49060, 0.6);
+scene.add(hemiLight);
+// Low-frequency fill so silhouettes don't collapse to black during dusk/night.
+export const fillLight = new THREE.AmbientLight(0x8aa0c8, 0.1);
+scene.add(fillLight);
+
+export const sun = new THREE.DirectionalLight(0xfff4cc, 1.4);
+sun.position.set(130, 120, 40);
+sun.castShadow = CONFIG.shadowEnabled;
+sun.shadow.mapSize.set(CONFIG.shadowMapSize, CONFIG.shadowMapSize);
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 420;
+sun.shadow.camera.left = -110;
+sun.shadow.camera.right = 110;
+sun.shadow.camera.top = 110;
+sun.shadow.camera.bottom = -110;
+sun.shadow.bias = -0.0006;
+sun.shadow.normalBias = 0.6;
+scene.add(sun);
+scene.add(sun.target);
+
+export const moonLight = new THREE.DirectionalLight(0xb8c9ea, 0);
+moonLight.castShadow = false;
+scene.add(moonLight);
+scene.add(moonLight.target);
+
+export const moonSurfaceLight = new THREE.DirectionalLight(0xfff1cf, 3.2);
+moonSurfaceLight.castShadow = false;
+moonSurfaceLight.layers.set(MOON_RENDER_LAYER);
+scene.add(moonSurfaceLight);
+scene.add(moonSurfaceLight.target);
+
+export const moonSurfaceFill = new THREE.HemisphereLight(0xdfe8ff, 0x4c3f35, 0.85);
+moonSurfaceFill.layers.set(MOON_RENDER_LAYER);
+scene.add(moonSurfaceFill);
+
+export const skyDome = createSkyDome();
+export const stars = createStarField();
+
+export const { createPlayer } = createPlayerModels({ CONFIG, scene, createShieldVisual });
+export const player = createPlayer();
+export const audioState = {
+  enabled: false,
+  footstepTimer: 0,
+};
+export const sfx = createSfxBank();
+
+export const queryParams = new URLSearchParams(window.location.search);
+const _urlSeed = queryParams.get("seed");
+const DEFAULT_MAP_SEED = 0x758d98;
+
+const storedServerSeed = readStoredServerSeed();
+export const MAP_SEED = _urlSeed
+  ? (parseInt(_urlSeed, 16) >>> 0)
+  : (storedServerSeed ?? DEFAULT_MAP_SEED);
+export const rng = mulberry32(MAP_SEED);
+export const portalInboundParams = queryParams;
+
+export const { duneLayers: DUNE_LAYERS, rockPatches: ROCK_PATCHES } = GameWorld.createTerrain(MAP_SEED, rng);
+
+export const mobileInput = {
+  moveX: 0,
+  moveY: 0,
+  magnitude: 0,
+  lookYaw: camera.rotation.y,
+  lookPitch: camera.rotation.x,
+  active: false,
+};
+
+const frameTimer = new THREE.Timer();
+frameTimer.connect(document);
+export const climbing = createClimbing();
+export let offlineTeam = PAGE_PARAMS.get("team"); // the admin panel can change this in solo play
+export const rockMaterial = createSandstoneMaterial({ seed: MAP_SEED, drift: 0.25 });
+
+ui.hudSeed.textContent = `Seed: ${MAP_SEED.toString(16).toUpperCase().padStart(6, "0")}`;
+export const sandMaterial = createSandMaterial({ detail: IS_MOBILE ? 0 : 1 });
+
+createTerrain();
+  const { visualGroup: rockMesh, collisionMesh: rockCollisionMesh, monuments: rockMonuments } = buildRockInstances();
+  StaticCollisionGroup.add(rockMesh);
+  export const worldCollisionMesh = generateCollisionBVH(rockCollisionMesh);
+export const wormMaterials = createWormMaterials();
+export const wormHazard = createWormHazard();
+export const dustFX = createDustSystem(scene, { capacity: IS_MOBILE ? 900 : 2600 });
+export const wormBody = createWormBody(scene, {
+  materials: wormMaterials,
+  groundHeight: sampleGroundHeight,
+  shadows: CONFIG.shadowEnabled,
+  segments: IS_MOBILE ? 14 : 20,
+});
+export const breachStyle = { kind: "rise", dirX: 1, dirZ: 0, lean: 0 };
+// Raptor Scout ornithopters (flight.js). Declared here because animate() reads it.
+export const flight = createFlight({
+  scene, camera, player,
+  pads: GameWorld.RAPTOR_PADS,
+  shadows: CONFIG.shadowEnabled,
+  groundAt: (x, z) => sampleGroundHeight(x, z),
+  raycast: (origin, direction, maxDistance) => raycastWorldCollision(origin, direction, maxDistance),
+  pushOut: (delta, velocity) => resolveRockCollisions(delta, velocity),
+  worldHalf: (CONFIG.worldSize * 0.5) - 12,
+  airborneHeight: GameWorld.RAPTOR_AIRBORNE_HEIGHT,
+  online: () => mp.connected,
+  localId: () => mp.socket?.id,
+  emit: (event, data) => mp.emit(event, data),
+  remotePlayers,
+  blocked: () => isPlayerDown() || wormRide.active || climbing.state.mode !== "none",
+  carrying: () => state.spiceCarry > 0,
+  onBoard: () => { cancelHarvest(); state.shieldActive = false; climbing.reset(); },
+});
+function isPlayerDown() {
+  return state.wormPhase === "devour" || state.wormPhase === "recover" || state.holtzmanDeathTimer > 0 || state.pvpDead;
+}
+// The pilot's frame: flight replaces walking, and wings are loud but leave no footprints.
+function updateFlight(delta) {
+  if (isPlayerDown()) { flight.forceExit(); return; }
+  const key = (code) => (keyState[code] ? 1 : 0);
+  const result = flight.fly(delta, {
+    active: controls.isLocked && !state.paused,
+    forward: THREE.MathUtils.clamp(key("KeyW") - key("KeyS") + (IS_MOBILE ? mobileInput.moveY : 0), -1, 1),
+    turn: THREE.MathUtils.clamp(key("KeyA") - key("KeyD") - (IS_MOBILE ? mobileInput.moveX : 0), -1, 1),
+    climb: key("Space") - ((keyState.Control || keyState.ControlLeft || keyState.ControlRight || keyState.KeyC) ? 1 : 0),
+    jet: Boolean(keyState.Shift || keyState.ShiftLeft || keyState.ShiftRight),
+  });
+  state.surfaceType = result.airborne ? "air" : getPlayerSurfaceType(player.position.y, 0);
+  updateNoiseSystem(delta, { horizSpeed: 0, crouchActive: false, runActive: false });
+  if (result.noise > 0) emitNoiseImpulse(result.noise);
+}
+// Reins: two ropes from the rider's hand to hooks set in the worm ahead of them.
+export const rideReins = (() => {
+  const ropeMaterial = new THREE.MeshStandardMaterial({ color: 0x3a2c1e, roughness: 0.95 });
+  const hookMaterial = new THREE.MeshStandardMaterial({ color: 0x8d8674, roughness: 0.45, metalness: 0.7 });
+  const ropeGeometry = new THREE.CylinderGeometry(0.07, 0.07, 1, 6);
+  const hookGeometry = new THREE.ConeGeometry(0.22, 0.9, 6);
+  const ropes = [];
+  const hooks = [];
+  for (let i = 0; i < 2; i += 1) {
+    const rope = new THREE.Mesh(ropeGeometry, ropeMaterial);
+    const hook = new THREE.Mesh(hookGeometry, hookMaterial);
+    rope.visible = false;
+    hook.visible = false;
+    rope.frustumCulled = false;
+    scene.add(rope, hook);
+    ropes.push(rope);
+    hooks.push(hook);
+  }
+  return { ropes, hooks, hand: new THREE.Vector3(), anchor: new THREE.Vector3(), span: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), figure: null, pose: 0 };
+})();
+export const footprints = createFootprints(scene, { capacity: IS_MOBILE ? 90 : 180 });
+
+dustFX.setViewport(window.innerHeight, CAMERA_BASE_FOV);
+if (!IS_MOBILE && queryParams.get("post") !== "0"
+    && (renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float"))) {
+  try {
+    // High-density screens need less multisampling for the same edge quality.
+    postFX = createPostFX(renderer, { samples: window.devicePixelRatio > 1.5 ? 2 : 4 });
+  } catch (error) {
+    console.warn("Post-processing unavailable:", error);
+  }
+}
+export const thumper = createThumper();
+export const spiceObjective = createSpiceObjective();
+export const updateRaceHud = createRaceHud(scene);
+// One bank per team base (rock patches 0 and 1). Offline play uses the first.
+export const spiceDepots = { fremen: createSpiceDepot(ROCK_PATCHES[0]), harkonnen: createSpiceDepot(ROCK_PATCHES[1]) };
+export const spiceDepot = spiceDepots.fremen;
+export function homeDepot() {
+  return (mp.connected && spiceDepots[mp.team]) || spiceDepot;
+}
+export const portalSystem = createPortalSystem();
+export const trainingDummy = createTrainingDummy();
+export const shieldedDummies = [
+  createTrainingDummy({ offsetX: -16, offsetZ: 3, hasShield: true }),
+  createTrainingDummy({ offsetX: -25, offsetZ: 0, hasShield: true }),
+  createTrainingDummy({ offsetX: -50, offsetZ: 0, hasShield: true }),
+  createTrainingDummy({ offsetX: -80, offsetZ: 0, hasShield: true }),
+  createTrainingDummy({ offsetX: -110, offsetZ: 0, hasShield: true }),
+  createTrainingDummy({ offsetX: -150, offsetZ: 0, hasShield: true }),
+  createTrainingDummy({ offsetX: -200, offsetZ: 0, hasShield: true }),
+  createTrainingDummy({ offsetX: -250, offsetZ: 0, hasShield: true }),
+];
+
+const mesaWeaponSign = createMesaWeaponSign();
+const holtzmanWarningSign = createHoltzmanWarningSign();
+const wormWarningSign = createWormWarningSign();
+const spiceCarrySign = createSpiceCarrySign();
+export const lasgunBeam = createLasgunBeam();
+export const holtzmanExplosion = createHoltzmanExplosion();
+export const lasgunRockFX = createLasgunRockFX();
+export const maulaDustFX = createMaulaDustFX();
+export const knifeHitFX = createKnifeHitFX();
+placePlayerOnGround();
+portalSystem.applyInitialSpawn();
+const mesaNpcSpawns = [
+  {
+    dx: 48, dz: 18, shielded: false,
+    patrol: { type: "line", dirX: 1, dirZ: 0, range: 11, speed: 0.9 },
+  },   // near lateral patrol
+  {
+    dx: -56, dz: 26, shielded: false,
+    patrol: { type: "line", dirX: 0, dirZ: 1, range: 9, speed: 1.05 },
+  },  // near forward/back patrol
+  { dx: 74, dz: -14, shielded: false },  // mid
+  { dx: -70, dz: 54, shielded: true },   // mid shielded (visible side)
+  {
+    dx: 102, dz: 42, shielded: false,
+    patrol: { type: "circle", radius: 10, speed: 0.55 },
+  },  // farther circular patrol
+  { dx: 26, dz: 88, shielded: true },    // farther shielded (in front arc)
+];
+for (const spawn of mesaNpcSpawns) {
+  npcs.push(
+    createNpc(
+      CONFIG.playerStart.x + spawn.dx,
+      CONFIG.playerStart.z + spawn.dz,
+      { hasShield: spawn.shielded, patrol: spawn.patrol }
+    )
+  );
+}
+await initMobileControlScheme().catch((error) => {
+  console.warn("[mobile] Control init failed", error);
+});
+bindEvents();
+updateDayNight(0);
+refreshHud();
+renderer.render(scene, camera);
+frameTimer.reset();
+// Admin panel (admin.js): solo-play test switches.
+const adminPanel = createAdminPanel({
+  available: () => !mp.connected,
+  team: () => (offlineTeam === "harkonnen" ? "harkonnen" : "fremen"),
+  setTeam: (team) => { offlineTeam = team; climbing.reset(); },
+  teleport: (x, z, yaw) => {
+    player.position.set(x, samplePlayerGroundHeight(x, z) + CONFIG.playerStandHeight, z);
+    player.userData.velocity.set(0, 0, 0);
+    camera.rotation.y = yaw;
+    state.spawnProtectionTimer = 0;
+    climbing.reset();
+  },
+  bases: [
+    { label: "Fremen", x: ROCK_PATCHES[0].x, z: ROCK_PATCHES[0].z },
+    { label: "Harkonnen", x: ROCK_PATCHES[1].x, z: ROCK_PATCHES[1].z },
+  ],
+  monuments: rockMonuments,
+  setDayTime: (value) => { state.adminDayTime = value; },
+  callWorm: () => {
+    const p = player.position;
+    worm.state = "retreat";
+    worm.retreatTime = 0;
+    worm.position.set(p.x + 22, 0, p.z - 8);
+    worm.velocity.set(6, 0, -6);
+    worm.targetHotspot = new THREE.Vector3(p.x + 900, 0, p.z - 900);
+  },
+  restore: () => { state.playerHealth = CONFIG.playerMaxHealth; climbing.state.energy = 1; },
+});
+setInterval(adminPanel.refresh, 1500); // hides itself once a server connection is made
+
+animate();
+initMultiplayer();
+
+function animate() {
+  requestAnimationFrame(animate);
+  frameTimer.update();
+  const delta = Math.min(frameTimer.getDelta(), 0.05);
+  // Offline pause (Esc/alt-tab after starting) freezes the world; the shared online world never pauses.
+  if (state.paused && state.hasPlayed && !mp.connected) {
+    updateCameraRig(delta);
+    refreshHud();
+    renderFrame();
+    return;
+  }
+  updateDayNight(delta);
+  updateWormUiTimers(delta);
+  updateShieldSystem(delta);
+  if (flight.piloting) updateFlight(delta);
+  else if (!updateWormRide(delta)) updateMovement(delta);
+  flight.update(delta, { interact: keyState.KeyE && !state.paused && controls.isLocked });
+  updateKnifeCombat(delta);
+  updateMaulaCombat(delta);
+  updateMaulaProjectiles(delta);
+  updateLasgunCombat(delta);
+  updateShieldVisual(delta);
+  updateThumper(delta);
+  updateTrainingDummy(delta);
+  for (const sd of shieldedDummies) updateShieldedDummy(delta, sd);
+  updateLasgunBeam(delta);
+  updateLasgunRockFX(delta);
+  updateMaulaDustFX(delta);
+  updateKnifeHitFX(delta);
+  updateHoltzmanExplosion(delta);
+  updateHoltzmanDeath(delta);
+  updateNoiseHotspots(delta);
+  if (!mp.connected) updateWormActor(delta);
+  updateWormBreach(delta);
+  updateDesertFX(delta);
+  updateTerrainTiles(camera.position.x, camera.position.z, 1);
+  updateSpiceObjective(delta);
+  portalSystem.update(delta);
+  updatePlumeEvent(delta);
+  updateDroppedSpice(delta);
+  updateNpcs(delta);
+  tickMultiplayer(delta);
+  updateCameraRig(delta);
+  refreshHud();
+  refreshDeathFeedback();
+  renderFrame();
+}

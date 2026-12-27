@@ -23,10 +23,9 @@ const path = require('node:path');
    tab.on('response',r=>{if(r.status()>=400)badResponses.push({url:r.url(),status:r.status()})});
   }
   monitor(page);
-  await page.route(base+'/**',async route=>{
-   if(route.request().resourceType()!=='document')return route.continue();
+  await page.route(base+'/client/main.js',async route=>{
    const response=await route.fetch();let body=await response.text();
-   body=body.replace('    animate();','    window.__review={state,mp,player,controls,spiceObjective,camera,homeDepot,renderer,THREE};\n    animate();');
+   assert.ok(body.includes('\nanimate();\n'),'startup hook');body=body.replace('\nanimate();\n','\nwindow.__review={state,mp,player,controls,spiceObjective,camera,homeDepot,renderer,THREE};\nanimate();\n');
    await route.fulfill({response,body});
   });
   await page.goto(base+'/?seed=abcdef',{waitUntil:'networkidle'});

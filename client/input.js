@@ -1,0 +1,281 @@
+// Keyboard, mouse and touch input, and the start overlay.
+import * as THREE from "three";
+import { enableAudio } from "./audio.js";
+import { CONFIG, DEFAULT_OVERLAY_COPY, IS_MOBILE } from "./config.js";
+import { equipWeapon, tryPrimaryAttack } from "./knife.js";
+import {
+  CAMERA_BASE_FOV, camera, controls, dustFX, mobileInput, player, portalSystem, postFX, renderer, sfx,
+  spiceObjective,
+} from "./main.js";
+import { resetHoltzmanFuse, toggleShieldVisual } from "./shield.js";
+import { keyState, mp, state, ui, wormRide } from "./state.js";
+import { tryDeployThumper } from "./thumper.js";
+
+export function createMobileControlsShim() {
+  const emitter = new EventTarget();
+  return {
+    isLocked: false,
+    lock() {
+      if (this.isLocked) return;
+      this.isLocked = true;
+      emitter.dispatchEvent(new Event("lock"));
+    },
+    unlock() {
+      if (!this.isLocked) return;
+      this.isLocked = false;
+      emitter.dispatchEvent(new Event("unlock"));
+    },
+    addEventListener(type, listener) {
+      emitter.addEventListener(type, listener);
+    },
+    removeEventListener(type, listener) {
+      emitter.removeEventListener(type, listener);
+    },
+  };
+}
+
+export function syncMobileLookFromCamera() {
+  if (!IS_MOBILE) return;
+  camera.rotation.order = "YXZ";
+  mobileInput.lookYaw = camera.rotation.y;
+  mobileInput.lookPitch = THREE.MathUtils.clamp(camera.rotation.x, -1.18, 0.58);
+}
+
+function setMobileMoveInput(x, y) {
+  if (!IS_MOBILE) return;
+  const nx = THREE.MathUtils.clamp(x, -1, 1);
+  const ny = THREE.MathUtils.clamp(y, -1, 1);
+  mobileInput.moveX = nx;
+  mobileInput.moveY = ny;
+  mobileInput.magnitude = THREE.MathUtils.clamp(Math.hypot(nx, ny), 0, 1);
+  mobileInput.active = mobileInput.magnitude > 0.001;
+}
+
+function clearMobileMoveInput() {
+  if (!IS_MOBILE) return;
+  mobileInput.moveX = 0;
+  mobileInput.moveY = 0;
+  mobileInput.magnitude = 0;
+  mobileInput.active = false;
+}
+
+function applyMobileLookDelta(dx, dy) {
+  if (!IS_MOBILE || !controls.isLocked || state.paused) return;
+  const yawSensitivity = 0.0042;
+  const pitchSensitivity = 0.0035;
+  mobileInput.lookYaw -= dx * yawSensitivity;
+  mobileInput.lookPitch = THREE.MathUtils.clamp(
+    mobileInput.lookPitch - (dy * pitchSensitivity),
+    -1.18,
+    0.58
+  );
+  camera.rotation.order = "YXZ";
+  camera.rotation.y = mobileInput.lookYaw;
+  camera.rotation.x = mobileInput.lookPitch;
+}
+
+function setJumpHeld(held) {
+  keyState.Space = held;
+}
+
+function queueJump() {
+  if (state.paused || !controls.isLocked) return;
+  if (wormRide.active) {
+    wormRide.leapQueued = true;
+    return;
+  }
+  player.userData.jumpBuffer = CONFIG.playerJumpBuffer;
+}
+
+function endPrimaryAttack() {
+  state.lasgunFiring = false;
+  sfx.lasgunHum.stop();
+  resetHoltzmanFuse();
+}
+
+function startPrimaryAttack() {
+  enableAudio();
+  return tryPrimaryAttack();
+}
+
+function setInteractPressed(pressed) {
+  if (pressed && !wormRide.active) wormRide.mountBuffer = 0.35;
+  keyState.KeyE = Boolean(pressed);
+}
+
+export async function initMobileControlScheme() {
+  if (!IS_MOBILE) return;
+  syncMobileLookFromCamera();
+  const { initMobileControls } = await import("./mobile-controls.js");
+  initMobileControls({
+    controls,
+    onMove: setMobileMoveInput,
+    onLookDelta: applyMobileLookDelta,
+    onJump: queueJump,
+    onJumpHold: setJumpHeld,
+    onPrimaryStart: startPrimaryAttack,
+    onPrimaryEnd: endPrimaryAttack,
+    onInteractChange: setInteractPressed,
+    onEquipWeapon: (weapon) => {
+      enableAudio();
+      equipWeapon(weapon);
+    },
+    onToggleShield: () => {
+      enableAudio();
+      toggleShieldVisual();
+    },
+    onDeployThumper: () => {
+      enableAudio();
+      tryDeployThumper();
+    },
+  });
+}
+
+export function bindEvents() {
+  window.addEventListener("resize", onWindowResize);
+
+  document.addEventListener("keydown", (event) => {
+    enableAudio();
+    keyState.Shift = event.shiftKey;
+    keyState.Control = event.ctrlKey;
+
+    if (event.code === "Space") {
+      event.preventDefault();
+      if (!event.repeat) queueJump();
+    }
+
+    if (event.code === "KeyE" && !event.repeat) setInteractPressed(true);
+    if (event.code in keyState) {
+      keyState[event.code] = true;
+    }
+
+    if (event.code === "KeyQ" && !event.repeat) {
+      tryDeployThumper();
+    }
+    if (event.code === "Digit1" && !event.repeat) {
+      equipWeapon("knife");
+    }
+    if (event.code === "Digit2" && !event.repeat) {
+      equipWeapon("maula");
+    }
+    if (event.code === "Digit3" && !event.repeat) {
+      equipWeapon("lasgun");
+    }
+    if (event.code === "KeyF" && !event.repeat) {
+      toggleShieldVisual();
+    }
+    if (event.code === "KeyH" && !event.repeat) {
+      state.holstered = !state.holstered;
+    }
+  });
+
+  document.addEventListener("keyup", (event) => {
+    keyState.Shift = event.shiftKey;
+    keyState.Control = event.ctrlKey;
+
+    if (event.code in keyState) {
+      keyState[event.code] = false;
+    }
+  });
+
+  if (!IS_MOBILE) {
+    document.addEventListener("pointerdown", (event) => {
+      enableAudio();
+      if (event.button !== 0) return;
+      tryPrimaryAttack();
+    });
+
+    document.addEventListener("pointerup", (event) => {
+      if (event.button !== 0) return;
+      endPrimaryAttack();
+    });
+  }
+
+  const startFromOverlay = (event) => {
+    event?.preventDefault?.();
+    enableAudio();
+    controls.lock();
+  };
+
+  if (IS_MOBILE) {
+    ui.overlay.addEventListener("pointerup", startFromOverlay);
+  } else {
+    ui.overlay.addEventListener("click", startFromOverlay);
+  }
+
+  ui.resumeHint.addEventListener("click", () => {
+    controls.lock();
+  });
+
+  // After the first start, clicking anywhere on the game view resumes, not just the hint.
+  renderer.domElement.addEventListener("click", () => {
+    if (state.hasPlayed && !controls.isLocked) controls.lock();
+  });
+
+  ui.devHudToggle.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setDevHudCollapsed(!ui.devHud.classList.contains("collapsed"));
+  });
+
+  controls.addEventListener("lock", () => {
+    state.paused = false;
+    state.hasPlayed = true;
+    ui.overlay.classList.add("hidden");
+    ui.resumeHint.classList.remove("visible");
+    // Fire deferred initial plume event on first entry
+    if (!mp.connected) spiceObjective.fireInitialPlumeEvent();
+  });
+
+  controls.addEventListener("unlock", () => {
+    if (!mp.connected) state.paused = true;
+    ui.resumeHint.textContent = (mp.connected ? "MATCH LIVE" : "PAUSED") + (IS_MOBILE ? " · TAP TO RESUME" : " · CLICK TO RESUME");
+    clearMovementInput();
+    ui.resumeHint.classList.add("visible");
+  });
+
+  const portalBody = portalSystem.hasInboundPortal
+    ? "You arrived through a portal from another game. Step into the return portal to go back, or find the Vibe Jam portal to continue."
+    : DEFAULT_OVERLAY_COPY.body;
+  setOverlay(
+    "Spice Jam",
+    portalBody,
+    DEFAULT_OVERLAY_COPY.hint,
+    DEFAULT_OVERLAY_COPY.cta
+  );
+  ui.resumeHint.textContent = IS_MOBILE ? "PAUSED · TAP ANYWHERE TO RESUME" : "PAUSED · CLICK ANYWHERE TO RESUME";
+  setDevHudCollapsed(true);
+}
+
+function clearMovementInput() {
+  wormRide.mountBuffer = 0;
+  wormRide.leapQueued = false;
+  for (const code of Object.keys(keyState)) {
+    keyState[code] = false;
+  }
+  clearMobileMoveInput();
+  endPrimaryAttack();
+  player.userData.jumpBuffer = 0;
+}
+
+function setOverlay(title, body, hint, cta) {
+  ui.overlayTitle.textContent = title;
+  ui.overlayBody.textContent = body;
+  ui.overlayHint.textContent = hint;
+  ui.overlayCta.textContent = cta;
+  document.body.classList.remove("spice-booting");
+}
+
+function setDevHudCollapsed(collapsed) {
+  ui.devHud.classList.toggle("collapsed", collapsed);
+  ui.devHudToggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+}
+
+function onWindowResize() {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  postFX?.setSize();
+  dustFX.setViewport(window.innerHeight, CAMERA_BASE_FOV);
+}

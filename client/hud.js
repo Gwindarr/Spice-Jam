@@ -1,0 +1,237 @@
+// On-screen meters, prompts and death feedback.
+import * as THREE from "three";
+import { CONFIG, IS_MOBILE } from "./config.js";
+import { camera, climbing, homeDepot, player, spiceObjective, thumper, updateRaceHud } from "./main.js";
+import { getClimbStyle } from "./movement.js";
+import { getSynchronizedWorldTimeSeconds } from "./multiplayer.js";
+import { getShieldHotspotStrength, isShieldOperational } from "./shield.js";
+import { formatCycleTime } from "./sky.js";
+import { keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";
+import { ridingTowardRock } from "./worm-ride.js";
+import { getDisplayedWormPhase, getDisplayedWormTimer, wormProximity } from "./worm.js";
+
+export function pushKillFeedMessage(message) {
+  if (!ui.killFeed || !message) return;
+  const row = document.createElement("div");
+  row.className = "kill-feed-item";
+  row.textContent = message;
+  ui.killFeed.appendChild(row);
+  while (ui.killFeed.children.length > 4) {
+    ui.killFeed.removeChild(ui.killFeed.firstElementChild);
+  }
+  setTimeout(() => row.classList.add("fade"), 3600);
+  setTimeout(() => row.remove(), 3920);
+}
+
+export function refreshHud() {
+  // Tick hit marker — set to 0.18 by triggerHitFeedback, decays each frame
+  if (state.hitMarkerTimer > 0) {
+    state.hitMarkerTimer = Math.max(0, state.hitMarkerTimer - 0.016);
+    ui.hitMarker.style.opacity = state.hitMarkerTimer > 0 ? "1" : "0";
+  } else if (ui.hitMarker.style.opacity !== "0") {
+    ui.hitMarker.style.opacity = "0";
+  }
+
+  const horizontalSpeed = Math.hypot(player.userData.velocity.x, player.userData.velocity.z);
+  const shiftActive = keyState.Shift || keyState.ShiftLeft || keyState.ShiftRight;
+  const controlActive = keyState.Control || keyState.ControlLeft || keyState.ControlRight;
+  const crouchActive = keyState.KeyC || controlActive;
+  const runActive = shiftActive && !crouchActive;
+  const moveMode = crouchActive ? "Crouch" : runActive ? "Run" : "Walk";
+  const shieldChargePercent = Math.round(state.shieldCharge * 100);
+  const shieldMeter = getShieldHotspotStrength(
+    state.surfaceType,
+    state.noiseLevel,
+    state.signLevel,
+    isShieldOperational()
+  );
+  const thumperStrength = thumper.active
+    ? THREE.MathUtils.lerp(CONFIG.thumperAmbientStrength, CONFIG.thumperPulseStrength, thumper.signal)
+    : 0;
+  const wormPhase = getDisplayedWormPhase();
+  const strikeDistance = Math.hypot(player.position.x - state.wormTarget.x, player.position.z - state.wormTarget.z);
+  const wormMeter = wormPhase !== "idle"
+    ? wormProximity()
+    : Math.max(state.signLevel, worm.noisePressure * wormProximity(worm.targetHotspot || worm.position), thumperStrength, shieldMeter);
+  const harvestProgress = state.harvestNode
+    ? Math.round(THREE.MathUtils.clamp(state.harvestTimer / CONFIG.spiceHarvestDuration, 0, 1) * 100)
+    : 0;
+  updateRaceHud({
+    race: mp.connected && mp.race, team: mp.team, player, camera, state,
+    nodes: spiceObjective.nodes, depot: homeDepot(), now: getSynchronizedWorldTimeSeconds(),
+    riding: wormRide.active, progress: harvestProgress,
+  });
+  const maulaReloadProgress = Math.round(
+    (1 - (state.maulaReloadTimer / CONFIG.maulaReloadDuration)) * 100
+  );
+
+  ui.hudDay.textContent = `Time ${formatCycleTime(state.dayTime)}`;
+  ui.hudPhase.textContent = `Phase: ${state.cyclePhaseName}`;
+  ui.hudSpeed.textContent = `Spd ${horizontalSpeed.toFixed(1)} ${moveMode}`;
+  ui.hudPos.textContent = `Pos: (${player.position.x.toFixed(1)}, ${player.position.z.toFixed(1)})`;
+  ui.hudSurface.textContent = `Surf ${state.surfaceType === "rock" ? "Rock" : state.surfaceType === "air" ? "Air" : "Sand"}`;
+  ui.hudCargo.textContent = `Spice ${state.spiceCarry}/${CONFIG.spiceMaxCarry}`;
+  ui.hudScore.textContent = getScoreLabel();
+  const activePlume = spiceObjective.nodes.find(n => n.type === "plume" && n.active);
+  ui.hudPlume.textContent = activePlume
+    ? `Plume (${activePlume.x.toFixed(0)}, ${activePlume.z.toFixed(0)}) ${activePlume.remaining}/${activePlume.totalYield}`
+    : "Plume —";
+  if (state.equippedWeapon === "maula") {
+    const maulaTotal = state.maulaReserveAmmo + (state.maulaLoaded ? 1 : 0);
+    if (state.maulaReloadTimer > 0) {
+      ui.hudWeapon.textContent = `Darts — loading...`;
+    } else if (maulaTotal === 0) {
+      ui.hudWeapon.textContent = `Darts — empty`;
+    } else {
+      ui.hudWeapon.textContent = `Darts ${maulaTotal}/${CONFIG.maulaMaxDarts}`;
+    }
+  } else if (state.equippedWeapon === "lasgun") {
+    ui.hudWeapon.textContent = "Lasgun";
+  } else {
+    ui.hudWeapon.textContent = "Knife";
+  }
+  ui.hudCargo.classList.toggle("active", state.spiceCarry > 0);
+  ui.hudCargo.classList.toggle("harvesting", Boolean(state.harvestNode));
+  const noiseHue = Math.round(170 - state.noiseLevel * 170);
+  const signHue = Math.round(42 - state.signLevel * 42);
+  const wormHue = Math.round(58 - wormMeter * 58);
+  const hpFraction = state.playerHealth / CONFIG.playerMaxHealth;
+  const hpHue = Math.round(hpFraction * 120);
+  ui.hudHealthValue.textContent = `${Math.round(hpFraction * 100)}%`;
+  ui.healthFill.style.width = `${(hpFraction * 100).toFixed(1)}%`;
+  ui.healthFill.style.backgroundColor = `hsl(${hpHue}, 85%, 42%)`;
+  ui.hudShieldValue.textContent = `${shieldChargePercent}%`;
+  ui.shieldFill.style.width = `${shieldChargePercent}%`;
+  ui.shieldFill.style.backgroundColor = `hsl(${Math.round(182 + (shieldChargePercent * 0.28))}, 82%, 60%)`;
+  ui.hudWormValue.textContent = `${Math.round(wormMeter * 100)}%`;
+  ui.hudWormFillPlayer.style.width = `${(wormMeter * 100).toFixed(1)}%`;
+  ui.hudWormFillPlayer.style.backgroundColor = `hsl(${wormHue}, 92%, 52%)`;
+  if (state.maulaReloadTimer > 0) {
+    ui.hudMaulaReloadMeter.style.display = "";
+    ui.hudMaulaReloadValue.textContent = `${maulaReloadProgress}%`;
+    ui.hudMaulaReloadFill.style.width = `${maulaReloadProgress}%`;
+    ui.hudMaulaReloadFill.style.backgroundColor = "#d9b574";
+  } else {
+    ui.hudMaulaReloadMeter.style.display = "none";
+  }
+  ui.hudContextMeter.style.display = "none";
+  if (state.harvestNode) {
+    ui.hudContextMeter.style.display = "";
+    ui.hudContextLabel.textContent = "Spc";
+    ui.hudContextValue.textContent = `${harvestProgress}%`;
+    ui.hudContextFill.style.width = `${harvestProgress}%`;
+    ui.hudContextFill.style.backgroundColor = "#f0c860";
+  } else if (climbing.state.energy < 0.995) {
+    const climbPct = Math.round(climbing.state.energy * 100);
+    ui.hudContextMeter.style.display = "";
+    ui.hudContextLabel.textContent = getClimbStyle() === "belt" ? "Lift" : "Grip";
+    ui.hudContextValue.textContent = `${climbPct}%`;
+    ui.hudContextFill.style.width = `${climbPct}%`;
+    ui.hudContextFill.style.backgroundColor = climbPct < 25 ? "#e0683c" : "#8fc7a0";
+  } else if (state.equippedWeapon === "lasgun") {
+    const lasgunPct = Math.round(state.lasgunCharge * 100);
+    const lasHue = Math.round(state.lasgunCharge * 190);
+    ui.hudContextMeter.style.display = "";
+    ui.hudContextLabel.textContent = "Las";
+    ui.hudContextValue.textContent = `${lasgunPct}%`;
+    ui.hudContextFill.style.width = `${(state.lasgunCharge * 100).toFixed(1)}%`;
+    ui.hudContextFill.style.backgroundColor = `hsl(${lasHue}, 85%, 48%)`;
+  }
+  ui.noiseFill.style.width = `${(state.noiseLevel * 100).toFixed(1)}%`;
+  ui.noiseFill.style.backgroundColor = `hsl(${noiseHue}, 78%, 46%)`;
+  ui.signFill.style.width = `${(state.signLevel * 100).toFixed(1)}%`;
+  ui.signFill.style.backgroundColor = `hsl(${signHue}, 88%, 48%)`;
+  ui.wormFill.style.width = `${(wormMeter * 100).toFixed(1)}%`;
+  ui.wormFill.style.backgroundColor = `hsl(${wormHue}, 92%, 52%)`;
+  if (wormRide.active) {
+    const leap = IS_MOBILE ? "Tap Leap" : "Space to leap";
+    ui.hudStatus.textContent = ridingTowardRock()
+      ? `Rock ahead · turn or leap! · ${leap}`
+      : `${Math.ceil(wormRide.left)}s · Look to steer · ${leap}`;
+  } else if (wormRide.canMount) {
+    ui.hudStatus.textContent = "Press E to ride the worm";
+  } else if (wormRide.chase > 0) {
+    ui.hudStatus.textContent = `The worm is leaving · run to it and press E to ride · ${wormRide.chase}m`;
+  } else if (wormRide.noteTimer > 0) {
+    ui.hudStatus.textContent = wormRide.note;
+  } else if (["warning", "breach", "devour"].includes(wormPhase) && strikeDistance <= CONFIG.wormWarningRadius && state.surfaceType === "sand") {
+    const maw = wormPhase === "breach" && CONFIG.wormBreachDuration - getDisplayedWormTimer()
+      > CONFIG.wormStrikeDelay + CONFIG.wormStrikeWindow;
+    const radius = maw ? CONFIG.wormMawRadius : CONFIG.wormKillRadius;
+    ui.hudStatus.textContent = strikeDistance <= radius
+      ? (maw ? "Inside the maw · run!" : "Worm strike · run!")
+      : (maw ? "Watch for the retreat" : "Worm nearby · stay clear");
+  } else if (state.spawnProtectionTimer > 0) {
+    ui.hudStatus.textContent = `Spawn shield ${state.spawnProtectionTimer.toFixed(1)}s`;
+  } else if (state.harvestNode) {
+    ui.hudStatus.textContent = "Harvesting spice";
+  } else if (state.spiceCarry >= CONFIG.spiceMaxCarry) {
+    ui.hudStatus.textContent = state.surfaceType === "rock" ? "Bag full — deposit" : "Bag full — get to rock";
+  } else if (state.spiceCarry > 0) {
+    ui.hudStatus.textContent = state.nearDepot
+      ? "At Sietch Bank — Press E to deposit"
+      : (state.surfaceType === "rock" ? "Spice secured — find bank" : "Carry spice to the bank");
+  } else if (state.shieldActive && state.surfaceType === "sand") {
+    ui.hudStatus.textContent = "Shield draws worms";
+  } else if (state.interactHint.includes("Press E to enter")) {
+    ui.hudStatus.textContent = state.interactHint;
+  } else if (state.canHarvest) {
+    ui.hudStatus.textContent = "Hold E to harvest";
+  } else {
+    ui.hudStatus.textContent = state.surfaceType === "rock" ? "Rock is safe" : "Open sand";
+  }
+}
+
+export function refreshDeathFeedback() {
+  if (state.holtzmanDeathTimer > 0) {
+    const flash = 0.5 + (0.5 * Math.sin(state.elapsed * 28));
+    ui.deathFlash.style.opacity = `${(0.55 + flash * 0.12).toFixed(3)}`;
+    ui.deathText.textContent = state.deathByFall ? "Fallen" : "Atomized";
+    ui.deathHint.textContent = state.deathByFall
+      ? "You hit the ground too hard"
+      : "Holtzman interaction — you were within the blast radius";
+    return;
+  }
+  if (state.wormPhase === "devour" || state.wormPhase === "recover") {
+    const phaseDuration = state.wormPhase === "recover"
+      ? CONFIG.wormRespawnDelayDuration
+      : CONFIG.wormDevourDuration;
+    const progress = 1 - (state.wormTimer / phaseDuration);
+    const flash = 0.5 + (0.5 * Math.sin(state.elapsed * 34));
+    const recoverDim = state.wormPhase === "recover" ? 0.18 : 0;
+    ui.deathFlash.style.opacity = `${Math.min(0.92, 0.28 + recoverDim + (progress * 0.36) + (flash * 0.06))}`;
+    ui.deathText.textContent = "Devoured";
+    ui.deathHint.textContent = state.wormPhase === "recover"
+      ? "The worm towers above the dunes"
+      : "Shai-Hulud drags you under";
+    return;
+  }
+
+  if (state.wormRecoveryTimer > 0) {
+    const fade = state.wormRecoveryTimer / CONFIG.wormDevourMessageDuration;
+    ui.deathFlash.style.opacity = `${0.26 * fade}`;
+    ui.deathText.textContent = "Respawned";
+    ui.deathHint.textContent = "Recovered on rock";
+    return;
+  }
+
+  ui.deathFlash.style.opacity = "0";
+}
+
+function getScoreLabel() {
+  if (!mp.connected || !mp.team || !mp.scores) return `Bank ${state.spiceScore}`;
+  const rival = mp.team === "fremen" ? "harkonnen" : "fremen";
+  const name = (team) => (team === "fremen" ? "Fremen" : "Hark");
+  return `${name(mp.team)} ${mp.scores[mp.team] ?? 0} · ${name(rival)} ${mp.scores[rival] ?? 0}`;
+}
+
+export function updatePlayerCount() {
+  const count = remotePlayers.size + (mp.connected ? 1 : 0);
+  let text = "";
+  if (mp.connected) text = `Players ${count}/20`;
+  else if (mp.sessionReplaced) text = "Playing in another tab";
+  else if (mp.serverFull) text = "Server full · retrying";
+  else if (mp.socket) text = "Reconnecting…";
+  console.log("[MP] updatePlayerCount:", text, "connected:", mp.connected, "remote:", remotePlayers.size);
+  ui.hudPlayerCount.textContent = text;
+}

@@ -1,0 +1,200 @@
+// Mounting, steering and leaving the worm.
+import * as THREE from "three";
+import { CONFIG, IS_MOBILE } from "./config.js";
+import { ROCK_PATCHES, camera, player, rideReins, wormBody } from "./main.js";
+import { sendMoveUpdate } from "./multiplayer.js";
+import { tempForward, tempWormTarget } from "./scratch.js";
+import { cancelHarvest } from "./spice.js";
+import { mp, remotePlayers, state, worm, wormRide } from "./state.js";
+import { getSurfaceType, sampleGroundHeight } from "./terrain.js";
+import {
+  getDisplayedWormPhase, getDisplayedWormState, setWormTargetHotspot, steerWormTowards,
+} from "./worm.js";
+
+// Worm riding. Online the server owns the ride; offline the page runs the same rules.
+const WORM_MOUNT_RANGE = 34;
+const WORM_MOUNT_BODY_RANGE = 32;
+const WORM_RIDE_SECONDS = 50;
+const WORM_RIDE_SPEED = 62;
+const tempRidePoint = new THREE.Vector3();
+
+export function updateRidePose(delta) {
+  const remoteRider = !wormRide.active && mp.connected && wormRide.riderId ? remotePlayers.get(wormRide.riderId) : null;
+  const figure = wormRide.active ? player : (remoteRider ? remoteRider.mesh : null);
+  const reins = rideReins;
+  if (reins.figure && reins.figure !== figure && reins.figure !== player && reins.figure.userData.legs) {
+    // A remote rider who got off: stand them straight again.
+    reins.figure.userData.legs[0].rotation.x = 0;
+    reins.figure.userData.legs[1].rotation.x = 0;
+    reins.figure.userData.leftArmPivot.rotation.x = 0.04;
+  }
+  reins.figure = figure;
+  reins.pose = THREE.MathUtils.damp(reins.pose, figure ? 1 : 0, 7, delta);
+  const show = !!figure && !!figure.userData.legs && wormBody.group.visible;
+  for (let i = 0; i < 2; i += 1) {
+    reins.ropes[i].visible = show;
+    reins.hooks[i].visible = show;
+  }
+  if (!show) return;
+
+  const data = figure.userData;
+  const amount = figure === player ? reins.pose : 1;
+  const sway = Math.sin(state.elapsed * 2.3) * 0.06;
+  const base = figure === player ? data.legs[0].rotation.x : 0;
+  data.legs[0].rotation.x = base + ((0.46 + sway) * amount);
+  data.legs[1].rotation.x = -base - ((0.38 - sway) * amount);
+  data.leftArmPivot.rotation.x = THREE.MathUtils.lerp(data.leftArmPivot.rotation.x, -1.12 + (sway * 2), amount);
+
+  figure.updateWorldMatrix(true, true);
+  data.leftArmPivot.localToWorld(reins.hand.set(0, -2.05, 0));
+  const hx = wormBody.heading.x;
+  const hz = wormBody.heading.z;
+  for (let i = 0; i < 2; i += 1) {
+    const side = i === 0 ? -1 : 1;
+    const ax = figure.position.x + (hx * 7.5) + (-hz * side * 2.6);
+    const az = figure.position.z + (hz * 7.5) + (hx * side * 2.6);
+    reins.anchor.set(ax, figure.position.y - 1.9, az);
+    reins.span.subVectors(reins.anchor, reins.hand);
+    const length = reins.span.length();
+    const rope = reins.ropes[i];
+    rope.position.copy(reins.hand).addScaledVector(reins.span, 0.5);
+    rope.quaternion.setFromUnitVectors(reins.up, reins.span.multiplyScalar(1 / Math.max(0.001, length)));
+    rope.scale.set(1, length, 1);
+    const hook = reins.hooks[i];
+    hook.position.copy(reins.anchor);
+    hook.quaternion.copy(rope.quaternion);
+  }
+}
+
+// Dust and the travelling worm body. Rendering only: reads worm and player state.
+function wormRideYaw() {
+  camera.getWorldDirection(tempForward);
+  return Math.atan2(-tempForward.x, -tempForward.z);
+}
+
+export function startLocalRide(seconds) {
+  wormRide.active = true;
+  wormRide.left = Number.isFinite(seconds) ? seconds : WORM_RIDE_SECONDS;
+  wormRide.mountBuffer = 0;
+  wormRide.leapQueued = false;
+  wormRide.seated = 0;
+  player.userData.jumpBuffer = 0;
+  if (IS_MOBILE) document.querySelector(".mc-jump").textContent = "Leap";
+  wormRide.steerTimer = 0;
+  cancelHarvest(false);
+}
+
+export function stopLocalRide(x, z, reason) {
+  if (!wormRide.active) return;
+  wormRide.active = false;
+  if (IS_MOBILE) document.querySelector(".mc-jump").textContent = "Jump";
+  if (Number.isFinite(x) && Number.isFinite(z)) {
+    player.position.set(x, sampleGroundHeight(x, z), z);
+  }
+  player.userData.velocity.set(0, 0, 0);
+  wormRide.note = reason === "rock" ? "The worm will not cross rock"
+    : reason === "spent" ? "The worm tires and dives"
+    : reason === "jump" ? "You leap clear" : "";
+  wormRide.noteTimer = wormRide.note ? 3 : 0;
+}
+
+// Offline only: the worm dives where it is and sets the rider down beside it.
+function endOfflineRide(reason) {
+  const speed = Math.hypot(worm.velocity.x, worm.velocity.z) || 1;
+  const x = worm.position.x - ((worm.velocity.z / speed) * 14);
+  const z = worm.position.z + ((worm.velocity.x / speed) * 14);
+  worm.state = "off_map";
+  worm.velocity.set(0, 0, 0);
+  setWormTargetHotspot(null);
+  state.wormCooldown = Math.max(state.wormCooldown, 8);
+  stopLocalRide(x, z, reason);
+}
+
+// Returns true while the player is being carried, so normal movement is skipped.
+export function updateWormRide(delta) {
+  wormRide.noteTimer = Math.max(0, wormRide.noteTimer - delta);
+  if (!wormRide.active) {
+    const wormState = getDisplayedWormState();
+    const travelling = getDisplayedWormPhase() === "idle"
+      && (wormState === "inbound" || wormState === "hunting" || wormState === "retreat");
+    const wormDistance = Math.hypot(player.position.x - worm.position.x, player.position.z - worm.position.z);
+    wormRide.chase = travelling && wormState === "retreat" && wormDistance <= 160 && !(mp.connected && wormRide.riderId)
+      ? Math.round(wormDistance - WORM_MOUNT_RANGE) : 0;
+    wormRide.canMount = travelling && state.playerHealth > 0 && !(mp.connected && wormRide.riderId)
+      && (wormDistance <= WORM_MOUNT_RANGE
+        || wormBody.distanceTo(player.position.x, player.position.z) <= WORM_MOUNT_BODY_RANGE);
+    wormRide.retryIn = Math.max(0, wormRide.retryIn - delta);
+    if (wormRide.canMount && wormRide.mountBuffer > 0 && !state.paused && !wormRide.retryIn) {
+      if (mp.connected) {
+        sendMoveUpdate();
+        mp.sendTimer = 0;
+        wormRide.retryIn = 0.12;
+        mp.emit("wormMount");
+      } else {
+        worm.state = "ridden";
+        worm.rideTime = 0;
+        setWormTargetHotspot(null);
+        startLocalRide(WORM_RIDE_SECONDS);
+      }
+    }
+    wormRide.mountBuffer = Math.max(0, wormRide.mountBuffer - delta);
+    if (!wormRide.active) return false;
+  }
+
+  wormRide.canMount = false;
+  wormRide.chase = 0;
+  wormRide.left = Math.max(0, wormRide.left - delta);
+  const yaw = wormRideYaw();
+  // A tap may finish between frames. Keep it through the server's seating delay.
+  wormRide.seated += delta;
+  const wantsOff = wormRide.leapQueued && (!mp.connected || wormRide.seated >= 0.7);
+  if (wantsOff) wormRide.leapQueued = false;
+  if (mp.connected) {
+    wormRide.steerTimer -= delta;
+    if (wormRide.steerTimer <= 0) {
+      wormRide.steerTimer = 0.08;
+      mp.emit("wormSteer", { yaw });
+    }
+    if (wantsOff) mp.emit("wormDismount");
+  } else {
+    worm.rideTime += delta;
+    const beforeX = worm.position.x;
+    const beforeZ = worm.position.z;
+    tempWormTarget.set(beforeX - (Math.sin(yaw) * 120), 0, beforeZ - (Math.cos(yaw) * 120));
+    steerWormTowards(tempWormTarget, WORM_RIDE_SPEED, 1.5, delta);
+    const edge = (CONFIG.worldSize * 0.5) - 10;
+    worm.position.x = THREE.MathUtils.clamp(worm.position.x, -edge, edge);
+    worm.position.z = THREE.MathUtils.clamp(worm.position.z, -edge, edge);
+    if (getSurfaceType(worm.position.x, worm.position.z) === "rock") {
+      worm.position.x = beforeX;
+      worm.position.z = beforeZ;
+      endOfflineRide("rock");
+      return false;
+    }
+    if (wantsOff || worm.rideTime >= WORM_RIDE_SECONDS) {
+      endOfflineRide(wantsOff ? "jump" : "spent");
+      return false;
+    }
+  }
+
+  // Stand on the crown of the worm, facing the way it travels.
+  wormBody.riderPoint(tempRidePoint);
+  if (wormBody.group.visible) player.position.copy(tempRidePoint);
+  player.userData.velocity.set(0, 0, 0);
+  player.userData.grounded = true;
+  player.rotation.y = Math.atan2(wormBody.heading.x, wormBody.heading.z);
+  state.surfaceType = "rock";
+  return true;
+}
+
+export function ridingTowardRock() {
+  const dx = worm.velocity.x, dz = worm.velocity.z;
+  const speedSq = dx * dx + dz * dz;
+  if (speedSq < 1) return false;
+  // Closest approach along the next 1.5 seconds of the current heading.
+  return ROCK_PATCHES.some(p => {
+    const x = p.x - worm.position.x, z = p.z - worm.position.z;
+    const t = THREE.MathUtils.clamp((x * dx + z * dz) / speedSq, 0, 1.5);
+    return (x - dx * t) ** 2 + (z - dz * t) ** 2 <= p.radius ** 2;
+  });
+}

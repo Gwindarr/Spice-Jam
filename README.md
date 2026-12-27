@@ -35,7 +35,18 @@ When time runs out, harvesting and pickups close. Couriers have 20 seconds to
 deliver what they already carry. The higher bank total wins. After ten seconds of
 results, everyone returns to base for the next race. Offline play has no round timer.
 The server runs the clock and scoring in `race.js`. The compass and distant plume
-live in `race-hud.js`.
+live in `client/race-hud.js`.
+
+## Code layout
+
+- `server.js` runs the multiplayer game. `game-rules.js`, `race.js` and `vehicles.js` hold its rules.
+- `world.js` is the map: the server and the page both load it.
+- `client/` is everything the browser runs. `main.js` builds the world in order and runs the
+  frame loop; each other file is one subject (`worm.js`, `lasgun.js`, `spice.js`, `hud.js`, ...).
+  Shared live data is in `state.js`, and tunable numbers are in `config.js`.
+- A new file in `client/` is served, built and tested without being listed anywhere.
+- Modules other than `config.js`, `state.js` and `scratch.js` import each other in circles, so they
+  must not use another module's values while loading, only inside functions.
 
 ## Map
 
@@ -55,7 +66,7 @@ ends. One rider at a time. The server owns the ride (`wormMount`, `wormSteer`,
 
 ## Visuals
 
-Sand ripples, dust, the worm model and the final colour pass live in `fx.js`. They are
+Sand ripples, dust, the worm model and the final colour pass live in `client/fx.js`. They are
 rendering only and read game state without changing it. Desktop browsers render through
 a glow and grading pass when half-float targets are available. Add `?post=0` to the
 URL to turn that pass off. Phones skip it.

@@ -1,7 +1,7 @@
 // Raptor Scout ornithopters: the craft parked at each base, boarding, flight and the pilot's
 // prompt. The page supplies input and world queries; online, the server decides who is aboard.
 import * as THREE from "three";
-import { createRaptorScout } from "./assets/raptor-scout.js";
+import { createRaptorScout } from "../assets/raptor-scout.js";
 
 export const FLIGHT = {
   scale: 2.5,           // the model is built at human size; players here are about 5 units tall

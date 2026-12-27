@@ -2,14 +2,15 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 
 const TYPES = {
-  '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8',
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'application/javascript; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
   '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json',
   '.bin': 'application/octet-stream', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.wav': 'audio/wav',
 };
-const PAGES = new Set(['index.html', 'mobile-controls.js', 'world.js', 'fx.js', 'rocks.js', 'scenery.js', 'climbing.js', 'player-model.js', 'admin.js', 'flight.js', 'race-hud.js']);
+const PAGES = new Set(['index.html', 'world.js']);
+const FOLDERS = ['client', 'assets', 'vendor']; // everything in these is public
 
-module.exports = function staticFiles(root) {
+function staticFiles(root) {
   return async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -25,7 +26,7 @@ module.exports = function staticFiles(root) {
       const ext = path.extname(relative).toLowerCase();
       if (!url.startsWith('/') || url.includes('\\') || url.includes('\0')
           || parts.some(p => !p || p.startsWith('.')) || !TYPES[ext]
-          || !(PAGES.has(relative) || ['assets', 'vendor'].includes(parts[0]))) {
+          || !(PAGES.has(relative) || FOLDERS.includes(parts[0]))) {
         res.writeHead(404); res.end('Not found'); return;
       }
       const resolved = await fs.realpath(path.join(root, relative));
@@ -41,4 +42,7 @@ module.exports = function staticFiles(root) {
       res.end('Not found');
     }
   };
-};
+}
+
+module.exports = staticFiles;
+module.exports.PUBLIC = [...PAGES, ...FOLDERS];

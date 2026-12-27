@@ -10,7 +10,7 @@ filesystem view and cannot access home directories. Its definition is in
 [`spice-jam.service`](spice-jam.service).
 
 Each release contains `server.js`, `game-rules.js`, `vehicles.js`, `race.js`, `static-files.js`, `world.js`,
-`index.html`, `mobile-controls.js`, `fx.js`, `rocks.js`, `scenery.js`, `climbing.js`, `player-model.js`, `admin.js`, `flight.js`, `race-hud.js`, the package files, `vendor/`, and `assets/`.
+`index.html`, the package files, `client/`, `vendor/`, and `assets/`.
 Install locked runtime dependencies in the release with `npm ci --omit=dev` before
 switching the symlink. Keep releases root-owned and readable by the service user.
 Do not include `.git`, credentials, review evidence, or development dependencies.

@@ -1,0 +1,454 @@
+// Rock collision: raycasts, standing support, and pushing the player out of rock.
+import * as THREE from "three";
+import { MeshBVH, StaticGeometryGenerator } from "three-mesh-bvh";
+import { CONFIG, randomRange } from "./config.js";
+import {
+  MAP_SEED, ROCK_PATCHES, player, rockMaterial, scene, shieldedDummies, worldCollisionMesh,
+} from "./main.js";
+import { getAllTrainingDummies } from "./maula.js";
+import { npcs } from "./npcs.js";
+import { buildRockField } from "./scenery.js";
+import { tempCapsuleHit, tempPlayerCapsule, tempSupportNormal } from "./scratch.js";
+import { mulberry32 } from "./seed.js";
+import {
+  getRockPatchBaseHeight, getRockPatchTopY, isInStartZone, sampleDuneHeight, sampleGroundHeight,
+  sampleRockPatchHeight, sampleSlopeAngle, shortestAngleDelta,
+} from "./terrain.js";
+
+const ROCK_PLATFORMS = [];
+const ROCK_COLLIDERS = [];
+const tempCollisionBox = new THREE.Box3();
+const tempCollisionMatrix = new THREE.Matrix4();
+const tempCollisionNormalMatrix = new THREE.Matrix3();
+const tempCollisionSegment = new THREE.Line3();
+const tempCollisionLocalNormal = new THREE.Vector3();
+const tempCollisionWorldNormal = new THREE.Vector3();
+const tempCollisionAccumulatedNormal = new THREE.Vector3();
+const tempCollisionTrianglePoint = new THREE.Vector3();
+const tempCollisionCapsulePoint = new THREE.Vector3();
+const tempStaticRay = new THREE.Ray();
+const tempSupportRayOrigin = new THREE.Vector3();
+const tempDown = new THREE.Vector3(0, -1, 0);
+
+function registerRockVolume(inst, options = {}) {
+  const {
+    walkable = false,
+    platformRadiusScale = 0.56,
+    colliderRadiusScale = 0.84,
+    radiusOverride = null,
+    radiusXOverride = null,
+    radiusZOverride = null,
+    platformRadiusOverride = null,
+    platformRadiusXOverride = null,
+    platformRadiusZOverride = null,
+    topYOverride = null,
+    bottomYOverride = null,
+  } = options;
+  const baseRadiusX = inst.sx * 0.82;
+  const baseRadiusZ = inst.sz * 0.82;
+  const colliderRadiusX = radiusXOverride ?? radiusOverride ?? (baseRadiusX * colliderRadiusScale);
+  const colliderRadiusZ = radiusZOverride ?? radiusOverride ?? (baseRadiusZ * colliderRadiusScale);
+  const topY = topYOverride ?? (inst.y + (inst.sy * 0.5));
+  const bottomY = bottomYOverride ?? (inst.y - (inst.sy * 0.5));
+  let platformRadiusX = 0;
+  let platformRadiusZ = 0;
+  const rotY = inst.rotY ?? 0;
+
+  if (walkable) {
+    platformRadiusX = platformRadiusXOverride ?? platformRadiusOverride ?? (baseRadiusX * platformRadiusScale);
+    platformRadiusZ = platformRadiusZOverride ?? platformRadiusOverride ?? (baseRadiusZ * platformRadiusScale);
+    ROCK_PLATFORMS.push({
+      x: inst.x,
+      z: inst.z,
+      radiusX: platformRadiusX,
+      radiusZ: platformRadiusZ,
+      topY,
+      rotY,
+    });
+  }
+
+  ROCK_COLLIDERS.push({
+    x: inst.x,
+    z: inst.z,
+    radiusX: colliderRadiusX,
+    radiusZ: colliderRadiusZ,
+    bottomY,
+    topY,
+    walkable,
+    platformRadiusX,
+    platformRadiusZ,
+    rotY,
+  });
+}
+
+function isPointInsideOrientedEllipse(worldX, worldZ, shape, padding = 0) {
+  const dx = worldX - shape.x;
+  const dz = worldZ - shape.z;
+  const rotY = shape.rotY ?? 0;
+  const cos = Math.cos(rotY);
+  const sin = Math.sin(rotY);
+  const localX = (dx * cos) + (dz * sin);
+  const localZ = (-dx * sin) + (dz * cos);
+  const radiusX = Math.max(0.001, (shape.radiusX ?? shape.radius ?? 0) + padding);
+  const radiusZ = Math.max(0.001, (shape.radiusZ ?? shape.radius ?? 0) + padding);
+  return ((localX * localX) / (radiusX * radiusX)) + ((localZ * localZ) / (radiusZ * radiusZ)) <= 1;
+}
+
+export function buildRockInstances() {
+  return buildRockField({
+    CONFIG,
+    MAP_SEED,
+    ROCK_PATCHES,
+    ROCK_PLATFORMS,
+    ROCK_COLLIDERS,
+    rockMaterial,
+    getRockPatchBaseHeight,
+    getRockPatchTopY,
+    isInStartZone,
+    mulberry32,
+    randomRange,
+    registerRockVolume,
+    sampleDuneHeight,
+    sampleGroundHeight,
+    sampleRockPatchHeight,
+    sampleSlopeAngle,
+    shortestAngleDelta,
+  });
+}
+
+export function generateCollisionBVH(mesh) {
+  mesh.updateMatrixWorld(true);
+  let collisionGeometry;
+  if (mesh.isMesh) {
+    collisionGeometry = mesh.geometry.clone();
+    collisionGeometry.applyMatrix4(mesh.matrixWorld);
+  } else {
+    const generator = new StaticGeometryGenerator(mesh);
+    generator.attributes = ["position"];
+    collisionGeometry = generator.generate();
+  }
+  collisionGeometry.computeBoundingBox();
+  collisionGeometry.computeBoundingSphere();
+  collisionGeometry.boundsTree = new MeshBVH(collisionGeometry);
+
+  const collider = new THREE.Mesh(
+    collisionGeometry,
+    new THREE.MeshBasicMaterial({
+      color: 0x00ff88,
+      wireframe: true,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    })
+  );
+  collider.name = `${mesh.name || "StaticCollisionGroup"}BVH`;
+  collider.visible = false;
+  scene.add(collider);
+  collider.updateMatrixWorld(true);
+  return collider;
+}
+
+export function raycastWorldCollision(origin, direction, maxDistance, minDistance = 0) {
+  if (!worldCollisionMesh?.geometry?.boundsTree || maxDistance <= minDistance) return null;
+
+  tempCollisionMatrix.copy(worldCollisionMesh.matrixWorld).invert();
+  tempStaticRay.origin.copy(origin).addScaledVector(direction, minDistance).applyMatrix4(tempCollisionMatrix);
+  tempStaticRay.direction.copy(direction).transformDirection(tempCollisionMatrix);
+
+  const hit = worldCollisionMesh.geometry.boundsTree.raycastFirst(tempStaticRay, THREE.DoubleSide);
+  if (!hit) return null;
+
+  hit.point.applyMatrix4(worldCollisionMesh.matrixWorld);
+  hit.distance = origin.distanceTo(hit.point);
+  return hit.distance <= maxDistance ? hit : null;
+}
+
+export function getWorldCollisionHitNormal(hit, out = tempSupportNormal) {
+  if (hit.face?.normal) {
+    out.copy(hit.face.normal);
+    tempCollisionNormalMatrix.getNormalMatrix(worldCollisionMesh.matrixWorld);
+    out.applyMatrix3(tempCollisionNormalMatrix).normalize();
+    return out;
+  }
+
+  return out.set(0, 1, 0);
+}
+
+export function getRockPlatformSupport(worldX, worldZ, feetY = Infinity, velocityY = 0) {
+  const descending = velocityY <= 0.45;
+  const supportWindow = CONFIG.playerLandSnapHeight + 0.5;
+  let bestSupport = null;
+
+  for (const platform of ROCK_PLATFORMS) {
+    if (!isPointInsideOrientedEllipse(worldX, worldZ, platform, CONFIG.playerCollisionRadius * 0.34)) continue;
+    if (Number.isFinite(feetY) && (!descending || feetY < platform.topY - supportWindow)) continue;
+
+    const rayOriginY = Number.isFinite(feetY)
+      ? Math.max(platform.topY + 2.5, feetY + supportWindow + 1.8)
+      : platform.topY + 4.5;
+    tempSupportRayOrigin.set(worldX, rayOriginY, worldZ);
+
+    const hit = raycastWorldCollision(
+      tempSupportRayOrigin,
+      tempDown,
+      Math.max(4.5, rayOriginY - (platform.topY - 4)),
+      0
+    );
+    if (!hit) continue;
+
+    const normal = getWorldCollisionHitNormal(hit, tempSupportNormal);
+    if (normal.y < 0.45) continue;
+    if (hit.point.y < platform.topY - 3) continue;
+
+    if (!bestSupport || hit.point.y > bestSupport.y) {
+      bestSupport = {
+        platform,
+        y: hit.point.y,
+        normalY: normal.y,
+      };
+    }
+  }
+
+  return bestSupport;
+}
+
+function detectRockSurfaceBelow(feetY = player.position.y) {
+  if (!worldCollisionMesh?.geometry?.boundsTree) return null;
+
+  tempSupportRayOrigin.set(
+    player.position.x,
+    feetY + CONFIG.playerGroundSnapEpsilon,
+    player.position.z
+  );
+
+  const hit = raycastWorldCollision(
+    tempSupportRayOrigin,
+    tempDown,
+    CONFIG.playerGroundSnapEpsilon + 0.05,
+    0
+  );
+  if (!hit) return null;
+
+  const normal = getWorldCollisionHitNormal(hit, tempSupportNormal);
+  if (normal.y < 0.45) return null;
+  return hit.distance <= CONFIG.playerGroundSnapEpsilon + 0.001 ? hit : null;
+}
+
+export function sampleWorldCollisionSupportHeight(worldX, worldZ, feetY = Infinity, velocityY = 0) {
+  if (!worldCollisionMesh?.geometry?.boundsTree) return -Infinity;
+  const descending = velocityY <= 0.45;
+  if (Number.isFinite(feetY) && !descending) return -Infinity;
+
+  const rayOriginY = Number.isFinite(feetY)
+    ? feetY + CONFIG.playerLandSnapHeight + 1.6
+    : sampleGroundHeight(worldX, worldZ) + CONFIG.playerLandSnapHeight + 3.2;
+  tempSupportRayOrigin.set(worldX, rayOriginY, worldZ);
+
+  const hit = raycastWorldCollision(
+    tempSupportRayOrigin,
+    tempDown,
+    CONFIG.playerLandSnapHeight + 3.6,
+    0
+  );
+  if (!hit) return -Infinity;
+
+  const normal = getWorldCollisionHitNormal(hit, tempSupportNormal);
+  if (normal.y < 0.52) return -Infinity;
+  if (Number.isFinite(feetY) && hit.point.y < feetY - (CONFIG.playerLandSnapHeight + 0.2)) return -Infinity;
+  if (Number.isFinite(feetY) && hit.point.y > feetY + (CONFIG.playerLandSnapHeight + 0.55)) return -Infinity;
+  return hit.point.y;
+}
+
+export function sampleRockPatchSupportHeight(worldX, worldZ, feetY = Infinity, velocityY = 0) {
+  const patchY = sampleRockPatchHeight(worldX, worldZ);
+  if (patchY === -Infinity) return -Infinity;
+  if (velocityY > 0.45) return -Infinity;
+  if (!Number.isFinite(feetY)) return patchY;
+
+  const maxStepUp = (CONFIG.playerLandSnapHeight * 0.45) + 0.14;
+  const maxDrop = CONFIG.playerLandSnapHeight + 0.9;
+  if (patchY > feetY + maxStepUp) return -Infinity;
+  if (patchY < feetY - maxDrop) return -Infinity;
+  return patchY;
+}
+
+export function getPlayerSurfaceType(feetY = player.position.y, velocityY = player.userData.velocity.y) {
+  if (sampleRockPatchSupportHeight(player.position.x, player.position.z, feetY, velocityY) > -Infinity) {
+    return "rock";
+  }
+  if (detectRockSurfaceBelow(feetY)) return "rock";
+  return getRockPlatformSupport(player.position.x, player.position.z, feetY, velocityY) ? "rock" : "sand";
+}
+
+function resolveCylinderDummyCollision(dummy, velocity) {
+  if (!dummy) return;
+  // Fade collision out during the death-fall animation instead of vanishing
+  // instantly. fade=1 → full collision, fade=0 → pass-through.
+  let fade = 1;
+  if (dummy.dead) {
+    fade = 1 - (dummy.deadFallTimer ?? 0);
+    if (fade <= 0.01) return;
+  }
+  const feetY = player.position.y;
+  const bodyHeight = THREE.MathUtils.lerp(
+    CONFIG.playerCollisionHeight,
+    CONFIG.playerCrouchCollisionHeight,
+    player.userData.crouchAmount
+  );
+  const headY = feetY + bodyHeight;
+  const pos = dummy.group.position;
+  const colliderRadius = (dummy.colliderRadius ?? 0.72) * fade;
+  const colliderHeight = (dummy.colliderHeight ?? 5.5) * fade;
+  const bottomY = pos.y;
+  const topY = pos.y + colliderHeight;
+  if (headY <= bottomY + 0.05 || feetY >= topY - 0.05) return;
+  const dx = player.position.x - pos.x;
+  const dz = player.position.z - pos.z;
+  const minDist = colliderRadius + CONFIG.playerCollisionRadius;
+  const distSq = (dx * dx) + (dz * dz);
+  if (distSq >= minDist * minDist) return;
+  const dist = Math.sqrt(distSq);
+  const nx = dist > 0.0001 ? dx / dist : 1;
+  const nz = dist > 0.0001 ? dz / dist : 0;
+  player.position.x += nx * (minDist - dist);
+  player.position.z += nz * (minDist - dist);
+  const intoWall = (velocity.x * nx) + (velocity.z * nz);
+  if (intoWall < 0) {
+    velocity.x -= nx * intoWall;
+    velocity.z -= nz * intoWall;
+  }
+}
+
+export function resolveDummyCollision(velocity) {
+  for (const dummy of getAllTrainingDummies()) resolveCylinderDummyCollision(dummy, velocity);
+  for (const sd of shieldedDummies) resolveCylinderDummyCollision(sd, velocity);
+  for (const npc of npcs) resolveCylinderDummyCollision(npc, velocity);
+}
+
+function setPlayerCapsule(out = tempPlayerCapsule) {
+  const radius = CONFIG.playerCollisionRadius;
+  const bodyHeight = THREE.MathUtils.lerp(
+    CONFIG.playerCollisionHeight,
+    CONFIG.playerCrouchCollisionHeight,
+    player.userData.crouchAmount
+  );
+  const segmentHeight = Math.max(0, bodyHeight - (radius * 2));
+  out.radius = radius;
+  out.start.set(player.position.x, player.position.y + radius, player.position.z);
+  out.end.set(player.position.x, player.position.y + radius + segmentHeight, player.position.z);
+  return out;
+}
+
+export function intersectWorldCapsule(capsule, out = tempCapsuleHit) {
+  if (!worldCollisionMesh?.geometry?.boundsTree) return null;
+
+  out.depth = 0;
+  out.normal.set(0, 0, 0);
+
+  tempCollisionMatrix.copy(worldCollisionMesh.matrixWorld).invert();
+  tempCollisionSegment.start.copy(capsule.start).applyMatrix4(tempCollisionMatrix);
+  tempCollisionSegment.end.copy(capsule.end).applyMatrix4(tempCollisionMatrix);
+
+  tempCollisionBox.makeEmpty();
+  tempCollisionBox.expandByPoint(tempCollisionSegment.start);
+  tempCollisionBox.expandByPoint(tempCollisionSegment.end);
+  tempCollisionBox.min.addScalar(-capsule.radius);
+  tempCollisionBox.max.addScalar(capsule.radius);
+
+  tempCollisionNormalMatrix.getNormalMatrix(worldCollisionMesh.matrixWorld);
+  let foundHit = false;
+
+  worldCollisionMesh.geometry.boundsTree.shapecast({
+    intersectsBounds: (box) => box.intersectsBox(tempCollisionBox),
+    intersectsTriangle: (triangle) => {
+      const distance = triangle.closestPointToSegment(
+        tempCollisionSegment,
+        tempCollisionTrianglePoint,
+        tempCollisionCapsulePoint
+      );
+      if (distance >= capsule.radius) return false;
+
+      tempCollisionLocalNormal.subVectors(tempCollisionCapsulePoint, tempCollisionTrianglePoint);
+      if (tempCollisionLocalNormal.lengthSq() <= 1e-10) {
+        triangle.getNormal(tempCollisionLocalNormal);
+      } else {
+        tempCollisionLocalNormal.normalize();
+      }
+
+      tempCollisionWorldNormal.copy(tempCollisionLocalNormal).applyMatrix3(tempCollisionNormalMatrix).normalize();
+
+      // Ignore downward-facing contacts (buried rock base geometry pushes player into terrain)
+      if (tempCollisionWorldNormal.y < -0.1) return false;
+
+      // Project wall contacts to horizontal so player is pushed sideways, not floated upward.
+      // Only project if the XZ magnitude is large enough — if it's near-zero the normal is
+      // almost purely vertical and the floor-contact filter below should handle it instead.
+      if (tempCollisionWorldNormal.y > 0 && tempCollisionWorldNormal.y < 0.6) {
+        const hLenSq = tempCollisionWorldNormal.x * tempCollisionWorldNormal.x
+          + tempCollisionWorldNormal.z * tempCollisionWorldNormal.z;
+        if (hLenSq > 1e-6) {
+          tempCollisionWorldNormal.y = 0;
+          tempCollisionWorldNormal.normalize();
+        }
+      }
+
+      const depth = capsule.radius - distance;
+      const horizontalPush = Math.hypot(tempCollisionWorldNormal.x, tempCollisionWorldNormal.z);
+      if (tempCollisionWorldNormal.y > 0.6 && horizontalPush < 0.35) {
+        const isShallowFloorContact = depth <= (CONFIG.playerGroundSnapEpsilon + 0.05);
+        const isStableState = player.userData.grounded || player.userData.velocity.y > -0.04;
+        if (isShallowFloorContact && isStableState) {
+          return false;
+        }
+      }
+
+      if (!foundHit || depth > out.depth) {
+        out.depth = depth;
+        out.normal.copy(tempCollisionWorldNormal);
+        foundHit = true;
+      }
+      return false;
+    },
+  });
+
+  return foundHit ? out : null;
+}
+
+export function resolveRockCollisions(delta, velocity) {
+  player.userData.collisionNormal.set(0, 0, 0);
+  if (!worldCollisionMesh?.geometry?.boundsTree) return null;
+
+  const playerCapsule = setPlayerCapsule(tempPlayerCapsule);
+  const firstHit = intersectWorldCapsule(playerCapsule, tempCapsuleHit);
+  if (!firstHit) return null;
+
+  tempCollisionAccumulatedNormal.set(0, 0, 0);
+  let collided = false;
+
+  for (let iteration = 0; iteration < 5; iteration += 1) {
+    const hit = iteration === 0
+      ? firstHit
+      : intersectWorldCapsule(playerCapsule, tempCapsuleHit);
+    if (!hit) break;
+    if (hit.depth <= 1e-4) break;
+
+    const pushDepth = hit.depth + 1e-3;
+    player.position.addScaledVector(hit.normal, pushDepth);
+    playerCapsule.start.addScaledVector(hit.normal, pushDepth);
+    playerCapsule.end.addScaledVector(hit.normal, pushDepth);
+    tempCollisionAccumulatedNormal.add(hit.normal);
+    collided = true;
+
+    const intoSurface = velocity.dot(hit.normal);
+    if (intoSurface < 0) {
+      velocity.addScaledVector(hit.normal, -intoSurface);
+    }
+    if (hit.normal.y > 0.45 && velocity.y < 0) {
+      velocity.y = 0;
+    }
+  }
+
+  if (!collided || tempCollisionAccumulatedNormal.lengthSq() <= 1e-6) return null;
+  player.userData.collisionNormal.copy(tempCollisionAccumulatedNormal).normalize();
+  return player.userData.collisionNormal;
+}
