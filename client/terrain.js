@@ -10,8 +10,8 @@ import { terrain, ROCK_PATCHES, sandMaterial, scene } from "./main.js";
 const tempRockColor = new THREE.Color();
 const terrainTiles = new Map();
 const terrainPalette = {
-  valley: new THREE.Color(0xb88c5a), // shaded trough
-  crest: new THREE.Color(0xe8c690),  // sun-bleached crest
+  valley: new THREE.Color(0xbd7548), // shaded trough
+  crest: new THREE.Color(0xffce8b),  // sun-bleached crest
   rock: new THREE.Color(0x8d7355),
   sand: new THREE.Color(),
 };
