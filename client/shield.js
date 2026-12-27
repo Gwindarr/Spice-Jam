@@ -8,7 +8,7 @@ import { getAllTrainingDummies } from "./maula.js";
 import { emitNoiseHotspot, emitNoiseImpulse } from "./noise.js";
 import { npcs } from "./npcs.js";
 import { respawnAtBase } from "./spawn.js";
-import { mp, state, ui } from "./state.js";
+import { glider, mp, state, ui } from "./state.js";
 import { hitTarget, killHazardTarget } from "./targets.js";
 import { getSurfaceType, isInsideStartMesaSafeZone } from "./terrain.js";
 import { broadcastWormRadio } from "./worm.js";
@@ -45,7 +45,7 @@ export function resetHoltzmanFuse() {
 }
 
 export function toggleShieldVisual() {
-  if (flight.piloting) return false; // no shield in the cockpit
+  if (flight.piloting || glider.active) return false;
   if (state.shieldActive) {
     state.shieldActive = false;
     state.shieldFlash = 1;

@@ -4,7 +4,7 @@ import { raycastWorldCollision } from "./collision.js";
 import { CONFIG } from "./config.js";
 import { CAMERA_BASE_FOV, camera, climbing, flight, player, wormBody } from "./main.js";
 import { tempForward, tempRight, tempUp } from "./scratch.js";
-import { state, worm, wormRide } from "./state.js";
+import { glider, state, worm, wormRide } from "./state.js";
 import { sampleGroundHeight, smoothstep } from "./terrain.js";
 
 const tempCameraPos = new THREE.Vector3();
@@ -21,8 +21,16 @@ const tempCameraBoom = new THREE.Vector3();
 const cliffView = new THREE.PerspectiveCamera();
 const cliffOffset = new THREE.Vector3();
 let cliffBlend = 0;
+let glideBlend = 0;
+let glidePitch = 0;
+const glideView = new THREE.PerspectiveCamera();
 
 export function renderCamera() {
+  if (glideBlend > 0.001 && cliffBlend < 0.001) {
+    glideView.copy(camera, false);
+    glideView.rotation.x = THREE.MathUtils.lerp(camera.rotation.x, glidePitch, glideBlend);
+    return glideView;
+  }
   if (cliffBlend < 0.001) return camera;
   cliffView.copy(camera, false);
   tempCameraPos.copy(player.position).add(cliffOffset);
@@ -133,6 +141,13 @@ export function updateCameraRig(delta) {
   if (tempForward.lengthSq() < 0.0001) tempForward.set(0, 0, -1);
   tempForward.normalize();
 
+  // Orbit above the wing with room to see into the valley. Keep the
+  // pointer-lock pitch untouched, including when the player lands.
+  glideBlend = THREE.MathUtils.damp(glideBlend, glider.active ? 1 : 0, 5, delta);
+  glidePitch = THREE.MathUtils.clamp(camera.rotation.x - 0.11 - glider.pitch * 0.12, -1.15, 0.2);
+  const orbit = (0.11 - glidePitch) * glideBlend;
+  const sideView = Math.abs(Math.sin(camera.rotation.y - glider.yaw));
+  const radius = Math.max(25 + 6 * sideView + 3 * Math.abs(glider.bank), 23 / camera.aspect);
   const crouchAmount = player.userData.crouchAmount;
   // Pull back and up while riding so the whole worm is in view.
   wormRide.cam = THREE.MathUtils.damp(wormRide.cam, wormRide.active ? 1 : 0, 2.5, delta);
@@ -143,11 +158,13 @@ export function updateCameraRig(delta) {
   if (cameraLookY === null || Math.abs(cameraLookY - player.position.y) > 12) cameraLookY = player.position.y;
   cameraLookY = THREE.MathUtils.damp(cameraLookY, player.position.y, 16, delta);
   tempCameraLook.copy(player.position);
-  tempCameraLook.y = cameraLookY + cameraHeight;
+  tempCameraLook.y = cameraLookY + THREE.MathUtils.lerp(cameraHeight, 6.5, glideBlend);
   tempCameraPos.copy(tempCameraLook);
-  tempCameraPos.addScaledVector(tempForward, -cameraDistance);
+  const distance = THREE.MathUtils.lerp(cameraDistance, radius, glideBlend);
+  tempCameraPos.addScaledVector(tempForward, -distance * Math.cos(orbit));
+  tempCameraPos.y += distance * Math.sin(orbit);
   // Keep the forward sightline clear of the cloak, including on touch screens.
-  const shoulderTarget = 1.8 * (1 - wormRide.cam) * (1 - flight.cam);
+  const shoulderTarget = 1.8 * (1 - wormRide.cam) * (1 - flight.cam) * (1 - glideBlend);
   cameraShoulderAmount = THREE.MathUtils.lerp(cameraShoulderAmount, shoulderTarget, 1 - Math.exp(-7 * delta));
   if (Math.abs(cameraShoulderAmount) > 0.001) {
     tempRight.crossVectors(tempForward, tempUp).normalize();

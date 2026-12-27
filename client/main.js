@@ -12,6 +12,7 @@ import {
 } from "./collision.js";
 import { CONFIG, DAY_NIGHT_KEYS, IS_MOBILE, MOON_RENDER_LAYER, PAGE_PARAMS } from "./config.js";
 import { updateDesertFX } from "./desert-fx.js";
+import { foldGlider } from "./glider.js";
 import { createFlight } from "./flight.js";
 import {
   createDustSystem, createFootprints, createPostFX, createSandMaterial, createWormBody,
@@ -46,7 +47,7 @@ import {
   cancelHarvest, createSpiceDepot, createSpiceObjective, updateDroppedSpice, updatePlumeEvent,
   updateSpiceObjective,
 } from "./spice.js";
-import { keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";
+import { glider, keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";
 import { createTrainingDummy, updateShieldedDummy, updateTrainingDummy } from "./targets.js";
 import {
   createTerrain, invalidateTerrainTiles, sampleGroundHeight, samplePlayerGroundHeight, updateTerrainTiles,
@@ -233,7 +234,7 @@ export const flight = createFlight({
   emit: (event, data) => mp.emit(event, data),
   sendMove: () => sendMoveUpdate(),
   remotePlayers,
-  blocked: () => isPlayerDown() || wormRide.active || climbing.state.mode !== "none",
+  blocked: () => isPlayerDown() || glider.active || wormRide.active || climbing.state.mode !== "none",
   carrying: () => state.spiceCarry > 0,
   onBoard: () => { cancelHarvest(); state.shieldActive = false; climbing.reset(); },
 });
@@ -360,6 +361,7 @@ const adminPanel = createAdminPanel({
   team: () => (offlineTeam === "harkonnen" ? "harkonnen" : "fremen"),
   setTeam: (team) => { offlineTeam = team; climbing.reset(); },
   teleport: (x, z, yaw) => {
+    foldGlider();
     player.position.set(x, samplePlayerGroundHeight(x, z) + CONFIG.playerStandHeight, z);
     player.userData.velocity.set(0, 0, 0);
     camera.rotation.y = yaw;
@@ -390,6 +392,7 @@ if (queryParams.has("solo")) {
   atlasDialog = createAtlasView({
     terrain, player, controls, startOpen: queryParams.has("atlas"),
     blocked: () => {
+      if (glider.active) return "Land the glider before changing locations.";
       if (flight.piloting || wormRide.active) return "Dismount before changing locations.";
       if (isPlayerDown()) return "Wait for respawn to explore.";
       return "";
@@ -444,7 +447,7 @@ function animate() {
   updateWormUiTimers(delta);
   updateShieldSystem(delta);
   if (flight.piloting) updateFlight(delta);
-  else if (!updateWormRide(delta)) updateMovement(delta);
+  else if (glider.active || !updateWormRide(delta)) updateMovement(delta);
   flight.update(delta, { interact: keyState.KeyE && !state.paused && controls.isLocked });
   updateKnifeCombat(delta);
   updateMaulaCombat(delta);

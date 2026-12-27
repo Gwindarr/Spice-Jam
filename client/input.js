@@ -2,13 +2,14 @@
 import * as THREE from "three";
 import { enableAudio } from "./audio.js";
 import { CONFIG, DEFAULT_OVERLAY_COPY, IS_MOBILE } from "./config.js";
+import { openGlider } from "./glider.js";
 import { equipWeapon, tryPrimaryAttack } from "./knife.js";
 import {
   CAMERA_BASE_FOV, camera, controls, dustFX, mobileInput, player, portalSystem, postFX, renderer, sfx,
   spiceObjective,
 } from "./main.js";
 import { resetHoltzmanFuse, toggleShieldVisual } from "./shield.js";
-import { keyState, mp, state, ui, wormRide } from "./state.js";
+import { glider, keyState, mp, state, ui, wormRide } from "./state.js";
 import { tryDeployThumper } from "./thumper.js";
 
 export function createMobileControlsShim() {
@@ -78,12 +79,19 @@ function setJumpHeld(held) {
   keyState.Space = held;
 }
 
+function deployWing() {
+  if (!openGlider()) return false;
+  endPrimaryAttack();
+  return true;
+}
+
 function queueJump() {
   if (state.paused || !controls.isLocked) return;
   if (wormRide.active) {
     wormRide.leapQueued = true;
     return;
   }
+  if (glider.active || (!player.userData.grounded && deployWing())) return;
   player.userData.jumpBuffer = CONFIG.playerJumpBuffer;
 }
 
@@ -99,7 +107,7 @@ function startPrimaryAttack() {
 }
 
 function setInteractPressed(pressed) {
-  if (pressed && !wormRide.active) wormRide.mountBuffer = 0.35;
+  if (pressed && !wormRide.active && !glider.active) wormRide.mountBuffer = 0.35;
   keyState.KeyE = Boolean(pressed);
 }
 
@@ -115,7 +123,10 @@ export async function initMobileControlScheme() {
     onJumpHold: setJumpHeld,
     onPrimaryStart: startPrimaryAttack,
     onPrimaryEnd: endPrimaryAttack,
-    onInteractChange: setInteractPressed,
+    onInteractChange: pressed => {
+      if (pressed && wormRide.active && glider.enabled) deployWing();
+      else setInteractPressed(pressed);
+    },
     onEquipWeapon: (weapon) => {
       enableAudio();
       equipWeapon(weapon);
@@ -139,13 +150,14 @@ export function bindEvents() {
     keyState.Shift = event.shiftKey;
     keyState.Control = event.ctrlKey;
 
+    if (event.code === "KeyG" && !event.repeat) deployWing();
     if (event.code === "Space") {
       event.preventDefault();
       if (!event.repeat) queueJump();
     }
 
     if (event.code === "KeyE" && !event.repeat) setInteractPressed(true);
-    if (event.code in keyState) {
+    if (event.code in keyState && !event.repeat) {
       keyState[event.code] = true;
     }
 

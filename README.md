@@ -92,11 +92,28 @@ camera through `client/terrain.js`, while the server uses the same functions
 for ground and surface checks. The inner rock formations and spice nodes still
 load at startup. The prototype keeps the single shared worm and race clock.
 
+## Fabric glider (solo)
+
+Start at **Shield Wall 01** in the [solo atlas](http://127.0.0.1:3001/?solo&atlas&seed=abcdef).
+Face the drop and press **G** to jump and unfold the wing. You can also
+jump with **Space** and press it again in the air. On touch, tap **Jump**
+twice. Open early because the cloth takes time to fill.
+
+Fly straight for about three seconds, then hold **D** for about a second
+and a half to bank right down the pass. **A** banks left. Use the mouse
+to look around while holding your course. **W** dives for speed. Release
+it for best range. **S** slows the wing and flares for landing. On touch,
+steer with the stick, push forward to dive and pull back to flare.
+The AGL meter shows height above the ground. The wing packs itself on
+touchdown, and both hands are free again.
+
 ## Worm riding
 
 When the worm leaves a breach it moves off slowly for a few seconds. Run to within 34
 units and press E to climb on. Look where you want to steer. Press Space or tap
-Leap to jump off. Watch for the rock warning when approaching a bank.
+Leap to jump off. In solo play, press **G** or tap **Glide** while riding
+to launch in the worm’s direction. Build up speed first for more lift.
+Watch for the rock warning when approaching a bank.
 A ride lasts up to 50 seconds, the worm will not cross rock, and it dives when the ride
 ends. One rider at a time. The server owns the ride (`wormMount`, `wormSteer`,
 `wormDismount`); offline play runs the same rules in the page.
@@ -131,8 +148,9 @@ movement after reconnection and mobile startup. On macOS it uses installed Googl
 Chrome. Elsewhere it uses Playwright Chromium. Set `CHROME_PATH` to override the browser
 executable. Set `REVIEW_OUTPUT` to save screenshots and a JSON result.
 
-The atlas check crosses a region boundary at jet speed, compares browser and
-server heights, and tests painting, undo, link reload, reset and touch controls.
+The atlas check tests gliding and climbing at 20, 60 and 144 FPS, crosses a region
+boundary at jet speed, compares browser and server heights, and tests painting,
+undo, link reload, reset and touch controls.
 
 The play check covers climbing, holstering, weapon switching, worm riding and flight in solo
 play, then connects two players and checks what one sees of the other. It prints the frame

@@ -28,7 +28,7 @@ function wallOverlook(terrain) {
       }
     }
   }
-  return { id: 2, x, z, yaw, pitch: -0.20, note: "Look down into the pass between two arms of the mountain wall." };
+  return { id: 2, x, z, yaw, pitch: -0.20, note: "Face the gap. Press G or tap Jump twice to glide. Bank right to follow the pass." };
 }
 
 export function createAtlasView({ terrain, player, controls, blocked, visit, startOpen }) {

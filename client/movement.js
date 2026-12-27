@@ -2,24 +2,26 @@
 import * as THREE from "three";
 import { playSurfaceFootstep, updateFootstepAudio } from "./audio.js";
 import { resolveCliff } from "./cliff-motion.js";
+import { flyGlider, foldGlider } from "./glider.js";
 import { fallDamage } from "./climbing.js";
 import { getPlayerSurfaceType, resolveDummyCollision, resolveRockCollisions } from "./collision.js";
 import { CONFIG, IS_MOBILE, randomRange } from "./config.js";
 import { audioState, camera, climbing, controls, mobileInput, offlineTeam, player, terrain } from "./main.js";
 import { emitNoiseImpulse, updateNoiseSystem } from "./noise.js";
 import { tempForward, tempRight, tempUp } from "./scratch.js";
-import { keyState, mp, state, wormRide } from "./state.js";
+import { glider, keyState, mp, state, wormRide } from "./state.js";
 import { samplePlayerGroundHeight, sampleSlopeFactor } from "./terrain.js";
 
 const tempInput = new THREE.Vector3();
 const stepStart = new THREE.Vector3();
-export let climbState = { rate: 0 };
+const noClimb = { rate: 0, steer: false };
+export let climbState = noClimb;
 
 // Harkonnen ride a lift belt; everyone else (and offline play) climbs by hand.
 // Offline, ?team=harkonnen tries the belt.
 // Weapons are put away by choice (H) and always while both hands are on the rock.
 export function isHolstered() {
-  return Boolean(state.holstered) || climbing.state.mode === "hands" || climbing.state.mode === "mantle";
+  return glider.active || Boolean(state.holstered) || climbing.state.mode === "hands" || climbing.state.mode === "mantle";
 }
 
 export function getClimbStyle() {
@@ -30,9 +32,9 @@ export function updateMovement(delta) {
   const velocity = player.userData.velocity;
   const shiftActive = keyState.Shift || keyState.ShiftLeft || keyState.ShiftRight;
   const controlActive = keyState.Control || keyState.ControlLeft || keyState.ControlRight;
-  const crouchActive = keyState.KeyC || controlActive;
+  const crouchActive = !glider.active && (keyState.KeyC || controlActive);
   const mobileRunActive = IS_MOBILE && mobileInput.magnitude > 0.82;
-  const runActive = (shiftActive || mobileRunActive) && !crouchActive;
+  const runActive = !glider.active && (shiftActive || mobileRunActive) && !crouchActive;
 
   const crouchAlpha = 1 - Math.exp(-CONFIG.crouchTransitionSpeed * delta);
   player.userData.crouchAmount = THREE.MathUtils.lerp(
@@ -66,6 +68,7 @@ export function updateMovement(delta) {
   }
 
   if (state.wormPhase === "devour" || state.wormPhase === "recover" || state.holtzmanDeathTimer > 0 || state.pvpDead) {
+    foldGlider();
     if (state.pvpDead) {
       state.pvpDeathPose = Math.min(1, state.pvpDeathPose + (delta / 0.55));
       const fall = state.pvpDeathPose * state.pvpDeathPose;
@@ -83,6 +86,18 @@ export function updateMovement(delta) {
     + (IS_MOBILE && mobileInput.active ? mobileInput.moveY : 0);
   const lowering = style === "hands" && forward > 0 &&
     (crouchActive || (IS_MOBILE && mobileInput.magnitude < 0.82));
+  if (glider.active) {
+    climbState = noClimb;
+    flyGlider(delta);
+  } else {
+    moveOnFoot(delta, style, forward, lowering, runActive, crouchActive);
+  }
+  // Walking and gliding share collision, landing damage and surface audio.
+  finishMovement(delta, wasGrounded, lowering && !glider.active, runActive, crouchActive);
+}
+
+function moveOnFoot(delta, style, forward, lowering, runActive, crouchActive) {
+  const velocity = player.userData.velocity;
   const climb = climbState = climbing.step(delta, {
     style,
     held: keyState.Space,
@@ -180,7 +195,11 @@ export function updateMovement(delta) {
   const steerResponse = climb.steer ? 14 : (climb.glide ? (hasMovementInput ? 1.5 : 0) : horizontalResponse);
   velocity.x = THREE.MathUtils.damp(velocity.x, targetVelocityX, steerResponse, delta);
   velocity.z = THREE.MathUtils.damp(velocity.z, targetVelocityZ, steerResponse, delta);
+}
 
+function finishMovement(delta, wasGrounded, lowering, runActive, crouchActive) {
+  const climb = climbState;
+  const velocity = player.userData.velocity;
   stepStart.copy(player.position);
   player.position.addScaledVector(velocity, delta);
 
@@ -199,8 +218,14 @@ export function updateMovement(delta) {
   } else {
     resolveFooting(velocity);
   }
+  if (glider.active && (player.userData.grounded || player.userData.cliff === "grip" ||
+      player.userData.collisionNormal.y > 0.45)) {
+    foldGlider();
+    velocity.x *= 0.35;
+    velocity.z *= 0.35;
+  }
   const horizSpeed = Math.hypot(velocity.x, velocity.z);
-  state.surfaceType = getPlayerSurfaceType(player.position.y, velocity.y);
+  state.surfaceType = glider.active ? "air" : getPlayerSurfaceType(player.position.y, velocity.y);
   if (climb.steer) state.surfaceType = "rock"; // hanging on a rock face counts as rock
 
   if (!wasGrounded && player.userData.grounded && impactSpeed > 1.0) {

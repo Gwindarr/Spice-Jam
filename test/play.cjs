@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 
 const HOOK = `
-window.__t = { state, mp, player, camera, controls, worm, climbing, flight, wormRide, remotePlayers,
+window.__t = { state, mp, player, camera, controls, worm, climbing, flight, glider, wormRide, remotePlayers,
   monuments: rockMonuments, samplePlayerGroundHeight, sampleGroundHeight };
 animate();
 `;
@@ -48,7 +48,7 @@ animate();
       return {
         x: p.x, y: p.y, z: p.z, up: p.y - t.sampleGroundHeight(p.x, p.z), hp: t.state.playerHealth, climb: t.climbing.state.mode,
         knifeInHand: d.knifeRoot.visible, stowed: Boolean(d.stowed?.knife.visible), weapon: t.state.equippedWeapon,
-        riding: t.wormRide.active, piloting: t.flight.piloting, mode: t.flight.mode, speed: t.flight.speed,
+        riding: t.wormRide.active, gliding: t.glider.active, grounded: d.grounded, piloting: t.flight.piloting, mode: t.flight.mode, speed: t.flight.speed,
       };
     });
     const place = (page, x, z, yaw) => page.evaluate(([x, z, yaw]) => {
@@ -113,20 +113,30 @@ animate();
     await solo.keyboard.up('KeyW');
     assert.ok(high.hp > 0);
 
-    // Mount a worm that is leaving, then leap off.
-    await place(solo, -450, -450, 0.6);
-    await solo.evaluate(() => {
-      const { worm, player } = window.__t, p = player.position;
-      worm.state = 'retreat'; worm.retreatTime = 0;
-      worm.position.set(p.x + 22, 0, p.z - 8); worm.velocity.set(6, 0, -6);
-      worm.targetHotspot = p.clone().set(p.x + 900, 0, p.z - 900);
-    });
-    await solo.waitForTimeout(400);
-    await tap(solo, 'KeyE');
-    await until(solo, 'mounts the worm', s => s.riding);
-    await solo.waitForTimeout(2500);
+    // Start a ride on open sand and build speed before each dismount.
+    async function rideWorm() {
+      await place(solo, -450, -450, 0.6);
+      await solo.evaluate(() => {
+        const { worm, player } = window.__t, p = player.position;
+        worm.state = 'retreat'; worm.retreatTime = 0;
+        worm.position.set(p.x + 22, 0, p.z - 8); worm.velocity.set(6, 0, -6);
+        worm.targetHotspot = p.clone().set(p.x + 900, 0, p.z - 900);
+      });
+      await solo.waitForTimeout(400);
+      await tap(solo, 'KeyE');
+      await solo.waitForFunction(() => window.__t.wormRide.active && window.__t.wormRide.seated >= 2);
+    }
+    await rideWorm();
     await tap(solo, 'Space');
-    await until(solo, 'leaps off the worm', s => !s.riding);
+    await until(solo, 'ordinary leap off the worm', s => !s.riding && !s.gliding);
+
+    await rideWorm();
+    const launch = await read(solo);
+    await solo.keyboard.press('KeyG');
+    await until(solo, 'takes off from the crown', s => s.gliding && !s.riding && !s.grounded && s.up > 12);
+    const touchdown = await until(solo, 'lands the glider', s => !s.gliding && s.grounded);
+    assert.equal(touchdown.hp, launch.hp);
+    assert.ok(Math.hypot(touchdown.x - launch.x, touchdown.z - launch.z) > 50, 'carried momentum off the worm');
 
     const pad = await solo.evaluate(() => { const g = window.__t.flight.crafts[0].model.group.position; return { x: g.x, z: g.z }; });
     await place(solo, pad.x + 9, pad.z, Math.PI / 2);
@@ -148,6 +158,7 @@ animate();
     const a = await open(''), b = await open('');
     for (const page of [a, b]) {
       await page.waitForFunction(() => window.__t.mp.connected);
+      assert.equal(await page.evaluate(() => window.__t.glider.enabled), false);
       await page.evaluate(() => { window.__corrections = 0; window.__t.mp.socket.on('positionCorrection', () => { window.__corrections++; }); });
     }
     const idA = await a.evaluate(() => window.__t.mp.socket.id);

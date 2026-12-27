@@ -12,7 +12,7 @@ import { emitNoiseImpulse } from "./noise.js";
 import { npcs } from "./npcs.js";
 import { tempKnifeDir, tempKnifeOffset, tempProjectileCenter, tempProjectileDelta } from "./scratch.js";
 import { cancelHarvest } from "./spice.js";
-import { mp, remotePlayers, state } from "./state.js";
+import { glider, mp, remotePlayers, state } from "./state.js";
 import { hitTarget, triggerRemoteShieldBlockFeedback } from "./targets.js";
 import { setThumperActive } from "./thumper.js";
 import { broadcastWormRadio } from "./worm.js";
@@ -113,7 +113,7 @@ export function equipWeapon(weapon) {
 
 export function tryPrimaryAttack() {
   if (climbing.state.mode === "hands") return false; // both hands are on the rock
-  if (flight.piloting) return false; // both hands are on the controls
+  if (flight.piloting || glider.active) return false; // both hands are on the controls
   if (state.holstered) { state.holstered = false; return false; } // the first click draws
   if (state.equippedWeapon === "lasgun") {
     return tryLasgunAttack();

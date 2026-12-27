@@ -709,6 +709,10 @@ body.spice-mobile-ui #playerHud {
     var(--panel);
 }
 
+body.gliding #mobile-controls-root :is(.mc-buttons, .mc-weapon-bar, .mc-weapon-label) {
+  display: none;
+}
+
 body.spice-mobile-ui #playerHud .player-strip {
   gap: 4px;
 }

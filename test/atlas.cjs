@@ -74,6 +74,79 @@ async function checkDescent(page) {
   console.log('Shield Wall stop, descent, hang, landing, ascent and grip loss passed at 20, 60 and 144 FPS');
 }
 
+// Fly the same route through the pass with the actual movement and input
+// handlers. The camera can turn independently of the pilot.
+async function checkGlider(page) {
+  const flights = await page.evaluate(async () => {
+    const { player, camera, climbing } = await import('/client/main.js');
+    const { updateMovement, isHolstered } = await import('/client/movement.js');
+    const { glider, state } = await import('/client/state.js');
+    const { tryPrimaryAttack } = await import('/client/knife.js');
+    const { position, userData } = player;
+    const start = position.clone(), yaw = camera.rotation.y;
+    const results = [];
+    const key = (code, down) => document.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }));
+    const tap = code => { key(code, true); key(code, false); };
+    for (const fps of [20, 60, 144]) {
+      const step = () => updateMovement(1 / fps);
+      position.copy(start);
+      camera.rotation.y = yaw;
+      userData.velocity.set(0, 0, 0);
+      userData.collisionNormal.set(0, 0, 0);
+      userData.grounded = true;
+      climbing.reset();
+      if (fps === 60) {
+        tap('Space');
+        for (let i = 0; i < 12; i++) step();
+        tap('Space');
+      } else {
+        tap('KeyG');
+      }
+      const launched = glider.active && !userData.grounded && isHolstered() && !tryPrimaryAttack();
+      camera.rotation.y += 0.8;
+      for (let i = 0; i < fps * 3.5; i++) step();
+      const straight = glider.spread === 1 && Math.abs(glider.yaw - yaw) < 0.01 &&
+        position.x > start.x + 80 && Math.abs(position.z - start.z) < 10;
+      camera.rotation.y = yaw;
+      key('KeyD', true);
+      for (let i = 0; i < Math.round(fps * 1.6); i++) step();
+      key('KeyD', false);
+      const turned = glider.bank > 0.5 && userData.velocity.z > 25;
+      let flared = false, braking = false;
+      for (let i = 0; glider.active && i < fps * 22; i++) {
+        if (!braking && glider.height < 15) {
+          key('KeyS', true);
+          braking = true;
+        }
+        step();
+        if (glider.active && glider.speed < 25 && userData.velocity.y > -8) flared = true;
+      }
+      const landed = !glider.active && userData.grounded && !isHolstered() &&
+        position.z > start.z + 420 && state.playerHealth === 100 && state.surfaceType === 'sand';
+      const stop = position.clone();
+      for (let i = 0; i < fps; i++) step();
+      key('KeyS', false);
+      tap('KeyG');
+      const stayed = position.distanceTo(stop) < 2 && !glider.active;
+      results.push({ fps, launched, straight, turned, flared, landed, stayed });
+    }
+    // A very late opening still hits the ground hard.
+    position.y += 9;
+    userData.grounded = false;
+    userData.velocity.set(0, -90, 0);
+    tap('KeyG');
+    const opened = glider.active;
+    for (let i = 0; i < 15 && !userData.grounded; i++) updateMovement(1 / 60);
+    if (!opened || glider.active || state.playerHealth >= 100) throw Error('Late opening bypassed impact');
+    return results;
+  });
+  for (const flight of flights) {
+    assert.ok(flight.launched && flight.straight && flight.turned && flight.flared &&
+      flight.landed && flight.stayed, JSON.stringify(flight));
+  }
+  console.log('Glider launch, free look, banking, flare, touchdown and late deployment passed');
+}
+
 (async () => {
   const server = http.createServer(staticFiles(path.resolve(__dirname, '..')));
   let browser;
@@ -106,6 +179,7 @@ async function checkDescent(page) {
     assert.ok(ledge.solid && ledge.y > 150 && ledge.boom > 7);
     assert.equal(ledge.y, World.groundHeight(World.createTerrain(0xabcdef), ledge.x, ledge.z));
     await checkDescent(page);
+    await checkGlider(page);
     await page.keyboard.press('m');
     await page.waitForSelector('#atlas[open]');
     // Exercise the streaming budget at 95 m/s without modifying the live player.
@@ -175,6 +249,17 @@ async function checkDescent(page) {
     await phone.waitForSelector('#overlay.hidden', { state: 'attached' });
     await phone.locator('#atlasToggle').tap();
     await phone.waitForSelector('#atlas[open]');
+    await phone.locator('[data-region="2"]').tap();
+    await phone.locator('.land').tap();
+    await phone.locator('.mc-jump').tap();
+    await phone.waitForFunction(async () => !(await import('/client/main.js')).player.userData.grounded);
+    await phone.locator('.mc-jump').tap();
+    await phone.waitForFunction(async () => {
+      const { player } = await import('/client/main.js');
+      const { glider } = await import('/client/state.js');
+      return glider.active && glider.spread === 1 && player.getObjectByName('Fabric glider')?.visible;
+    });
+    assert.equal(await phone.locator('.mc-attack').isVisible(), false);
     assert.deepEqual(errors, []);
     console.log('Atlas painting, undo, link reload, restore and touch navigation passed');
   } finally {
