@@ -209,12 +209,8 @@ export function bindEvents() {
   if (!IS_MOBILE) {
     document.addEventListener("pointerdown", (event) => {
       enableAudio();
-      if (event.button === 2) cancelGlide();
-      else if (event.button === 0) tryPrimaryAttack();
-    });
-
-    document.addEventListener("contextmenu", (event) => {
-      if (glider.enabled && controls.isLocked && !state.paused) event.preventDefault();
+      if (event.button !== 0) return;
+      tryPrimaryAttack();
     });
 
     document.addEventListener("pointerup", (event) => {

@@ -115,8 +115,7 @@ Lift fades above the ridge, near the ground and over the open desert.
 - **S** trades speed for lift. Hold it near the ground to flare for landing.
 - On touch, steer with the stick, hold **Dive** to descend quickly and pull
   the stick back to flare.
-- **Right-click** (touch **Cancel**) to close the wing. Press **Space**
-  or tap **Jump** in midair to reopen it.
+- On touch, tap **Cancel** to close the wing and **Jump** to reopen it.
   Allow room for the cloth to fill. A late opening can still hurt.
 
 The AGL meter shows height above the ground. The wing packs itself on

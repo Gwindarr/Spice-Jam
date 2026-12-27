@@ -88,7 +88,7 @@ async function checkGlider(page) {
     const results = [];
     const key = (code, down) => document.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }));
     const tap = code => { key(code, true); key(code, false); };
-    const rightClick = () => document.dispatchEvent(new PointerEvent('pointerdown', { button: 2 }));
+    const { foldGlider } = await import('/client/glider.js');
     const { uWind, uGust } = sandMaterial.userData.uniforms;
     const wind = uWind.value, gust = uGust.value;
     const face = { x: -175, y: 180, z: -3010 };
@@ -190,13 +190,15 @@ async function checkGlider(page) {
     advance(48);
     key('KeyS', false);
     if (glider.speed > 40 || userData.velocity.y < 0) throw Error('Pull-up did not trade speed for lift');
-    rightClick();
+    document.dispatchEvent(new PointerEvent('pointerdown', { button: 2 }));
+    if (!glider.active) throw Error('Right-click interrupted flight');
+    foldGlider(true);
     advance(12);
-    if (glider.active || userData.grounded) throw Error('Right-click failed to cancel glide');
+    if (glider.active || userData.grounded) throw Error('Fold failed');
     tap('Space');
     advance(36);
     if (!glider.active || glider.spread !== 1) throw Error('Redeploy failed');
-    rightClick();
+    foldGlider(true);
 
     // A very late opening still hits the ground hard.
     position.copy(floor);
