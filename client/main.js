@@ -179,7 +179,8 @@ export const MAP_SEED = _urlSeed
 export const rng = mulberry32(MAP_SEED);
 export const portalInboundParams = queryParams;
 
-export const { duneLayers: DUNE_LAYERS, rockPatches: ROCK_PATCHES } = GameWorld.createTerrain(MAP_SEED, rng);
+export const terrain = GameWorld.createTerrain(MAP_SEED, rng);
+export const ROCK_PATCHES = terrain.rockPatches;
 
 export const mobileInput = {
   moveX: 0,
@@ -417,7 +418,7 @@ function animate() {
   if (!mp.connected) updateWormActor(delta);
   updateWormBreach(delta);
   updateDesertFX(delta);
-  updateTerrainTiles(camera.position.x, camera.position.z, 1);
+  updateTerrainTiles(camera.position.x, camera.position.z);
   updateSpiceObjective(delta);
   portalSystem.update(delta);
   updatePlumeEvent(delta);
