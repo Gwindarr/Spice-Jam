@@ -25,6 +25,20 @@ const World = require('../world');
       return page;
     }
     const page = await open({ viewport: { width: 1280, height: 800 } });
+    // The first survey pin should have room for the third-person camera.
+    await page.click('[data-region="2"]');
+    await page.click('.land');
+    await page.waitForFunction(() => document.pointerLockElement);
+    const ledge = await page.evaluate(async () => {
+      const { camera, player, terrain } = await import('/client/main.js');
+      const { x, y, z } = player.position;
+      return { x, y, z, solid: GameWorld.isBedrock(terrain, x, z),
+        boom: Math.hypot(camera.position.x - x, camera.position.z - z) };
+    });
+    assert.ok(ledge.solid && ledge.y > 150 && ledge.boom > 7);
+    assert.equal(ledge.y, World.groundHeight(World.createTerrain(0xabcdef), ledge.x, ledge.z));
+    await page.keyboard.press('m');
+    await page.waitForSelector('#atlas[open]');
     // Exercise the streaming budget at 95 m/s without modifying the live player.
     const result = await page.evaluate(async () => {
       const { scene, camera, player, renderer, sandMaterial, terrain } = await import('/client/main.js');

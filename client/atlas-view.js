@@ -3,15 +3,42 @@ import { drawRelief } from "./atlas-map.js";
 const { Atlas } = GameWorld;
 const half = Atlas.SIZE / 2;
 const percent = v => (50 + 100 * v / Atlas.SIZE) + "%";
-const sites = [
-  { id: 2, x: -408, z: -3010, yaw: -2.15, pitch: -0.34, note: "Look down into the pass between two arms of the mountain wall." },
-  { id: 4, x: 3275, z: 2700, yaw: -0.38, note: "Long, wind-shaped crests rise to twice the height of the basin dunes." },
-  { id: 3, x: -2720, z: 190, yaw: -0.63, note: "A pan of fractured white salt lies beneath the western rim." },
-  { id: 1, x: 1180, z: -3690, yaw: 2.94, note: "Open sand runs between isolated outcrops north of the wall." },
-  { id: 0, x: -700, z: -700, yaw: -1.06, note: "Both bases and the original spice race occupy this protected area." },
-];
+
+// The pass meanders with the seed. Place the survey pin on an exposed
+// ledge with stable footing, a clear camera boom and a view into the gap.
+function wallOverlook(terrain) {
+  const yaw = -1.86;
+  const dx = -Math.sin(yaw), dz = -Math.cos(yaw);
+  const surface = {};
+  let best = -Infinity, x = -432, z = -3022;
+  for (let j = -3080; j <= -2710; j += 4) {
+    for (let i = -476; i <= -304; i += 4) {
+      const y = GameWorld.duneHeight(terrain, i, j, surface);
+      if (surface.wall < 0.52 || y < 155 || y > 285) continue;
+      const rise = (forward, side = 0) => GameWorld.duneHeight(terrain,
+        i + dx * forward - dz * side, j + dz * forward + dx * side) - y;
+      const footing = Math.max(Math.abs(rise(2)), Math.abs(rise(-2)), Math.abs(rise(0, 2)), Math.abs(rise(0, -2)));
+      const obstruction = Math.max(0, rise(-9, 1.8) - 2, rise(-5, 1) - 2);
+      const score = Math.min(80, -rise(38)) + Math.min(20, -rise(7))
+        - 15 * footing - 30 * obstruction - 0.28 * Math.abs(y - 220);
+      if (score > best) {
+        best = score;
+        x = i;
+        z = j;
+      }
+    }
+  }
+  return { id: 2, x, z, yaw, pitch: -0.20, note: "Look down into the pass between two arms of the mountain wall." };
+}
 
 export function createAtlasView({ terrain, player, controls, blocked, visit, startOpen }) {
+  const sites = [
+    wallOverlook(terrain),
+    { id: 4, x: 3275, z: 2700, yaw: -0.38, note: "Long, wind-shaped crests rise to twice the height of the basin dunes." },
+    { id: 3, x: -2720, z: 190, yaw: -0.63, note: "A pan of fractured white salt lies beneath the western rim." },
+    { id: 1, x: 1180, z: -3690, yaw: 2.94, note: "Open sand runs between isolated outcrops north of the wall." },
+    { id: 0, x: -700, z: -700, yaw: -1.06, note: "Both bases and the original spice race occupy this protected area." },
+  ];
   const toggle = document.createElement("button");
   toggle.id = "atlasToggle";
   toggle.textContent = "Atlas  ·  M";

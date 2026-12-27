@@ -79,15 +79,19 @@
     return rock.height * smooth((1 - r2) * (0.95 + 0.25 * Math.sin(x * 0.23 + z * 0.13)));
   }
 
+  function ramp(t) {
+    return Math.max(0, Math.min(1, t));
+  }
+
   function smooth(t) {
-    t = Math.max(0, Math.min(1, t));
+    t = ramp(t);
     return t * t * (3 - 2 * t);
   }
 
   // Normalized weights use world coordinates across all mesh detail levels.
   // The shared inner race area and its approach routes keep the original dunes.
   function sample(atlas, x, z, out = {}) {
-    out.bled = out.wall = out.salt = out.erg = out.knoll = out.stone = 0;
+    out.bled = out.wall = out.salt = out.erg = out.knoll = out.cliff = out.stone = 0;
     const edge = Math.max(Math.abs(x), Math.abs(z)) - CORE / 2;
     if (edge <= 0) return out;
     const phase = atlas.phase;
@@ -104,7 +108,9 @@
     add(out, atlas.cells[k+SIDE+1], a * b * fade);
     const rocky = out.bled + out.wall;
     if (rocky > 0) out.knoll = rocky * outcrop(atlas, x, z);
-    out.stone = Math.max(out.wall, smooth(out.knoll / 6));
+    // Exposed bedrock starts at the foot of the first scarp, below the rim.
+    out.cliff = smooth((out.wall - 0.12) / 0.14);
+    out.stone = Math.max(out.cliff, smooth(out.knoll / 6));
     return out;
   }
 
@@ -124,8 +130,49 @@
     return s.stone >= 0.54 || s.salt >= 0.65;
   }
 
-  // Cut strata into the escarpment. The large-scale silhouette is set by
-  // the chart, while seed and world position carve individual ridges.
+  // Interpolate random heights on triangles. Adjacent facets meet along
+  // sharp, continuous edges, including across negative tile coordinates.
+  function corner(i, j) {
+    let n = Math.imul(i, 0x9e3779b1) ^ Math.imul(j, 0x85ebca77);
+    n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+    return (n ^ (n >>> 16)) / 2147483648;
+  }
+
+  function facet(u, v) {
+    const i = Math.floor(u), j = Math.floor(v);
+    const a = u - i, b = v - j;
+    const left = corner(i, j + 1), right = corner(i + 1, j);
+    if (a + b < 1) return (1 - a - b) * corner(i, j) + a * right + b * left;
+    return (a + b - 1) * corner(i + 1, j + 1) + (1 - a) * left + (1 - b) * right;
+  }
+
+  function escarpment({ wall, cliff }, phases, x, z) {
+    // The chart controls distance into the range. Displace the cliff lines
+    // in plan so buttresses and gullies cut through several beds at once.
+    const u = x + phases[3] * 211, v = z + phases[6] * 223;
+    const block = facet((u + 0.36 * v) / 94, (v - 0.36 * u) / 91);
+    const joint = facet((u - 0.45 * v) / 32, (v + 0.45 * u) / 53);
+    const chips = facet((u + v) / 13, (v - u) / 19);
+    const split = 1 - smooth(Math.abs(joint + 0.09 * chips) / 0.38);
+    const cut = 0.15 * block + 0.044 * joint + 0.010 * chips - 0.026 * split;
+    // Start the first ledge inside the exposed rock. Even a projecting
+    // buttress must not put a steep face on the sandy floor of the pass.
+    const depth = wall + smooth((wall - 0.18) / 0.20) * cut;
+
+    // A sloping apron, two resistant cliff bands and an eroded cap.
+    // Keep the centre of a gap low and let the ledges run out independently.
+    const lower = ramp((depth - 0.245 + 0.034 * joint) / 0.133);
+    const upper = ramp((depth - 0.455 + 0.065 * block) / 0.185);
+    const cap = ramp((depth - 0.765 + 0.052 * joint) / 0.14);
+    const crown = ramp((depth + 0.18 * block - 0.94) / 0.16);
+    // Broken ledges and rubble taper into the sand at the foot of the wall.
+    const rubble = facet((u - 0.3 * v) / 5, (v + 0.3 * u) / 6);
+    return 16 * wall + 19 * smooth(wall / 0.38)
+      + 61 * lower + 99 * upper + 56 * cap + 49 * crown
+      + wall * (29 * block + 9 * joint - 12 * split)
+      + cliff * (5 * chips + 1.8 * rubble + 6 * ramp((joint + 0.32 * chips) / 0.46));
+  }
+
   function height(s, phases, x, z, duneField) {
     const original = 1 - s.bled - s.wall - s.salt - s.erg;
     let h = original > 0 ? original * duneField(phases, x, z) : 0;
@@ -137,13 +184,7 @@
       const wash = Math.sin(x / 26 + 1.3 * Math.sin(z / 65) + phases[5]);
       h += s.bled * (14 + 3.4 * sweep + 0.9 * wash);
       h += s.salt * (7 + 0.35 * sweep + 0.08 * wash);
-      if (s.wall > 0) {
-        const spine = Math.sin(x / 95 + z / 183 + phases[3] + 0.42 * wash);
-        const fractures = Math.abs(Math.sin(x / 29 + z / 37 + phases[6] + 0.55 * wash));
-        const layer = 94 + 18 * sweep + 22 * spine + 5 * wash + 4 * Math.cos(z / 25 + x / 39)
-          - 15 * (1 - fractures) ** 3 + 1.6 * Math.sin(x / 7 + z / 13);
-        h += s.wall * (layer + 1.8 * Math.sin(layer * 0.51));
-      }
+      if (s.wall > 0) h += escarpment(s, phases, x, z);
     }
     return h + s.knoll;
   }

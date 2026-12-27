@@ -86,6 +86,7 @@ function buildTerrainTile(x0, z0, step) {
   const patches = ROCK_PATCHES.filter(p => p.x + p.radius >= x0 - step && p.x - p.radius <= x0 + size + step
     && p.z + p.radius >= z0 - step && p.z - p.radius <= z0 + size + step);
   const layers = new Float32Array(side * side * 4);
+  const erg = new Float32Array(side * side); // Only used for vertex tint.
   const surface = {};
   const ground = (x, z) => Math.max(GameWorld.duneHeight(terrain, x, z, surface), sampleRockPatchHeight(x, z, patches));
   for (let j = 0; j < ring; j += 1) {
@@ -96,7 +97,8 @@ function buildTerrainTile(x0, z0, step) {
         layers[k] = surface.stone;
         layers[k + 1] = surface.salt;
         layers[k + 2] = surface.bled;
-        layers[k + 3] = surface.erg;
+        layers[k + 3] = surface.cliff;
+        erg[k / 4] = surface.erg;
       }
     }
   }
@@ -135,7 +137,7 @@ function buildTerrainTile(x0, z0, step) {
       sand.offsetHSL(0, 0, Math.sin(x * 0.008) * Math.sin(z * 0.01) * 0.025);
       const k = 4 * v;
       sand.lerp(terrainPalette.bled, layers[k + 2] * 0.75)
-        .lerp(terrainPalette.erg, layers[k + 3] * 0.53)
+        .lerp(terrainPalette.erg, erg[v] * 0.53)
         .lerp(terrainPalette.wall, layers[k])
         .lerp(terrainPalette.salt, layers[k + 1]);
       const blend = sampleRockPatchBlend(x, z, patches);

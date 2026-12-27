@@ -1,6 +1,7 @@
 // Visual effects for Spice Jam: rippled sand, dust particles, the plated worm, and the
 // final colour pass. Rendering only: nothing here touches game rules or network state.
 import * as THREE from "three";
+import { wallMaterial } from "./wall-material.js";
 import { createSandTextures } from "./sand-texture.js";
 
 // ── Atmosphere ────────────────────────────────────────────────────────────────
@@ -162,8 +163,8 @@ export function createSandMaterial({ detail = 1 } = {}) {
         varying vec4 vRegion;
         varying float vSandRock;
 
-        // The rims of irregular evaporite polygons on the salt pan.
-        float saltCrust(vec2 point) {
+        // Irregular polygon edges for salt crust and fractured rock.
+        float cellEdges(vec2 point) {
           vec2 cell = floor(point);
           vec2 f = fract(point);
           float nearest = 8.0, second = 8.0;
@@ -192,7 +193,8 @@ export function createSandMaterial({ detail = 1 } = {}) {
           vec2 f = fract(p);
           vec2 cell = floor(p) + f * f * (3.0 - 2.0 * f);
           return textureLod(uNoise, (cell + 0.5) / 128.0, 0.0).r;
-        }`)
+        }
+        ${wallMaterial}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec2 sp = vSandPos.xz;
         vec2 windSide = vec2(-uWind.y, uWind.x);
@@ -233,14 +235,22 @@ export function createSandMaterial({ detail = 1 } = {}) {
         diffuseColor.rgb *= 1.0 + tone;
         diffuseColor.rgb *= mix(vec3(1.0), vec3(1.0, 0.86, 0.74), lee * sandMask);
 
-        // Stratified sandstone on the escarpment. Bedding follows elevation
-        // and varies across the rock, independently of the dune wind.
+        // Faint bedding on small outcrops, fractured stone on the wall.
         float strata = vSandPos.y * 1.4 + flecks * 0.8 + drift * 1.8;
         float bands = 0.87 + sin(strata) * 0.14 + sin(strata * 3.85) * 0.065;
         diffuseColor.rgb *= mix(vec3(1.0), vec3(bands, bands * 0.93, bands * 0.91), vRegion.x);
+        float cliff = vRegion.w;
+        vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+        float wallBump = 0.0;
+        if (cliff > 0.001) {
+          vec4 wall = wallSurface(vSandPos, max(length(dx), length(dy)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, wall.rgb, cliff);
+          wallBump = wall.a;
+        }
+        vec2 wallSlope = vec2(dFdx(wallBump), dFdy(wallBump));
         float nearCrust = vRegion.y * (1.0 - smoothstep(32.0, 88.0, length(vViewPosition)));
         if (nearCrust > 0.001) {
-          float crack = saltCrust(sp * 0.61 + sandNoise(sp * 3.8) * 0.046);
+          float crack = cellEdges(sp * 0.61 + sandNoise(sp * 3.8) * 0.046);
           diffuseColor.rgb *= 1.0 - vec3(0.36, 0.43, 0.48) * crack * nearCrust;
         }
 
@@ -255,7 +265,10 @@ export function createSandMaterial({ detail = 1 } = {}) {
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
         vec2 tilt = uWind * slope.x + windSide * slope.y;
         vec3 gradient = mat3(viewMatrix) * vec3(tilt.x, 0.0, tilt.y);
-        normal = normalize(normal - gradient + normal * dot(gradient, normal));`)
+        normal = normalize(normal - gradient + normal * dot(gradient, normal));
+        if (cliff > 0.001) {
+          normal = normalize(mix(normal, wallNormal(normal, dx, dy, wallSlope), cliff));
+        }`)
       .replace("#include <lights_fragment_begin>", THREE.ShaderChunk.lights_fragment_begin.replace(
         "directionalLightShadow.shadowIntensity",
         "directionalLightShadow.shadowIntensity * sandShadowCoverage(vDirectionalShadowCoord[ i ])"
@@ -266,6 +279,7 @@ export function createSandMaterial({ detail = 1 } = {}) {
         float day = smoothstep(-0.02, 0.16, atmoSunDir.y) * sandMask;
         float rake = 1.0 - smoothstep(0.17, 0.77, atmoSunDir.y);
         reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(0.63, 0.55, 0.59), day);
+        reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(0.60, 0.63, 0.70), cliff);
         reflectedLight.directDiffuse *= 1.0 + day * (0.32 + 1.05 * rake);
         #if SAND_DETAIL > 0
           float sparkle = smoothstep(0.36, 0.52, grain) * uGlint * relief;

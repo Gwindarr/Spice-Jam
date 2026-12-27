@@ -20,6 +20,40 @@ test('survey areas drive terrain scale, rock safety and relief', () => {
   assert.ok(World.duneHeight(terrain, -408, -3010) > 75);
 });
 
+test('Shield Wall keeps a low pass between broken cliff bands across seeds', () => {
+  for (const key of [seed, 0, 1, 6, 11, 33, 211, 350]) {
+    const t = World.createTerrain(key);
+    const h = (x,z) => World.duneHeight(t, x, z);
+    let summit = 0, floor = 0, steep = 0;
+    for (let z = -2400; z >= -3480; z -= 4) {
+      floor = Math.max(floor, h(-250, z));
+      const y = h(-550, z);
+      summit = Math.max(summit, y);
+      // A rise of twelve metres in four horizontal metres exceeds 71 degrees.
+      if (Math.abs(y - h(-550, z + 4)) > 12) {
+        steep++;
+        assert.ok(World.isBedrock(t, -550, z));
+      }
+    }
+    assert.ok(floor < 50, 'the northbound gap stays open');
+    assert.ok(summit - floor > 245, 'the west rim towers over the pass');
+    assert.ok(steep >= 10, 'the escarpment has sustained steep faces');
+  }
+});
+
+test('a painted wall reproduces the same cliffs when the chart is reopened', () => {
+  const t = World.createTerrain(seed);
+  const x = -3000, z = 0;
+  const old = World.duneHeight(t, x, z);
+  Atlas.paint(t.atlas, x, z, 2);
+  const copy = World.createTerrain(seed, undefined, t.atlas.cells.join(''));
+  assert.ok(World.duneHeight(t, x, z) - old > 150);
+  for (let i = 0; i <= 600; i += 4) {
+    assert.equal(World.duneHeight(t, x + i, z), World.duneHeight(copy, x + i, z));
+    assert.equal(World.isBedrock(t, x + i, z), World.isBedrock(copy, x + i, z));
+  }
+});
+
 test('moving between sectors and evicting them never changes terrain, even at negative coordinates', () => {
   const a = World.createTerrain(seed), b = World.createTerrain(seed);
   const route = [];

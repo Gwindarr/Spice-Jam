@@ -69,7 +69,7 @@ We compressed the distances and kept the original 4 × 4 km race in the centre.
 | Region | How it plays |
 | --- | --- |
 | Inner basin | Two starting mesas, the original spice fields and the contested plume |
-| Shield Wall | A high rock arc split by a northbound pass |
+| Shield Wall | Stepped cliffs rise roughly 300 m above a northbound pass. Survey point 01 finds a ledge overlooking the gap. |
 | Great Bled | Low open sand with scattered rocky refuges |
 | Great Flat | A pale salt pan with a fractured surface |
 | Habbanya Erg | Long, high dunes with steep sheltered faces |
