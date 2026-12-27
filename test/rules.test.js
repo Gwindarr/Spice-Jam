@@ -152,11 +152,11 @@ test('flight limits need a server-side boarding; claiming a vehicle in the move 
   assert.equal(at({}, 0, 60, spoof), false, 'on foot: no height from a claimed vehicle');
   assert.equal(at({}, 10, 0, spoof), false, 'on foot: no speed from a claimed vehicle');
   const aboard = { vehicle: 'raptor' };
-  assert.equal(at(aboard, 5.5, 60), true, 'aboard: faster and higher');
+  assert.equal(at(aboard, 9, 60), true, 'aboard: faster and higher');
   assert.equal(at(aboard, 0, 290), true);
   assert.equal(at(aboard, 0, 291), false, 'aboard: still a ceiling');
-  assert.equal(at(aboard, 20, 0), false, 'aboard: still a speed limit');
-  assert.equal(at(aboard, 100, 0, {}, 2000), false, 'aboard: no teleporting');
+  assert.equal(at(aboard, 40, 0), false, 'aboard: still a speed limit');
+  assert.equal(at(aboard, 200, 0, {}, 2000), false, 'aboard: no teleporting');
 });
 
 test('craft: boarding rules, exit only where a player could stand, return to pad', () => {

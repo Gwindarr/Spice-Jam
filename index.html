@@ -10554,8 +10554,8 @@
       const crouchAmount = player.userData.crouchAmount;
       // Pull back and up while riding so the whole worm is in view.
       wormRide.cam = THREE.MathUtils.damp(wormRide.cam, wormRide.active ? 1 : 0, 2.5, delta);
-      const cameraHeight = THREE.MathUtils.lerp(CONFIG.cameraHeight, CONFIG.crouchCameraHeight, crouchAmount) + (wormRide.cam * 8) + (flight.cam * 4.5);
-      const cameraDistance = THREE.MathUtils.lerp(CONFIG.cameraDistance, CONFIG.crouchCameraDistance, crouchAmount) + (wormRide.cam * 26) + (flight.cam * 13);
+      const cameraHeight = THREE.MathUtils.lerp(CONFIG.cameraHeight, CONFIG.crouchCameraHeight, crouchAmount) + (wormRide.cam * 8) + (flight.cam * 9);
+      const cameraDistance = THREE.MathUtils.lerp(CONFIG.cameraDistance, CONFIG.crouchCameraDistance, crouchAmount) + (wormRide.cam * 26) + (flight.cam * 30);
       // The camera tracks the player exactly on the ground plane. A lagging follow drifts by a
       // different amount each frame when frame times vary, which shows up as judder.
       if (cameraLookY === null || Math.abs(cameraLookY - player.position.y) > 12) cameraLookY = player.position.y;

@@ -7,8 +7,8 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 // Units above the dunes a player may be: in open desert, with a lift belt, and on or falling
 // from a rock formation (within CLIMB_REACH of a rock patch's edge).
 const CEILING_OPEN = 28, CEILING_BELT = 95, CEILING_ROCK = 240, CLIMB_REACH = 90;
-// Raptor Scout flight: the jet tops out near 50 units/s and the craft can clear the tallest rock.
-const FOOT_SPEED = 16.5 * 1.65, RAPTOR_SPEED = 60, CEILING_RAPTOR = 290;
+// Raptor Scout flight: the jet tops out near 95 units/s and the craft can clear the tallest rock.
+const FOOT_SPEED = 16.5 * 1.65, RAPTOR_SPEED = 115, CEILING_RAPTOR = 290;
 const RAPTOR_MODES = new Set(['landed', 'glide', 'hover', 'jet']);
 const nearRock = (terrain, at) => terrain.rockPatches.some(p => Math.hypot(at.x - p.x, at.z - p.z) < p.radius + CLIMB_REACH);
 // How far above the dunes a player on foot may be at this spot.

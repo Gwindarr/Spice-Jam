@@ -4,7 +4,7 @@
 const World = require('./world');
 const Rules = require('./game-rules');
 
-const BOARD_RANGE = 12;          // units from the craft a player may board from
+const BOARD_RANGE = 19;          // units from the craft a player may board from
 const RETURN_AFTER_MS = 90000;   // an abandoned craft goes back to its pad after this long
 
 function createVehicles({ terrain, broadcast, now = Date.now }) {

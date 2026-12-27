@@ -14,10 +14,11 @@
     landmarkCount: 8,
     outpostCount: 34,
   };
-  // One Raptor Scout ornithopter waits on a pad beside each team's spawn point.
+  // One Raptor Scout ornithopter waits on the sand beside each team's base mesa: the craft is
+  // too big for the mesa top.
   const RAPTOR_PADS = [
-    { id: "fremen", x: CONFIG.bases.fremen.x - 2, z: CONFIG.bases.fremen.z + 14, yaw: Math.PI },
-    { id: "harkonnen", x: CONFIG.bases.harkonnen.x + 2, z: CONFIG.bases.harkonnen.z - 14, yaw: 0 },
+    { id: "fremen", x: CONFIG.bases.fremen.x - 2, z: CONFIG.bases.fremen.z + 52, yaw: Math.PI },
+    { id: "harkonnen", x: CONFIG.bases.harkonnen.x + 2, z: CONFIG.bases.harkonnen.z - 52, yaw: 0 },
   ];
   // A piloted craft this far above the ground is out of the worm's reach.
   const RAPTOR_AIRBORNE_HEIGHT = 8;

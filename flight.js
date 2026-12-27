@@ -4,17 +4,22 @@ import * as THREE from "three";
 import { createRaptorScout } from "./assets/raptor-scout.js";
 
 export const FLIGHT = {
-  skidOffset: 1.58,     // the model's origin sits this far above the bottom of its skids
-  boardRange: 9,
-  cruiseSpeed: 24,
-  jetSpeed: 50,
-  climbSpeed: 11,
-  sinkSpeed: 9,
+  scale: 2.5,           // the model is built at human size; players here are about 5 units tall
+  skidOffset: 1.58 * 2.5, // the model's origin sits this far above the bottom of its skids
+  boardRange: 15,
+  stepOut: 8.5,         // how far to the side the pilot gets out
+  cruiseSpeed: 48,
+  jetSpeed: 95,
+  climbSpeed: 22,
+  sinkSpeed: 18,
+  hullHalfWidth: 5.5,   // solid footprint of a parked craft, for walking into it
+  hullHalfLength: 11.5,
+  hullHeight: 7.5,
   openCeiling: 150,     // units above the dunes in open desert
   rockClearance: 60,    // units above a rock top the craft may climb
   hardCeiling: 270,     // never higher than this above the dunes (the server allows 290)
   noisePerSecond: 1.0,  // beating wings carry through the sand
-  noseReach: 7,         // how far ahead of the cockpit the craft checks for rock
+  noseReach: 15,        // how far ahead of the cockpit the craft checks for rock
 };
 
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -53,6 +58,7 @@ export function createFlight(deps) {
 
   const crafts = pads.map((pad) => {
     const model = createRaptorScout(THREE, { mode: "landed", shadows: deps.shadows !== false });
+    model.group.scale.setScalar(FLIGHT.scale);
     scene.add(model.group);
     return { pad, id: pad.id, model, x: pad.x, y: null, z: pad.z, yaw: pad.yaw, occupant: null, mode: "landed", bank: 0, pitch: 0 };
   });
@@ -88,6 +94,31 @@ export function createFlight(deps) {
     craft.model.group.rotation.y = craft.yaw;
   }
 
+  // A craft is solid: walking into its hull slides the player around it.
+  function blockPlayer(craft) {
+    const g = craft.model.group.position;
+    const pos = player.position;
+    if (pos.y > g.y - FLIGHT.skidOffset + FLIGHT.hullHeight) return;
+    const yaw = craft.model.group.rotation.y;
+    const dx = pos.x - g.x;
+    const dz = pos.z - g.z;
+    const along = (dx * Math.sin(yaw)) + (dz * Math.cos(yaw));
+    const across = (dx * Math.cos(yaw)) - (dz * Math.sin(yaw));
+    const overAlong = FLIGHT.hullHalfLength - Math.abs(along);
+    const overAcross = FLIGHT.hullHalfWidth - Math.abs(across);
+    if (overAlong <= 0 || overAcross <= 0) return;
+    // Push out through the nearer side.
+    if (overAcross < overAlong) {
+      const push = Math.sign(across || 1) * overAcross;
+      pos.x += Math.cos(yaw) * push;
+      pos.z -= Math.sin(yaw) * push;
+    } else {
+      const push = Math.sign(along || 1) * overAlong;
+      pos.x += Math.sin(yaw) * push;
+      pos.z += Math.cos(yaw) * push;
+    }
+  }
+
   function say(text, seconds = 2.2) {
     notice = text;
     noticeTime = seconds;
@@ -100,7 +131,7 @@ export function createFlight(deps) {
       if (craft.occupant) continue;
       const g = craft.model.group.position;
       const d = Math.hypot(player.position.x - g.x, player.position.z - g.z);
-      if (d <= bestDistance && Math.abs(player.position.y - (g.y - FLIGHT.skidOffset)) < 5) {
+      if (d <= bestDistance && Math.abs(player.position.y - (g.y - FLIGHT.skidOffset)) < 7) {
         best = craft;
         bestDistance = d;
       }
@@ -146,8 +177,8 @@ export function createFlight(deps) {
       // Step out beside a skid, on whichever side is level enough to stand on.
       for (const side of [1, -1]) {
         const angle = craft.yaw + (side * Math.PI) / 2;
-        const x = here.x + Math.sin(angle) * 4.2;
-        const z = here.z + Math.cos(angle) * 4.2;
+        const x = here.x + Math.sin(angle) * FLIGHT.stepOut;
+        const z = here.z + Math.cos(angle) * FLIGHT.stepOut;
         const y = floorAt(x, here.y + 1.5, z);
         if (Math.abs(y - here.y) < 2.5 || side === -1) {
           player.position.set(x, Math.abs(y - here.y) < 2.5 ? y : here.y, z);
@@ -210,10 +241,10 @@ export function createFlight(deps) {
     const back = active && input.forward < -0.2;
     let targetSpeed = 0;
     if (!landed) {
-      if (jet) targetSpeed = back ? 30 : FLIGHT.jetSpeed;
+      if (jet) targetSpeed = back ? FLIGHT.cruiseSpeed : FLIGHT.jetSpeed;
       else if (forward) targetSpeed = FLIGHT.cruiseSpeed * Math.min(1, input.forward);
     }
-    speed = THREE.MathUtils.damp(speed, targetSpeed, back ? 2.6 : (jet ? 1.4 : 1.8), delta);
+    speed = THREE.MathUtils.damp(speed, targetSpeed, back ? 3.2 : (jet ? 2.0 : 2.6), delta);
 
     // Up and down. Pulling back at a standstill also descends, so a touch stick can land.
     let climb = active ? input.climb : 0;
@@ -223,7 +254,7 @@ export function createFlight(deps) {
     if (landed) {
       if (active && (input.climb > 0 || forward)) {
         craft.mode = "hover";
-        vy = 5;
+        vy = 9;
       } else {
         vy = 0;
         pos.y = floor;
@@ -231,7 +262,7 @@ export function createFlight(deps) {
     }
     if (craft.mode !== "landed") {
       const targetVy = climb > 0 ? FLIGHT.climbSpeed : climb < 0 ? -FLIGHT.sinkSpeed : (altitude < 6 && speed < 3 ? 0 : -0.6);
-      vy = THREE.MathUtils.damp(vy, targetVy, 2.4, delta);
+      vy = THREE.MathUtils.damp(vy, targetVy, 3.5, delta);
       // A little lift while cruising low, so the craft rides over dune crests.
       if (climb === 0 && speed > 6 && altitude < 8) vy = Math.max(vy, 1.5);
     }
@@ -240,7 +271,7 @@ export function createFlight(deps) {
     heading.set(Math.sin(craft.yaw), 0, Math.cos(craft.yaw));
     let step = speed * delta;
     if (craft.mode !== "landed" && step > 0) {
-      origin.set(pos.x, pos.y + 1.6, pos.z);
+      origin.set(pos.x, pos.y + 4, pos.z);
       const wall = raycast(origin, heading, FLIGHT.noseReach + step);
       if (wall) {
         step = Math.max(0, Math.min(step, wall.distance - FLIGHT.noseReach));
@@ -254,7 +285,7 @@ export function createFlight(deps) {
       // Rock overhead (flying under an arch) stops the climb.
       if (vy > 0) {
         origin.set(pos.x, pos.y + 1, pos.z);
-        if (raycast(origin, UP, 3.2 + vy * delta)) vy = 0;
+        if (raycast(origin, UP, 8 + vy * delta)) vy = 0;
       }
       pos.y += vy * delta;
       velocity.set(heading.x * speed, vy, heading.z * speed);
@@ -264,23 +295,23 @@ export function createFlight(deps) {
       const ground = groundAt(pos.x, pos.z);
       const ceiling = Math.min(ground + FLIGHT.hardCeiling, Math.max(ground + FLIGHT.openCeiling, floor + FLIGHT.rockClearance));
       if (pos.y > ceiling) {
-        pos.y = Math.max(ceiling, pos.y - 40 * delta);
+        pos.y = Math.max(ceiling, pos.y - 60 * delta);
         vy = Math.min(vy, 0);
       }
       if (pos.y <= floor + 0.05) {
         pos.y = floor;
         if (vy <= 0.5 && climb <= 0) {
           vy = 0;
-          if (Math.abs(speed) < 7) {
+          if (Math.abs(speed) < 12) {
             craft.mode = "landed";
             speed = 0;
           } else {
-            speed = THREE.MathUtils.damp(speed, 0, 1.6, delta); // touching down fast: skid to a stop
+            speed = THREE.MathUtils.damp(speed, 0, 2.2, delta); // touching down fast: skid to a stop
           }
         }
       }
       altitude = Math.max(0, pos.y - floor);
-      if (craft.mode !== "landed") craft.mode = jet ? "jet" : (Math.abs(speed) < 5 ? "hover" : "glide");
+      if (craft.mode !== "landed") craft.mode = jet ? "jet" : (Math.abs(speed) < 8 ? "hover" : "glide");
     }
 
     velocity.set(heading.x * speed, craft.mode === "landed" ? 0 : vy, heading.z * speed);
@@ -288,7 +319,7 @@ export function createFlight(deps) {
     player.rotation.y = craft.yaw;
     const flying = craft.mode !== "landed";
     craft.bank = THREE.MathUtils.damp(craft.bank, flying ? THREE.MathUtils.clamp(yawRate * 0.22, -0.55, 0.55) : 0, 4, delta);
-    craft.pitch = THREE.MathUtils.damp(craft.pitch, flying ? THREE.MathUtils.clamp(vy * 0.025, -0.25, 0.25) - (jet ? 0.04 : 0) : 0, 3, delta);
+    craft.pitch = THREE.MathUtils.damp(craft.pitch, flying ? THREE.MathUtils.clamp(vy * 0.013, -0.25, 0.25) - (jet ? 0.04 : 0) : 0, 3, delta);
     craft.x = pos.x;
     craft.y = pos.y;
     craft.z = pos.z;
@@ -329,6 +360,7 @@ export function createFlight(deps) {
     }
     for (const craft of crafts) {
       if (craft === pilot) continue;
+      if (!pilot) blockPlayer(craft);
       const rp = craft.occupant ? remotePlayers.get(craft.occupant) : null;
       if (rp) {
         // Another pilot: the craft goes where they go, and they are inside it.
@@ -351,7 +383,7 @@ export function createFlight(deps) {
         mode: craft.mode,
         bank: craft === pilot ? craft.bank : 0,
         pitch: craft === pilot ? craft.pitch : 0,
-        altitude: Math.max(0, g.y - FLIGHT.skidOffset - floor) + FLIGHT.skidOffset,
+        altitude: (Math.max(0, g.y - FLIGHT.skidOffset - floor) + FLIGHT.skidOffset) / FLIGHT.scale, // in the model's own units
       });
     }
 
