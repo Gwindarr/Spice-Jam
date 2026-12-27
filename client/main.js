@@ -229,7 +229,6 @@ export const flight = createFlight({
   sendMove: () => sendMoveUpdate(),
   remotePlayers,
   blocked: () => isPlayerDown() || wormRide.active || climbing.state.mode !== "none",
-  carrying: () => state.spiceCarry > 0,
   onBoard: () => { cancelHarvest(); state.shieldActive = false; climbing.reset(); },
 });
 function isPlayerDown() {

@@ -17,12 +17,10 @@ function createVehicles({ terrain, broadcast, now = Date.now }) {
   const announce = () => broadcast('raptorState', state());
   const craftOf = player => (player ? crafts.find(c => c.occupant === player.id) : null);
 
-  // Returns null on success, otherwise why not: "dead", "spice", "taken" or "far".
+  // Returns null on success, otherwise why not: "dead", "taken" or "far".
   function board(player, id) {
     const craft = crafts.find(c => c.id === id);
     if (!player || !craft || player.health <= 0 || player.vehicle) return 'dead';
-    // A scout carries its pilot and nothing else: spice has to cross the sand on foot.
-    if ((player.spiceCarry || 0) > 0) return 'spice';
     if (craft.occupant) return 'taken';
     if (Math.hypot(player.x - craft.x, player.z - craft.z) > BOARD_RANGE) return 'far';
     craft.occupant = player.id;

@@ -35,7 +35,6 @@ export function createFlight(deps) {
     worldHalf, airborneHeight,
     online, localId, emit, sendMove, remotePlayers,
     blocked,           // () -> true when the player cannot board or fly (dead, riding, climbing)
-    carrying,          // () -> true when the player holds spice
     onBoard, onExit,
   } = deps;
 
@@ -195,7 +194,6 @@ export function createFlight(deps) {
   }
 
   function requestBoard(craft) {
-    if (carrying()) { say("Too heavy to fly with spice · bank it first"); return; }
     if (online()) {
       pending = "board";
       emit("boardRaptor", { id: craft.id });
@@ -416,7 +414,6 @@ export function createFlight(deps) {
   }
 
   const REFUSALS = {
-    spice: "Too heavy to fly with spice · bank it first",
     taken: "Someone else is flying it",
     far: "Too far from the craft",
   };

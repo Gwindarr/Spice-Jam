@@ -168,7 +168,7 @@ test('craft: boarding rules, exit only where a player could stand, return to pad
   const other = { ...player('q', pad.x - 3, pad.z), team: 'fremen' };
   assert.equal(World.RAPTOR_PADS.length, 2);
   assert.equal(v.board({ ...pilot, x: pad.x + 40 }, 'fremen'), 'far');
-  assert.equal(v.board({ ...pilot, spiceCarry: 2 }, 'fremen'), 'spice');
+  assert.equal(createVehicles({ terrain, broadcast() {} }).board({ ...pilot, spiceCarry: 2 }, 'fremen'), null, 'spice can be flown');
   assert.equal(v.board({ ...pilot, health: 0 }, 'fremen'), 'dead');
   assert.equal(v.board(pilot, 'fremen'), null);
   assert.equal(pilot.vehicle, 'raptor');
