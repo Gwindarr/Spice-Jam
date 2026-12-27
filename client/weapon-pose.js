@@ -1,7 +1,7 @@
 // Turns game state into arm poses (arms.js) for the player and for other players, and finds
 // where shots leave the weapon.
 import * as THREE from "three";
-import { advanceArms, solveArms } from "./arms.js";
+import { advanceArms, solveFigure } from "./arms.js";
 import { raycastWorldCollision } from "./collision.js";
 import { CONFIG } from "./config.js";
 import { camera, player } from "./main.js";
@@ -31,7 +31,7 @@ export function updatePlayerArms(delta) {
     reload: reloadAt(state.maulaReloadTimer),
     aim: aimPoint,
   }, delta);
-  solveArms(player);
+  solveFigure(player);
 }
 
 // Points the weapon at `target` now and returns where the shot starts. If the target or a rock
@@ -44,7 +44,7 @@ export function aimAndGetMuzzle(muzzle, target, out) {
   arms.stow = 0;
   arms.hasAim = true;
   arms.aim.copy(target);
-  solveArms(player);
+  solveFigure(player);
   muzzle.getWorldPosition(out);
   chest.copy(player.position);
   chest.y += 3.4 * player.scale.y;
@@ -90,6 +90,6 @@ export function updateRemoteArms(rp, delta) {
     reload: reloadAt(rp.reloadTimer),
     aim: aimRemote,
   }, delta);
-  solveArms(rp.mesh);
+  solveFigure(rp.mesh);
 }
 const aimRemote = new THREE.Vector3();

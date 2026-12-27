@@ -2,7 +2,9 @@
 // arms.js and the guns in weapon-models.js. Rendering only. The page supplies its config,
 // scene and shield builder, so this file has no hidden dependencies.
 import * as THREE from "three";
-import { createArms, solveArms } from "./arms.js";
+import { createArms, solveFigure } from "./arms.js";
+import { createHead } from "./head.js";
+import { createLegs } from "./legs.js";
 import { createLasgun, createMaulaPistol } from "./weapon-models.js";
 
 export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
@@ -56,12 +58,12 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
   	      });
 
     // Torso: broad at the shoulders, narrow at the waist, flattened front to back.
-    const torso = makeMesh(new THREE.CylinderGeometry(0.8, 0.5, 1.7, 14, 3), underSuitMaterial);
+    const torso = makeMesh(new THREE.CylinderGeometry(0.72, 0.5, 1.6, 24, 3), underSuitMaterial);
     torso.position.y = 2.42;
     torso.scale.set(1, 1, 0.62);
     root.add(torso);
 
-    const hips = makeMesh(new THREE.CylinderGeometry(0.5, 0.56, 0.62, 12), underSuitMaterial);
+    const hips = makeMesh(new THREE.CylinderGeometry(0.5, 0.5, 0.5, 20), clothMaterial);
     hips.position.y = 1.36;
     hips.scale.set(1, 1, 0.72);
     root.add(hips);
@@ -76,27 +78,25 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
 
     // Cloak: hangs from the shoulders down the back and flares toward the knees.
     const cloak = makeMesh(
-      new THREE.CylinderGeometry(0.72, 1.22, 2.9, 14, 5, true, Math.PI * 0.58, Math.PI * 0.84),
+      new THREE.CylinderGeometry(0.64, 1.22, 2.74, 24, 5, true, Math.PI * 0.58, Math.PI * 0.84),
       clothMaterial
     );
-    cloak.position.set(0, 1.92, 0.1);
+    cloak.position.set(0, 1.84, 0.1);
     cloak.rotation.x = -0.09;
     root.add(cloak);
 
     // Cowl over the shoulders.
-    const cowl = makeMesh(new THREE.CylinderGeometry(0.4, 0.86, 0.64, 18, 1, true), clothMaterial);
+    const cowl = makeMesh(new THREE.CylinderGeometry(0.42, 0.9, 0.6, 32, 1, true), clothMaterial);
     cowl.position.y = 3.31;
     cowl.scale.set(1, 1, 0.94);
     root.add(cowl);
 
-    const utilityBelt = makeMesh(
-      new THREE.TorusGeometry(0.66, 0.11, 6, 16),
-      trimMaterial
-    );
-    utilityBelt.position.y = 1.38;
-    utilityBelt.rotation.x = Math.PI / 2;
-    utilityBelt.scale.set(0.8, 0.56, 1.5); // snug band, not a hoop
-    root.add(utilityBelt);
+    const belt = makeMesh(new THREE.CylinderGeometry(0.535, 0.56, 0.2, 24), trimMaterial);
+    belt.position.y = 1.56;
+    belt.scale.z = 0.74;
+    const buckle = makeMesh(new THREE.BoxGeometry(0.24, 0.17, 0.08), armorMaterial);
+    buckle.position.set(0, 1.56, 0.41);
+    root.add(belt, buckle);
 
     const pack = makeMesh(
       new THREE.BoxGeometry(0.66, 1.02, 0.34),
@@ -109,7 +109,7 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
       new THREE.CylinderGeometry(0.23, 0.27, 0.56, 8),
       trimMaterial
     );
-    packCap.position.set(0, 2.62, -0.5);
+    packCap.position.set(0, 2.62, -0.34);
     packCap.rotation.x = Math.PI / 2;
     root.add(packCap);
 
@@ -162,86 +162,20 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
     neckSeal.position.y = 3.5;
     root.add(neckSeal);
 
-    const head = makeMesh(
-      new THREE.SphereGeometry(0.46, 16, 14),
-      skinMaterial
-    );
-    head.position.y = 4.02;
+    const head = createHead({ makeMesh, skin: skinMaterial, cloth: clothMaterial, suit: underSuitMaterial, trim: trimMaterial, eyes: eyeMaterial, lamp: visorMaterial });
     root.add(head);
-
-    const hood = makeMesh(
-      new THREE.SphereGeometry(0.58, 16, 14),
-      clothMaterial
-    );
-    hood.position.set(0, 4.1, -0.05);
-    hood.scale.set(1.0, 1.1, 1.08);
-    root.add(hood);
-
-    const visor = makeMesh(
-      new THREE.CylinderGeometry(0.28, 0.31, 0.16, 10),
-      visorMaterial
-    );
-    visor.position.set(0, 4.04, 0.44);
-    visor.rotation.x = Math.PI / 2;
-    root.add(visor);
-
-    const respirator = makeMesh(
-      new THREE.BoxGeometry(0.46, 0.24, 0.2),
-      trimMaterial
-    );
-    respirator.position.set(0, 3.8, 0.46);
-    root.add(respirator);
-
-  		      const leftLens = makeMesh(
-  		        new THREE.SphereGeometry(0.1, 10, 10),
-  		        eyeMaterial
-  		      );
-  		      leftLens.position.set(-0.17, 4.04, 0.54);
-  		      root.add(leftLens);
-
-  		      const rightLens = makeMesh(
-  		        new THREE.SphereGeometry(0.1, 10, 10),
-  		        eyeMaterial
-  		      );
-  		      rightLens.position.set(0.17, 4.04, 0.54);
-  		      root.add(rightLens);
-  	      root.userData.eyeMaterial = eyeMaterial;
+    root.userData.head = head;
+    root.userData.eyeMaterial = eyeMaterial;
 
     const headAnchor = new THREE.Object3D();
     headAnchor.position.y = 4.16;
     root.add(headAnchor);
     root.userData.headAnchor = headAnchor;
 
-    root.userData.legs = [];
-    const addLeg = (side) => {
-      const legGroup = new THREE.Group();
-      root.userData.legs.push(legGroup);
-      legGroup.position.set(side * 0.34, 1.18, 0.02);
-      root.add(legGroup);
-
-      const thigh = makeMesh(
-        new THREE.CapsuleGeometry(0.25, 0.76, 4, 8),
-        clothMaterial
-      );
-      thigh.position.y = -0.12;
-      legGroup.add(thigh);
-
-      const shin = makeMesh(
-        new THREE.CapsuleGeometry(0.2, 0.74, 4, 8),
-        underSuitMaterial
-      );
-      shin.position.y = -1.04;
-      legGroup.add(shin);
-
-      const boot = makeMesh(
-        new THREE.BoxGeometry(0.34, 0.24, 0.54),
-        trimMaterial
-      );
-      boot.position.set(0, -1.62, 0.08);
-      legGroup.add(boot);
-    };
-    addLeg(-1);
-    addLeg(1);
+    const legs = createLegs({ makeMesh, trousers: clothMaterial, sole: trimMaterial });
+    root.add(legs.rig);
+    root.userData.legRig = legs;
+    root.userData.legs = legs.hips; // the walk, climb and ride poses turn these; legs.js bends the knees
 
     const knifeRoot = createCrysknife();
     const maulaRoot = createMaulaPistol(CONFIG.shadowEnabled);
@@ -250,21 +184,24 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
     lasgunRoot.visible = false;
     // Everything above the waist except the head turns with the shoulders.
     const chest = new THREE.Group();
-    chest.add(torso, chestPlate, cloak, cowl, pack, packCap, spiceCargo, spiceGlow);
+    // Cloth over the slope of the shoulders, so the sleeves run into the collar.
+    const yoke = makeMesh(new THREE.SphereGeometry(1, 28, 16), clothMaterial);
+    yoke.position.set(0, 3.06, 0.02);
+    yoke.scale.set(1.02, 0.42, 0.46);
+    chest.add(yoke, torso, chestPlate, cloak, cowl, pack, packCap, spiceCargo, spiceGlow);
     root.add(chest);
     const armState = createArms({
       makeMesh,
       sleeve: clothMaterial,
       forearm: underSuitMaterial,
       plate: armorMaterial,
-      trim: trimMaterial,
       chest,
       glove: new THREE.MeshStandardMaterial({ color: 0x5b4231, roughness: 0.85 }),
       weapons: { knife: knifeRoot, maula: maulaRoot, lasgun: lasgunRoot },
     });
     root.add(armState.rig);
     root.userData.armState = armState;
-    root.userData.suitMaterial = underSuitMaterial;
+    root.userData.suitMaterial = clothMaterial; // glows when another player is hit or poisoned
 
     const shieldVisual = createShieldVisual();
     root.add(shieldVisual.group);
@@ -284,7 +221,7 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
       child.position.y += visualGroundLift;
     }
 
-    solveArms(root);
+    solveFigure(root);
     scene.add(root);
     return root;
   }

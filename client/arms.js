@@ -4,6 +4,9 @@
 //
 // Positions are in the figure's own space: it faces +Z and its right hand is on the -X side.
 import * as THREE from "three";
+import { poseHead } from "./head.js";
+import { solveLegs } from "./legs.js";
+import { createLimbSkin, sweepLimb } from "./limb-skin.js";
 
 const UPPER = 1.04;   // shoulder to elbow
 const LOWER = 0.98;   // elbow to wrist
@@ -43,77 +46,13 @@ const HOLD_POLE = { left: vec(0.45, -1, -0.1), right: vec(-0.55, -1, -0.25) }; /
 const rightHand = vec(0, 0, 0), leftHand = vec(0, 0, 0), rightRod = vec(0, 0, 0), leftRod = vec(0, 0, 0);
 const tMatrix = new THREE.Matrix4();
 
-// The arm is one skin swept from shoulder to wrist and rounded at the elbow, so it bends without
-// a seam. Each row is a ring: how far along the arm (0 shoulder, 0.5 elbow, 1 wrist), its radius,
-// and the part it starts when the material changes there.
+// Rings of the arm skin (limb-skin.js): 0 shoulder, 0.5 elbow, 1 wrist.
 const RINGS = [
-  [0, 0.27, "sleeve"], [0.07, 0.31], [0.16, 0.3], [0.26, 0.262], [0.35, 0.25], [0.42, 0.225], [0.47, 0.232],
-  [0.5, 0.225], [0.53, 0.235], [0.58, 0.225], [0.63, 0.24], [0.645, 0.2],
+  [-0.142, 0.001, "sleeve"], [-0.125, 0.13], [-0.09, 0.21], [-0.03, 0.27], [0.05, 0.3], [0.14, 0.295], [0.26, 0.262],
+  [0.35, 0.25], [0.42, 0.225], [0.47, 0.232], [0.5, 0.225], [0.53, 0.235], [0.58, 0.225], [0.63, 0.24], [0.645, 0.2],
   [0.645, 0.185, "forearm"], [0.7, 0.182], [0.76, 0.168], [0.82, 0.152],
   [0.82, 0.19, "glove"], [0.84, 0.2], [0.87, 0.185], [0.93, 0.15], [1, 0.128], [1.05, 0.12],
 ];
-const SIDES = 14;
-const ELBOW_ROUND = 0.13; // how much of the arm either side of the elbow is curved
-
-function buildArmSkin(materials, makeMesh) {
-  const count = RINGS.length * SIDES;
-  const position = new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
-  const normal = new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
-  const parts = {};
-  let part = null;
-  RINGS.forEach((ring, i) => {
-    if (ring[2]) part = parts[ring[2]] = [];
-    if (i === RINGS.length - 1 || RINGS[i + 1][2]) return;
-    for (let k = 0; k < SIDES; k += 1) {
-      const a = (i * SIDES) + k, b = (i * SIDES) + ((k + 1) % SIDES);
-      part.push(a, b, a + SIDES, b, b + SIDES, a + SIDES);
-    }
-  });
-  const group = new THREE.Group();
-  for (const [name, index] of Object.entries(parts)) {
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", position);
-    geometry.setAttribute("normal", normal);
-    geometry.setIndex(index);
-    const mesh = makeMesh(geometry, materials[name]);
-    mesh.frustumCulled = false; // the shape changes every frame, so its bounds are never current
-    group.add(mesh);
-  }
-  return { group, position, normal };
-}
-
-const kP = vec(0, 0, 0), kT = vec(0, 0, 0), kN = vec(0, 0, 0), kB = vec(0, 0, 0), kA = vec(0, 0, 0), kC = vec(0, 0, 0);
-function sweepArm(skin, shoulder, elbow, wrist, bendAxis) {
-  const point = (t, out) => (t < 0.5 ? out.lerpVectors(shoulder, elbow, t * 2) : out.copy(elbow).addScaledVector(kC.subVectors(wrist, elbow), (t - 0.5) * 2));
-  const positions = skin.position.array, normals = skin.normal.array;
-  kN.copy(bendAxis);
-  let at = 0;
-  for (const [t, radius] of RINGS) {
-    const u = (t - (0.5 - ELBOW_ROUND)) / (2 * ELBOW_ROUND);
-    if (u > 0 && u < 1) {
-      // Quadratic curve through the elbow in place of a hard corner.
-      point(0.5 - ELBOW_ROUND, kA);
-      point(0.5 + ELBOW_ROUND, kB);
-      kP.copy(kA).multiplyScalar((1 - u) * (1 - u)).addScaledVector(elbow, 2 * u * (1 - u)).addScaledVector(kB, u * u);
-      kT.subVectors(elbow, kA).multiplyScalar(1 - u).addScaledVector(kB.sub(elbow), u).normalize();
-    } else {
-      point(t, kP);
-      kT.subVectors(t < 0.5 ? elbow : wrist, t < 0.5 ? shoulder : elbow).normalize();
-    }
-    kB.crossVectors(kT, kN).normalize();
-    for (let k = 0; k < SIDES; k += 1) {
-      const angle = (k / SIDES) * Math.PI * 2, c = Math.cos(angle), n = Math.sin(angle);
-      for (const axis of ["x", "y", "z"]) {
-        const out = (kN[axis] * c) + (kB[axis] * n);
-        normals[at] = out;
-        positions[at] = kP[axis] + (out * radius);
-        at += 1;
-      }
-    }
-  }
-  skin.position.needsUpdate = true;
-  skin.normal.needsUpdate = true;
-}
 
 function buildFist(material, makeMesh) {
   // Closed around local X, which runs along whatever is held. The wrist is on the -Y side.
@@ -140,32 +79,18 @@ function buildFist(material, makeMesh) {
   return hand;
 }
 
-// Shoulder armour: a domed plate with a dark rim. It rides on the arm, not the chest.
-function buildPauldron(plate, trim, makeMesh) {
-  const group = new THREE.Group();
-  const dome = makeMesh(new THREE.SphereGeometry(0.42, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.44), plate);
-  dome.scale.set(1, 0.86, 1.08);
-  const rim = makeMesh(new THREE.TorusGeometry(0.413, 0.026, 6, 24), trim);
-  rim.rotation.x = Math.PI / 2;
-  rim.scale.set(1, 1.08, 1);
-  rim.position.y = 0.068;
-  group.add(dome, rim);
-  return group;
-}
-
-export function createArms({ makeMesh, sleeve, forearm, plate, trim, glove, weapons, chest }) {
+export function createArms({ makeMesh, sleeve, forearm, plate, glove, weapons, chest }) {
   const rig = new THREE.Group();
   const arms = {};
   const plateMaterial = plate.clone();
   plateMaterial.side = THREE.DoubleSide;
   plateMaterial.flatShading = false;
   for (const side of ["left", "right"]) {
-    const skin = buildArmSkin({ sleeve, forearm, glove }, makeMesh);
-    const pauldron = buildPauldron(plateMaterial, trim, makeMesh);
+    const skin = createLimbSkin(RINGS, { sleeve, forearm, glove }, makeMesh);
     const bracer = makeMesh(new THREE.CylinderGeometry(0.222, 0.212, 0.27, 14, 1, true, -Math.PI * 0.42, Math.PI * 0.84), plateMaterial);
     const hand = buildFist(glove, makeMesh);
-    rig.add(skin.group, pauldron, bracer, hand);
-    arms[side] = { skin, pauldron, bracer, hand };
+    rig.add(skin.group, bracer, hand);
+    arms[side] = { skin, bracer, hand };
   }
   for (const weapon of Object.values(weapons)) rig.add(weapon);
   return {
@@ -214,14 +139,7 @@ function reach(arm, side, target, rod, pole, twist) {
   arm.hand.quaternion.setFromRotationMatrix(tMatrix.makeBasis(tA, tB, tC.crossVectors(tA, tB)));
 
   tAxis.crossVectors(tReach, tPole).normalize();
-  sweepArm(arm.skin, tShoulder, tElbow, tWrist, tAxis);
-
-  // The pauldron sits on the outside of the shoulder and tips up as the arm lifts.
-  const outward = side === "left" ? 1 : -1;
-  tA.subVectors(tShoulder, tElbow).normalize();
-  tB.set(outward, 0, 0).applyAxisAngle(UP, twist).multiplyScalar(0.55).addScaledVector(tA, 0.45).addScaledVector(UP, 0.65).normalize();
-  arm.pauldron.quaternion.setFromUnitVectors(UP, tB);
-  arm.pauldron.position.copy(tShoulder).addScaledVector(tB, 0.03);
+  sweepLimb(arm.skin, tShoulder, tElbow, tWrist, tAxis);
 
   // Bracer over the outside of the forearm.
   tA.subVectors(tElbow, tWrist).normalize();
@@ -328,12 +246,14 @@ function poseLasgun(state) {
 
 const POSES = { knife: poseKnife, maula: poseMaula, lasgun: poseLasgun };
 
-// Places both arms and the weapon from the figure's current state. Has no memory of its own, so
+// Places the legs, head, arms and weapon from the figure's current state. Has no memory of its own, so
 // it can be called again within a frame (to read the muzzle) and gives the same answer.
-export function solveArms(figure) {
+export function solveFigure(figure) {
   const data = figure.userData;
   const state = data.armState;
   if (!state) return;
+  solveLegs(data);
+  poseHead(data.head, state);
   const swing = Math.sin(data.stride ?? 0) * 0.7 * (data.strideAmount ?? 0);
   const hang = (side, out) => out.set(side * 1.13, 1.06 + (Math.abs(swing) * 0.2), 0.3 - (side * swing));
 
@@ -382,7 +302,7 @@ function chestTwist(state) {
   return state.swing < 0.12 ? -0.5 : 0.55 * (1 - smoothstep(state.swing, 0.35, 1));
 }
 
-// Advances the smoothed parts of the pose. Call once per frame, then solveArms.
+// Advances the smoothed parts of the pose. Call once per frame, then solveFigure.
 export function advanceArms(figure, { weapon, holstered, raised, swing, recoil, reload, aim }, delta) {
   const state = figure.userData.armState;
   if (!state) return;
