@@ -100,9 +100,16 @@ when the wing opens. You can also tap Jump again in midair. If you use a
 lift belt, use the second tap so holding Jump can still power the belt.
 **G** remains a shortcut at a drop.
 
-Coast for about three seconds, then hold **D** for about a second and a
-half to bank right down the pass. **A** banks left. With no movement input
-you can look around freely. Hold **W** to turn toward your view.
+For a direct route down the pass, coast for three seconds and hold **D**
+for about a second and a half to bank right. **A** banks left. With no
+movement input you can look around freely. Hold **W** to turn toward your view.
+
+For **ridge lift**, fly farther across the gap toward the sand streaming up
+the opposite wall. On seed `abcdef`, start the right turn about six seconds
+after jumping. Keep the wall on your left and follow the rising sand.
+The tips flex up and the HUD shows how much lift the wind is providing.
+At cruise, a strong gust can reduce your descent from 2.9 to 0.4 m/s.
+Lift fades above the ridge, near the ground and over the open desert.
 
 - **C** dives for speed. Release to coast.
 - **S** trades speed for lift. Hold it near the ground to flare for landing.

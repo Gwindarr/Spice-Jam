@@ -78,7 +78,8 @@ async function checkDescent(page) {
 // handlers. The camera can turn independently of the pilot.
 async function checkGlider(page) {
   const flights = await page.evaluate(async () => {
-    const { player, camera, climbing } = await import('/client/main.js');
+    const { player, camera, climbing, terrain, sandMaterial, scene } = await import('/client/main.js');
+    const { sampleRidgeLift } = await import('/client/ridge-lift.js');
     const { updateMovement, isHolstered } = await import('/client/movement.js');
     const { glider, state } = await import('/client/state.js');
     const { tryPrimaryAttack } = await import('/client/knife.js');
@@ -87,7 +88,20 @@ async function checkGlider(page) {
     const results = [];
     const key = (code, down) => document.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }));
     const tap = code => { key(code, true); key(code, false); };
-    for (const fps of [20, 60, 144]) {
+    const { uWind, uGust } = sandMaterial.userData.uniforms;
+    const wind = uWind.value, gust = uGust.value;
+    const face = { x: -175, y: 180, z: -3010 };
+    if (sampleRidgeLift(terrain, face, wind, 1) !== 2.5 ||
+        sampleRidgeLift(terrain, face, wind, 0.5) !== 1.25 ||
+        sampleRidgeLift(terrain, face, wind, 0) ||
+        sampleRidgeLift(terrain, face, wind.clone().negate(), 1) ||
+        sampleRidgeLift(terrain, { ...face, y: 275 }, wind, 1) ||
+        sampleRidgeLift(terrain, { ...face, y: 25 }, wind, 1) ||
+        sampleRidgeLift(terrain, start, wind, 1)) throw Error('Ridge wind or altitude mask failed');
+    if (!scene.getObjectByName('Ridge sand')?.visible) throw Error('Missing wind cues at the rim');
+
+    uGust.value = 0.75;
+    function flyPass(fps, ridge) {
       const step = () => updateMovement(1 / fps);
       position.copy(start);
       camera.rotation.y = yaw;
@@ -106,32 +120,44 @@ async function checkGlider(page) {
       }
       const launched = glider.active && !userData.grounded && isHolstered() && !tryPrimaryAttack();
       camera.rotation.y += 0.8;
-      for (let i = 0; i < fps * 3.5; i++) step();
+      // The early turn takes the middle of the pass. The later turn
+      // follows the windward wall at the same airspeed.
+      for (let i = 0; i < fps * (ridge ? 5.75 : 3.5); i++) step();
       const straight = glider.spread === 1 && Math.abs(glider.yaw - yaw) < 0.01 &&
         position.x > start.x + 80 && Math.abs(position.z - start.z) < 10 && userData.velocity.y > -5;
       camera.rotation.y = yaw;
       key('KeyD', true);
-      for (let i = 0; i < Math.round(fps * 1.6); i++) step();
+      for (let i = 0; i < Math.round(fps * (ridge ? 1.5 : 1.6)); i++) step();
       key('KeyD', false);
       const turned = glider.bank > 0.5 && userData.velocity.z > 25;
-      let flared = false, braking = false;
+      let flared = false, braking = false, liftSeconds = 0;
       for (let i = 0; glider.active && i < fps * 95; i++) {
         if (!braking && glider.height < 15) {
           key('KeyS', true);
           braking = true;
         }
         step();
+        if (glider.ridgeLift > 0.4) liftSeconds += 1 / fps;
+        if (glider.ridgeLift > 1.5 && (userData.velocity.y >= 0 || glider.speed > 35.1)) {
+          throw Error('Passive lift gained altitude or speed at cruise');
+        }
         if (braking && glider.active && glider.speed < 25 && userData.velocity.y > -3) flared = true;
       }
-      const landed = !glider.active && userData.grounded && !isHolstered() &&
+      if (ridge ? liftSeconds < 10 : liftSeconds > 1) throw Error('Wrong lift duration at ' + fps + ' FPS: ' + liftSeconds);
+      const landed = !glider.active && !glider.ridgeLift && userData.grounded && !isHolstered() &&
         glider.age > 45 && position.z > start.z + 1450 && state.playerHealth === 100 && state.surfaceType === 'sand';
       const stop = position.clone();
       for (let i = 0; i < fps; i++) step();
       key('KeyS', false);
       tap('KeyG');
       const stayed = position.distanceTo(stop) < 2 && !glider.active;
-      results.push({ fps, launched, straight, turned, flared, landed, stayed });
+      results.push({ fps, ridge, launched, straight, turned, flared, landed, stayed });
     }
+    for (const fps of [20, 60, 144]) {
+      flyPass(fps, false);
+      flyPass(fps, true);
+    }
+    uGust.value = gust;
     const floor = position.clone();
     const advance = frames => {
       for (let i = 0; i < frames; i++) updateMovement(1 / 60);
@@ -179,7 +205,7 @@ async function checkGlider(page) {
     assert.ok(flight.launched && flight.straight && flight.turned && flight.flared &&
       flight.landed && flight.stayed, JSON.stringify(flight));
   }
-  console.log('Glider launch, coast, bank, dive, flare, fold, redeploy and landing checks passed');
+  console.log('Glider launch, ridge lift, coast, bank, dive, flare, fold, redeploy and landing checks passed');
 }
 
 (async () => {

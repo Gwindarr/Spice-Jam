@@ -28,7 +28,7 @@ function wallOverlook(terrain) {
       }
     }
   }
-  return { id: 2, x, z, yaw, pitch: -0.20, note: "Hold Space or Jump to glide. Bank right after three seconds to follow the pass." };
+  return { id: 2, x, z, yaw, pitch: -0.20, note: "Hold Space or Jump to glide. Cross the gap and bank right along the rising sand for lift." };
 }
 
 export function createAtlasView({ terrain, player, controls, blocked, visit, startOpen }) {

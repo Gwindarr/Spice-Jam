@@ -1,9 +1,10 @@
 // Dust, footprints, wind and the worm's wake.
 import * as THREE from "three";
 import { applyGliderPose } from "./glider-model.js";
+import { createRidgeSand } from "./ridge-sand.js";
 import { IS_MOBILE } from "./config.js";
 import {
-  camera, climbing, dustFX, footprints, player, sandMaterial, sun, wormBody, wormHazard,
+  camera, climbing, dustFX, footprints, player, sandMaterial, scene, sun, terrain, wormBody, wormHazard,
 } from "./main.js";
 import { climbState, isHolstered } from "./movement.js";
 import { animateStride, applyClimbPose, applyHolster } from "./player-model.js";
@@ -25,6 +26,7 @@ const dustDevils = [];
 const tempGroundNormal = new THREE.Vector3();
 let footSide = 1;
 let windGust = 0.6;
+let updateRidgeSand;
 const dustTint = new THREE.Color();
 const SAND_DUST_COLOR = new THREE.Color(0xe6cda4);
 let footDustTimer = 0;
@@ -164,6 +166,10 @@ export function updateDesertFX(delta) {
   sandUniforms.uTime.value = t % 3600;
   sandUniforms.uWind.value.copy(WIND);
   sandUniforms.uGust.value = windGust;
+  if (glider.enabled && !mp.connected) {
+    updateRidgeSand ??= createRidgeSand(scene, dustFX.material, terrain, WIND, IS_MOBILE);
+    updateRidgeSand(player.position, camera.position, windGust, delta);
+  }
 
   // Sand lifting off the ground around the camera. A point that stands above the
   // ground just upwind and downwind is a crest, and crests throw long streamers.

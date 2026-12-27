@@ -156,8 +156,9 @@ export function refreshHud() {
   ui.wormFill.style.backgroundColor = `hsl(${wormHue}, 92%, 52%)`;
   if (glider.active) {
     const flare = glider.height < 16 && glider.age > 0.6 && player.userData.velocity.y < 0;
-    ui.hudStatus.textContent = flare ? (IS_MOBILE ? "Pull back to flare" : "Hold S to flare")
-      : IS_MOBILE ? "Steer · Pull back to brake" : "A/D bank · C dive · S brake · Space fold";
+    if (flare) ui.hudStatus.textContent = IS_MOBILE ? "Pull back to flare" : "Hold S to flare";
+    else if (glider.ridgeLift > 0.3) ui.hudStatus.textContent = `Ridge lift · ${glider.ridgeLift.toFixed(1)} m/s`;
+    else ui.hudStatus.textContent = IS_MOBILE ? "Steer · Pull back to brake" : "A/D bank · C dive · S brake · Space fold";
   } else if (wormRide.active) {
     const leap = glider.enabled
       ? (IS_MOBILE ? "Hold Leap to glide" : "Hold Space to glide")
