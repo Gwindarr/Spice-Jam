@@ -1,11 +1,13 @@
 // Solo cloth wing. The character controller still owns impacts and landing.
-import { MathUtils } from "three";
+import { MathUtils, Vector3 } from "three";
+import { raycastWorldCollision } from "./collision.js";
 import { CONFIG, IS_MOBILE } from "./config.js";
 import { camera, climbing, controls, flight, mobileInput, player, sandMaterial } from "./main.js";
 import { glider, keyState, mp, state, wormRide } from "./state.js";
 import { sampleGroundHeight, samplePlayerGroundHeight } from "./terrain.js";
 import { releaseForGlide } from "./worm-ride.js";
 
+const takeoffDirection = new Vector3();
 const CRUISE = 35;
 const MAX_BANK = 0.62;
 const { clamp, damp, smoothstep } = MathUtils;
@@ -23,9 +25,13 @@ export function canGlide(tapped = false) {
       state.wormPhase === "devour" || state.wormPhase === "recover") return false;
   if (wormRide.active || glider.wormLeap) return true;
   if (climbing.state.mode !== "none") return false;
-  if (!player.userData.grounded && clearance() > (tapped ? 1 : 6)) return true;
   const { x, y, z } = player.position;
   const dx = -Math.sin(camera.rotation.y), dz = -Math.cos(camera.rotation.y);
+  // The contact solver latches on the next movement step. Give a jump
+  // into a face within reach that step before taking the hands away.
+  if (tapped && raycastWorldCollision(player.position, takeoffDirection.set(dx, 0, dz),
+    CONFIG.playerCollisionRadius + 0.6)) return false;
+  if (!player.userData.grounded && clearance() > (tapped ? 1 : 6)) return true;
   if (sampleGroundHeight(x + 8 * dx, z + 8 * dz) >= y - 13) return false;
   return samplePlayerGroundHeight(x + 8 * dx, z + 8 * dz) < y - 13 &&
     samplePlayerGroundHeight(x + 3 * dx, z + 3 * dz) < y + 1;

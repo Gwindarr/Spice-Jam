@@ -143,6 +143,7 @@ async function checkGlider(page) {
 
     position.y += 120;
     userData.grounded = false;
+    userData.coyoteTimer = 0; // Simulate mid-flight, beyond the ledge jump window.
     tap('Space');
     key('KeyW', true);
     advance(180);

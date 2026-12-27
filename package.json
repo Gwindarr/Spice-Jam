@@ -9,6 +9,7 @@
     "test:browser": "node test/browser.cjs",
     "test:atlas": "node test/atlas.cjs",
     "test:play": "node test/play.cjs",
+    "test:traversal": "node test/rock-traversal.cjs",
     "build": "node scripts/build-web.js",
     "vendor:three": "node scripts/vendor-three.js"
   },

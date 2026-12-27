@@ -1,4 +1,4 @@
-// Run with node test/rock-traversal.cjs. Step the real player and camera against
+// Run with npm run test:traversal. Step the real player and camera against
 // a seeded spire without networking, render timing or input latency.
 const assert = require('node:assert/strict');
 const http = require('node:http');
@@ -22,7 +22,7 @@ async function checkTraversal() {
       const hook = '\nanimate();\ninitMultiplayer();';
       assert.ok(source.includes(hook));
       const body = source.replace(hook, `
-        window.game = { THREE, state, controls, keyState, player, camera, climbing, worldCollisionMesh,
+        window.game = { THREE, state, controls, keyState, player, camera, climbing, glider, worldCollisionMesh,
           ROCK_PATCHES, updateMovement, updateCameraRig, raycastWorldCollision };
       `);
       await route.fulfill({ response, body });
@@ -30,7 +30,7 @@ async function checkTraversal() {
     await page.goto(base + '/?seed=abcdef&post=0&solo');
     await page.waitForFunction(() => window.game);
     await page.evaluate(() => {
-      const { THREE, state, controls, keyState, player, camera, climbing, worldCollisionMesh,
+      const { THREE, state, controls, keyState, player, camera, climbing, glider, worldCollisionMesh,
         ROCK_PATCHES, updateMovement, updateCameraRig, raycastWorldCollision } = window.game;
       const data = player.userData;
       const spire = ROCK_PATCHES.slice(2).find(p => p.major && p.radius >= 26);
@@ -44,7 +44,9 @@ async function checkTraversal() {
       controls.isLocked = true;
       state.paused = false;
       function jump() {
+        // A tap jumps. Holding for 220 ms also deploys the solo glider over a drop.
         document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
+        document.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' }));
       }
       function place(point, grounded, yaw = 0) {
         keyState.KeyW = keyState.Space = false;
@@ -87,6 +89,15 @@ async function checkTraversal() {
         for (let i = 0; i < fps / 4; i++) frame();
         check(player.position.y > peak.y + 3, 'jump was cancelled');
 
+        // A tap just after losing the last foothold should still launch
+        // the player even though the drop has room to open the wing.
+        place(peak.clone().add(new THREE.Vector3(0, 0, -3)), false);
+        data.coyoteTimer = 0.09;
+        keyState.KeyW = true;
+        jump();
+        frame();
+        check(!glider.active && data.velocity.y > 18, 'late jump off a tip');
+
         for (const yaw of [0, Math.PI / 6, Math.PI / 2, Math.PI]) {
           place(peak, true, yaw);
           keyState.KeyW = true;
@@ -114,7 +125,6 @@ async function checkTraversal() {
           checkView();
           check(camera.rotation.y === yaw, 'camera changed the leap heading');
         }
-        keyState.Space = false;
         for (let i = 0; i < fps / 12; i++) frame();
         jump();
         frame();
