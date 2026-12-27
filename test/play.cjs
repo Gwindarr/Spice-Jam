@@ -48,7 +48,7 @@ animate();
       return {
         x: p.x, y: p.y, z: p.z, up: p.y - t.sampleGroundHeight(p.x, p.z), hp: t.state.playerHealth, climb: t.climbing.state.mode,
         knifeInHand: d.knifeRoot.visible, stowed: Boolean(d.stowed?.knife.visible), weapon: t.state.equippedWeapon,
-        riding: t.wormRide.active, piloting: t.flight.piloting, mode: t.flight.mode, speed: t.flight.speed,
+        riding: t.wormRide.active, worm: t.state.wormPhase, piloting: t.flight.piloting, mode: t.flight.mode, speed: t.flight.speed,
       };
     });
     const place = (page, x, z, yaw) => page.evaluate(([x, z, yaw]) => {
@@ -139,6 +139,48 @@ animate();
     await place(solo, pad.x + 9, pad.z, Math.PI / 2);
     await solo.waitForTimeout(400);
     await flyAndLand(solo);
+
+    // The worm and the craft. High over a breach the pilot is safe; landed on the sand, both are swallowed.
+    const callWorm = (page, x, z) => page.evaluate(([x, z]) => {
+      const t = window.__t;
+      t.state.wormCooldown = 0;
+      t.worm.state = 'hunting'; t.worm.position.set(x, 0, z); t.worm.velocity.set(0, 0, 0);
+      t.state.wormTarget.set(x, t.sampleGroundHeight(x, z), z);
+      t.state.wormPhase = 'warning'; t.state.wormTimer = 0.3;
+    }, [x, z]);
+    const craftAt = (page, i) => page.evaluate(i => { const c = window.__t.flight.crafts[i]; return { down: c.down, shown: c.model.group.visible }; }, i);
+    const restore = (page, i) => page.evaluate(i => { window.__t.flight.crafts[i].downFor = 0; }, i); // back on its pad at once
+    const SAND = [-450, -450];
+    await solo.waitForTimeout(500); // the player stands beside the craft they just left
+    await tap(solo, 'KeyE');
+    await until(solo, 'boards for the worm check', s => s.piloting);
+    await solo.evaluate(([x, z]) => { const t = window.__t; t.player.position.set(x, t.sampleGroundHeight(x, z) + 55, z); t.flight.crafts[0].mode = 'hover'; }, SAND);
+    await callWorm(solo, ...SAND);
+    await until(solo, 'the worm breaches under the craft', s => s.worm === 'breach');
+    const above = await until(solo, 'the breach ends', s => s.worm !== 'breach' && s.worm !== 'warning');
+    assert.deepEqual([above.piloting, above.hp, (await craftAt(solo, 0)).down], [true, 100, false], 'a high craft evades the worm');
+
+    await solo.evaluate(([x, z]) => { const t = window.__t; t.player.position.set(x, t.sampleGroundHeight(x, z), z); t.flight.crafts[0].mode = 'landed'; }, SAND);
+    await solo.waitForTimeout(300);
+    await callWorm(solo, ...SAND);
+    await until(solo, 'the worm takes a landed pilot', s => !s.piloting && s.worm === 'devour');
+    assert.deepEqual(await craftAt(solo, 0), { down: true, shown: false }, 'and the craft with them');
+    await until(solo, 'respawns after the worm', s => s.worm === 'idle' && s.hp === 100, 30000);
+
+    // An empty craft parked on the sand is swallowed too.
+    await restore(solo, 0);
+    await solo.waitForTimeout(300);
+    await place(solo, SAND[0] + 120, SAND[1], 0);
+    await solo.evaluate(([x, z]) => { const t = window.__t, y = t.sampleGroundHeight(x, z); Object.assign(t.flight.crafts[0], { x, y, z }); t.flight.crafts[0].model.group.position.set(x, y + 3.95, z); }, SAND);
+    await callWorm(solo, ...SAND);
+    for (const end = Date.now() + 15000; !(await craftAt(solo, 0)).down;) {
+      assert.ok(Date.now() < end, 'the worm swallows a parked craft');
+      await solo.waitForTimeout(100);
+    }
+    assert.ok((await read(solo)).hp > 0);
+    await until(solo, 'the worm leaves', s => s.worm === 'idle', 30000);
+    await restore(solo, 0);
+    await solo.waitForTimeout(300);
 
     // Frame rate over the open desert.
     await place(solo, -560, -570, 2.9);

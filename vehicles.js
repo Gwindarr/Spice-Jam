@@ -92,7 +92,7 @@ function createVehicles({ terrain, broadcast, onDestroyed = () => {}, later = (f
       return false;
     }
     const ground = World.groundHeight(terrain, player.x, player.z);
-    return player.y > ground + World.RAPTOR_AIRBORNE_HEIGHT; // high enough to be out of the worm's reach
+    return player.y > ground + Tuning.raptorWormReach; // high enough to be out of the worm's reach
   }
 
   const heightOf = craft => craft.y ?? World.groundHeight(terrain, craft.x, craft.z);
@@ -138,7 +138,18 @@ function createVehicles({ terrain, broadcast, onDestroyed = () => {}, later = (f
     onDestroyed({ craft, pilotId, attackerId, cause });
   }
 
-  return { crafts, state, board, exit, release, reset, onMove, craftOf, strike, damage, destroy };
+  // The worm comes up at point: it swallows every empty craft within radius that sits on sand
+  // away from its pad. A craft with a pilot goes when the worm takes the pilot.
+  function wormStrike(point, radius, isSand) {
+    for (const craft of crafts) {
+      if (craft.down || craft.occupant || craft.y === null) continue;
+      if (Math.hypot(craft.x - point.x, craft.z - point.z) > radius || !isSand(craft.x, craft.z)) continue;
+      if (craft.y > World.groundHeight(terrain, craft.x, craft.z) + Tuning.raptorWormReach) continue;
+      destroy(craft, 'worm', 'worm');
+    }
+  }
+
+  return { crafts, state, board, exit, release, reset, onMove, craftOf, strike, damage, destroy, wormStrike };
 }
 
 module.exports = { createVehicles, BOARD_RANGE };

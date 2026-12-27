@@ -21,7 +21,6 @@
     { id: "harkonnen", x: CONFIG.bases.harkonnen.x + 2, z: CONFIG.bases.harkonnen.z - 52, yaw: 0 },
   ];
   // A piloted craft this far above the ground is out of the worm's reach.
-  const RAPTOR_AIRBORNE_HEIGHT = 8;
   const BASE = CONFIG.playerStart;
   const BASES = [CONFIG.bases.fremen, CONFIG.bases.harkonnen];
   function mulberry32(seed) {
@@ -222,5 +221,5 @@ function createRockPatches() {
     }
     return nodes;
   }
-  return {CONFIG, RAPTOR_PADS, RAPTOR_AIRBORNE_HEIGHT, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
+  return {CONFIG, RAPTOR_PADS, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
 });

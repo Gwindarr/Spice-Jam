@@ -109,5 +109,6 @@
     raptorHullHalfWidth: 5.5,
     raptorHullHalfLength: 11.5,
     raptorHullHeight: 7.5,
+    raptorWormReach: 30,          // a craft lower than this over sand is within the worm's reach
   });
 });

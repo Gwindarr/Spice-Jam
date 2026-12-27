@@ -32,7 +32,8 @@ export function createFlight(deps) {
     groundAt,          // (x, z) -> height of dunes and rock mesas
     raycast,           // (origin, direction, maxDistance) -> { point, distance } against rock, or null
     pushOut,           // (delta, velocity) -> moves the player out of rock they overlap
-    worldHalf, airborneHeight,
+    worldHalf,
+    onSand,            // (x, z) -> true where the ground is sand, not rock
     online, localId, emit, sendMove, remotePlayers,
     normalOf,          // (raycast hit, out) -> the rock face's normal
     onDestroyed,       // (position, craft, wasOurs) -> a craft blew up; wasOurs: the player was flying it
@@ -373,7 +374,7 @@ export function createFlight(deps) {
     craft.model.group.position.set(pos.x, pos.y + FLIGHT.skidOffset, pos.z);
     craft.model.group.rotation.y = craft.yaw;
     return {
-      airborne: altitude > airborneHeight,
+      airborne: altitude > GameTuning.raptorWormReach, // out of the worm's reach
       noise: flying ? FLIGHT.noisePerSecond * delta : 0,
     };
   }
@@ -639,6 +640,23 @@ export function createFlight(deps) {
     hitTest,
     nearestHull,
     strike,
+    // The worm took the pilot: the craft goes down its throat with them.
+    swallowed() {
+      const craft = pilot;
+      if (!craft) return;
+      leaveSeat();
+      setDown(craft, true);
+    },
+    // Solo play: the worm came up at point and swallows empty craft on the sand around it.
+    wormStrike(point, radius) {
+      if (online()) return; // the server decides
+      for (const craft of crafts) {
+        if (craft.down || craft === pilot || craft.y === null) continue;
+        if (Math.hypot(craft.x - point.x, craft.z - point.z) > radius || !onSand(craft.x, craft.z)) continue;
+        if (craft.y > groundAt(craft.x, craft.z) + GameTuning.raptorWormReach) continue;
+        setDown(craft, true);
+      }
+    },
     // Dying, or anything else that ends the flight at once. The craft goes back to its pad.
     forceExit() { if (pilot) leaveSeat({ home: true }); },
     boarded(id) {
