@@ -5,6 +5,7 @@ export function initMobileControls(options = {}) {
     onLookDelta,
     onJump,
     onJumpHold,
+    onDive,
     onPrimaryStart,
     onPrimaryEnd,
     onInteractChange,
@@ -234,7 +235,11 @@ export function initMobileControls(options = {}) {
   thumperBtn.className = "mc-button mc-thumper";
   thumperBtn.textContent = "Thump";
 
-  buttons.append(attackBtn, jumpBtn, interactBtn, shieldBtn, thumperBtn);
+  const diveBtn = document.createElement("button");
+  diveBtn.type = "button";
+  diveBtn.className = "mc-button mc-dive";
+  diveBtn.textContent = "Dive";
+  buttons.append(attackBtn, jumpBtn, interactBtn, shieldBtn, thumperBtn, diveBtn);
 
   const weaponLabel = document.createElement("div");
   weaponLabel.className = "mc-weapon-label";
@@ -473,6 +478,18 @@ export function initMobileControls(options = {}) {
     actionPointers.interact = event.pointerId;
     interactBtn.classList.add("active");
     onInteractChange?.(true);
+  });
+
+  diveBtn.addEventListener("pointerdown", (event) => {
+    if (!controls.isLocked) return;
+    stop(event);
+    diveBtn.setPointerCapture(event.pointerId);
+    diveBtn.classList.add("active");
+    onDive?.(true);
+  });
+  diveBtn.addEventListener("lostpointercapture", () => {
+    diveBtn.classList.remove("active");
+    onDive?.(false);
   });
 
   jumpBtn.addEventListener("pointerdown", (event) => {

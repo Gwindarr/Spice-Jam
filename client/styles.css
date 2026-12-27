@@ -709,7 +709,19 @@ body.spice-mobile-ui #playerHud {
     var(--panel);
 }
 
-body.gliding #mobile-controls-root :is(.mc-buttons, .mc-weapon-bar, .mc-weapon-label) {
+#mobile-controls-root .mc-dive {
+  right: 0;
+  bottom: 12px;
+  width: 76px;
+  height: 76px;
+  display: none;
+}
+
+body.gliding #mobile-controls-root .mc-dive {
+  display: flex;
+}
+
+body.gliding #mobile-controls-root :is(.mc-attack, .mc-interact, .mc-thumper, .mc-shield, .mc-weapon-bar, .mc-weapon-label) {
   display: none;
 }
 

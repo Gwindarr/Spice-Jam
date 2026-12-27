@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { playSurfaceFootstep, updateFootstepAudio } from "./audio.js";
 import { resolveCliff } from "./cliff-motion.js";
 import { flyGlider, foldGlider } from "./glider.js";
+import { updateGlideInput } from "./input.js";
 import { fallDamage } from "./climbing.js";
 import { getPlayerSurfaceType, resolveDummyCollision, resolveRockCollisions } from "./collision.js";
 import { CONFIG, IS_MOBILE, randomRange } from "./config.js";
@@ -82,6 +83,7 @@ export function updateMovement(delta) {
 
   // Climbing: hold jump against rock (by hand) or in the air (lift belt). See climbing.js.
   const style = getClimbStyle();
+  updateGlideInput(delta, style === "belt");
   const forward = (keyState.KeyW ? 1 : 0) - (keyState.KeyS ? 1 : 0)
     + (IS_MOBILE && mobileInput.active ? mobileInput.moveY : 0);
   const lowering = style === "hands" && forward > 0 &&
@@ -89,6 +91,9 @@ export function updateMovement(delta) {
   if (glider.active) {
     climbState = noClimb;
     flyGlider(delta);
+  } else if (glider.wormLeap) {
+    climbState = noClimb;
+    velocity.y -= CONFIG.playerGravity * (velocity.y < 0 ? CONFIG.playerFallGravityMultiplier : 1) * delta;
   } else {
     moveOnFoot(delta, style, forward, lowering, runActive, crouchActive);
   }
@@ -218,14 +223,14 @@ function finishMovement(delta, wasGrounded, lowering, runActive, crouchActive) {
   } else {
     resolveFooting(velocity);
   }
-  if (glider.active && (player.userData.grounded || player.userData.cliff === "grip" ||
+  if ((glider.active || glider.wormLeap) && (player.userData.grounded || player.userData.cliff === "grip" ||
       player.userData.collisionNormal.y > 0.45)) {
     foldGlider();
     velocity.x *= 0.35;
     velocity.z *= 0.35;
   }
   const horizSpeed = Math.hypot(velocity.x, velocity.z);
-  state.surfaceType = glider.active ? "air" : getPlayerSurfaceType(player.position.y, velocity.y);
+  state.surfaceType = glider.active || glider.wormLeap ? "air" : getPlayerSurfaceType(player.position.y, velocity.y);
   if (climb.steer) state.surfaceType = "rock"; // hanging on a rock face counts as rock
 
   if (!wasGrounded && player.userData.grounded && impactSpeed > 1.0) {

@@ -80,7 +80,7 @@ export function refreshHud() {
     ? `Plume (${activePlume.x.toFixed(0)}, ${activePlume.z.toFixed(0)}) ${activePlume.remaining}/${activePlume.totalYield}`
     : "Plume —";
   if (glider.active) {
-    ui.hudWeapon.textContent = "Glider";
+    ui.hudWeapon.textContent = Math.round(glider.speed) + " m/s";
   } else if (state.equippedWeapon === "maula") {
     const maulaTotal = state.maulaReserveAmmo + (state.maulaLoaded ? 1 : 0);
     if (state.maulaReloadTimer > 0) {
@@ -156,12 +156,11 @@ export function refreshHud() {
   ui.wormFill.style.backgroundColor = `hsl(${wormHue}, 92%, 52%)`;
   if (glider.active) {
     const flare = glider.height < 16 && glider.age > 0.6 && player.userData.velocity.y < 0;
-    const hint = flare ? (IS_MOBILE ? "Pull back to flare" : "Hold S to flare")
-      : IS_MOBILE ? "Steer · Push to dive" : "A/D bank · W dive · S flare";
-    ui.hudStatus.textContent = Math.round(glider.speed) + " m/s · " + hint;
+    ui.hudStatus.textContent = flare ? (IS_MOBILE ? "Pull back to flare" : "Hold S to flare")
+      : IS_MOBILE ? "Steer · Pull back to brake" : "A/D bank · C dive · S brake · Space fold";
   } else if (wormRide.active) {
     const leap = glider.enabled
-      ? (IS_MOBILE ? "Leap or Glide" : "Space leap · G glide")
+      ? (IS_MOBILE ? "Hold Leap to glide" : "Hold Space to glide")
       : (IS_MOBILE ? "Tap Leap" : "Space to leap");
     ui.hudStatus.textContent = ridingTowardRock()
       ? `Rock ahead · turn or leap! · ${leap}`
@@ -179,12 +178,12 @@ export function refreshHud() {
     ui.hudStatus.textContent = strikeDistance <= radius
       ? (maw ? "Inside the maw · run!" : "Worm strike · run!")
       : (maw ? "Watch for the retreat" : "Worm nearby · stay clear");
-  } else if (canGlide()) {
-    const launch = IS_MOBILE ? "Tap Jump twice to glide" : "G to glide";
-    const descend = IS_MOBILE ? "Ease stick to descend" : "C + W to descend";
-    ui.hudStatus.textContent = player.userData.grounded
-      ? launch + (getClimbStyle() === "hands" ? " · " + descend : "")
-      : IS_MOBILE ? "Tap Jump to glide" : "Space or G to glide";
+  } else if (canGlide(true)) {
+    const jump = IS_MOBILE ? "Jump" : "Space";
+    if (!player.userData.grounded) ui.hudStatus.textContent = "Tap " + jump + " to glide";
+    else if (getClimbStyle() === "belt") ui.hudStatus.textContent = "Tap " + jump + " twice to glide";
+    else ui.hudStatus.textContent = "Hold " + jump + " to glide · " +
+      (IS_MOBILE ? "Ease stick to descend" : "C + W to descend");
   } else if (player.userData.cliff === "edge") {
     ui.hudStatus.textContent = getClimbStyle() === "belt" ? "Drop · Hold jump for lift"
       : IS_MOBILE ? "Ease stick forward to descend" : "Cliff · Hold C + W to descend";

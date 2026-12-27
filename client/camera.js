@@ -29,6 +29,7 @@ export function renderCamera() {
   if (glideBlend > 0.001 && cliffBlend < 0.001) {
     glideView.copy(camera, false);
     glideView.rotation.x = THREE.MathUtils.lerp(camera.rotation.x, glidePitch, glideBlend);
+    glideView.rotation.z = -glider.bank * 0.10 * glideBlend;
     return glideView;
   }
   if (cliffBlend < 0.001) return camera;
@@ -144,7 +145,7 @@ export function updateCameraRig(delta) {
   // Orbit above the wing with room to see into the valley. Keep the
   // pointer-lock pitch untouched, including when the player lands.
   glideBlend = THREE.MathUtils.damp(glideBlend, glider.active ? 1 : 0, 5, delta);
-  glidePitch = THREE.MathUtils.clamp(camera.rotation.x - 0.11 - glider.pitch * 0.12, -1.15, 0.2);
+  glidePitch = THREE.MathUtils.clamp(camera.rotation.x - 0.085 - glider.pitch * 0.22, -1.15, 0.2);
   const orbit = (0.11 - glidePitch) * glideBlend;
   const sideView = Math.abs(Math.sin(camera.rotation.y - glider.yaw));
   const radius = Math.max(25 + 6 * sideView + 3 * Math.abs(glider.bank), 23 / camera.aspect);

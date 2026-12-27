@@ -95,24 +95,32 @@ load at startup. The prototype keeps the single shared worm and race clock.
 ## Fabric glider (solo)
 
 Start at **Shield Wall 01** in the [solo atlas](http://127.0.0.1:3001/?solo&atlas&seed=abcdef).
-Face the drop and press **G** to jump and unfold the wing. You can also
-jump with **Space** and press it again in the air. On touch, tap **Jump**
-twice. Open early because the cloth takes time to fill.
+Face the gap and hold **Space** (touch **Jump**) through takeoff. Release
+when the wing opens. You can also tap Jump again in midair. If you use a
+lift belt, use the second tap so holding Jump can still power the belt.
+**G** remains a shortcut at a drop.
 
-Fly straight for about three seconds, then hold **D** for about a second
-and a half to bank right down the pass. **A** banks left. Use the mouse
-to look around while holding your course. **W** dives for speed. Release
-it for best range. **S** slows the wing and flares for landing. On touch,
-steer with the stick, push forward to dive and pull back to flare.
+Coast for about three seconds, then hold **D** for about a second and a
+half to bank right down the pass. **A** banks left. With no movement input
+you can look around freely. Hold **W** to turn toward your view.
+
+- **C** dives for speed. Release to coast.
+- **S** trades speed for lift. Hold it near the ground to flare for landing.
+- On touch, steer with the stick, hold **Dive** to descend quickly and pull
+  the stick back to flare.
+- **Space** or **Fold** closes the open wing. Tap Jump again to reopen.
+  Allow room for the cloth to fill. A late opening can still hurt.
+
 The AGL meter shows height above the ground. The wing packs itself on
-touchdown, and both hands are free again.
+touchdown and frees both hands.
 
 ## Worm riding
 
 When the worm leaves a breach it moves off slowly for a few seconds. Run to within 34
 units and press E to climb on. Look where you want to steer. Press Space or tap
-Leap to jump off. In solo play, press **G** or tap **Glide** while riding
-to launch in the worm’s direction. Build up speed first for more lift.
+Leap to jump off. In solo play, hold **Space** or **Leap** to glide off
+the worm, or tap Jump a second time during the leap. **G** and the touch
+**Glide** button launch directly. Build up speed first for more lift.
 Watch for the rock warning when approaching a bank.
 A ride lasts up to 50 seconds, the worm will not cross rock, and it dives when the ride
 ends. One rider at a time. The server owns the ride (`wormMount`, `wormSteer`,

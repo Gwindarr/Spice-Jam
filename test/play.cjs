@@ -127,14 +127,15 @@ animate();
       await solo.waitForFunction(() => window.__t.wormRide.active && window.__t.wormRide.seated >= 2);
     }
     await rideWorm();
-    await tap(solo, 'Space');
-    await until(solo, 'ordinary leap off the worm', s => !s.riding && !s.gliding);
+    await solo.keyboard.press('Space');
+    await until(solo, 'ordinary leap off the worm', s => !s.riding && !s.gliding && s.grounded);
 
     await rideWorm();
     const launch = await read(solo);
-    await solo.keyboard.press('KeyG');
+    await solo.keyboard.down('Space');
     await until(solo, 'takes off from the crown', s => s.gliding && !s.riding && !s.grounded && s.up > 12);
-    const touchdown = await until(solo, 'lands the glider', s => !s.gliding && s.grounded);
+    await solo.keyboard.up('Space');
+    const touchdown = await until(solo, 'lands the glider', s => !s.gliding && s.grounded, 30000);
     assert.equal(touchdown.hp, launch.hp);
     assert.ok(Math.hypot(touchdown.x - launch.x, touchdown.z - launch.z) > 50, 'carried momentum off the worm');
 

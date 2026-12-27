@@ -234,7 +234,7 @@ export const flight = createFlight({
   emit: (event, data) => mp.emit(event, data),
   sendMove: () => sendMoveUpdate(),
   remotePlayers,
-  blocked: () => isPlayerDown() || glider.active || wormRide.active || climbing.state.mode !== "none",
+  blocked: () => isPlayerDown() || glider.active || glider.wormLeap || wormRide.active || climbing.state.mode !== "none",
   carrying: () => state.spiceCarry > 0,
   onBoard: () => { cancelHarvest(); state.shieldActive = false; climbing.reset(); },
 });
@@ -392,7 +392,7 @@ if (queryParams.has("solo")) {
   atlasDialog = createAtlasView({
     terrain, player, controls, startOpen: queryParams.has("atlas"),
     blocked: () => {
-      if (glider.active) return "Land the glider before changing locations.";
+      if (glider.active || glider.wormLeap) return "Land before changing locations.";
       if (flight.piloting || wormRide.active) return "Dismount before changing locations.";
       if (isPlayerDown()) return "Wait for respawn to explore.";
       return "";
@@ -447,7 +447,7 @@ function animate() {
   updateWormUiTimers(delta);
   updateShieldSystem(delta);
   if (flight.piloting) updateFlight(delta);
-  else if (glider.active || !updateWormRide(delta)) updateMovement(delta);
+  else if (glider.active || glider.wormLeap || !updateWormRide(delta)) updateMovement(delta);
   flight.update(delta, { interact: keyState.KeyE && !state.paused && controls.isLocked });
   updateKnifeCombat(delta);
   updateMaulaCombat(delta);

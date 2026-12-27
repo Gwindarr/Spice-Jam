@@ -100,29 +100,31 @@ async function checkGlider(page) {
         for (let i = 0; i < 12; i++) step();
         tap('Space');
       } else {
-        tap('KeyG');
+        key('Space', true);
+        for (let i = 0; i < fps * 0.25; i++) step();
+        key('Space', false);
       }
       const launched = glider.active && !userData.grounded && isHolstered() && !tryPrimaryAttack();
       camera.rotation.y += 0.8;
       for (let i = 0; i < fps * 3.5; i++) step();
       const straight = glider.spread === 1 && Math.abs(glider.yaw - yaw) < 0.01 &&
-        position.x > start.x + 80 && Math.abs(position.z - start.z) < 10;
+        position.x > start.x + 80 && Math.abs(position.z - start.z) < 10 && userData.velocity.y > -5;
       camera.rotation.y = yaw;
       key('KeyD', true);
       for (let i = 0; i < Math.round(fps * 1.6); i++) step();
       key('KeyD', false);
       const turned = glider.bank > 0.5 && userData.velocity.z > 25;
       let flared = false, braking = false;
-      for (let i = 0; glider.active && i < fps * 22; i++) {
+      for (let i = 0; glider.active && i < fps * 95; i++) {
         if (!braking && glider.height < 15) {
           key('KeyS', true);
           braking = true;
         }
         step();
-        if (glider.active && glider.speed < 25 && userData.velocity.y > -8) flared = true;
+        if (braking && glider.active && glider.speed < 25 && userData.velocity.y > -3) flared = true;
       }
       const landed = !glider.active && userData.grounded && !isHolstered() &&
-        position.z > start.z + 420 && state.playerHealth === 100 && state.surfaceType === 'sand';
+        glider.age > 45 && position.z > start.z + 1450 && state.playerHealth === 100 && state.surfaceType === 'sand';
       const stop = position.clone();
       for (let i = 0; i < fps; i++) step();
       key('KeyS', false);
@@ -130,7 +132,40 @@ async function checkGlider(page) {
       const stayed = position.distanceTo(stop) < 2 && !glider.active;
       results.push({ fps, launched, straight, turned, flared, landed, stayed });
     }
+    const floor = position.clone();
+    const advance = frames => {
+      for (let i = 0; i < frames; i++) updateMovement(1 / 60);
+    };
+    key('Space', true);
+    advance(60);
+    key('Space', false);
+    if (!userData.grounded || glider.active) throw Error('Ordinary jump deployed glider');
+
+    position.y += 120;
+    userData.grounded = false;
+    tap('Space');
+    key('KeyW', true);
+    advance(180);
+    key('KeyW', false);
+    if (!glider.active || glider.speed > 36 || userData.velocity.y < -5) throw Error('Forward caused a dive');
+    key('KeyC', true);
+    advance(90);
+    key('KeyC', false);
+    if (glider.speed < 46 || userData.velocity.y > -10) throw Error('Dive did not gain speed');
+    key('KeyS', true);
+    advance(48);
+    key('KeyS', false);
+    if (glider.speed > 40 || userData.velocity.y < 0) throw Error('Pull-up did not trade speed for lift');
+    tap('Space');
+    advance(12);
+    if (glider.active || userData.grounded) throw Error('Fold failed');
+    tap('Space');
+    advance(36);
+    if (!glider.active || glider.spread !== 1) throw Error('Redeploy failed');
+    tap('Space');
+
     // A very late opening still hits the ground hard.
+    position.copy(floor);
     position.y += 9;
     userData.grounded = false;
     userData.velocity.set(0, -90, 0);
@@ -144,7 +179,7 @@ async function checkGlider(page) {
     assert.ok(flight.launched && flight.straight && flight.turned && flight.flared &&
       flight.landed && flight.stayed, JSON.stringify(flight));
   }
-  console.log('Glider launch, free look, banking, flare, touchdown and late deployment passed');
+  console.log('Glider launch, coast, bank, dive, flare, fold, redeploy and landing checks passed');
 }
 
 (async () => {
@@ -251,15 +286,21 @@ async function checkGlider(page) {
     await phone.waitForSelector('#atlas[open]');
     await phone.locator('[data-region="2"]').tap();
     await phone.locator('.land').tap();
+    const pilot = await phone.evaluateHandle(async () => ({
+      player: (await import('/client/main.js')).player,
+      glider: (await import('/client/state.js')).glider,
+    }));
     await phone.locator('.mc-jump').tap();
-    await phone.waitForFunction(async () => !(await import('/client/main.js')).player.userData.grounded);
+    await phone.waitForFunction(({ player }) => !player.userData.grounded, pilot);
     await phone.locator('.mc-jump').tap();
-    await phone.waitForFunction(async () => {
-      const { player } = await import('/client/main.js');
-      const { glider } = await import('/client/state.js');
-      return glider.active && glider.spread === 1 && player.getObjectByName('Fabric glider')?.visible;
-    });
+    await phone.waitForFunction(({ glider, player }) =>
+      glider.active && glider.spread === 1 && player.getObjectByName('Fabric glider')?.visible, pilot);
     assert.equal(await phone.locator('.mc-attack').isVisible(), false);
+    assert.equal(await phone.locator('.mc-dive').isVisible(), true);
+    assert.equal(await phone.locator('.mc-jump').textContent(), 'Fold');
+    await phone.locator('.mc-jump').tap();
+    assert.equal(await phone.locator('.mc-dive').isVisible(), false);
+    assert.equal(await phone.locator('.mc-jump').textContent(), 'Jump');
     assert.deepEqual(errors, []);
     console.log('Atlas painting, undo, link reload, restore and touch navigation passed');
   } finally {

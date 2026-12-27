@@ -47,10 +47,10 @@ export function updateDesertFX(delta) {
     coastPosition.copy(worm.position);
     coastVelocity.copy(worm.velocity);
     coastLeft = 1.35;
-  } else if (!glider.active || travelling) {
+  } else if ((!glider.active && !glider.wormLeap) || travelling) {
     coastLeft = 0;
   }
-  const departing = glider.active && coastLeft > 0;
+  const departing = (glider.active || glider.wormLeap) && coastLeft > 0;
   if (departing) {
     coastLeft -= delta;
     const x = coastPosition.x + coastVelocity.x * delta;
