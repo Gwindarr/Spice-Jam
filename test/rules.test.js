@@ -159,10 +159,9 @@ test('flight limits need a server-side boarding; claiming a vehicle in the move 
   assert.equal(at(aboard, 200, 0, {}, 2000), false, 'aboard: no teleporting');
 });
 
-test('craft: boarding rules, exit only where a player could stand, return to pad', () => {
-  const { createVehicles, RETURN_AFTER_MS } = require('../vehicles');
-  let clock = 1000; const sent = [];
-  const v = createVehicles({ terrain, broadcast: (name, data) => sent.push([name, data]), now: () => clock });
+test('craft: boarding rules, exit only where a player could stand, and it stays where it is left', () => {
+  const { createVehicles } = require('../vehicles');
+  const v = createVehicles({ terrain, broadcast() {} });
   const pad = World.RAPTOR_PADS[0];
   const pilot = { ...player('p', pad.x + 3, pad.z), team: 'fremen' };
   const other = { ...player('q', pad.x - 3, pad.z), team: 'fremen' };
@@ -194,14 +193,9 @@ test('craft: boarding rules, exit only where a player could stand, return to pad
   const parked = v.state().find(c => c.id === 'fremen');
   assert.deepEqual([parked.x, parked.z, parked.occupant], [open.x, open.z, null], 'craft stays where it landed');
 
-  clock += RETURN_AFTER_MS + 1;
-  assert.equal(v.tick(), true);
-  const home = v.state().find(c => c.id === 'fremen');
-  assert.deepEqual([home.x, home.z, home.y], [pad.x, pad.z, null], 'abandoned craft returns to its pad');
-
-  assert.equal(v.board({ ...other, id: 'q' }, 'fremen'), null);
-  const q = { ...other, id: 'q', vehicle: 'raptor' };
-  Object.assign(q, { x: open.x, z: open.z });
+  // Whoever walks out to it can take it.
+  const q = { ...other, id: 'q', x: open.x + 3, z: open.z };
+  assert.equal(v.board(q, 'fremen'), null);
   v.release(q, { home: true });
   assert.equal(v.state().find(c => c.id === 'fremen').x, pad.x, 'a dead pilot\'s craft goes home');
 });

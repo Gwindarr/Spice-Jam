@@ -1288,7 +1288,6 @@ const io = new Server(httpServer, {
 
 // Raptor Scout ornithopters (vehicles.js): one per base pad.
 const vehicles = createVehicles({ terrain, broadcast: (event, data) => io.emit(event, data) });
-setInterval(() => vehicles.tick(), 5000).unref();
 
 io.on("connection", (socket) => {
   const clientSeed = parseMapSeed(socket.handshake.auth?.seed);

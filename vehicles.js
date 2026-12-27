@@ -1,15 +1,15 @@
 // Server side of the Raptor Scout ornithopters: which craft exist, who is aboard each one and
-// where it rests. One craft waits on a pad at each team's base. The page only asks; every
+// where it rests. One craft waits on a pad at each team's base. A craft stays where its pilot
+// leaves it; it goes home when its pilot dies or leaves the game, and at the start of a round. The page only asks; every
 // decision about boarding and leaving is made here.
 const World = require('./world');
 const Rules = require('./game-rules');
 
 const BOARD_RANGE = 19;          // units from the craft a player may board from
-const RETURN_AFTER_MS = 90000;   // an abandoned craft goes back to its pad after this long
 
-function createVehicles({ terrain, broadcast, now = Date.now }) {
-  const crafts = World.RAPTOR_PADS.map(pad => ({ pad, id: pad.id, occupant: null, mode: 'landed', leftAt: 0 }));
-  const toPad = craft => Object.assign(craft, { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, mode: 'landed', leftAt: 0 });
+function createVehicles({ terrain, broadcast }) {
+  const crafts = World.RAPTOR_PADS.map(pad => ({ pad, id: pad.id, occupant: null, mode: 'landed' }));
+  const toPad = craft => Object.assign(craft, { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, mode: 'landed' });
   crafts.forEach(toPad);
 
   // y is null while a craft sits on its pad: each page seats it on its own copy of the rock.
@@ -25,7 +25,6 @@ function createVehicles({ terrain, broadcast, now = Date.now }) {
     if (Math.hypot(player.x - craft.x, player.z - craft.z) > BOARD_RANGE) return 'far';
     craft.occupant = player.id;
     craft.mode = 'landed';
-    craft.leftAt = 0;
     player.vehicle = 'raptor';
     player.vehicleMode = 'landed';
     player.flying = false;
@@ -50,7 +49,7 @@ function createVehicles({ terrain, broadcast, now = Date.now }) {
     if (!craft) return false;
     craft.occupant = null;
     if (home) toPad(craft);
-    else Object.assign(craft, { x: player.x, y: player.y, z: player.z, yaw: player.rotY || 0, mode: 'landed', leftAt: now() });
+    else Object.assign(craft, { x: player.x, y: player.y, z: player.z, yaw: player.rotY || 0, mode: 'landed' });
     player.vehicle = null;
     player.vehicleMode = null;
     player.flying = false;
@@ -77,19 +76,7 @@ function createVehicles({ terrain, broadcast, now = Date.now }) {
     return player.y > ground + World.RAPTOR_AIRBORNE_HEIGHT; // high enough to be out of the worm's reach
   }
 
-  // Brings home craft that were left out in the desert.
-  function tick() {
-    let changed = false;
-    for (const craft of crafts) {
-      if (craft.occupant || !craft.leftAt || now() - craft.leftAt < RETURN_AFTER_MS) continue;
-      toPad(craft);
-      changed = true;
-    }
-    if (changed) announce();
-    return changed;
-  }
-
-  return { crafts, state, board, exit, release, reset, onMove, tick };
+  return { crafts, state, board, exit, release, reset, onMove };
 }
 
-module.exports = { createVehicles, BOARD_RANGE, RETURN_AFTER_MS };
+module.exports = { createVehicles, BOARD_RANGE };
