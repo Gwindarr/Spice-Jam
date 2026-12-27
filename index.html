@@ -870,6 +870,7 @@
     } from "./fx.js";
     import { createSandstoneMaterial, buildRockField } from "./scenery.js";
     import { createClimbing, fallDamage } from "./climbing.js";
+    import { createAdminPanel } from "./admin.js";
     import { createPlayerModels, animateStride, applyClimbPose } from "./player-model.js";
     import {
       MeshBVH,
@@ -1555,7 +1556,8 @@
 	    let cameraShoulderAmount = 0;
 	    const climbing = createClimbing();
 	    let climbState = { rate: 0 };
-	    const OFFLINE_TEAM = new URLSearchParams(window.location.search).get("team");
+	    const PAGE_PARAMS = new URLSearchParams(window.location.search);
+	    let offlineTeam = PAGE_PARAMS.get("team"); // the admin panel can change this in solo play
 	    let cameraBoom = 1; // how far along the boom the camera sits (pulled in by obstructions)
 	    let cameraLookY = null;
 	    const tempCameraBoom = new THREE.Vector3();
@@ -1637,7 +1639,7 @@
     let terrainTileIndex = null;
 
     createTerrain();
-      const { visualGroup: rockMesh, collisionMesh: rockCollisionMesh } = buildRockInstances();
+      const { visualGroup: rockMesh, collisionMesh: rockCollisionMesh, monuments: rockMonuments } = buildRockInstances();
       StaticCollisionGroup.add(rockMesh);
       const worldCollisionMesh = generateCollisionBVH(rockCollisionMesh);
     const wormMaterials = createWormMaterials();
@@ -1803,6 +1805,36 @@
     refreshHud();
     renderer.render(scene, camera);
     frameTimer.reset();
+    // Admin panel (admin.js): solo-play test switches.
+    const adminPanel = createAdminPanel({
+      available: () => !mp.connected,
+      team: () => (offlineTeam === "harkonnen" ? "harkonnen" : "fremen"),
+      setTeam: (team) => { offlineTeam = team; climbing.reset(); },
+      teleport: (x, z, yaw) => {
+        player.position.set(x, samplePlayerGroundHeight(x, z) + CONFIG.playerStandHeight, z);
+        player.userData.velocity.set(0, 0, 0);
+        camera.rotation.y = yaw;
+        state.spawnProtectionTimer = 0;
+        climbing.reset();
+      },
+      bases: [
+        { label: "Fremen", x: ROCK_PATCHES[0].x, z: ROCK_PATCHES[0].z },
+        { label: "Harkonnen", x: ROCK_PATCHES[1].x, z: ROCK_PATCHES[1].z },
+      ],
+      monuments: rockMonuments,
+      setDayTime: (value) => { state.adminDayTime = value; },
+      callWorm: () => {
+        const p = player.position;
+        worm.state = "retreat";
+        worm.retreatTime = 0;
+        worm.position.set(p.x + 22, 0, p.z - 8);
+        worm.velocity.set(6, 0, -6);
+        worm.targetHotspot = new THREE.Vector3(p.x + 900, 0, p.z - 900);
+      },
+      restore: () => { state.playerHealth = CONFIG.playerMaxHealth; climbing.state.energy = 1; },
+    });
+    setInterval(adminPanel.refresh, 1500); // hides itself once a server connection is made
+
     animate();
     initMultiplayer();
 
@@ -10146,7 +10178,7 @@
     // Harkonnen ride a lift belt; everyone else (and offline play) climbs by hand.
     // Offline, ?team=harkonnen tries the belt.
     function getClimbStyle() {
-      return (mp.team || OFFLINE_TEAM) === "harkonnen" ? "belt" : "hands";
+      return (mp.team || offlineTeam) === "harkonnen" ? "belt" : "hands";
     }
 
     function updateMovement(delta) {
@@ -10582,7 +10614,7 @@
         state.renderWorldTime = targetWorldClock;
       }
       const worldClock = state.renderWorldTime;
-      state.dayTime = ((worldClock + CONFIG.dayTimeStart * CONFIG.cycleDuration) % CONFIG.cycleDuration) / CONFIG.cycleDuration;
+      state.dayTime = state.adminDayTime ?? (((worldClock + CONFIG.dayTimeStart * CONFIG.cycleDuration) % CONFIG.cycleDuration) / CONFIG.cycleDuration);
 
       const current = getCycleKeyPair(state.dayTime);
       const amount = (state.dayTime - current.a.t) / (current.b.t - current.a.t || 1);
@@ -11537,9 +11569,9 @@
           ? (pageOrigin || "http://localhost:3001")
           : (typeof SERVER_URL !== "undefined" ? SERVER_URL : null);
 
-        if (!serverUrl) {
+        if (!serverUrl || PAGE_PARAMS.has("solo")) {
           mp.connecting = false;
-          console.log("[MP] No server URL — running offline");
+          console.log("[MP] No server URL or ?solo — running offline");
           return;
         }
 

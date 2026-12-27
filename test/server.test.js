@@ -37,7 +37,7 @@ function request(port,url) {
 
 test('public routes work; dotfiles, source, raw/encoded traversal and symlink escape do not', async t=>{
   const f=await fixture(t);
-  for(const url of ['/','/world.js','/fx.js','/rocks.js','/scenery.js','/climbing.js','/player-model.js','/mobile-controls.js','/vendor/socket.io.min.js']) assert.equal((await request(f.port,url)).status,200,url);
+  for(const url of ['/','/world.js','/fx.js','/rocks.js','/scenery.js','/climbing.js','/player-model.js','/admin.js','/mobile-controls.js','/vendor/socket.io.min.js']) assert.equal((await request(f.port,url)).status,200,url);
   for(const url of ['/.git/HEAD','/.env','/server.js','/package.json','/review/server-checks.json','/missing.js','/../server.js','/%2e%2e/server.js','/assets/%2e%2e/server.js','/assets/..%5cserver.js']) {
     assert.equal((await request(f.port,url)).status,404,url);
   }

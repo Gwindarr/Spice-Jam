@@ -7,7 +7,7 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json',
   '.bin': 'application/octet-stream', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.wav': 'audio/wav',
 };
-const PAGES = new Set(['index.html', 'mobile-controls.js', 'world.js', 'fx.js', 'rocks.js', 'scenery.js', 'climbing.js', 'player-model.js']);
+const PAGES = new Set(['index.html', 'mobile-controls.js', 'world.js', 'fx.js', 'rocks.js', 'scenery.js', 'climbing.js', 'player-model.js', 'admin.js']);
 
 module.exports = function staticFiles(root) {
   return async (req, res) => {

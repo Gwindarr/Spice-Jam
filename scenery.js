@@ -534,6 +534,7 @@ export function buildRockField({
 
   // Monuments: the far landmark patches carry a towering sandstone formation (spires or an
   // arch) built from the patch seed, so every client gets the same shape and collision.
+  const monuments = [];
   let monumentIndex = 0;
   for (let patchIndex = 2; patchIndex < ROCK_PATCHES.length; patchIndex += 1) {
     const patch = ROCK_PATCHES[patchIndex];
@@ -550,6 +551,7 @@ export function buildRockField({
     formation.mesh.updateMatrix();
     visualGroup.add(formation.mesh);
     collisionGeometries.push(formation.collisionGeometry);
+    monuments.push({ x: patch.x, z: patch.z, radius: patch.radius, archetype, height: formation.maxHeight });
   }
 
   const fallbackGeometry = new THREE.BoxGeometry(0.1, 0.1, 0.1);
@@ -562,5 +564,5 @@ export function buildRockField({
   );
   collisionMesh.name = "RockCollisionMesh";
 
-  return { visualGroup, collisionMesh };
+  return { visualGroup, collisionMesh, monuments };
 }

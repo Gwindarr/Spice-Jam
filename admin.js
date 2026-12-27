@@ -1,0 +1,117 @@
+// Admin panel for Spice Jam: quick switches for testing. Solo play only, because the
+// server owns teams and positions online and would undo these. Toggle with the ` key
+// or the Admin button; press Esc first to free the mouse.
+
+const STYLE = `
+  #adminToggle, #adminPanel { position: fixed; right: 16px; z-index: 40; font: 600 11px/1.2 "Trebuchet MS", sans-serif;
+    letter-spacing: 0.08em; text-transform: uppercase; color: #f0d9a8; }
+  #adminToggle { top: 64px; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(240, 200, 120, 0.35);
+    background: rgba(24, 16, 10, 0.82); cursor: pointer; }
+  #adminPanel { top: 104px; width: 232px; max-height: calc(100vh - 130px); overflow-y: auto; padding: 10px 12px 12px;
+    border-radius: 12px; border: 1px solid rgba(240, 200, 120, 0.25); background: rgba(24, 16, 10, 0.88); display: none; }
+  #adminPanel.open { display: block; }
+  #adminPanel h4 { margin: 10px 0 6px; font-size: 10px; color: #b89a6a; }
+  #adminPanel h4:first-child { margin-top: 0; }
+  #adminPanel .row { display: flex; flex-wrap: wrap; gap: 5px; }
+  #adminPanel button { flex: 1 1 auto; padding: 6px 8px; border-radius: 7px; border: 1px solid rgba(240, 200, 120, 0.3);
+    background: rgba(70, 48, 26, 0.7); color: inherit; font: inherit; cursor: pointer; }
+  #adminPanel button:hover { background: rgba(120, 82, 40, 0.85); }
+  #adminPanel button.on { background: #c9963f; color: #20140a; }
+  #adminPanel p { margin: 10px 0 0; font-size: 10px; text-transform: none; letter-spacing: 0; color: #b89a6a; }
+`;
+
+// ctx: { available(), team(), setTeam(team), teleport(x, z, yaw), bases, monuments,
+//        setDayTime(t|null), callWorm(), restore() }
+export function createAdminPanel(ctx) {
+  const style = document.createElement("style");
+  style.textContent = STYLE;
+  document.head.appendChild(style);
+
+  const toggle = document.createElement("button");
+  toggle.id = "adminToggle";
+  toggle.type = "button";
+  toggle.textContent = "Admin";
+  const panel = document.createElement("div");
+  panel.id = "adminPanel";
+  document.body.append(toggle, panel);
+
+  // Keep clicks here from reaching the game (which would attack or resume play).
+  for (const element of [toggle, panel]) {
+    for (const type of ["pointerdown", "pointerup", "click"]) {
+      element.addEventListener(type, (event) => event.stopPropagation());
+    }
+  }
+
+  function group(title) {
+    const heading = document.createElement("h4");
+    heading.textContent = title;
+    const row = document.createElement("div");
+    row.className = "row";
+    panel.append(heading, row);
+    return row;
+  }
+  function button(row, label, run) {
+    const element = document.createElement("button");
+    element.type = "button";
+    element.textContent = label;
+    element.addEventListener("click", () => { run(); refresh(); });
+    row.appendChild(element);
+    return element;
+  }
+
+  const teamRow = group("Play as");
+  const teamButtons = {
+    fremen: button(teamRow, "Fremen · climb", () => ctx.setTeam("fremen")),
+    harkonnen: button(teamRow, "Harkonnen · belt", () => ctx.setTeam("harkonnen")),
+  };
+
+  // Arrive just outside a formation, facing it, on the side nearest the map centre.
+  function goNear(spot) {
+    const length = Math.hypot(spot.x, spot.z) || 1;
+    const x = spot.x - ((spot.x / length) * (spot.radius + 12));
+    const z = spot.z - ((spot.z / length) * (spot.radius + 12));
+    ctx.teleport(x, z, Math.atan2(-(spot.x - x), -(spot.z - z)));
+  }
+  const baseRow = group("Go to base");
+  for (const base of ctx.bases) button(baseRow, base.label, () => ctx.teleport(base.x, base.z, 0));
+  const rockRow = group("Go to rock formation");
+  ctx.monuments.forEach((monument, index) => {
+    const name = monument.archetype === "arch" ? "Arch" : "Spires";
+    button(rockRow, `${name} ${index + 1}`, () => goNear(monument));
+  });
+
+  const timeRow = group("Time of day");
+  let dayChoice = "Auto";
+  const times = { Day: 0.03, Sunset: 0.235, Night: 0.5, Dawn: 0.76, Auto: null };
+  const timeButtons = {};
+  for (const [label, value] of Object.entries(times)) {
+    timeButtons[label] = button(timeRow, label, () => { dayChoice = label; ctx.setDayTime(value); });
+  }
+
+  const wormRow = group("Worm");
+  button(wormRow, "Call a worm to ride", () => ctx.callWorm());
+  const selfRow = group("Me");
+  button(selfRow, "Heal and refill", () => ctx.restore());
+
+  const note = document.createElement("p");
+  note.textContent = "Solo play only. Esc frees the mouse; click the game to resume.";
+  panel.appendChild(note);
+
+  function refresh() {
+    const usable = ctx.available();
+    toggle.style.display = usable ? "" : "none";
+    if (!usable) panel.classList.remove("open");
+    for (const [team, element] of Object.entries(teamButtons)) element.classList.toggle("on", ctx.team() === team);
+    for (const [label, element] of Object.entries(timeButtons)) element.classList.toggle("on", dayChoice === label);
+  }
+  function setOpen(open) {
+    panel.classList.toggle("open", open && ctx.available());
+    refresh();
+  }
+  toggle.addEventListener("click", () => setOpen(!panel.classList.contains("open")));
+  document.addEventListener("keydown", (event) => {
+    if (event.code === "Backquote" && !event.repeat) setOpen(!panel.classList.contains("open"));
+  });
+  refresh();
+  return { refresh, setOpen };
+}
