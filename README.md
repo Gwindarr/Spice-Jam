@@ -44,6 +44,8 @@ live in `client/race-hud.js`.
 - `client/` is everything the browser runs. `main.js` builds the world in order and runs the
   frame loop; each other file is one subject (`worm.js`, `lasgun.js`, `spice.js`, `hud.js`, ...).
   Shared live data is in `state.js`, and tunable numbers are in `config.js`.
+- `player-model.js` builds the figure from `head.js`, `arms.js` and `legs.js`; `weapon-models.js` is the guns. `arms.js` poses arms, hands and held weapons; `weapon-pose.js` feeds it the player's and other
+  players' actions. Where a hand holds each weapon is in `GRIPS` in `arms.js`.
 - A new file in `client/` is served, built and tested without being listed anywhere.
 - Modules other than `config.js`, `state.js` and `scratch.js` import each other in circles, so they
   must not use another module's values while loading, only inside functions.

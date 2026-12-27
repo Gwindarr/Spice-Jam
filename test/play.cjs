@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 
 const HOOK = `
-window.__t = { THREE, ray: raycastWorldCollision, state, mp, player, camera, controls, worm, climbing, flight, wormRide, remotePlayers,
+window.__t = { trainingDummy, lasgunBeam, THREE, ray: raycastWorldCollision, state, mp, player, camera, controls, worm, climbing, flight, wormRide, remotePlayers,
   monuments: rockMonuments, samplePlayerGroundHeight, sampleGroundHeight };
 animate();
 `;
@@ -107,6 +107,61 @@ animate();
       await solo.mouse.down(); await solo.waitForTimeout(400); await solo.mouse.up();
       await until(solo, 'switches to ' + weapon, s => s.weapon === weapon);
     }
+
+    // Hands stay on the weapon, and shots leave the barrel and land, from point-blank to far.
+    const gaps = page => page.evaluate(() => {
+      const { THREE, player, lasgunBeam } = window.__t, arms = player.userData.armState, gun = arms.weapons.lasgun;
+      player.updateMatrixWorld(true);
+      const at = (x, y) => gun.localToWorld(new THREE.Vector3(x, y, 0));
+      const hand = side => arms.arms[side].hand.getWorldPosition(new THREE.Vector3());
+      let left = Infinity;
+      for (let y = 1.4; y <= 1.8; y += 0.01) left = Math.min(left, hand('left').distanceTo(at(-0.1, y)));
+      const barrel = at(0, 1).sub(at(0, 0)).normalize();
+      return { right: hand('right').distanceTo(at(-0.23, 0.68)), left,
+        beamAngle: new THREE.Vector3(0, 1, 0).applyQuaternion(lasgunBeam.group.quaternion).angleTo(barrel) * 57.3 };
+    });
+    const dummy = () => solo.evaluate(() => { const d = window.__t.trainingDummy; return { x: d.group.position.x, z: d.group.position.z, health: d.health, dead: d.dead }; });
+    for (const [key, weapon] of [['Digit2', 'maula'], ['Digit3', 'lasgun'], ['Digit1', 'knife']]) {
+      await tap(solo, key);
+      for (const range of weapon === 'knife' ? [2.5, 4.5] : [2.5, 4, 6, 25]) {
+        const d = await dummy();
+        await place(solo, d.x, d.z + range, 0);
+        await solo.evaluate(() => { const { state, trainingDummy } = window.__t; trainingDummy.health = 100; trainingDummy.poisonTimer = 0; state.maulaLoaded = true; state.maulaReserveAmmo = 3; state.maulaReloadTimer = 0; state.maulaCooldown = 0; state.lasgunCharge = 1; });
+        // Turn until the crosshair is on the target; the camera orbits, so this takes a few frames.
+        for (let i = 0; i < 12; i += 1) {
+          await solo.evaluate(() => {
+            const { THREE, camera, trainingDummy } = window.__t;
+            const to = trainingDummy.targetPivot.getWorldPosition(new THREE.Vector3()).sub(camera.position);
+            camera.rotation.set(Math.atan2(to.y, Math.hypot(to.x, to.z)), Math.atan2(-to.x, -to.z), 0, 'YXZ');
+          });
+          await solo.waitForTimeout(30);
+        }
+        await solo.mouse.down();
+        await solo.waitForTimeout(200);
+        if (weapon === 'lasgun') {
+          const g = await gaps(solo);
+          assert.ok(g.right < 0.1 && g.left < 0.1, `hands on the lasgun at ${range}: ${JSON.stringify(g)}`);
+          if (range > 5) assert.ok(g.beamAngle < 3, 'the beam follows the barrel: ' + JSON.stringify(g));
+        }
+        await solo.mouse.up();
+        await solo.waitForTimeout(700);
+        const after = await dummy();
+        assert.ok(after.dead || after.health < 95, `${weapon} hits at ${range}: ${JSON.stringify(after)}`);
+        if (after.dead) await solo.waitForFunction(() => !window.__t.trainingDummy.dead, {}, { timeout: 30000 });
+      }
+    }
+
+    // Putting the lasgun away stops the beam.
+    await tap(solo, 'Digit3');
+    await solo.evaluate(() => { window.__t.state.lasgunCharge = 1; });
+    await solo.mouse.down();
+    await solo.waitForFunction(() => window.__t.state.lasgunFiring);
+    await tap(solo, 'KeyH');
+    await solo.waitForTimeout(300);
+    assert.ok(await solo.evaluate(() => !window.__t.state.lasgunFiring && !window.__t.lasgunBeam.group.visible), 'holstering stops the beam');
+    await solo.mouse.up();
+    await tap(solo, 'KeyH');
+    await tap(solo, 'Digit1');
 
     // Jump onto the first spire formation and climb it.
     const spire = await solo.evaluate(() => { const m = window.__t.monuments[0]; return { x: m.x, z: m.z }; });
@@ -222,6 +277,7 @@ animate();
       const craft = t.flight.crafts.find(c => c.id === rp?.data.team) || t.flight.crafts.find(c => c.occupant === id);
       const g = craft?.model.group.position;
       return rp && { visible: rp.mesh.visible, holstered: Boolean(rp.data.holstered), stowed: Boolean(rp.mesh.userData.stowed?.knife.visible),
+        inHand: rp.mesh.userData.knifeRoot.visible, swing: rp.mesh.userData.armState.swing, stride: rp.mesh.userData.strideAmount, aimPitch: rp.data.aimPitch,
         x: rp.mesh.position.x, y: rp.mesh.position.y, z: rp.mesh.position.z, occupied: craft?.occupant === id, craft: g && { x: g.x, y: g.y, z: g.z } };
     }, idA);
     const untilSeen = async (what, test, timeout = 10000) => {
@@ -230,8 +286,14 @@ animate();
     };
     await untilSeen('B sees A', s => s.visible);
     await tap(a, 'KeyH');
-    await untilSeen('B sees A holster', s => s.holstered && s.stowed);
+    await untilSeen('B sees A holster', s => s.holstered && s.stowed && !s.inHand);
     await tap(a, 'KeyH');
+    await untilSeen('B sees A draw', s => s.inHand && !s.stowed);
+    await a.evaluate(() => { window.__t.camera.rotation.x = 0.4; });
+    await untilSeen('B sees where A aims', s => Math.abs(s.aimPitch - 0.4) < 0.05);
+    await a.evaluate(() => { window.__t.camera.rotation.x = -0.1; });
+    await a.mouse.down(); await a.mouse.up();
+    await untilSeen('B sees A swing', s => s.swing < 1, 2000);
     // Walks a player to their own team's craft in steps the server accepts.
     const walkToCraft = async page => {
       for (;;) {
@@ -252,8 +314,10 @@ animate();
     assert.ok(Math.hypot(inAir.craft.x - inAir.x, inAir.craft.z - inAir.z) < 2, 'the craft follows its pilot');
     const out = await flying;
     const landed = await untilSeen('B sees A get out', s => s.visible && !s.occupied);
+    const steps = untilSeen('B sees A walk', s => s.stride > 0.4);
     // The craft must still be there after its pilot walks off.
     await tap(a, 'KeyW', 1500);
+    await steps;
     await a.waitForTimeout(2000);
     for (const page of [a, b]) {
       const craft = await page.evaluate(() => window.__t.flight.crafts.map(c => ({ x: c.model.group.position.x, z: c.model.group.position.z, shown: c.model.group.visible })));

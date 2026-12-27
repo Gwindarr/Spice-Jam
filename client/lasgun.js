@@ -8,6 +8,7 @@ import {
   shieldedDummies, thumper,
 } from "./main.js";
 import { getAllTrainingDummies } from "./maula.js";
+import { isHolstered } from "./movement.js";
 import { sendMoveUpdate } from "./multiplayer.js";
 import { emitNoiseImpulse } from "./noise.js";
 import { npcs } from "./npcs.js";
@@ -21,6 +22,7 @@ import { mp, remotePlayers, state } from "./state.js";
 import { hitTarget, triggerRemoteShieldBlockFeedback } from "./targets.js";
 import { sampleGroundHeight } from "./terrain.js";
 import { setThumperActive } from "./thumper.js";
+import { aimAndGetMuzzle } from "./weapon-pose.js";
 import { broadcastWormRadio } from "./worm.js";
 
 const tempLasgunImpact = new THREE.Vector3();
@@ -50,17 +52,6 @@ export function getLasgunAimPoint(out) {
   }
 
   out.copy(camPos).addScaledVector(dir, aimDist);
-  return out;
-}
-
-function getLasgunOrigin(out = tempMaulaOrigin) {
-  const muzzle = player.userData.lasgunMuzzle;
-  if (muzzle) {
-    muzzle.getWorldPosition(out);
-  } else {
-    out.copy(player.position);
-    out.y += 3.4;
-  }
   return out;
 }
 
@@ -265,7 +256,7 @@ export function updateLasgunBeam(delta) {
   // Stop conditions
   if (state.paused || !controls.isLocked || state.equippedWeapon !== "lasgun" ||
       state.wormPhase === "devour" || state.wormPhase === "recover" ||
-      state.holtzmanDeathTimer > 0) {
+      state.holtzmanDeathTimer > 0 || state.pvpDead || flight.piloting || isHolstered()) {
     state.lasgunFiring = false;
     resetHoltzmanFuse();
     sfx.lasgunHum.stop();
@@ -288,7 +279,6 @@ export function updateLasgunBeam(delta) {
 
   // Screen-space aim: cast from camera to world point, fire from muzzle toward it
   const aimPoint = getLasgunAimPoint(tempLasgunAimPoint);
-  const origin = getLasgunOrigin(tempMaulaOrigin);
   // Snap aim to NPC hitboxes along camera ray (prevents muzzle parallax misses)
   camera.getWorldDirection(tempForward);
   let lasgunAimDist = aimPoint.distanceTo(camera.position);
@@ -335,8 +325,9 @@ export function updateLasgunBeam(delta) {
         }
       }
     }
+  player.rotation.y = Math.atan2(tempForward.x, tempForward.z);
+  const origin = aimAndGetMuzzle(player.userData.lasgunMuzzle, aimPoint, tempMaulaOrigin);
   const strikeDir = tempKnifeDir.subVectors(aimPoint, origin).normalize();
-    player.rotation.y = Math.atan2(tempForward.x, tempForward.z);
 
   let maxDistance = origin.distanceTo(aimPoint);
     const rockHit = raycastWorldCollision(origin, strikeDir, maxDistance, 0.35);
@@ -601,27 +592,7 @@ export function updateLasgunCombat(delta) {
     lasgunBeam.impactLight.intensity = alpha * (12 + flicker * 8);
   }
 
-  const armPivot = player.userData.rightArmPivot;
-  const lasgunRoot = player.userData.lasgunRoot;
-  if (!armPivot || !lasgunRoot) return;
-  lasgunRoot.visible = state.equippedWeapon === "lasgun";
-  if (state.equippedWeapon !== "lasgun") return;
-
-  let recoil = 0;
-  if (state.lasgunFiring) {
-    recoil = 0.22;
-  } else if (state.lasgunFireTimer > 0) {
-    const fireProgress = 1 - (state.lasgunFireTimer / CONFIG.lasgunFireDuration);
-    recoil = Math.sin(fireProgress * Math.PI);
-  }
-
-  armPivot.rotation.x = THREE.MathUtils.lerp(0.12, -0.18, recoil);
-  armPivot.rotation.y = THREE.MathUtils.lerp(-0.02, -0.12, recoil);
-  armPivot.rotation.z = THREE.MathUtils.lerp(0.24, 0.08, recoil);
-
-  lasgunRoot.rotation.x = THREE.MathUtils.lerp(1.38, 1.18, recoil);
-  lasgunRoot.rotation.y = THREE.MathUtils.lerp(-0.04, -0.10, recoil);
-  lasgunRoot.rotation.z = THREE.MathUtils.lerp(0.14, 0.02, recoil);
+  player.userData.lasgunRoot.visible = state.equippedWeapon === "lasgun";
 }
 
 // Procedural lightsaber-style hum for the lasgun beam — Web Audio synth.

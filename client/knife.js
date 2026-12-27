@@ -112,7 +112,7 @@ export function equipWeapon(weapon) {
 }
 
 export function tryPrimaryAttack() {
-  if (climbing.state.mode === "hands") return false; // both hands are on the rock
+  if (climbing.state.mode === "hands" || climbing.state.mode === "mantle") return false; // both hands are on the rock
   if (flight.piloting) return false; // both hands are on the controls
   if (state.holstered) { state.holstered = false; return false; } // the first click draws
   if (state.equippedWeapon === "lasgun") {
@@ -239,6 +239,7 @@ function tryKnifeAttack() {
   state.knifeTimer = CONFIG.knifeDuration;
   state.knifeCooldown = CONFIG.knifeCooldown;
   state.knifeHasHit = false;
+  state.knifeSwings = (state.knifeSwings + 1) % 256;
   sfx.knifeSwing.play({ volumeMultiplier: 0.92 });
   return true;
 }
@@ -264,19 +265,11 @@ export function updateKnifeCombat(delta) {
     state.knifeCooldown = Math.max(0, state.knifeCooldown - delta);
   }
 
-  const armPivot = player.userData.rightArmPivot;
-  const knifeRoot = player.userData.knifeRoot;
-  if (!armPivot || !knifeRoot) return;
-  knifeRoot.visible = state.equippedWeapon === "knife";
+  player.userData.knifeRoot.visible = state.equippedWeapon === "knife";
   if (state.equippedWeapon !== "knife") return;
 
-  const idleRotX = 0.24;
-  const idleRotY = 0.12;
-  const idleRotZ = 0.58;
-  let attackAlpha = 0;
-
   if (state.knifeTimer > 0) {
-    attackAlpha = 1 - (state.knifeTimer / CONFIG.knifeDuration);
+    const attackAlpha = 1 - (state.knifeTimer / CONFIG.knifeDuration);
     if (
       !state.knifeHasHit &&
       attackAlpha >= CONFIG.knifeHitStart &&
@@ -290,24 +283,6 @@ export function updateKnifeCombat(delta) {
       state.knifeHasHit = false;
     }
   }
-
-  let swingAmount = 0;
-  if (attackAlpha > 0) {
-    if (attackAlpha < 0.32) {
-      swingAmount = attackAlpha / 0.32;
-    } else {
-      swingAmount = 1 - ((attackAlpha - 0.32) / 0.68);
-    }
-    swingAmount = THREE.MathUtils.clamp(swingAmount, 0, 1);
-  }
-
-  armPivot.rotation.x = THREE.MathUtils.lerp(idleRotX, -0.08, swingAmount);
-  armPivot.rotation.y = THREE.MathUtils.lerp(idleRotY, -0.22, swingAmount);
-  armPivot.rotation.z = THREE.MathUtils.lerp(idleRotZ, 0.1, swingAmount);
-
-  knifeRoot.rotation.x = THREE.MathUtils.lerp(-0.04, 0.52, swingAmount);
-  knifeRoot.rotation.y = THREE.MathUtils.lerp(-0.1, -0.2, swingAmount);
-  knifeRoot.rotation.z = THREE.MathUtils.lerp(0.12, -0.42, swingAmount);
 }
 
 export function createKnifeHitFX() {

@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { CONFIG, PAGE_PARAMS } from "./config.js";
 import { pushKillFeedMessage, updatePlayerCount } from "./hud.js";
 import {
-  MAP_SEED, climbing, flight, homeDepot, player, queryParams, sfx, spiceObjective, thumper,
+  MAP_SEED, camera, climbing, flight, homeDepot, player, queryParams, sfx, spiceObjective, thumper,
 } from "./main.js";
 import { refillMaulaToFull } from "./maula.js";
 import { isHolstered } from "./movement.js";
@@ -146,7 +146,9 @@ function applyDepositAccepted({ amount, spiceCarry, scores, health, bonus }) {
 }
 
 // Send position to server at ~20hz
+const aimDir = new THREE.Vector3();
 export function sendMoveUpdate() {
+  camera.getWorldDirection(aimDir);
   mp.emit("move", {
     x: player.position.x,
     y: player.position.y,
@@ -159,6 +161,9 @@ export function sendMoveUpdate() {
     harvestActive: Boolean(state.harvestNode),
     climbing: climbing.state.mode === "hands",
     holstered: isHolstered(),
+    aimPitch: Math.asin(THREE.MathUtils.clamp(aimDir.y, -1, 1)),
+    aimYaw: Math.atan2(aimDir.x, aimDir.z),
+    swing: state.knifeSwings,
     vehicleMode: flight.piloting ? flight.mode : undefined,
     beamEnd: state.lasgunBeamTimer > 0
       ? { x: state.lasgunBeamEnd.x, y: state.lasgunBeamEnd.y, z: state.lasgunBeamEnd.z }
@@ -579,12 +584,8 @@ function connectMultiplayer(serverUrl) {
         rp.data.spiceCarry = THREE.MathUtils.clamp(Math.floor(Number(spiceCarry) || 0), 0, CONFIG.spiceMaxCarry);
       }
       rp.data.health = 100; rp.hitFlash = 0; rp.dead = false; rp.deathTimer = 0;
-      rp.mesh.rotation.x = 0; rp._lastEmissive = 0; rp.laserDamage = 0;
-      rp.mesh.traverse((obj) => {
-        if (obj.isMesh && obj.material && obj.material.emissive) {
-          obj.material.emissive.setRGB(0, 0, 0); obj.material.emissiveIntensity = 0;
-        }
-      });
+      rp.poisonTimer = 0;
+      rp.mesh.rotation.x = 0; rp.laserDamage = 0;
     }
     if (id === socket.id) {
       if (typeof worldTime === "number" && Number.isFinite(worldTime)) {
