@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { raycastWorldCollision } from "./collision.js";
 import { CONFIG } from "./config.js";
-import { CAMERA_BASE_FOV, camera, flight, player, wormBody } from "./main.js";
+import { CAMERA_BASE_FOV, camera, climbing, flight, player, wormBody } from "./main.js";
 import { tempForward, tempRight, tempUp } from "./scratch.js";
 import { state, worm, wormRide } from "./state.js";
 import { sampleGroundHeight, smoothstep } from "./terrain.js";
@@ -14,6 +14,28 @@ let cameraShoulderAmount = 0;
 let cameraBoom = 1; // how far along the boom the camera sits (pulled in by obstructions)
 let cameraLookY = null;
 const tempCameraBoom = new THREE.Vector3();
+
+// On the way down the normal chase camera would be buried behind the
+// climber. Swing out along the face for rendering only, so the player's
+// heading (including touch look) is unchanged when they reach the shelf.
+const cliffView = new THREE.PerspectiveCamera();
+const cliffOffset = new THREE.Vector3();
+let cliffBlend = 0;
+
+export function renderCamera() {
+  if (cliffBlend < 0.001) return camera;
+  cliffView.copy(camera, false);
+  tempCameraPos.copy(player.position).add(cliffOffset);
+  cliffView.position.lerp(tempCameraPos, cliffBlend);
+  const { x, z } = cliffView.position;
+  cliffView.position.y = Math.max(cliffView.position.y, sampleGroundHeight(x, z) + 1.5);
+  camera.getWorldDirection(tempCameraDir);
+  tempCameraLook.copy(camera.position).addScaledVector(tempCameraDir, 9);
+  tempCameraPos.copy(player.position);
+  tempCameraPos.y += 1.6;
+  cliffView.lookAt(tempCameraLook.lerp(tempCameraPos, cliffBlend));
+  return cliffView;
+}
 
 function resolveCameraObstruction(origin, target, out = target) {
   tempCameraDir.subVectors(target, origin);
@@ -92,6 +114,15 @@ function updateDevourCamera(delta) {
 }
 
 export function updateCameraRig(delta) {
+  const handhold = player.userData.cliff === "grip" && climbing.state.mode === "hands";
+  if (handhold) {
+    const { wallX, wallZ } = climbing.state;
+    // Stay outside the rock and look across the climber's shoulder.
+    tempCameraDir.set(5 * wallX - 9 * wallZ, 8, 5 * wallZ + 9 * wallX);
+    cliffOffset.lerp(tempCameraDir, cliffBlend < 0.001 ? 1 : 1 - Math.exp(-7 * delta));
+  }
+  cliffBlend = THREE.MathUtils.damp(cliffBlend, handhold ? 1 : 0, 10, delta);
+
   if (state.wormPhase === "devour" || state.wormPhase === "recover") {
     updateDevourCamera(delta);
     return;

@@ -74,6 +74,13 @@ We compressed the distances and kept the original 4 × 4 km race in the centre.
 | Great Flat | A pale salt pan with a fractured surface |
 | Habbanya Erg | Long, high dunes with steep sheltered faces |
 
+On the Shield Wall, walking stops at steep edges. With hand climbing, face
+the drop and hold **C + W** to lower yourself. On touch, ease the stick
+forward. Release movement to hang, watch **Grip**, and rest on shelves to
+recover. **W** climbs up, **S** climbs down and **Space** leaps away.
+Jump toward a cliff from below to catch it. The Harkonnen use their lift
+belt instead.
+
 The new terrain types affect gameplay. For this prototype, exposed rock and
 the salt crust use the existing solid-ground rules for noise, thumpers and worm
 rides. Eight extra spice fields favour open sand outside the basin.

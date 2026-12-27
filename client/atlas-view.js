@@ -7,7 +7,7 @@ const percent = v => (50 + 100 * v / Atlas.SIZE) + "%";
 // The pass meanders with the seed. Place the survey pin on an exposed
 // ledge with stable footing, a clear camera boom and a view into the gap.
 function wallOverlook(terrain) {
-  const yaw = -1.86;
+  const yaw = -Math.PI / 2;
   const dx = -Math.sin(yaw), dz = -Math.cos(yaw);
   const surface = {};
   let best = -Infinity, x = -432, z = -3022;

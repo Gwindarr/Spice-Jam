@@ -6,6 +6,74 @@ const { chromium } = require('playwright');
 const staticFiles = require('../static-files');
 const World = require('../world');
 
+// Drive the actual player controller with fixed timesteps so a monitor's
+// refresh rate cannot hide a snap-to-ground regression on the escarpment.
+async function checkDescent(page) {
+  const runs = await page.evaluate(async () => {
+    const { player, camera, climbing } = await import('/client/main.js');
+    const { updateMovement } = await import('/client/movement.js');
+    const { keyState, state } = await import('/client/state.js');
+    const { position, userData } = player;
+    const rim = position.clone(), yaw = camera.rotation.y;
+    const results = [];
+    for (const fps of [20, 60, 144]) {
+      const advance = frames => {
+        for (let i = 0; i < frames; i++) updateMovement(1 / fps);
+      };
+      const reset = () => {
+        position.copy(rim);
+        camera.rotation.y = yaw;
+        userData.velocity.set(0, 0, 0);
+        userData.collisionNormal.set(0, 0, 0);
+        userData.cliff = null;
+        userData.grounded = true;
+        userData.jumpBuffer = 0;
+        keyState.ShiftLeft = keyState.KeyC = false;
+        keyState.KeyW = true;
+        climbing.reset();
+      };
+      reset();
+      keyState.ShiftLeft = true;
+      advance(fps);
+      const edge = userData.cliff === 'edge' && userData.grounded && position.y > rim.y - 2;
+      keyState.ShiftLeft = false;
+      keyState.KeyC = true;
+      advance(fps * 3);
+      const grip = !userData.grounded && climbing.state.mode === 'hands' && position.y < rim.y - 20;
+      const hold = position.clone();
+      keyState.KeyC = keyState.KeyW = false;
+      advance(fps);
+      const hanging = position.distanceTo(hold) < 0.05 && climbing.state.energy < 1;
+      keyState.KeyW = keyState.KeyC = true;
+      advance(fps * 11);
+      const shelf = position.clone();
+      advance(fps * 15);
+      const landed = userData.grounded && position.y < 30 && state.surfaceType === 'sand' && state.playerHealth === 100;
+      reset();
+      position.copy(shelf);
+      camera.rotation.y = yaw + Math.PI;
+      advance(fps);
+      const blocked = userData.cliff === 'wall' && position.y < shelf.y + 3;
+      userData.jumpBuffer = 0.14;
+      advance(fps * 2);
+      const upward = climbing.state.mode === 'hands' && position.y > shelf.y + 8;
+      climbing.state.energy = 0;
+      keyState.KeyW = false;
+      advance(Math.round(fps / 4));
+      const falling = !userData.grounded && climbing.state.mode === 'none' && userData.velocity.y < -5;
+      results.push({ fps, edge, grip, hanging, landed, blocked, upward, falling });
+      reset();
+    }
+    keyState.KeyW = false;
+    return results;
+  });
+  for (const run of runs) {
+    assert.ok(run.edge && run.grip && run.hanging && run.landed && run.blocked && run.upward && run.falling,
+      JSON.stringify(run));
+  }
+  console.log('Shield Wall stop, descent, hang, landing, ascent and grip loss passed at 20, 60 and 144 FPS');
+}
+
 (async () => {
   const server = http.createServer(staticFiles(path.resolve(__dirname, '..')));
   let browser;
@@ -37,6 +105,7 @@ const World = require('../world');
     });
     assert.ok(ledge.solid && ledge.y > 150 && ledge.boom > 7);
     assert.equal(ledge.y, World.groundHeight(World.createTerrain(0xabcdef), ledge.x, ledge.z));
+    await checkDescent(page);
     await page.keyboard.press('m');
     await page.waitForSelector('#atlas[open]');
     // Exercise the streaming budget at 95 m/s without modifying the live player.

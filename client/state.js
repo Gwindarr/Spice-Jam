@@ -15,6 +15,7 @@ export const ui = {
   deathText: document.getElementById("deathText"),
   deathHint: document.getElementById("deathHint"),
   hitMarker: document.getElementById("hitMarker"),
+  reticle: document.getElementById("reticle"),
   damageNumbers: document.getElementById("damageNumbers"),
   killFeed: document.getElementById("killFeed"),
   hudPlayerCount: document.getElementById("hudPlayerCount"),

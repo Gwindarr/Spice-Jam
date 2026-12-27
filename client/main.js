@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { createAdminPanel } from "./admin.js";
 import { createSfxBank } from "./audio.js";
-import { updateCameraRig } from "./camera.js";
+import { renderCamera, updateCameraRig } from "./camera.js";
 import { createClimbing } from "./climbing.js";
 import {
   buildRockInstances, generateCollisionBVH, getPlayerSurfaceType, raycastWorldCollision,
@@ -103,9 +103,10 @@ document.body.appendChild(renderer.domElement);
 // Final colour pass (glow, grade, tone map). Phones and ?post=0 render directly.
 export let postFX = null;
 function renderFrame() {
+  const view = renderCamera();
   if (postFX) {
     try {
-      postFX.render(scene, camera, performance.now() / 1000);
+      postFX.render(scene, view, performance.now() / 1000);
       return;
     } catch (error) {
       console.warn("Post-processing disabled:", error);
@@ -113,7 +114,7 @@ function renderFrame() {
       renderer.setRenderTarget(null);
     }
   }
-  renderer.render(scene, camera);
+  renderer.render(scene, view);
 }
 export const controls = IS_MOBILE
   ? createMobileControlsShim()
@@ -409,6 +410,8 @@ if (queryParams.has("solo")) {
         }
       }
       climbing.reset();
+      player.userData.collisionNormal.set(0, 0, 0);
+      player.userData.cliff = null;
       player.position.set(x, samplePlayerGroundHeight(x, z) + CONFIG.playerStandHeight, z);
       player.userData.velocity.set(0, 0, 0);
       player.userData.grounded = true;

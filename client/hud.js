@@ -24,6 +24,8 @@ export function pushKillFeedMessage(message) {
 }
 
 export function refreshHud() {
+  const onCliff = player.userData.cliff === "grip" && climbing.state.mode === "hands";
+  ui.reticle.hidden = onCliff;
   // Tick hit marker — set to 0.18 by triggerHitFeedback, decays each frame
   if (state.hitMarkerTimer > 0) {
     state.hitMarkerTimer = Math.max(0, state.hitMarkerTimer - 0.016);
@@ -161,6 +163,14 @@ export function refreshHud() {
     ui.hudStatus.textContent = strikeDistance <= radius
       ? (maw ? "Inside the maw · run!" : "Worm strike · run!")
       : (maw ? "Watch for the retreat" : "Worm nearby · stay clear");
+  } else if (player.userData.cliff === "edge") {
+    ui.hudStatus.textContent = getClimbStyle() === "belt" ? "Drop · Hold jump for lift"
+      : IS_MOBILE ? "Ease stick forward to descend" : "Cliff · Hold C + W to descend";
+  } else if (player.userData.cliff === "wall") {
+    ui.hudStatus.textContent = getClimbStyle() === "belt" ? "Hold jump for lift" : "Jump toward rock to climb";
+  } else if (onCliff) {
+    ui.hudStatus.textContent = IS_MOBILE ? "Pull back to descend · Jump to leap"
+      : player.userData.velocity.y < 0 ? "Descending · Release to hang" : "W up · S down · Space to leap";
   } else if (state.spawnProtectionTimer > 0) {
     ui.hudStatus.textContent = `Spawn shield ${state.spawnProtectionTimer.toFixed(1)}s`;
   } else if (state.harvestNode) {
