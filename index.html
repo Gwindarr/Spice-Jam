@@ -803,7 +803,7 @@
         },
         desktop: {
           body: "Harvest glowing spice patches and bring the spice back to the bank.",
-          hint: "Move: WASD\nAttack: Click\nWeapons: 1–3\nThumper: Q · Shield: F\nJump: Space · Run: Shift\nClimb: jump onto rock · W/S up and down · Space leaps off\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: shooting a shield with the lasgun causes a huge explosion.",
+          hint: "Move: WASD\nAttack: Click\nWeapons: 1–3\nThumper: Q · Shield: F\nJump: Space · Run: Shift\nClimb: jump onto rock · W/S up and down · Space leaps off\nHolster: H\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: shooting a shield with the lasgun causes a huge explosion.",
           cta: "Click to Play",
         },
       };
@@ -871,7 +871,7 @@
     import { createSandstoneMaterial, buildRockField } from "./scenery.js";
     import { createClimbing, fallDamage } from "./climbing.js";
     import { createAdminPanel } from "./admin.js";
-    import { createPlayerModels, animateStride, applyClimbPose } from "./player-model.js";
+    import { createPlayerModels, animateStride, applyClimbPose, applyHolster } from "./player-model.js";
     import {
       MeshBVH,
       StaticGeometryGenerator,
@@ -1259,7 +1259,7 @@
           }
         : {
             body: "Harvest glowing spice patches and bring the spice back to the bank.",
-            hint: "Move: WASD\nAttack: Click\nWeapons: 1–3\nThumper: Q · Shield: F\nJump: Space · Run: Shift\nClimb: jump onto rock · W/S up and down · Space leaps off\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: shooting a shield with the lasgun causes a huge explosion.",
+            hint: "Move: WASD\nAttack: Click\nWeapons: 1–3\nThumper: Q · Shield: F\nJump: Space · Run: Shift\nClimb: jump onto rock · W/S up and down · Space leaps off\nHolster: H\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: shooting a shield with the lasgun causes a huge explosion.",
             cta: "Click to Play",
           };
     }
@@ -2682,6 +2682,7 @@
 
 	    function tryPrimaryAttack() {
 	      if (climbing.state.mode === "hands") return false; // both hands are on the rock
+	      if (state.holstered) { state.holstered = false; return false; } // the first click draws
 	      if (state.equippedWeapon === "lasgun") {
 	        return tryLasgunAttack();
 	      }
@@ -8851,6 +8852,7 @@
       animateStride(player, groundSpeed, player.userData.grounded, delta);
       updateRidePose(delta);
       applyClimbPose(player, climbing.state.mode === "hands", climbState.rate, delta);
+      applyHolster(player, isHolstered(), state.equippedWeapon);
       footDustTimer -= delta * groundSpeed;
       if (footDustTimer <= 0 && player.userData.grounded && state.surfaceType === "sand" && groundSpeed > 2) {
         footDustTimer = 3.2;
@@ -10063,6 +10065,9 @@
 	        if (event.code === "KeyF" && !event.repeat) {
 	          toggleShieldVisual();
 	        }
+	        if (event.code === "KeyH" && !event.repeat) {
+	          state.holstered = !state.holstered;
+	        }
 	      });
 
       document.addEventListener("keyup", (event) => {
@@ -10177,6 +10182,11 @@
 
     // Harkonnen ride a lift belt; everyone else (and offline play) climbs by hand.
     // Offline, ?team=harkonnen tries the belt.
+    // Weapons are put away by choice (H) and always while both hands are on the rock.
+    function isHolstered() {
+      return Boolean(state.holstered) || climbing.state.mode === "hands" || climbing.state.mode === "mantle";
+    }
+
     function getClimbStyle() {
       return (mp.team || offlineTeam) === "harkonnen" ? "belt" : "hands";
     }
@@ -10325,7 +10335,8 @@
         const faceDiff = ((climb.faceYaw - player.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
         player.rotation.y += faceDiff * (1 - Math.exp(-10 * delta));
       }
-      const steerResponse = climb.steer ? 14 : horizontalResponse;
+      // A leap off the rock keeps its speed; without this, air drag stops it within a body length.
+      const steerResponse = climb.steer ? 14 : (climb.glide ? (hasMovementInput ? 1.5 : 0) : horizontalResponse);
       velocity.x = THREE.MathUtils.damp(velocity.x, targetVelocityX, steerResponse, delta);
       velocity.z = THREE.MathUtils.damp(velocity.z, targetVelocityZ, steerResponse, delta);
 
@@ -11395,6 +11406,7 @@
         const diff = ((targetRotY - rp.mesh.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
         rp.mesh.rotation.y += diff * (1 - Math.exp(-14 * delta));
         applyClimbPose(rp.mesh, Boolean(rp.data.climbing), 1, delta);
+        applyHolster(rp.mesh, Boolean(rp.data.holstered), rp.data.equipped);
         updateRemotePlayerState(rp);
         // Poison visual (damage is server-authoritative)
         if (rp.poisonTimer > 0) {
@@ -11536,6 +11548,7 @@
         signLevel: state.signLevel,
         harvestActive: Boolean(state.harvestNode),
         climbing: climbing.state.mode === "hands",
+        holstered: isHolstered(),
         beamEnd: state.lasgunBeamTimer > 0
           ? { x: state.lasgunBeamEnd.x, y: state.lasgunBeamEnd.y, z: state.lasgunBeamEnd.z }
           : null,

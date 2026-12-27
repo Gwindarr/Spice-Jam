@@ -17,8 +17,9 @@ export const CLIMB = {
   wallGrace: 0.12,      // seconds without contact before the face is assumed to have ended
   regrabDelay: 0.4,     // after letting go, before the wall can catch you again
   leapDelay: 0.25,      // after latching, before jump leaps off
-  leapOut: 10,
-  leapUp: 13,
+  leapOut: 16,          // fast enough to cross to a neighbouring spire
+  leapUp: 14,
+  leapGlide: 0.9,       // seconds the leap keeps its speed before normal air drag returns
   mantleTime: 0.3,      // short vault over the lip
   mantleUp: 7,
   mantleForward: 7,
@@ -38,8 +39,8 @@ export function fallDamage(speed, onSand = false) {
 }
 
 export function createClimbing() {
-  const state = { mode: "none", energy: 1, wallX: 0, wallZ: 0, lostWall: 0, mantle: 0, latched: 0, cooldown: 0 };
-  const result = { active: false, steer: false, moveX: 0, moveZ: 0, faceYaw: 0, noise: 0, leapt: false, rate: 0 };
+  const state = { mode: "none", energy: 1, wallX: 0, wallZ: 0, lostWall: 0, mantle: 0, latched: 0, cooldown: 0, glide: 0 };
+  const result = { active: false, steer: false, glide: false, moveX: 0, moveZ: 0, faceYaw: 0, noise: 0, leapt: false, rate: 0 };
 
   function letGo() {
     state.mode = "none";
@@ -56,6 +57,8 @@ export function createClimbing() {
     result.noise = 0;
     result.rate = 0;
     state.cooldown = Math.max(0, state.cooldown - dt);
+    state.glide = grounded ? 0 : Math.max(0, state.glide - dt);
+    result.glide = state.glide > 0;
 
     // A face steep enough that you cannot stand on it, but not a ceiling.
     const horizontal = Math.hypot(normal.x, normal.z);
@@ -88,6 +91,7 @@ export function createClimbing() {
     if (state.mode === "none" && enabled && !grounded && touching && state.energy > 0.05 && state.cooldown <= 0) {
       state.mode = "hands";
       state.latched = 0;
+      state.glide = 0;
     }
 
     if (state.mode === "hands") {
@@ -96,10 +100,20 @@ export function createClimbing() {
       if (state.energy <= 0) {
         letGo();
       } else if (input.jumpPressed && state.latched > CLIMB.leapDelay) {
-        velocity.x = state.wallX * CLIMB.leapOut;
-        velocity.z = state.wallZ * CLIMB.leapOut;
+        // Leap where the camera looks, as long as that is away from the rock; otherwise
+        // straight out from the face.
+        let dirX = -Math.sin(input.cameraYaw);
+        let dirZ = -Math.cos(input.cameraYaw);
+        if ((dirX * state.wallX) + (dirZ * state.wallZ) < 0.15) {
+          dirX = state.wallX;
+          dirZ = state.wallZ;
+        }
+        velocity.x = dirX * CLIMB.leapOut;
+        velocity.z = dirZ * CLIMB.leapOut;
         velocity.y = CLIMB.leapUp;
         result.leapt = true;
+        state.glide = CLIMB.leapGlide;
+        result.glide = true;
         letGo();
       } else if (grounded && climb <= 0) {
         state.mode = "none"; // climbed back down to the ground

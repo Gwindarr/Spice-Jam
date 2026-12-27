@@ -374,6 +374,7 @@ function movedPayload(player) {
     spiceCarry: getPlayerSpiceCarry(player),
     equipped: player.equipped,
     climbing: Boolean(player.climbing),
+    holstered: Boolean(player.holstered),
     shieldActive: player.shieldActive,
     beamEnd: player.beamEnd || null,
     thumper: player.thumperActive ? { x: player.thumperX, z: player.thumperZ } : null,
@@ -1443,6 +1444,7 @@ io.on("connection", (socket) => {
     p.shieldActive = Rules.shield(p, Boolean(data.shieldActive));
     p.harvestActive = Boolean(p.harvest);
     p.climbing = Boolean(data.climbing);
+    p.holstered = Boolean(data.holstered);
     // Client values can only raise the server's own estimate, never hide a player from the worm.
     const floor = Rules.noiseFloor(p, dt || 0.05);
     p.noiseLevel = Math.max(floor.noise, Rules.finite(data.noiseLevel) ? clamp(data.noiseLevel, 0, 1) : 0);

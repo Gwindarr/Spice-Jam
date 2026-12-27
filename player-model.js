@@ -736,3 +736,68 @@ export function applyClimbPose(figure, climbing, rate, delta) {
   data.legs[0].rotation.x = mix(data.legs[0].rotation.x, -0.35 - (reach * 0.4));
   data.legs[1].rotation.x = mix(data.legs[1].rotation.x, -0.35 + (reach * 0.4));
 }
+
+// Stowed stand-ins for holstered weapons: a sheath on one hip, a holster on the other and
+// a long gun slung across the back. Built once per figure, on first use.
+function buildStowed(figure) {
+  const leather = new THREE.MeshStandardMaterial({ color: 0x3a2c20, roughness: 0.85, flatShading: true });
+  const metal = new THREE.MeshStandardMaterial({ color: 0x4b5157, roughness: 0.5, metalness: 0.35, flatShading: true });
+  const bone = new THREE.MeshStandardMaterial({ color: 0xd8c9a6, roughness: 0.6, flatShading: true });
+  const part = (geometry, material, x, y, z) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    return mesh;
+  };
+
+  const knife = new THREE.Group();
+  knife.add(part(new THREE.BoxGeometry(0.11, 0.74, 0.17), leather, 0, 0, 0));
+  knife.add(part(new THREE.BoxGeometry(0.09, 0.3, 0.1), bone, 0, 0.5, 0));
+  knife.position.set(-0.56, 1.12, 0.1);
+  knife.rotation.set(0.12, 0, -0.14);
+
+  const maula = new THREE.Group();
+  maula.add(part(new THREE.BoxGeometry(0.17, 0.44, 0.27), leather, 0, 0, 0));
+  maula.add(part(new THREE.BoxGeometry(0.11, 0.24, 0.13), metal, 0, 0.3, -0.05));
+  maula.position.set(0.56, 1.16, 0.08);
+  maula.rotation.set(0.1, 0, 0.14);
+
+  const lasgun = new THREE.Group();
+  lasgun.add(part(new THREE.BoxGeometry(0.13, 1.7, 0.15), metal, 0, 0, 0));
+  lasgun.add(part(new THREE.BoxGeometry(0.17, 0.5, 0.2), leather, 0, -0.78, 0));
+  lasgun.add(part(new THREE.CylinderGeometry(0.045, 0.045, 0.5, 6), metal, 0, 1.05, 0));
+  lasgun.position.set(0.05, 2.45, -1.02); // outside the cloak
+  lasgun.rotation.set(-0.1, 0, 0.62);
+
+  const stowed = { knife, maula, lasgun };
+  for (const group of Object.values(stowed)) {
+    group.visible = false;
+    figure.add(group);
+  }
+  return stowed;
+}
+
+// Puts the equipped weapon away (or back in the hand). The page's weapon code shows the
+// hand models every frame, so while holstered they are hidden again on every call.
+export function applyHolster(figure, holstered, equipped) {
+  const data = figure.userData;
+  if (!data.knifeRoot) return;
+  if (holstered) {
+    data.knifeRoot.visible = false;
+    data.maulaRoot.visible = false;
+    data.lasgunRoot.visible = false;
+  }
+  const key = `${holstered ? "stowed" : "drawn"}:${equipped}`;
+  if (data.holsterKey === key) return;
+  if (!holstered && data.holsterKey === undefined) {
+    data.holsterKey = key; // never holstered yet: nothing to undo
+    return;
+  }
+  data.holsterKey = key;
+  if (!data.stowed) data.stowed = buildStowed(figure);
+  const hand = { knife: data.knifeRoot, maula: data.maulaRoot, lasgun: data.lasgunRoot };
+  for (const name of Object.keys(hand)) {
+    hand[name].visible = !holstered && equipped === name;
+    data.stowed[name].visible = holstered && equipped === name;
+  }
+}
