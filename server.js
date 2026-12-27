@@ -311,7 +311,9 @@ function emitDeathEvent(victimId, killerId, cause = "combat", respawnSeconds = 3
     : (killer?.name || `Player-${String(killerId).slice(-4)}`);
   const message = killerId === "worm"
     ? `${victimName} was devoured by the worm`
-    : `${victimName} was killed by ${killerName}`;
+    : cause === "fall"
+      ? `${victimName} fell to their death`
+      : `${victimName} was killed by ${killerName}`;
   console.log(`[death] ${message} (${cause})`);
   io.emit("deathEvent", {
     victimId,
@@ -371,6 +373,7 @@ function movedPayload(player) {
     rotY: player.rotY,
     spiceCarry: getPlayerSpiceCarry(player),
     equipped: player.equipped,
+    climbing: Boolean(player.climbing),
     shieldActive: player.shieldActive,
     beamEnd: player.beamEnd || null,
     thumper: player.thumperActive ? { x: player.thumperX, z: player.thumperZ } : null,
@@ -1439,6 +1442,7 @@ io.on("connection", (socket) => {
     p.surfaceType = surfaceAt(x, z);
     p.shieldActive = Rules.shield(p, Boolean(data.shieldActive));
     p.harvestActive = Boolean(p.harvest);
+    p.climbing = Boolean(data.climbing);
     // Client values can only raise the server's own estimate, never hide a player from the worm.
     const floor = Rules.noiseFloor(p, dt || 0.05);
     p.noiseLevel = Math.max(floor.noise, Rules.finite(data.noiseLevel) ? clamp(data.noiseLevel, 0, 1) : 0);
@@ -1452,6 +1456,17 @@ io.on("connection", (socket) => {
       && Rules.distance(p, beam) <= 520 ? { x: beam.x, y: beam.y, z: beam.z } : null;
     // Relay to everyone else — don't echo back to sender
     socket.broadcast.emit("playerMoved", movedPayload(p));
+  });
+
+  // A hard landing. The client reports its impact speed; the damage is worked out here.
+  socket.on("fallDamage", (data) => {
+    const p = players.get(socket.id);
+    if (!p || p.health <= 0 || worm.riderId === socket.id) return;
+    const now = Date.now();
+    if (now - (p.lastFallAt || 0) < 800) return;
+    p.lastFallAt = now;
+    const damage = Rules.fallDamage(Number(data?.speed), p.surfaceType === "sand");
+    if (damage > 0) applyPlayerDamage(socket.id, damage, socket.id, "fall");
   });
 
   socket.on("noiseHotspot", (data) => {

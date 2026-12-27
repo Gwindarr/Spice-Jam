@@ -709,3 +709,30 @@ export function animateStride(figure, groundSpeed, grounded, delta) {
 }
 
 // Whoever is on the worm stands braced with a hand on the reins.
+
+// Hand-over-hand pose for a figure on a rock face. `rate` is 0 when hanging still and
+// 1 at full climbing speed. Call after the walk cycle so it wins while climbing.
+export function applyClimbPose(figure, climbing, rate, delta) {
+  const data = figure.userData;
+  if (!data.legs) return;
+  data.climbAmount = THREE.MathUtils.damp(data.climbAmount ?? 0, climbing ? 1 : 0, 10, delta);
+  if (data.climbAmount < 0.01) {
+    if (data.climbPosed) {
+      data.rightArmPivot.rotation.x = data.rightArmRest;
+      data.climbPosed = false;
+    }
+    return;
+  }
+  if (!data.climbPosed) {
+    data.rightArmRest = data.rightArmPivot.rotation.x;
+    data.climbPosed = true;
+  }
+  data.climbPhase = (data.climbPhase ?? 0) + (delta * 7 * rate);
+  const reach = Math.sin(data.climbPhase);
+  const amount = data.climbAmount;
+  const mix = (from, to) => from + ((to - from) * amount);
+  data.leftArmPivot.rotation.x = mix(data.leftArmPivot.rotation.x, -2.55 + (reach * 0.42));
+  data.rightArmPivot.rotation.x = mix(data.rightArmRest, -2.55 - (reach * 0.42));
+  data.legs[0].rotation.x = mix(data.legs[0].rotation.x, -0.35 - (reach * 0.4));
+  data.legs[1].rotation.x = mix(data.legs[1].rotation.x, -0.35 + (reach * 0.4));
+}

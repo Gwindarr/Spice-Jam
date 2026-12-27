@@ -1,17 +1,24 @@
 // Climbing for Spice Jam. Two styles, one per team:
-//   hands - grip a rock face and haul yourself up. Quiet, slower, limited by grip.
-//   belt  - a lift belt that carries you straight up through open air. Fast, loud,
+//   hands - jump onto a rock face and you latch on. Forward and back climb up and down,
+//           left and right shift along the face, jump leaps off. Quiet, limited by grip.
+//   belt  - hold jump in the air and a lift belt carries you straight up. Fast, loud,
 //           limited by charge.
-// Both use the same input: hold jump. This module only decides velocities and energy;
-// the page still owns collision, gravity and the player object.
+// This module only decides velocities and energy; the page still owns collision,
+// gravity and the player object.
 
 export const CLIMB = {
   handSpeed: 7.5,       // units per second up the face
-  handStamina: 14,      // seconds of grip from full
+  handDownSpeed: 9,
+  handStamina: 14,      // seconds of grip while moving
+  hangStamina: 45,      // seconds of grip while hanging still
   handRecover: 4,       // seconds on the ground to refill
   strafeSpeed: 4,       // sideways along the face
   press: 3,             // push into the wall so contact is kept
-  wallGrace: 0.12,      // seconds without contact before the top is assumed
+  wallGrace: 0.12,      // seconds without contact before the face is assumed to have ended
+  regrabDelay: 0.4,     // after letting go, before the wall can catch you again
+  leapDelay: 0.25,      // after latching, before jump leaps off
+  leapOut: 10,
+  leapUp: 13,
   mantleTime: 0.3,      // short vault over the lip
   mantleUp: 7,
   mantleForward: 7,
@@ -19,18 +26,36 @@ export const CLIMB = {
   beltCharge: 4.5,      // seconds of lift from full
   beltRecover: 7,
   beltNoise: 0.9,       // worm noise per second while lifting
+  safeFallSpeed: 42,    // landing slower than this is free (a drop of about 12 units)
+  fallDamagePerSpeed: 1.72, // 100 damage at speed 100 (a drop of about 67 units)
+  sandCushion: 0.6,
 };
 
-export function createClimbing() {
-  const state = { mode: "none", energy: 1, wallX: 0, wallZ: 0, lostWall: 0, mantle: 0 };
-  const result = { active: false, steer: false, moveX: 0, moveZ: 0, faceYaw: 0, noise: 0 };
+// Damage for hitting the ground at `speed`. Keep in step with fallDamage in game-rules.js.
+export function fallDamage(speed, onSand = false) {
+  if (!(speed > CLIMB.safeFallSpeed)) return 0;
+  return Math.min(100, (speed - CLIMB.safeFallSpeed) * CLIMB.fallDamagePerSpeed * (onSand ? CLIMB.sandCushion : 1));
+}
 
-  // input: { style, held, grounded, enabled, normal: {x,y,z}, strafe, cameraYaw, velocity }
+export function createClimbing() {
+  const state = { mode: "none", energy: 1, wallX: 0, wallZ: 0, lostWall: 0, mantle: 0, latched: 0, cooldown: 0 };
+  const result = { active: false, steer: false, moveX: 0, moveZ: 0, faceYaw: 0, noise: 0, leapt: false, rate: 0 };
+
+  function letGo() {
+    state.mode = "none";
+    state.cooldown = CLIMB.regrabDelay;
+  }
+
+  // input: { style, held, jumpPressed, grounded, enabled, normal: {x,y,z}, climb, strafe,
+  //          cameraYaw, velocity }
   function step(dt, input) {
-    const { style, held, grounded, enabled, normal, velocity } = input;
+    const { style, grounded, enabled, normal, velocity } = input;
     result.active = false;
     result.steer = false;
+    result.leapt = false;
     result.noise = 0;
+    result.rate = 0;
+    state.cooldown = Math.max(0, state.cooldown - dt);
 
     // A face steep enough that you cannot stand on it, but not a ceiling.
     const horizontal = Math.hypot(normal.x, normal.z);
@@ -46,7 +71,7 @@ export function createClimbing() {
     if (!enabled) state.mode = "none";
 
     if (style === "belt") {
-      if (enabled && held && !grounded && state.energy > 0) {
+      if (enabled && input.held && !grounded && state.energy > 0) {
         state.mode = "belt";
         velocity.y += (CLIMB.beltSpeed - velocity.y) * (1 - Math.exp(-5 * dt));
         state.energy = Math.max(0, state.energy - (dt / CLIMB.beltCharge));
@@ -59,20 +84,35 @@ export function createClimbing() {
       return result;
     }
 
-    if (state.mode === "none" && enabled && held && touching && state.energy > 0.05) {
+    // Jumping onto a face is enough to catch it.
+    if (state.mode === "none" && enabled && !grounded && touching && state.energy > 0.05 && state.cooldown <= 0) {
       state.mode = "hands";
+      state.latched = 0;
     }
 
     if (state.mode === "hands") {
-      if (!held || state.energy <= 0) {
-        state.mode = "none";
+      state.latched += dt;
+      const climb = Math.max(-1, Math.min(1, input.climb || 0));
+      if (state.energy <= 0) {
+        letGo();
+      } else if (input.jumpPressed && state.latched > CLIMB.leapDelay) {
+        velocity.x = state.wallX * CLIMB.leapOut;
+        velocity.z = state.wallZ * CLIMB.leapOut;
+        velocity.y = CLIMB.leapUp;
+        result.leapt = true;
+        letGo();
+      } else if (grounded && climb <= 0) {
+        state.mode = "none"; // climbed back down to the ground
       } else if (state.lostWall > CLIMB.wallGrace) {
-        // The face ran out: vault forward over the lip.
-        state.mode = "mantle";
-        state.mantle = CLIMB.mantleTime;
+        if (climb > 0) {
+          // The face ran out above: vault forward over the lip.
+          state.mode = "mantle";
+          state.mantle = CLIMB.mantleTime;
+        } else {
+          letGo();
+        }
       } else {
-        velocity.y = CLIMB.handSpeed;
-        state.energy = Math.max(0, state.energy - (dt / CLIMB.handStamina));
+        velocity.y = climb > 0 ? climb * CLIMB.handSpeed : climb * CLIMB.handDownSpeed;
         // Sideways along the face, in whichever direction matches the camera's right.
         const rightX = Math.cos(input.cameraYaw);
         const rightZ = -Math.sin(input.cameraYaw);
@@ -82,9 +122,12 @@ export function createClimbing() {
           tangentX = -tangentX;
           tangentZ = -tangentZ;
         }
-        const strafe = (input.strafe || 0) * CLIMB.strafeSpeed;
+        const strafe = Math.max(-1, Math.min(1, input.strafe || 0)) * CLIMB.strafeSpeed;
+        const moving = climb !== 0 || strafe !== 0;
+        state.energy = Math.max(0, state.energy - (dt / (moving ? CLIMB.handStamina : CLIMB.hangStamina)));
         result.moveX = (-state.wallX * CLIMB.press) + (tangentX * strafe);
         result.moveZ = (-state.wallZ * CLIMB.press) + (tangentZ * strafe);
+        result.rate = moving ? Math.max(Math.abs(climb), Math.abs(strafe) / CLIMB.strafeSpeed) : 0;
         result.active = true;
         result.steer = true;
       }
@@ -115,6 +158,7 @@ export function createClimbing() {
     state.energy = 1;
     state.lostWall = 0;
     state.mantle = 0;
+    state.cooldown = 0;
   }
 
   return { state, step, reset };

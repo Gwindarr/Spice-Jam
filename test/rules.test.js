@@ -44,6 +44,29 @@ test('height limit allows climbing rock formations and lift belts but not flying
   assert.equal(at('harkonnen', open.x, open.z, 120), false, 'past belt range');
 });
 
+test('fall damage spares short drops, scales with speed, and sand cushions it', () => {
+  assert.equal(Rules.fallDamage(26), 0, 'a normal jump');
+  assert.equal(Rules.fallDamage(42), 0);
+  assert.ok(Rules.fallDamage(70) > 40 && Rules.fallDamage(70) < 55);
+  assert.equal(Rules.fallDamage(150), 100);
+  assert.ok(Rules.fallDamage(70, true) < Rules.fallDamage(70));
+  assert.equal(Rules.fallDamage(NaN), 0);
+  assert.equal(Rules.fallDamage('fast'), 0);
+});
+
+test('a Harkonnen high over open sand is counted as lifting and makes noise', () => {
+  let x = null;
+  for (let c = -1900; c < 1900 && x === null; c += 40) {
+    if (terrain.rockPatches.every(r => Math.hypot(c - r.x, 300 - r.z) > r.radius + 200)) x = c;
+  }
+  const p = player(); p.team = 'harkonnen'; p.x = x; p.z = 300; p.y = World.groundHeight(terrain, x, 300);
+  p.surfaceType = 'sand';
+  const quiet = Rules.noiseFloor(p, 0.05).noise;
+  assert.equal(Rules.move(p, { ...p, y: p.y + 40, harvestActive: false }, terrain, 1100), true);
+  assert.equal(p.lifting, true);
+  assert.ok(Rules.noiseFloor(p, 0.05).noise > quiet + 0.5);
+});
+
 test('movement accepts running but rejects teleporting, nonfinite input, and packet-rate speedups', () => {
   const p = player();
   const input = { ...p, x: p.x+2, y: p.y, harvestActive: false };

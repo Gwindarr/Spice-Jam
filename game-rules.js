@@ -49,6 +49,7 @@ function noiseFloor(player, dt) {
   const noise = Math.min(1, (sand ? 1 : 0.32) * movement
     + ((player.spiceCarry || 0) > 0 ? 0.1 : 0)
     + (player.harvest ? 0.72 : 0)
+    + (player.lifting ? 0.7 : 0)
     + (player.shieldActive ? (sand ? 0.62 : 0.18) : 0)) * 0.9;
   const exposure = Math.min(1, Math.max(0, (noise - 0.28) / 0.72));
   const damp = (from, to, rate) => from + (to - from) * (1 - Math.exp(-rate * dt));
@@ -70,6 +71,8 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0) {
   const nearRock = terrain.rockPatches.some(p => Math.hypot(data.x - p.x, data.z - p.z) < p.radius + CLIMB_REACH);
   const ceiling = nearRock ? CEILING_ROCK : (player.team === 'harkonnen' ? CEILING_BELT : CEILING_OPEN);
   if (data.y < ground - 5 || data.y > ground + ceiling) return false;
+  // High over open sand with no rock to stand on: only a lift belt does that, and it is loud.
+  player.lifting = player.team === 'harkonnen' && !nearRock && data.y > ground + 7;
   const dt = Math.max(0, (now - player.lastMoveAt) / 1000);
   const speed = 16.5 * 1.65 + pullSpeed;
   const available = Math.min(3 + speed * 0.35, player.moveBudget + dt * speed);
@@ -93,6 +96,12 @@ function visible(terrain, a, b) {
     if (World.groundHeight(terrain, x, z) > y + 1) return false;
   }
   return true;
+}
+
+// Damage for hitting the ground at `speed`. Keep in step with fallDamage in climbing.js.
+function fallDamage(speed, onSand = false) {
+  if (!finite(speed) || speed <= 42) return 0;
+  return Math.min(100, (speed - 42) * 1.72 * (onSand ? 0.6 : 1));
 }
 
 function fireDart(player, data, now = Date.now()) {
@@ -141,4 +150,4 @@ function hit(player, target, type, terrain, now = Date.now()) {
   return 90 * duration; // keep in step with lasgunDPS on the page
 }
 
-module.exports = { record, finite, WEAPONS, distance, reset, move, visible, fireDart, hit, shield, noiseFloor };
+module.exports = { fallDamage, record, finite, WEAPONS, distance, reset, move, visible, fireDart, hit, shield, noiseFloor };

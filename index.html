@@ -803,7 +803,7 @@
         },
         desktop: {
           body: "Harvest glowing spice patches and bring the spice back to the bank.",
-          hint: "Move: WASD\nAttack: Click\nWeapons: 1–3\nThumper: Q · Shield: F\nJump: Space · Run: Shift\nClimb: hold Space against rock\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: shooting a shield with the lasgun causes a huge explosion.",
+          hint: "Move: WASD\nAttack: Click\nWeapons: 1–3\nThumper: Q · Shield: F\nJump: Space · Run: Shift\nClimb: jump onto rock · W/S up and down · Space leaps off\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: shooting a shield with the lasgun causes a huge explosion.",
           cta: "Click to Play",
         },
       };
@@ -869,8 +869,8 @@
       ATMOSPHERE_COLOR_GLSL,
     } from "./fx.js";
     import { createSandstoneMaterial, buildRockField } from "./scenery.js";
-    import { createClimbing } from "./climbing.js";
-    import { createPlayerModels, animateStride } from "./player-model.js";
+    import { createClimbing, fallDamage } from "./climbing.js";
+    import { createPlayerModels, animateStride, applyClimbPose } from "./player-model.js";
     import {
       MeshBVH,
       StaticGeometryGenerator,
@@ -1258,7 +1258,7 @@
           }
         : {
             body: "Harvest glowing spice patches and bring the spice back to the bank.",
-            hint: "Move: WASD\nAttack: Click\nWeapons: 1–3\nThumper: Q · Shield: F\nJump: Space · Run: Shift\nClimb: hold Space against rock\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: shooting a shield with the lasgun causes a huge explosion.",
+            hint: "Move: WASD\nAttack: Click\nWeapons: 1–3\nThumper: Q · Shield: F\nJump: Space · Run: Shift\nClimb: jump onto rock · W/S up and down · Space leaps off\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: shooting a shield with the lasgun causes a huge explosion.",
             cta: "Click to Play",
           };
     }
@@ -1554,6 +1554,7 @@
 	    const tempLasgunAimPoint = new THREE.Vector3();
 	    let cameraShoulderAmount = 0;
 	    const climbing = createClimbing();
+	    let climbState = { rate: 0 };
 	    const OFFLINE_TEAM = new URLSearchParams(window.location.search).get("team");
 	    let cameraBoom = 1; // how far along the boom the camera sits (pulled in by obstructions)
 	    let cameraLookY = null;
@@ -5659,6 +5660,7 @@
 	      state.holtzmanDeathTimer -= delta;
 	      if (state.holtzmanDeathTimer <= 0) {
 	        state.holtzmanDeathTimer = -1;
+	        state.deathByFall = false;
 	        respawnAtBase({ applyMaulaLoadout: true });
 	      }
 	    }
@@ -8816,6 +8818,7 @@
       const groundSpeed = Math.hypot(velocity.x, velocity.z);
       animateStride(player, groundSpeed, player.userData.grounded, delta);
       updateRidePose(delta);
+      applyClimbPose(player, climbing.state.mode === "hands", climbState.rate, delta);
       footDustTimer -= delta * groundSpeed;
       if (footDustTimer <= 0 && player.userData.grounded && state.surfaceType === "sand" && groundSpeed > 2) {
         footDustTimer = 3.2;
@@ -10198,9 +10201,11 @@
       }
 
       // Climbing: hold jump against rock (by hand) or in the air (lift belt). See climbing.js.
-      const climb = climbing.step(delta, {
+      const climb = climbState = climbing.step(delta, {
         style: getClimbStyle(),
         held: keyState.Space,
+        jumpPressed: player.userData.jumpBuffer > 0,
+        climb: (keyState.KeyW ? 1 : 0) - (keyState.KeyS ? 1 : 0) + (IS_MOBILE && mobileInput.active ? mobileInput.moveY : 0),
         grounded: player.userData.grounded,
         enabled: controls.isLocked && !state.paused && !wormRide.active,
         normal: player.userData.collisionNormal,
@@ -10209,6 +10214,7 @@
         velocity,
       });
       if (climb.active) player.userData.grounded = false;
+      if (climb.leapt) player.userData.jumpBuffer = 0;
       if (climb.noise > 0) emitNoiseImpulse(climb.noise);
 
       if (!player.userData.grounded && !climb.active) {
@@ -10298,10 +10304,12 @@
       player.position.x = THREE.MathUtils.clamp(player.position.x, -halfWorld, halfWorld);
       player.position.z = THREE.MathUtils.clamp(player.position.z, -halfWorld, halfWorld);
 
+      // Rock collision cancels downward speed, so note it first for landing noise and fall damage.
+      const fallSpeed = Math.max(0, -velocity.y);
       resolveRockCollisions(delta, velocity);
       resolveDummyCollision(velocity);
 
-      const impactSpeed = Math.max(0, -velocity.y);
+      const impactSpeed = Math.max(fallSpeed, -velocity.y);
       const groundHeight = samplePlayerGroundHeight(
         player.position.x,
         player.position.z,
@@ -10337,6 +10345,21 @@
 
       if (!wasGrounded && player.userData.grounded && impactSpeed > 1.0) {
         const landingSurface = state.surfaceType;
+        const fallHurt = fallDamage(impactSpeed, landingSurface === "sand");
+        if (fallHurt > 0 && state.wormPhase === "idle" && !wormRide.active && state.spawnProtectionTimer <= 0) {
+          state.damageFlashTimer = Math.max(state.damageFlashTimer, 0.3);
+          if (mp.connected) {
+            mp.emit("fallDamage", { speed: impactSpeed }); // the server applies it
+          } else {
+            state.playerHealth = Math.max(0, state.playerHealth - fallHurt);
+            if (state.playerHealth <= 0) {
+              // Offline deaths share the short death pause that ends in a respawn at base.
+              state.holtzmanDeathTimer = 2.0;
+              state.deathByFall = true;
+              velocity.set(0, 0, 0);
+            }
+          }
+        }
         const landingImpulse = landingSurface === "rock"
           ? CONFIG.noiseLandImpulseRock
           : CONFIG.noiseLandImpulseSand;
@@ -10868,8 +10891,10 @@
       if (state.holtzmanDeathTimer > 0) {
         const flash = 0.5 + (0.5 * Math.sin(state.elapsed * 28));
         ui.deathFlash.style.opacity = `${(0.55 + flash * 0.12).toFixed(3)}`;
-        ui.deathText.textContent = "Atomized";
-        ui.deathHint.textContent = "Holtzman interaction — you were within the blast radius";
+        ui.deathText.textContent = state.deathByFall ? "Fallen" : "Atomized";
+        ui.deathHint.textContent = state.deathByFall
+          ? "You hit the ground too hard"
+          : "Holtzman interaction — you were within the blast radius";
         return;
       }
       if (state.wormPhase === "devour" || state.wormPhase === "recover") {
@@ -11337,6 +11362,7 @@
         const targetRotY = rp.data.rotY ?? 0;
         const diff = ((targetRotY - rp.mesh.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
         rp.mesh.rotation.y += diff * (1 - Math.exp(-14 * delta));
+        applyClimbPose(rp.mesh, Boolean(rp.data.climbing), 1, delta);
         updateRemotePlayerState(rp);
         // Poison visual (damage is server-authoritative)
         if (rp.poisonTimer > 0) {
@@ -11477,6 +11503,7 @@
         noiseLevel: state.noiseLevel,
         signLevel: state.signLevel,
         harvestActive: Boolean(state.harvestNode),
+        climbing: climbing.state.mode === "hands",
         beamEnd: state.lasgunBeamTimer > 0
           ? { x: state.lasgunBeamEnd.x, y: state.lasgunBeamEnd.y, z: state.lasgunBeamEnd.z }
           : null,
