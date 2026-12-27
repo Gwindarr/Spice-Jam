@@ -19,7 +19,7 @@ export const FLIGHT = {
   rockClearance: 60,    // units above a rock top the craft may climb
   hardCeiling: 270,     // never higher than this above the dunes (the server allows 290)
   noisePerSecond: 1.0,  // beating wings carry through the sand
-  noseReach: 15,        // how far ahead of the cockpit the craft checks for rock
+  noseReach: 15,        // how far ahead of the cockpit the hull keeps clear of rock
 };
 
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -53,6 +53,8 @@ export function createFlight(deps) {
 
   const origin = new THREE.Vector3();
   const heading = new THREE.Vector3();
+  const side = new THREE.Vector3();
+  const probe = new THREE.Vector3();
   const velocity = player.userData.velocity;
 
   const crafts = pads.map((pad) => {
@@ -266,15 +268,44 @@ export function createFlight(deps) {
       if (climb === 0 && speed > 6 && altitude < 8) vy = Math.max(vy, 1.5);
     }
 
-    // Forward: stop short of rock ahead of the nose.
+    // The hull is a box. Slide it sideways out of rock, then stop its nose short of rock ahead.
     heading.set(Math.sin(craft.yaw), 0, Math.cos(craft.yaw));
+    side.set(heading.z, 0, -heading.x);
     let step = speed * delta;
-    if (craft.mode !== "landed" && step > 0) {
-      origin.set(pos.x, pos.y + 4, pos.z);
-      const wall = raycast(origin, heading, FLIGHT.noseReach + step);
-      if (wall) {
-        step = Math.max(0, Math.min(step, wall.distance - FLIGHT.noseReach));
-        speed = THREE.MathUtils.damp(speed, 0, 6, delta);
+    if (craft.mode !== "landed") {
+      const half = FLIGHT.hullHalfWidth;
+      let shove = 0; // along side: positive when rock presses on the other flank
+      for (const along of [-8, 0, 8]) {
+        for (const up of [2.5, 5.5]) {
+          for (const flank of [1, -1]) {
+            origin.copy(pos).addScaledVector(heading, along);
+            origin.y += up;
+            probe.copy(side).multiplyScalar(flank);
+            const hit = raycast(origin, probe, half);
+            if (!hit) continue;
+            const depth = (half - hit.distance) * -flank;
+            if (Math.abs(depth) > Math.abs(shove)) shove = depth;
+          }
+        }
+      }
+      if (shove) {
+        pos.addScaledVector(side, THREE.MathUtils.clamp(shove, -45 * delta, 45 * delta));
+        speed = THREE.MathUtils.damp(speed, Math.min(speed, FLIGHT.cruiseSpeed * 0.5), 4, delta); // scraping rock is slow
+      }
+      if (step > 0) {
+        let clear = Infinity;
+        for (const across of [-(half - 0.5), 0, half - 0.5]) {
+          for (const up of [2.5, 4, 6.5]) {
+            origin.copy(pos).addScaledVector(side, across);
+            origin.y += up;
+            const hit = raycast(origin, heading, FLIGHT.noseReach + step);
+            if (hit) clear = Math.min(clear, hit.distance);
+          }
+        }
+        if (clear < Infinity) {
+          step = Math.max(0, Math.min(step, clear - FLIGHT.noseReach));
+          speed = THREE.MathUtils.damp(speed, 0, 6, delta);
+        }
       }
     }
     pos.x = THREE.MathUtils.clamp(pos.x + heading.x * step, -worldHalf, worldHalf);

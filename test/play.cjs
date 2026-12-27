@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 
 const HOOK = `
-window.__t = { state, mp, player, camera, controls, worm, climbing, flight, wormRide, remotePlayers,
+window.__t = { THREE, ray: raycastWorldCollision, state, mp, player, camera, controls, worm, climbing, flight, wormRide, remotePlayers,
   monuments: rockMonuments, samplePlayerGroundHeight, sampleGroundHeight };
 animate();
 `;
@@ -142,6 +142,36 @@ animate();
         resolve({ typical: Math.round(1000 / times[150]), slowest1Percent: Math.round(1000 / times[296]) }); } };
       requestAnimationFrame(tick);
     }));
+
+    // Fly at a rock formation off-centre at full speed: the hull must stay out of the rock.
+    await place(solo, pad.x + 9, pad.z, Math.PI / 2);
+    await solo.evaluate(() => { const t = window.__t, c = t.flight.crafts[0]; Object.assign(c, { x: c.pad.x, y: null, z: c.pad.z }); });
+    await solo.waitForTimeout(400);
+    await tap(solo, 'KeyE');
+    await until(solo, 'boards again', s => s.piloting);
+    await solo.evaluate(([x, z]) => {
+      const t = window.__t, c = t.flight.crafts[0], o = new t.THREE.Vector3(), d = new t.THREE.Vector3();
+      t.player.position.set(x - 30, t.sampleGroundHeight(x - 30, z - 150) + 12, z - 150);
+      c.yaw = 0.3; c.mode = 'hover';
+      t.camera.rotation.set(0, c.yaw + Math.PI, 0);
+      t.deepest = 0;
+      const tick = () => {
+        requestAnimationFrame(tick);
+        const p = t.player.position, f = [Math.sin(c.yaw), Math.cos(c.yaw)];
+        for (const [vx, vz, reach] of [[f[0], f[1], 11.5], [f[1], -f[0], 5.5], [-f[1], f[0], 5.5]]) {
+          for (const up of [3, 6]) {
+            const hit = t.ray(o.set(p.x, p.y + up, p.z), d.set(vx, 0, vz), reach);
+            if (hit) t.deepest = Math.max(t.deepest, reach - hit.distance);
+          }
+        }
+      };
+      tick();
+    }, [spire.x, spire.z]);
+    await solo.keyboard.down('KeyW'); await solo.keyboard.down('ShiftLeft');
+    await solo.waitForTimeout(3500);
+    await solo.keyboard.up('ShiftLeft'); await solo.keyboard.up('KeyW');
+    const deepest = await solo.evaluate(() => window.__t.deepest);
+    assert.ok(deepest < 1.5, `the hull went ${deepest.toFixed(1)} units into rock`);
     await solo.context().close();
 
     // ── Two connected players ──
