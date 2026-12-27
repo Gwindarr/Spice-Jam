@@ -52,6 +52,7 @@ import {
   createTerrain, sampleGroundHeight, samplePlayerGroundHeight, updateTerrainTiles,
 } from "./terrain.js";
 import { createThumper, updateThumper } from "./thumper.js";
+import { updatePlayerArms } from "./weapon-pose.js";
 import { createWormHazard, updateWormBreach } from "./worm-breach.js";
 import { updateWormRide } from "./worm-ride.js";
 import { updateWormActor, updateWormUiTimers } from "./worm.js";
@@ -401,12 +402,13 @@ function animate() {
   updateKnifeCombat(delta);
   updateMaulaCombat(delta);
   updateMaulaProjectiles(delta);
-  updateLasgunCombat(delta);
+  updatePlayerArms(delta);
   updateShieldVisual(delta);
   updateThumper(delta);
   updateTrainingDummy(delta);
   for (const sd of shieldedDummies) updateShieldedDummy(delta, sd);
   updateLasgunBeam(delta);
+  updateLasgunCombat(delta); // draws the beam, so it follows the update that aims it
   updateLasgunRockFX(delta);
   updateMaulaDustFX(delta);
   updateKnifeHitFX(delta);

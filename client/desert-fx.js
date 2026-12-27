@@ -5,6 +5,7 @@ import {
   camera, climbing, dustFX, footprints, player, sandMaterial, sun, wormBody, wormHazard,
 } from "./main.js";
 import { climbState, isHolstered } from "./movement.js";
+import { solveArms } from "./arms.js";
 import { animateStride, applyClimbPose, applyHolster } from "./player-model.js";
 import { mp, state, worm, wormRide } from "./state.js";
 import { getSurfaceType, sampleGroundHeight } from "./terrain.js";
@@ -102,6 +103,7 @@ export function updateDesertFX(delta) {
   updateRidePose(delta);
   applyClimbPose(player, climbing.state.mode === "hands", climbState.rate, delta);
   applyHolster(player, isHolstered(), state.equippedWeapon);
+  solveArms(player); // again, now that the walk, ride and climb phases are set
   footDustTimer -= delta * groundSpeed;
   if (footDustTimer <= 0 && player.userData.grounded && state.surfaceType === "sand" && groundSpeed > 2) {
     footDustTimer = 3.2;

@@ -19,6 +19,7 @@ import { maulaProjectiles, mp, remotePlayers, state } from "./state.js";
 import { hitTarget, triggerRemoteShieldBlockFeedback } from "./targets.js";
 import { isInsideWorldBounds } from "./terrain.js";
 import { setThumperActive } from "./thumper.js";
+import { aimAndGetMuzzle } from "./weapon-pose.js";
 import { broadcastWormRadio } from "./worm.js";
 
 const tempMaulaVelocity = new THREE.Vector3();
@@ -95,19 +96,10 @@ export function createMaulaProjectileMesh() {
   return group;
 }
 
-function spawnMaulaProjectile(strikeDir) {
+function spawnMaulaProjectile(origin, strikeDir) {
   mp.emit("weaponFired", { direction: { x: strikeDir.x, y: strikeDir.y, z: strikeDir.z } });
-  const muzzle = player.userData.maulaMuzzle;
-  if (muzzle) {
-    muzzle.getWorldPosition(tempMaulaOrigin);
-  } else {
-    tempMaulaOrigin.copy(player.position);
-    tempMaulaOrigin.y += 3.3;
-    tempMaulaOrigin.addScaledVector(strikeDir, 1.1);
-  }
-
   const mesh = createMaulaProjectileMesh();
-  mesh.position.copy(tempMaulaOrigin);
+  mesh.position.copy(origin);
   scene.add(mesh);
 
   tempMaulaVelocity.copy(strikeDir).multiplyScalar(CONFIG.maulaProjectileSpeed);
@@ -147,18 +139,10 @@ export function tryMaulaAttack() {
 
   cancelHarvest();
 
-  // Rotate body first from camera direction so the muzzle world position
-  // we read on the next line reflects the new yaw.
+  // Face the shot before the arms aim, so the muzzle is where it will be drawn.
   camera.getWorldDirection(tempForward);
   player.rotation.y = Math.atan2(tempForward.x, tempForward.z);
 
-  const muzzle = player.userData.maulaMuzzle;
-  if (muzzle) {
-    muzzle.getWorldPosition(tempMaulaOrigin);
-  } else {
-    tempMaulaOrigin.copy(player.position);
-    tempMaulaOrigin.y += 3.3;
-  }
   // Find aim point: terrain/rock from camera ray, then snap to any NPC whose
   // hitbox the ray passes through — so muzzle offset never causes a miss.
   getLasgunAimPoint(tempLasgunAimPoint);
@@ -201,9 +185,9 @@ export function tryMaulaAttack() {
         }
       }
     }
-  tempKnifeDir.subVectors(tempLasgunAimPoint, tempMaulaOrigin).normalize();
-  const strikeDir = tempKnifeDir;
-  spawnMaulaProjectile(strikeDir);
+  aimAndGetMuzzle(player.userData.maulaMuzzle, tempLasgunAimPoint, tempMaulaOrigin);
+  const strikeDir = tempKnifeDir.subVectors(tempLasgunAimPoint, tempMaulaOrigin).normalize();
+  spawnMaulaProjectile(tempMaulaOrigin, strikeDir);
   state.maulaLoaded = false;
   state.maulaCooldown = CONFIG.maulaCooldown;
   state.maulaFireTimer = CONFIG.maulaFireDuration;
@@ -256,44 +240,9 @@ export function updateMaulaCombat(delta) {
     }
   }
 
-  const armPivot = player.userData.rightArmPivot;
-  const maulaRoot = player.userData.maulaRoot;
-  if (!armPivot || !maulaRoot) return;
-  maulaRoot.visible = state.equippedWeapon === "maula";
-  if (state.equippedWeapon !== "maula") return;
-
-  let recoil = 0;
-  if (state.maulaFireTimer > 0) {
-    // Hard instant kick at dart spawn, slow settle back to idle.
-    // Exponent < 1 keeps recoil high longer before it falls away.
-    const fireProgress = 1 - (state.maulaFireTimer / CONFIG.maulaFireDuration);
-    recoil = Math.pow(1 - fireProgress, 0.7);
-  }
-
+  player.userData.maulaRoot.visible = state.equippedWeapon === "maula";
   const muzzleLight = player.userData.maulaMuzzleLight;
-  if (muzzleLight) muzzleLight.intensity = recoil * 7;
-
-  // 3-phase reload blend: quick swing-out → hold at reload pose → snap back ready.
-  // Amplitude is large enough to be unmistakable even in peripheral vision.
-  let reloadBlend = 0;
-  if (state.maulaReloadTimer > 0) {
-    const prog = 1 - (state.maulaReloadTimer / CONFIG.maulaReloadDuration);
-    if (prog < 0.25) {
-      reloadBlend = prog / 0.25;                       // swing out
-    } else if (prog < 0.78) {
-      reloadBlend = 1.0;                               // hold at reload position
-    } else {
-      reloadBlend = 1 - ((prog - 0.78) / 0.22);       // snap back to ready
-    }
-  }
-
-  armPivot.rotation.x = THREE.MathUtils.lerp(0.14 - reloadBlend * 0.28, -0.26 - reloadBlend * 0.28, recoil);
-  armPivot.rotation.y = THREE.MathUtils.lerp(-0.04, -0.28, recoil);
-  armPivot.rotation.z = THREE.MathUtils.lerp(0.26 + reloadBlend * 0.68, -0.06, recoil);
-
-  maulaRoot.rotation.x = THREE.MathUtils.lerp(0.26 + reloadBlend * 0.68, -0.22, recoil);
-  maulaRoot.rotation.y = THREE.MathUtils.lerp(-0.02 - reloadBlend * 0.18, -0.14, recoil);
-  maulaRoot.rotation.z = THREE.MathUtils.lerp(0.22 + reloadBlend * 0.38, -0.18, recoil);
+  if (muzzleLight) muzzleLight.intensity = Math.pow(state.maulaFireTimer / CONFIG.maulaFireDuration, 0.7) * 7;
 }
 
 export function updateMaulaProjectiles(delta) {

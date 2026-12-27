@@ -6,11 +6,12 @@ import { updatePlayerCount } from "./hud.js";
 import { createPlayer, scene, worldCollisionMesh } from "./main.js";
 import { createMaulaProjectileMesh, maulaTrailGeo, maulaTrailMat, triggerMaulaDustPuff } from "./maula.js";
 import { getPlayerAccentColor, sanitizePlayerName } from "./multiplayer.js";
-import { applyClimbPose, applyHolster } from "./player-model.js";
+import { animateStride, applyClimbPose, applyHolster } from "./player-model.js";
 import { tempSupportNormal, tempUp, tempWormTarget } from "./scratch.js";
 import { disposeObject3D, setSpiceCargoVisual } from "./spice.js";
-import { pendingRemoteCarry, remoteDarts, remotePlayers, state } from "./state.js";
+import { pendingRemoteCarry, remoteDarts, remotePlayers, state, wormRide } from "./state.js";
 import { sampleGroundHeight } from "./terrain.js";
+import { noteRemoteShot, updateRemoteArms } from "./weapon-pose.js";
 
 const remoteFxParts = {
   beamCoreGeo: new THREE.CylinderGeometry(0.05, 0.05, 1, 8),
@@ -77,11 +78,7 @@ function createRemotePlayerMesh(team, playerId = "", playerName = "") {
   const root = createPlayer();
   root.position.set(0, 0, 0);
 
-  root.traverse((child) => {
-    if (child.isMesh && child.material?.color?.getHex() === 0x3a2f25) {
-      root.userData.poisonMat = child.material;
-    }
-  });
+  root.userData.poisonMat = root.userData.suitMaterial;
 
   // Team indicator ring floating above head
   const indicatorColor = getPlayerAccentColor(team, playerId);
@@ -147,11 +144,15 @@ export function removeRemotePlayer(id) {
 }
 
 // ── Other players' darts, lasgun beams and thumpers (visual only; the server resolves hits) ──
-export function spawnRemoteDart({ x, y, z, direction }) {
+export function spawnRemoteDart({ id, darts, x, y, z, direction }) {
   if (![x, y, z, direction?.x, direction?.y, direction?.z].every(Number.isFinite)) return;
   const dir = tempRemoteFxA.set(direction.x, direction.y, direction.z).normalize();
   const mesh = createMaulaProjectileMesh();
-  mesh.position.set(x, y + 3.3, z).addScaledVector(dir, 1.1);
+  const shooter = remotePlayers.get(id);
+  if (shooter) {
+    noteRemoteShot(shooter, darts);
+    shooter.mesh.userData.maulaMuzzle.getWorldPosition(mesh.position);
+  } else mesh.position.set(x, y + 3.3, z).addScaledVector(dir, 1.1);
   const velocity = dir.clone().multiplyScalar(CONFIG.maulaProjectileSpeed);
   mesh.quaternion.setFromUnitVectors(tempUp, dir);
   const trailMesh = new THREE.Mesh(maulaTrailGeo, maulaTrailMat);
@@ -223,7 +224,7 @@ export function updateRemoteCombatFx(delta) {
     const firing = !rp.dead && end && [end.x, end.y, end.z].every(Number.isFinite);
     if (firing) {
       rp.beamFx ??= createRemoteBeamFx();
-      const start = tempRemoteFxA.set(rp.mesh.position.x, rp.mesh.position.y + 3.3, rp.mesh.position.z);
+      const start = rp.mesh.userData.lasgunMuzzle.getWorldPosition(tempRemoteFxA);
       const dir = tempRemoteFxB.set(end.x, end.y, end.z).sub(start);
       const length = Math.max(0.001, dir.length());
       rp.beamFx.position.copy(start);
@@ -284,6 +285,7 @@ export function updateRemotePlayers(delta) {
         rpShield.flashShell.material.opacity = a * (0.06 + pulse * 0.03) + blockFlash * 0.42;
       }
     }
+    const { x: walkedX, y: walkedY, z: walkedZ } = rp.mesh.position;
     // Smooth interpolation toward last known position
     rp.mesh.position.lerp(
       tempWormTarget.set(rp.data.x, rp.data.y, rp.data.z), 1 - Math.exp(-18 * delta)
@@ -291,9 +293,16 @@ export function updateRemotePlayers(delta) {
     const targetRotY = rp.data.rotY ?? 0;
     const diff = ((targetRotY - rp.mesh.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
     rp.mesh.rotation.y += diff * (1 - Math.exp(-14 * delta));
-    applyClimbPose(rp.mesh, Boolean(rp.data.climbing), 1, delta);
-    applyHolster(rp.mesh, Boolean(rp.data.holstered), rp.data.equipped);
+    // Walk cycle from how far the figure really moved. A worm rider's legs are posed in worm-ride.js.
+    const moved = Math.hypot(rp.mesh.position.x - walkedX, rp.mesh.position.z - walkedZ) / Math.max(delta, 0.001);
+    const vertical = Math.abs(rp.mesh.position.y - walkedY) / Math.max(delta, 0.001);
+    const falling = vertical > 14;
+    rp.walkSpeed = THREE.MathUtils.damp(rp.walkSpeed ?? 0, Math.min(moved, 30), 12, delta);
+    if (wormRide.riderId !== rp.data.id) animateStride(rp.mesh, rp.walkSpeed, !falling, delta);
+    applyClimbPose(rp.mesh, Boolean(rp.data.climbing), Math.min(1, (moved + vertical) / 6), delta);
     updateRemotePlayerState(rp);
+    applyHolster(rp.mesh, Boolean(rp.data.holstered), rp.data.equipped); // last: it hides the weapon in the hand
+    updateRemoteArms(rp, delta);
     // Poison visual (damage is server-authoritative)
     if (rp.poisonTimer > 0) {
       rp.poisonTimer = Math.max(0, rp.poisonTimer - delta);
@@ -308,7 +317,7 @@ export function updateRemotePlayers(delta) {
         0.20 + poisonStrength * 0.55,
         0.14 - poisonStrength * 0.10
       );
-      poisonMat.emissiveIntensity = 0.04 + (Math.min(rp.hitFlash, 1.6) * 0.5) + (poisonPulse * 0.35);
+      poisonMat.emissiveIntensity = (Math.min(rp.hitFlash, 1.6) * 0.5) + (poisonPulse * 0.22);
     }
   }
 }

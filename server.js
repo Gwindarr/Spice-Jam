@@ -371,6 +371,9 @@ function movedPayload(player) {
     equipped: player.equipped,
     climbing: Boolean(player.climbing),
     holstered: Boolean(player.holstered),
+    aimPitch: player.aimPitch || 0,
+    aimYaw: player.aimYaw ?? player.rotY,
+    swing: player.swing || 0,
     shieldActive: player.shieldActive,
     beamEnd: player.beamEnd || null,
     thumper: player.thumperActive ? { x: player.thumperX, z: player.thumperZ } : null,
@@ -1390,7 +1393,7 @@ io.on("connection", (socket) => {
   socket.on("weaponFired", (data) => {
     if (player.vehicle) return; // both hands are on the controls
     if (!Rules.fireDart(player, data)) return;
-    socket.broadcast.emit("dartFired", { id: socket.id, x: player.x, y: player.y, z: player.z, direction: { x: player.shot.direction.x, y: player.shot.direction.y, z: player.shot.direction.z } });
+    socket.broadcast.emit("dartFired", { id: socket.id, darts: player.darts, x: player.x, y: player.y, z: player.z, direction: { x: player.shot.direction.x, y: player.shot.direction.y, z: player.shot.direction.z } });
   });
   socket.on("beginHarvest", ({ id }) => {
     tickRace();
@@ -1482,6 +1485,10 @@ io.on("connection", (socket) => {
     p.harvestActive = Boolean(p.harvest);
     p.climbing = Boolean(data.climbing);
     p.holstered = Boolean(data.holstered);
+    // For drawing the arms on other screens only; hits are judged from position and facing.
+    p.aimPitch = Rules.finite(data.aimPitch) ? clamp(data.aimPitch, -1.6, 1.6) : 0;
+    p.aimYaw = Rules.finite(data.aimYaw) ? clamp(data.aimYaw, -Math.PI, Math.PI) : data.rotY;
+    p.swing = Number.isInteger(data.swing) ? data.swing & 255 : 0;
     // Client values can only raise the server's own estimate, never hide a player from the worm.
     const floor = Rules.noiseFloor(p, dt || 0.05);
     p.noiseLevel = Math.max(floor.noise, Rules.finite(data.noiseLevel) ? clamp(data.noiseLevel, 0, 1) : 0);

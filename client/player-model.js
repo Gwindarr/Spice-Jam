@@ -2,6 +2,7 @@
 // and lasgun models, plus the walk cycle. Rendering only. The page supplies its config,
 // scene and shield builder, so this file has no hidden dependencies.
 import * as THREE from "three";
+import { createArms, solveArms } from "./arms.js";
 
 export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
   function createPlayer() {
@@ -257,60 +258,26 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
     addLeg(-1);
     addLeg(1);
 
-    const leftArmPivot = new THREE.Group();
-    leftArmPivot.position.set(0.88, 3.32, 0.26);
-    leftArmPivot.rotation.set(0.04, -0.1, -0.28);
-    root.add(leftArmPivot);
-
-    const leftArm = makeMesh(
-      new THREE.CapsuleGeometry(0.17, 1.86, 4, 8),
-      clothMaterial
-    );
-    leftArm.position.set(0, -1.10, 0);
-    leftArmPivot.add(leftArm);
-
-    const rightArmPivot = new THREE.Group();
-    rightArmPivot.position.set(-0.9, 3.36, 0.32);
-    rightArmPivot.rotation.set(0.24, 0.12, 0.58);
-    root.add(rightArmPivot);
-
-    // Right arm reaches from shoulder pivot toward the weapon hand position.
-    // Using the knife position as the canonical hand point — the maula and
-    // lasgun sit slightly closer in but share the same general direction.
-    const rightHandTarget = new THREE.Vector3(-0.9, -1.08, 0.46);
-    const rightArmRadius = 0.18;
-    const rightArmLen = rightHandTarget.length();
-    const rightArm = makeMesh(
-      new THREE.CapsuleGeometry(rightArmRadius, Math.max(0.05, rightArmLen - 2 * rightArmRadius), 4, 8),
-      clothMaterial
-    );
-    const rightArmDir = rightHandTarget.clone().normalize();
-    rightArm.position.copy(rightArmDir).multiplyScalar(rightArmLen / 2);
-    rightArm.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), rightArmDir);
-    rightArmPivot.add(rightArm);
-
     const knifeRoot = createCrysknife();
-    knifeRoot.position.set(-0.9, -1.08, 0.46);
-    knifeRoot.rotation.set(-0.04, -0.1, 0.12);
-    rightArmPivot.add(knifeRoot);
-
     const maulaRoot = createMaulaPistol();
-    maulaRoot.position.set(-0.72, -1.0, 0.34);
-    maulaRoot.rotation.set(0.26, -0.02, 0.22);
-    maulaRoot.visible = false;
-    rightArmPivot.add(maulaRoot);
-
     const lasgunRoot = createLasgun();
-    lasgunRoot.position.set(-0.58, -0.6, 0.18);
-    lasgunRoot.rotation.set(1.38, -0.04, 0.14);
+    maulaRoot.visible = false;
     lasgunRoot.visible = false;
-    rightArmPivot.add(lasgunRoot);
+    const armState = createArms({
+      makeMesh,
+      sleeve: clothMaterial,
+      forearm: underSuitMaterial,
+      cuff: trimMaterial,
+      glove: new THREE.MeshStandardMaterial({ color: 0x5b4231, roughness: 0.85, flatShading: true }),
+      weapons: { knife: knifeRoot, maula: maulaRoot, lasgun: lasgunRoot },
+    });
+    root.add(armState.rig);
+    root.userData.armState = armState;
+    root.userData.suitMaterial = underSuitMaterial;
 
     const shieldVisual = createShieldVisual();
     root.add(shieldVisual.group);
 
-    root.userData.rightArmPivot = rightArmPivot;
-    root.userData.leftArmPivot = leftArmPivot;
     root.userData.stride = 0;
     root.userData.knifeRoot = knifeRoot;
     root.userData.maulaRoot = maulaRoot;
@@ -326,6 +293,7 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
       child.position.y += visualGroundLift;
     }
 
+    solveArms(root);
     scene.add(root);
     return root;
   }
@@ -395,18 +363,6 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
     const pommel = setShadow(new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), trimMaterial));
     pommel.position.y = -0.31;
     knife.add(pommel);
-    // A fist around the grip, so the knife reads as held rather than floating.
-    const fist = setShadow(new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), gripMaterial));
-    fist.scale.set(1, 0.85, 1.1);
-    knife.add(fist);
-
-    // Blade flat faces sideways and the point leads forward and a little up.
-    // The pose is set in the figure's frame, then the arm's resting rotation is undone.
-    const euler = new THREE.Euler();
-    knife.quaternion
-      .setFromEuler(euler.set(0.24, 0.12, 0.58)).invert()
-      .multiply(new THREE.Quaternion().setFromEuler(euler.set(0, -0.4, 0)))
-      .multiply(new THREE.Quaternion().setFromEuler(euler.set(1.1, Math.PI / 2, 0)));
     group.add(knife);
 
     return group;
@@ -448,8 +404,8 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
         gripMaterial
       )
     );
-    grip.position.set(-0.12, 0.3, 0);
-    grip.rotation.z = -0.24;
+    grip.position.set(-0.4, 0.46, 0); // hangs below the frame so a hand can close round it
+    grip.rotation.z = -Math.PI / 2 + 0.25;
     group.add(grip);
 
     const gripPlate = setShadow(
@@ -458,8 +414,8 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
         brassMaterial
       )
     );
-    gripPlate.position.set(-0.17, 0.3, 0);
-    gripPlate.rotation.z = -0.24;
+    gripPlate.position.set(-0.4, 0.42, 0);
+    gripPlate.rotation.z = -Math.PI / 2 + 0.25;
     group.add(gripPlate);
 
     const frame = setShadow(
@@ -591,6 +547,11 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
     stock.rotation.z = -0.24;
     group.add(stock);
 
+    const pistolGrip = setShadow(new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.17, 0.16), stockMaterial));
+    pistolGrip.position.set(-0.34, 0.66, 0);
+    pistolGrip.rotation.z = 0.25;
+    group.add(pistolGrip);
+
     const buttPad = setShadow(
       new THREE.Mesh(
         new THREE.BoxGeometry(0.34, 0.28, 0.28),
@@ -705,34 +666,24 @@ export function animateStride(figure, groundSpeed, grounded, delta) {
   const swing = Math.sin(data.stride) * 0.62 * data.strideAmount;
   data.legs[0].rotation.x = swing;
   data.legs[1].rotation.x = -swing;
-  data.leftArmPivot.rotation.x = 0.04 + (swing * 0.7);
 }
 
 // Whoever is on the worm stands braced with a hand on the reins.
 
-// Hand-over-hand pose for a figure on a rock face. `rate` is 0 when hanging still and
+// Hand-over-hand pose for a figure on a rock face (legs here; arms.js reads the phase). `rate` is 0 when hanging still and
 // 1 at full climbing speed. Call after the walk cycle so it wins while climbing.
 export function applyClimbPose(figure, climbing, rate, delta) {
   const data = figure.userData;
   if (!data.legs) return;
   data.climbAmount = THREE.MathUtils.damp(data.climbAmount ?? 0, climbing ? 1 : 0, 10, delta);
   if (data.climbAmount < 0.01) {
-    if (data.climbPosed) {
-      data.rightArmPivot.rotation.x = data.rightArmRest;
-      data.climbPosed = false;
-    }
+    data.climbAmount = 0;
     return;
-  }
-  if (!data.climbPosed) {
-    data.rightArmRest = data.rightArmPivot.rotation.x;
-    data.climbPosed = true;
   }
   data.climbPhase = (data.climbPhase ?? 0) + (delta * 7 * rate);
   const reach = Math.sin(data.climbPhase);
   const amount = data.climbAmount;
   const mix = (from, to) => from + ((to - from) * amount);
-  data.leftArmPivot.rotation.x = mix(data.leftArmPivot.rotation.x, -2.55 + (reach * 0.42));
-  data.rightArmPivot.rotation.x = mix(data.rightArmRest, -2.55 - (reach * 0.42));
   data.legs[0].rotation.x = mix(data.legs[0].rotation.x, -0.35 - (reach * 0.4));
   data.legs[1].rotation.x = mix(data.legs[1].rotation.x, -0.35 + (reach * 0.4));
 }

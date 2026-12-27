@@ -26,8 +26,8 @@ export function updateRidePose(delta) {
     // A remote rider who got off: stand them straight again.
     reins.figure.userData.legs[0].rotation.x = 0;
     reins.figure.userData.legs[1].rotation.x = 0;
-    reins.figure.userData.leftArmPivot.rotation.x = 0.04;
   }
+  if (reins.figure && reins.figure !== figure) reins.figure.userData.ridePose = 0;
   reins.figure = figure;
   reins.pose = THREE.MathUtils.damp(reins.pose, figure ? 1 : 0, 7, delta);
   const show = !!figure && !!figure.userData.legs && wormBody.group.visible;
@@ -43,10 +43,10 @@ export function updateRidePose(delta) {
   const base = figure === player ? data.legs[0].rotation.x : 0;
   data.legs[0].rotation.x = base + ((0.46 + sway) * amount);
   data.legs[1].rotation.x = -base - ((0.38 - sway) * amount);
-  data.leftArmPivot.rotation.x = THREE.MathUtils.lerp(data.leftArmPivot.rotation.x, -1.12 + (sway * 2), amount);
+  data.ridePose = amount; // arms.js puts the left hand on the reins
 
   figure.updateWorldMatrix(true, true);
-  data.leftArmPivot.localToWorld(reins.hand.set(0, -2.05, 0));
+  data.armState.arms.left.hand.getWorldPosition(reins.hand);
   const hx = wormBody.heading.x;
   const hz = wormBody.heading.z;
   for (let i = 0; i < 2; i += 1) {
