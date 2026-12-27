@@ -157,26 +157,44 @@ function createRockPatches() {
   function duneHeight(terrain, x, z) {
     return terrain.duneLayers.reduce((h, l) => h + Math.max(0, Math.sin(x*l.xf + z*l.zf + l.phase))*l.amp, 0);
   }
+  // The foot of the ramp must meet the sand under the player, even on a steep dune.
+  function patchHeight(p, distance, top, sand) {
+    if (distance <= p.plateauRadius) return top;
+    const t = (p.radius - distance) / (p.radius - p.plateauRadius);
+    return sand + (top - sand) * t;
+  }
   function groundHeight(terrain, x, z) {
-    let h = duneHeight(terrain, x, z);
+    const sand = duneHeight(terrain, x, z);
+    let h = sand;
     for (const p of terrain.rockPatches) {
       const d = Math.hypot(x-p.x,z-p.z);
       if (d > p.radius) continue;
-      const t = d <= p.plateauRadius ? 1 : 1-(d-p.plateauRadius)/(p.radius-p.plateauRadius);
-      h = Math.max(h, duneHeight(terrain,p.x,p.z) + p.rise*t);
+      h = Math.max(h, patchHeight(p, d, duneHeight(terrain,p.x,p.z) + p.rise, sand));
     }
     return h;
   }
   function spicePosition(seed, id, cycle, type, nodes, terrain = createTerrain(seed)) {
     const valid = (x,z) => {
       if (terrain.rockPatches.some(p => Math.hypot(x-p.x,z-p.z) < p.radius + (type === 'plume' ? 140 : 46))) return false;
-      return !nodes.some(n => n.id !== id && n.active && Number.isFinite(n.x) && Math.hypot(x-n.x,z-n.z) < 95);
+      return !nodes.some(n => n.id !== id && (n.active || n.reserved) && Number.isFinite(n.x) && Math.hypot(x-n.x,z-n.z) < 95);
     };
     // Patches 0 and 1 are the starter patches beside each base.
     if (id === 0 || id === 1) {
       const home = BASES[id];
       for (const d of [92,104,116]) for (const a of [-.16,.16,-.3,.3,-.42,.42,0]) {
         const x=home.x+Math.cos(a*Math.PI)*d, z=home.z+Math.sin(a*Math.PI)*d;
+        if (valid(x,z)) return {x,z};
+      }
+    }
+    // Search the perpendicular bisector, starting at the midpoint. Both teams
+    // get the same straight-line distance and the usual rock and spice clearance.
+    if (type === 'plume' && cycle === 0) {
+      const [a,b] = BASES;
+      const len = Math.hypot(b.x-a.x, b.z-a.z);
+      for (let i=0; i<=144; i++) {
+        const offset = Math.ceil(i/2) * (i%2 ? 25 : -25);
+        const x = (a.x+b.x)/2 + offset*(b.z-a.z)/len;
+        const z = (a.z+b.z)/2 - offset*(b.x-a.x)/len;
         if (valid(x,z)) return {x,z};
       }
     }
@@ -196,5 +214,5 @@ function createRockPatches() {
     }
     return nodes;
   }
-  return {CONFIG, mulberry32, createTerrain, duneHeight, groundHeight, spicePosition, initialNodes};
+  return {CONFIG, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
 });
