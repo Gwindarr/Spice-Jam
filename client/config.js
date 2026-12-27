@@ -11,8 +11,8 @@ export const CONFIG = {
   terrainViewTiles: 3,   // tiles kept around the camera in each direction
 
   starCount: 400,
-  starRadius: 500,
-  starSize: 2.4,
+  starRadius: 1550,
+  starSize: 7.4,
 
   cycleDuration: 300,
   dayTimeStart: 0,    // 0=noon, 0.25=6pm, 0.5=midnight, 0.75=dawn

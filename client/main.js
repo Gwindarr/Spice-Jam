@@ -75,7 +75,7 @@ const StaticCollisionGroup = new THREE.Group();
 StaticCollisionGroup.name = "StaticCollisionGroup";
 scene.add(StaticCollisionGroup);
 
-export const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 1050);
+export const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 2600);
 export const CAMERA_BASE_FOV = camera.fov;
 camera.rotation.order = "YXZ";
 camera.rotation.x = CONFIG.cameraPitchDown;
