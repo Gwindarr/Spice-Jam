@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Spice Jam</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23250f06'/%3E%3Cpath fill='%23ffcf69' d='M16 3 25 17 16 29 7 17Z'/%3E%3Cpath fill='%23c56617' d='M16 3 25 17 16 29Z'/%3E%3C/svg%3E">
   <style>
     :root {
       color-scheme: dark;
@@ -224,6 +225,57 @@
       color: #dec7a0;
     }
 
+    #raceHud {
+      position: fixed;
+      pointer-events: none;
+      z-index: 12;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      text-align: center;
+      padding: 8px 24px 10px;
+      min-width: 220px;
+      background: linear-gradient(90deg, transparent, #271503de 14% 86%, transparent);
+      color: #fff1cb;
+      font-size: 14px;
+      line-height: 1.42;
+      font-variant-numeric: tabular-nums;
+    }
+    #raceTitle {
+      font-weight: 800;
+      text-transform: uppercase;
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      color: #ffcf69;
+    }
+    #raceHud.final #raceTitle { color: #ffac89; }
+    #raceNeedle:not([hidden]) {
+      display: inline-block;
+      clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%);
+      background: #ffda80;
+      margin-right: 6px;
+      width: 11px;
+      height: 14px;
+      vertical-align: -2px;
+    }
+    #raceDetail { font-size: 12px; color: #ebd8b8; }
+    #raceHud:not([hidden]) ~ #killFeed { top: 96px; }
+    @media (max-width: 640px) {
+      #raceHud {
+        top: 54px;
+        right: 10px;
+        left: auto;
+        transform: none;
+        padding: 7px 4px;
+        border-radius: 10px;
+        background: #241303df;
+        width: calc(100vw - 238px);
+        min-width: 0;
+        font-size: 12px;
+      }
+      #raceDetail, #raceTitle { font-size: 10px; letter-spacing: 0.02em; }
+      #raceHud:not([hidden]) ~ #killFeed { top: 160px; }
+    }
     .deposit-toast {
       position: fixed;
       bottom: 88px;
@@ -710,6 +762,11 @@
   </style>
 </head>
 <body class="spice-booting">
+  <div id="raceHud" hidden>
+    <div id="raceTitle"></div>
+    <span id="raceNeedle" hidden></span><strong id="raceRoute"></strong>
+    <div id="raceDetail"></div>
+  </div>
   <div id="playerHud" class="hud-panel">
     <div class="player-strip">
       <div id="hudWeapon" class="hud-tag">Knife</div>
@@ -870,6 +927,7 @@
     } from "./fx.js";
     import { createSandstoneMaterial, buildRockField } from "./scenery.js";
     import { createClimbing } from "./climbing.js";
+    import { createRaceHud } from "./race-hud.js";
     import { createPlayerModels, animateStride } from "./player-model.js";
     import {
       MeshBVH,
@@ -1081,6 +1139,7 @@
       wormStrikeWindow: 0.65,
       wormCooldownDuration: 14,
       wormKillRadius: 28,
+      wormMawRadius: 15,
       wormWarningRadius: 42,
       wormLeadDistance: 18,
       wormTargetTrackStrength: 5.6,
@@ -1596,6 +1655,7 @@
     // initial plume events may query connection state during world setup.
     const mp = {
       connected: false,
+      race: null,
       team: null,
 	      socket: null,
 	      playerName: "",
@@ -1707,6 +1767,7 @@
     // Must be initialized before createSpiceObjective so the initial plume event can fire
     var plumeEventState = { active: false, elapsed: 0, burstRing: null, dustPuffs: [], coreNode: null };
     const spiceObjective = createSpiceObjective();
+    const updateRaceHud = createRaceHud(scene);
     // One bank per team base (rock patches 0 and 1). Offline play uses the first.
     const spiceDepots = { fremen: createSpiceDepot(ROCK_PATCHES[0]), harkonnen: createSpiceDepot(ROCK_PATCHES[1]) };
     const spiceDepot = spiceDepots.fremen;
@@ -1729,14 +1790,14 @@
 
     function createMesaWeaponSign() {
       const sign = createHintLabel(["WEAPONS", "1 KNIFE   2 DARTS   3 LASGUN"], "#ffe2a8", 7.2, 2.1);
-      sign.position.set(CONFIG.playerStart.x + 24, sampleGroundHeight(CONFIG.playerStart.x + 24, CONFIG.playerStart.z + 10) + 6.2, CONFIG.playerStart.z + 10);
+      sign.position.set(CONFIG.playerStart.x - 24, sampleGroundHeight(CONFIG.playerStart.x - 24, CONFIG.playerStart.z + 10) + 6.2, CONFIG.playerStart.z + 10);
       scene.add(sign);
       return sign;
     }
 
     function createHoltzmanWarningSign() {
       const sign = createHintLabel(["LASGUN + SHIELD", "= BOOM"], "#ffd0a0", 6.8, 2.0);
-      sign.position.set(CONFIG.playerStart.x + 14, sampleGroundHeight(CONFIG.playerStart.x + 14, CONFIG.playerStart.z - 14) + 5.7, CONFIG.playerStart.z - 14);
+      sign.position.set(CONFIG.playerStart.x - 24, sampleGroundHeight(CONFIG.playerStart.x - 24, CONFIG.playerStart.z - 6) + 5.7, CONFIG.playerStart.z - 6);
       scene.add(sign);
       return sign;
     }
@@ -2748,12 +2809,9 @@
 	              hit = true;
 	              break;
 	            }
-	            const knifeResult = resolveImpactDamage(CONFIG.knifeDamage);
-            player.rotation.y = Math.atan2(strikeDir.x, strikeDir.z);
+	            player.rotation.y = Math.atan2(strikeDir.x, strikeDir.z);
             sendMoveUpdate();
-            mp.emit("hitPlayer", { targetId: rp.data.id, damage: knifeResult.damage, attackType: "knife" });
-	            rp.hitFlash = 1.0;
-	            triggerDamageNumberAtPosition(tempProjectileCenter, knifeResult.damage, knifeResult.isCritical);
+            mp.emit("hitPlayer", { targetId: rp.data.id, attackType: "knife" });
 	            triggerKnifeImpact(tempProjectileCenter, strikeDir);
 	            hit = true;
 	            break;
@@ -3166,9 +3224,7 @@
 	                hit = true;
 	                break;
 	              }
-	              mp.emit("hitPlayer", { targetId: rp.data.id, damage: CONFIG.maulaImpactDamage, attackType: "maula" });
-	              rp.hitFlash = 1.0;
-	              triggerDamageNumberAtPosition(tempProjectileCenter, CONFIG.maulaImpactDamage);
+	              mp.emit("hitPlayer", { targetId: rp.data.id, attackType: "maula" });
 	              sfx.hitSoft.play({ volumeMultiplier: 0.86, playbackRate: 0.92 });
 	              emitNoiseImpulse(CONFIG.maulaImpactNoiseImpulse);
 	              hit = true;
@@ -3181,10 +3237,7 @@
 	                hit = true;
 	                break;
 	              }
-	              const result = resolveImpactDamage(CONFIG.maulaImpactDamage, { headshot: true });
-	              mp.emit("hitPlayer", { targetId: rp.data.id, damage: result.damage, attackType: "maula" });
-	              rp.hitFlash = 1.0;
-	              triggerDamageNumberAtPosition(tempProjectileCenter, result.damage, true);
+	              mp.emit("hitPlayer", { targetId: rp.data.id, attackType: "maula" });
 	              sfx.hitSoft.play({ volumeMultiplier: 1.05, playbackRate: 0.92 });
 	              emitNoiseImpulse(CONFIG.maulaImpactNoiseImpulse);
 	              hit = true;
@@ -3933,24 +3986,14 @@
 	        const ni = parseInt(bestType.slice(4));
 	        hitTarget(npcs[ni], 0.4, CONFIG.lasgunDPS * delta, { continuous: true });
 	      } else if (bestType === "remote" && bestRemoteId) {
-          const dmg = CONFIG.lasgunDPS * delta;
           // Server damage is time-based, so ~20 Hz loses nothing and stays under its rate limit.
           const nowMs = performance.now();
           if (nowMs - mp.lastLasgunHitAt >= 50) {
             mp.lastLasgunHitAt = nowMs;
             sendMoveUpdate();
-            mp.emit("hitPlayer", { targetId: bestRemoteId, damage: dmg, attackType: "lasgun" });
+            mp.emit("hitPlayer", { targetId: bestRemoteId, attackType: "lasgun" });
           }
-          const rp = remotePlayers.get(bestRemoteId);
-          if (rp) {
-            rp.hitFlash = Math.max(rp.hitFlash || 0, 0.55);
-            rp._lasgunDmgAccum = (rp._lasgunDmgAccum || 0) + dmg;
-            if (rp._lasgunDmgAccum >= 10) {
-              triggerDamageNumberAtPosition(rp.mesh.position, rp._lasgunDmgAccum);
-              rp._lasgunDmgAccum = 0;
-            }
-          }
-	      } else if (bestType === "shielded" && bestShieldedDummy) {
+      } else if (bestType === "shielded" && bestShieldedDummy) {
 		        if (state.holtzmanFuse === 0) sfx.holtzmanFuse.start();
 		        state.holtzmanFuse += delta;
 		        // Immediate strobe — any contact starts the warning
@@ -4959,9 +5002,7 @@
         setSpiceNodeActive(local, false, nextRespawnTimer);
       }
 
-      // Fire plume event when a node becomes an active plume that wasn't active before
-      // (skip the initial plume — handled by fireInitialPlumeEvent on first pointer lock)
-      if (mp.connected && serverNode.active && nextType === "plume" && !wasActive) {
+      if (mp.connected && serverNode.active && nextType === "plume" && (!wasActive || nextRespawnCount > prevRespawnCount)) {
         triggerSpicePlumeEvent(local);
       }
     }
@@ -5147,7 +5188,8 @@
         }
       }
 
-      const canHarvest = Boolean(nearbyHarvestNode) && state.spiceCarry < CONFIG.spiceMaxCarry;
+      const canHarvest = Boolean(nearbyHarvestNode) && state.spiceCarry < CONFIG.spiceMaxCarry
+        && (!mp.connected || !mp.race || mp.race.phase === "run");
 
       const harvestHeld = keyState.KeyE && !wormRide.canMount && !wormRide.active && !state.paused && controls.isLocked && state.wormPhase === "idle";
       if (state.harvestNode) {
@@ -5881,6 +5923,8 @@
           sky += uSunColor * (scatter + corona + disc) * day;
 
           gl_FragColor = vec4(sky, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }
       `;
 
@@ -7469,7 +7513,7 @@
       }
 
       sfx.spiceBlow.play({ volumeMultiplier: 1.4 });
-      emitNoiseHotspot("spice_blow", node.group.position, 0.82, {
+      if (!mp.connected) emitNoiseHotspot("spice_blow", node.group.position, 0.82, {
         radius: 230,
         ttl: 12,
         signLevel: 0.76,
@@ -7649,9 +7693,10 @@
 	          zoneMat.opacity = nearDepot
 	            ? 0.28 + pulse * 0.12
 	            : (carrying ? 0.12 + pulse * 0.08 : 0.08);
-	          bankLabel.material.opacity = nearDepot
-	            ? 1
-	            : (carrying ? 0.92 : 0.78);
+          const viewDistance = camera.position.distanceTo(this.worldPos);
+          const labelScale = Math.min(1, viewDistance * camera.aspect * 0.068);
+          bankLabel.scale.set(8.8 * labelScale, 2.8 * labelScale, 1);
+          bankLabel.material.opacity = (carrying ? 0.96 : 0.78) * THREE.MathUtils.smoothstep(viewDistance, 6, 13);
 	          zoneRing.rotation.z += delta * 0.12;
 	        },
 	      };
@@ -8752,7 +8797,8 @@
       const wormPhase = mp.connected ? getDisplayedWormPhase() : state.wormPhase;
       const travelling = wormPhase === "idle"
         && (wormState === "inbound" || wormState === "hunting" || wormState === "retreat" || wormState === "ridden");
-      const cuts = wormBody.update(delta, worm.position, worm.velocity, travelling);
+      const cuts = wormBody.update(delta, worm.position, worm.velocity, travelling,
+        wormRide.canMount || wormRide.chase > 0);
       const wormSpeed = Math.hypot(worm.velocity.x, worm.velocity.z);
       for (const cut of cuts) {
         if (Math.random() > delta * (6 + (wormSpeed * 0.22))) continue;
@@ -9419,7 +9465,7 @@
         }
         killTargetsInRadius(state.wormTarget, CONFIG.wormKillRadius, "worm");
       } else if (breachElapsed > CONFIG.wormStrikeDelay + CONFIG.wormStrikeWindow && state.surfaceType === "sand"
-          && Math.hypot(player.position.x - state.wormTarget.x, player.position.z - state.wormTarget.z) <= 15) {
+          && Math.hypot(player.position.x - state.wormTarget.x, player.position.z - state.wormTarget.z) <= CONFIG.wormMawRadius) {
         // The mouth itself stays deadly for the whole breach.
         beginDevour();
         return;
@@ -9526,7 +9572,7 @@
         drop.mat.emissiveIntensity = 0.7 + Math.sin(state.elapsed * 3.5) * 0.4;
 
         // Pickup — if player has bag space
-	        if (state.spiceCarry < CONFIG.spiceMaxCarry && drop.timer > 0) {
+	        if (state.spiceCarry < CONFIG.spiceMaxCarry && drop.timer > 0 && (!mp.connected || !mp.race || mp.race.phase === "run")) {
 	          const dx = player.position.x - drop.mesh.position.x;
 	          const dz = player.position.z - drop.mesh.position.z;
 	          if (dx * dx + dz * dz <= DROPPED_SPICE_PICKUP_RADIUS_SQ) {
@@ -9876,7 +9922,7 @@
       const dx = starter.x - spawnX, dz = starter.z - spawnZ;
       const pitch = Math.atan2(starter.group.position.y - player.position.y - 3, Math.hypot(dx, dz));
       player.rotation.y = Math.atan2(dx, dz);
-      camera.rotation.set(THREE.MathUtils.clamp(pitch - 0.08, -0.55, 0.14), Math.atan2(-dx, -dz), 0, "YXZ");
+      camera.rotation.set(THREE.MathUtils.clamp(pitch, -0.25, 0.06), Math.atan2(-dx, -dz), 0, "YXZ");
       syncMobileLookFromCamera();
       updateCameraRig(1);
       if (applyMaulaLoadout) {
@@ -10085,11 +10131,12 @@
         ui.overlay.classList.add("hidden");
         ui.resumeHint.classList.remove("visible");
         // Fire deferred initial plume event on first entry
-        spiceObjective.fireInitialPlumeEvent();
+        if (!mp.connected) spiceObjective.fireInitialPlumeEvent();
       });
 
       controls.addEventListener("unlock", () => {
         if (!mp.connected) state.paused = true;
+        ui.resumeHint.textContent = (mp.connected ? "MATCH LIVE" : "PAUSED") + (IS_MOBILE ? " · TAP TO RESUME" : " · CLICK TO RESUME");
         clearMovementInput();
         ui.resumeHint.classList.add("visible");
       });
@@ -10718,6 +10765,18 @@
       return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
     }
 
+    function ridingTowardRock() {
+      const dx = worm.velocity.x, dz = worm.velocity.z;
+      const speedSq = dx * dx + dz * dz;
+      if (speedSq < 1) return false;
+      // Closest approach along the next 1.5 seconds of the current heading.
+      return ROCK_PATCHES.some(p => {
+        const x = p.x - worm.position.x, z = p.z - worm.position.z;
+        const t = THREE.MathUtils.clamp((x * dx + z * dz) / speedSq, 0, 1.5);
+        return (x - dx * t) ** 2 + (z - dz * t) ** 2 <= p.radius ** 2;
+      });
+    }
+
     function refreshHud() {
       // Tick hit marker — set to 0.18 by triggerHitFeedback, decays each frame
       if (state.hitMarkerTimer > 0) {
@@ -10751,6 +10810,11 @@
 	      const harvestProgress = state.harvestNode
 	        ? Math.round(THREE.MathUtils.clamp(state.harvestTimer / CONFIG.spiceHarvestDuration, 0, 1) * 100)
 	        : 0;
+      updateRaceHud({
+        race: mp.connected && mp.race, team: mp.team, player, camera, state,
+        nodes: spiceObjective.nodes, depot: homeDepot(), now: getSynchronizedWorldTimeSeconds(),
+        riding: wormRide.active, progress: harvestProgress,
+      });
 	      const maulaReloadProgress = Math.round(
 	        (1 - (state.maulaReloadTimer / CONFIG.maulaReloadDuration)) * 100
 	      );
@@ -10834,7 +10898,10 @@
       ui.wormFill.style.width = `${(wormMeter * 100).toFixed(1)}%`;
       ui.wormFill.style.backgroundColor = `hsl(${wormHue}, 92%, 52%)`;
 	      if (wormRide.active) {
-	        ui.hudStatus.textContent = `Riding · ${Math.ceil(wormRide.left)}s · look to steer · ${IS_MOBILE ? "Leap" : "Space"} to leap off`;
+        const leap = IS_MOBILE ? "Tap Leap" : "Space to leap";
+        ui.hudStatus.textContent = ridingTowardRock()
+          ? `Rock ahead · turn or leap! · ${leap}`
+          : `${Math.ceil(wormRide.left)}s · Look to steer · ${leap}`;
 	      } else if (wormRide.canMount) {
 	        ui.hudStatus.textContent = "Press E to ride the worm";
 	      } else if (wormRide.chase > 0) {
@@ -10842,7 +10909,12 @@
 	      } else if (wormRide.noteTimer > 0) {
 	        ui.hudStatus.textContent = wormRide.note;
 	      } else if (["warning", "breach", "devour"].includes(wormPhase) && strikeDistance <= CONFIG.wormWarningRadius && state.surfaceType === "sand") {
-        ui.hudStatus.textContent = strikeDistance <= CONFIG.wormKillRadius ? "Worm strike · run!" : "Worm nearby · stay clear";
+        const maw = wormPhase === "breach" && CONFIG.wormBreachDuration - getDisplayedWormTimer()
+          > CONFIG.wormStrikeDelay + CONFIG.wormStrikeWindow;
+        const radius = maw ? CONFIG.wormMawRadius : CONFIG.wormKillRadius;
+        ui.hudStatus.textContent = strikeDistance <= radius
+          ? (maw ? "Inside the maw · run!" : "Worm strike · run!")
+          : (maw ? "Watch for the retreat" : "Worm nearby · stay clear");
       } else if (state.spawnProtectionTimer > 0) {
         ui.hudStatus.textContent = `Spawn shield ${state.spawnProtectionTimer.toFixed(1)}s`;
       } else if (state.harvestNode) {
@@ -11139,7 +11211,7 @@
 	      }
 	    }
 
-    function applyDepositAccepted({ amount, spiceCarry, scores, health }) {
+    function applyDepositAccepted({ amount, spiceCarry, scores, health, bonus }) {
       const depositedAmount = Math.max(0, Math.floor(Number(amount) || 0));
 	      if (Number.isFinite(Number(spiceCarry))) {
 	        state.spiceCarry = THREE.MathUtils.clamp(Math.floor(Number(spiceCarry) || 0), 0, CONFIG.spiceMaxCarry);
@@ -11159,6 +11231,7 @@
         ? `Spice deposited  ✦  Bank: ${state.spiceScore}  ✦  Darts refilled`
         : `Spice deposited  ✦  Bank: ${state.spiceScore}`;
       if (depositedAmount > 0) {
+        if (bonus) state.depositToastMessage = `Banked ${depositedAmount} spice  ✦  First plume +${bonus}`;
         ui.depositToast.classList.remove("show");
         homeDepot().triggerDeposit();
       }
@@ -11602,6 +11675,7 @@
       socket.on("welcome", ({ id, team, spawn, snapshot }) => {
         console.log(`[MP] Joined as ${team}`);
         mp.team = team;
+        mp.race = snapshot.race || null;
         // If server has a canonical seed and ours differs, reload with correct seed
         if (snapshot.seed && snapshot.seed !== MAP_SEED) {
           rememberServerSeed(snapshot.seed);
@@ -11685,6 +11759,11 @@
 
       socket.on("spiceNodeSync", (node) => {
         applyNetworkSpiceNodeState(node);
+      });
+
+      socket.on("raceSync", race => {
+        mp.race = race;
+        if (race?.phase !== "run") cancelHarvest(false);
       });
 
       socket.on("spiceSync", (nodes) => {
@@ -11776,7 +11855,7 @@
         triggerHoltzmanDetonation(pos, { emitWormHotspot: false, emitNetwork: false });
       });
 
-      socket.on("playerDamaged", ({ id, health, attackerId }) => {
+      socket.on("playerDamaged", ({ id, health, attackerId, attackType, damage }) => {
         if (id === socket.id) {
           const prevHealth = state.playerHealth;
           state.playerHealth = health;
@@ -11798,10 +11877,17 @@
             const dealtDamage = Math.max(0, prevHealth - health);
             rp.data.health = health;
             rp.hitFlash = 1.0;
-            if (attackerId === socket.id && dealtDamage >= 1) {
-              const poisonTick = rp.poisonTimer > 0 && dealtDamage <= Math.max(8, CONFIG.maulaPoisonDamagePerSecond * 2.0);
-              if (poisonTick) {
-                triggerDamageNumberAtPosition(rp.mesh.position, dealtDamage, false, true);
+            // Keep local impact effects immediate. Only count damage accepted by the server.
+            const confirmed = damage ?? dealtDamage;
+            if (attackerId === socket.id && confirmed > 0) {
+              if (attackType === "lasgun") {
+                rp.laserDamage = (rp.laserDamage || 0) + confirmed;
+                if (rp.laserDamage >= 10 || health <= 0) {
+                  triggerDamageNumberAtPosition(rp.mesh.position, rp.laserDamage);
+                  rp.laserDamage = 0;
+                }
+              } else {
+                triggerDamageNumberAtPosition(rp.mesh.position, confirmed, false, attackType === "poison");
               }
             }
           }
@@ -11861,7 +11947,7 @@
         else sfx.shieldToggle.play({ volumeMultiplier: 1.05, playbackRate: 1.28 });
       });
 
-	      socket.on("playerRespawned", ({ id, spawn, protectedUntil, spiceCarry, worldTime, darts }) => {
+	      socket.on("playerRespawned", ({ newRound, id, spawn, protectedUntil, spiceCarry, worldTime, darts }) => {
 	        const rp = remotePlayers.get(id);
 	        if (rp) {
           if (spawn && Number.isFinite(spawn.x) && Number.isFinite(spawn.z)) {
@@ -11877,7 +11963,7 @@
             rp.data.spiceCarry = THREE.MathUtils.clamp(Math.floor(Number(spiceCarry) || 0), 0, CONFIG.spiceMaxCarry);
           }
 	          rp.data.health = 100; rp.hitFlash = 0; rp.dead = false; rp.deathTimer = 0;
-          rp.mesh.rotation.x = 0; rp._lastEmissive = 0; rp._lasgunDmgAccum = 0;
+          rp.mesh.rotation.x = 0; rp._lastEmissive = 0; rp.laserDamage = 0;
           rp.mesh.traverse((obj) => {
             if (obj.isMesh && obj.material && obj.material.emissive) {
               obj.material.emissive.setRGB(0, 0, 0); obj.material.emissiveIntensity = 0;
@@ -11897,6 +11983,14 @@
           const wasWormDeath = isLocalWormDeathPhase();
           if (wasWormDeath) {
             state.wormRecoveryTimer = CONFIG.wormDevourMessageDuration;
+          }
+          if (newRound) {
+            setThumperActive(false);
+            climbing.reset();
+            state.signLevel = state.noiseLevel = 0;
+            state.shieldCharge = state.lasgunCharge = 1;
+            state.depositToastTimer = 0;
+            ui.depositToast.classList.remove("show");
           }
           cancelHarvest();
           state.shieldActive = false;

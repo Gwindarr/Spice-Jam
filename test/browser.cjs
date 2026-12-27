@@ -13,28 +13,49 @@ const path = require('node:path');
   const executablePath=process.env.CHROME_PATH || (process.platform==='darwin'?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':undefined);
   browser=await chromium.launch({executablePath,headless:true,args:['--disable-features=LocalNetworkAccessChecks']});
   const page=await browser.newPage({viewport:{width:1440,height:900}});const errors=[],badResponses=[];
-  const cdp=await page.context().newCDPSession(page);await cdp.send('Runtime.enable');cdp.on('Runtime.exceptionThrown',e=>errors.push({text:e.exceptionDetails.text,url:e.exceptionDetails.url,exception:e.exceptionDetails.exception?.description}));
-  page.on('response',r=>{if(r.status()>=400)badResponses.push({url:r.url(),status:r.status()})});
+  function monitor(tab) {
+   tab.on('pageerror',e=>{errors.push(e.message); console.error(e);});
+   tab.on('console',m=>{
+    if(m.type()==='error'||(m.type()==='warning' && /THREE[.:]/.test(m.text()))) {
+     errors.push(m.text());console.error(m.location().url,m.text());
+    }
+   });
+   tab.on('response',r=>{if(r.status()>=400)badResponses.push({url:r.url(),status:r.status()})});
+  }
+  monitor(page);
   await page.route(base+'/**',async route=>{
    if(route.request().resourceType()!=='document')return route.continue();
    const response=await route.fetch();let body=await response.text();
-   body=body.replace('    animate();','    window.__review={state,mp,player,controls,spiceObjective,spiceDepot,samplePlayerGroundHeight,thumper,remotePlayers};\n    animate();');
+   body=body.replace('    animate();','    window.__review={state,mp,player,controls,spiceObjective,camera,homeDepot,renderer,THREE};\n    animate();');
    await route.fulfill({response,body});
   });
   await page.goto(base+'/?seed=abcdef',{waitUntil:'networkidle'});
   await page.waitForFunction(()=>window.__review?.mp.connected);
+  assert.equal(await page.evaluate(()=>window.__review.THREE.REVISION),'188');
   await page.locator('#overlayCta').click();await page.waitForFunction(()=>window.__review.controls.isLocked);
   await page.evaluate(()=>{window.__corrections=[];window.__review.mp.socket.on('positionCorrection',d=>window.__corrections.push(d));});
-  async function travel(destination){
-   await page.evaluate(async destination=>{const r=window.__review;while(Math.hypot(r.player.position.x-destination.x,r.player.position.z-destination.z)>.2){await new Promise(resolve=>setTimeout(resolve,100));const p=r.player.position,d=Math.hypot(p.x-destination.x,p.z-destination.z),step=Math.min(1.3,d);const x=p.x+(destination.x-p.x)*step/d,z=p.z+(destination.z-p.z)*step/d;p.set(x,r.samplePlayerGroundHeight(x,z),z);r.player.userData.velocity.set(0,0,0);}},destination);
-   await page.waitForTimeout(500);
+  await page.locator('#raceHud').waitFor({state:'visible'});
+  async function walkTo(bank) {
+   const dest=await page.evaluate(bank=>{
+    const r=window.__review,p=r.player.position;
+    const n=bank?r.homeDepot().worldPos:r.spiceObjective.nodes[r.mp.team==='harkonnen'?1:0];
+    if(bank)r.camera.rotation.set(-0.18,Math.atan2(p.x-n.x,p.z-n.z),0,"YXZ");
+    return {x:n.x,z:n.z};
+   },bank);
+   await page.keyboard.down('KeyW');
+   try {
+    await page.waitForFunction(d=>{
+     const p=window.__review.player.position;
+     return Math.hypot(p.x-d.x,p.z-d.z)<4.4;
+    },dest,{timeout:45000});
+   } finally {await page.keyboard.up('KeyW');}
+   await page.waitForTimeout(600);
   }
-  const node=await page.evaluate(()=>{const n=window.__review.spiceObjective.nodes[0];return{x:n.x,z:n.z}});
-  await travel(node);await page.keyboard.down('KeyE');
+  await walkTo(false);await page.keyboard.down('KeyE');
   try {await page.waitForFunction(()=>window.__review.state.spiceCarry>0,{},{timeout:40000});}
   catch(e){console.log('Harvest debug',await page.evaluate(()=>({state:window.__review.state,pos:window.__review.player.position,corrections:window.__corrections})));throw e;}
   await page.keyboard.up('KeyE');const harvested=await page.evaluate(()=>window.__review.state.spiceCarry);
-  await travel(await page.evaluate(()=>({x:GameWorld.CONFIG.playerStart.x,z:GameWorld.CONFIG.playerStart.z-10})));await page.keyboard.down('KeyE');await page.waitForTimeout(250);await page.keyboard.up('KeyE');
+  await walkTo(true);await page.keyboard.down('KeyE');await page.waitForTimeout(250);await page.keyboard.up('KeyE');
   await page.waitForFunction(()=>window.__review.state.spiceCarry===0 && window.__review.state.spiceScore>0);
   const banked=await page.evaluate(()=>window.__review.state.spiceScore);assert.equal(banked,harvested);
   assert.deepEqual(await page.evaluate(()=>window.__corrections),[],'valid travel should not be corrected');
@@ -43,8 +64,10 @@ const path = require('node:path');
   observer=io(base,{transports:['websocket'],reconnection:false});let moves=0;observer.on('playerMoved',()=>moves++);
   await new Promise(resolve=>observer.once('welcome',resolve));await page.waitForTimeout(300);const before=moves;
   await page.keyboard.down('KeyW');await page.waitForTimeout(800);await page.keyboard.up('KeyW');assert.ok(moves>before+3,'movement must reach other clients after reconnect');
-  const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});const mobilePage=await mobile.newPage();await mobilePage.goto(base+'/?seed=abcdef',{waitUntil:'networkidle'});await mobilePage.locator('#overlayCta').tap();await mobilePage.waitForFunction(()=>document.querySelector('#overlay').classList.contains('hidden'));
+  const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});const mobilePage=await mobile.newPage();monitor(mobilePage);await mobilePage.goto(base+'/?seed=abcdef',{waitUntil:'networkidle'});await mobilePage.locator('#overlayCta').tap();await mobilePage.waitForFunction(()=>document.querySelector('#overlay').classList.contains('hidden'));
   console.log('Mobile controls',await mobilePage.locator('button').allTextContents());await mobilePage.getByRole('button',{name:/attack/i}).waitFor({state:'visible',timeout:10000});
+  await mobilePage.locator('#raceHud').waitFor({state:'visible'});
+  assert.ok(await page.evaluate(()=>window.__review.renderer.info.programs.every(p=>p.diagnostics?.runnable!==false)));
   assert.deepEqual(errors,[],"no uncaught browser errors");
   assert.deepEqual(badResponses,[],"all requested assets load");
   const result={harvested,banked,reconnected:true,movementRelayed:true,mobile:true,errors,badResponses};
