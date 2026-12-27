@@ -871,6 +871,7 @@
     import { createSandstoneMaterial, buildRockField } from "./scenery.js";
     import { createClimbing, fallDamage } from "./climbing.js";
     import { createAdminPanel } from "./admin.js";
+    import { createFlight } from "./flight.js";
     import { createPlayerModels, animateStride, applyClimbPose, applyHolster } from "./player-model.js";
     import {
       MeshBVH,
@@ -1660,6 +1661,43 @@
     // angle along its path and arcs over) or "gulp" (a wide mouth that barely clears the sand).
     const BREACH_STYLES = ["rise", "rise", "lunge", "lunge", "gulp"];
     const breachStyle = { kind: "rise", dirX: 1, dirZ: 0, lean: 0 };
+    // Raptor Scout ornithopters (flight.js). Declared here because animate() reads it.
+    const flight = createFlight({
+      scene, camera, player,
+      pads: GameWorld.RAPTOR_PADS,
+      shadows: CONFIG.shadowEnabled,
+      groundAt: (x, z) => sampleGroundHeight(x, z),
+      raycast: (origin, direction, maxDistance) => raycastWorldCollision(origin, direction, maxDistance),
+      pushOut: (delta, velocity) => resolveRockCollisions(delta, velocity),
+      worldHalf: (CONFIG.worldSize * 0.5) - 12,
+      airborneHeight: GameWorld.RAPTOR_AIRBORNE_HEIGHT,
+      online: () => mp.connected,
+      localId: () => mp.socket?.id,
+      emit: (event, data) => mp.emit(event, data),
+      remotePlayers,
+      blocked: () => isPlayerDown() || wormRide.active || climbing.state.mode !== "none",
+      carrying: () => state.spiceCarry > 0,
+      onBoard: () => { cancelHarvest(); state.shieldActive = false; climbing.reset(); },
+    });
+    function isPlayerDown() {
+      return state.wormPhase === "devour" || state.wormPhase === "recover" || state.holtzmanDeathTimer > 0 || state.pvpDead;
+    }
+    // The pilot's frame: flight replaces walking, and wings are loud but leave no footprints.
+    function updateFlight(delta) {
+      if (isPlayerDown()) { flight.forceExit(); return; }
+      const key = (code) => (keyState[code] ? 1 : 0);
+      const result = flight.fly(delta, {
+        active: controls.isLocked && !state.paused,
+        forward: THREE.MathUtils.clamp(key("KeyW") - key("KeyS") + (IS_MOBILE ? mobileInput.moveY : 0), -1, 1),
+        turn: THREE.MathUtils.clamp(key("KeyA") - key("KeyD") - (IS_MOBILE ? mobileInput.moveX : 0), -1, 1),
+        climb: key("Space") - ((keyState.Control || keyState.ControlLeft || keyState.ControlRight || keyState.KeyC) ? 1 : 0),
+        jet: Boolean(keyState.Shift || keyState.ShiftLeft || keyState.ShiftRight),
+      });
+      state.surfaceType = result.airborne ? "air" : getPlayerSurfaceType(player.position.y, 0);
+      updateNoiseSystem(delta, { horizSpeed: 0, crouchActive: false, runActive: false });
+      if (result.noise > 0) emitNoiseImpulse(result.noise);
+    }
+
     const wormRide = { active: false, left: 0, steerTimer: 0, canMount: false, mountBuffer: 0, retryIn: 0, leapQueued: false, seated: 0, cam: 0, riderId: null, note: "", noteTimer: 0 };
     const tempRidePoint = new THREE.Vector3();
     const wormNetTarget = { x: 0, z: 0, glide: false };
@@ -2682,6 +2720,7 @@
 
 	    function tryPrimaryAttack() {
 	      if (climbing.state.mode === "hands") return false; // both hands are on the rock
+	      if (flight.piloting) return false; // both hands are on the controls
 	      if (state.holstered) { state.holstered = false; return false; } // the first click draws
 	      if (state.equippedWeapon === "lasgun") {
 	        return tryLasgunAttack();
@@ -3411,6 +3450,7 @@
     }
 
 		    function toggleShieldVisual() {
+	      if (flight.piloting) return false; // no shield in the cockpit
 	      if (state.shieldActive) {
 	        state.shieldActive = false;
 	        state.shieldFlash = 1;
@@ -5183,7 +5223,7 @@
 
       const canHarvest = Boolean(nearbyHarvestNode) && state.spiceCarry < CONFIG.spiceMaxCarry;
 
-      const harvestHeld = keyState.KeyE && !wormRide.canMount && !wormRide.active && !state.paused && controls.isLocked && state.wormPhase === "idle";
+      const harvestHeld = keyState.KeyE && !flight.piloting && !wormRide.canMount && !wormRide.active && !state.paused && controls.isLocked && state.wormPhase === "idle";
       if (state.harvestNode) {
         const activeNode = state.harvestNode.active ? state.harvestNode : null;
         if (!activeNode) {
@@ -10514,8 +10554,8 @@
       const crouchAmount = player.userData.crouchAmount;
       // Pull back and up while riding so the whole worm is in view.
       wormRide.cam = THREE.MathUtils.damp(wormRide.cam, wormRide.active ? 1 : 0, 2.5, delta);
-      const cameraHeight = THREE.MathUtils.lerp(CONFIG.cameraHeight, CONFIG.crouchCameraHeight, crouchAmount) + (wormRide.cam * 8);
-      const cameraDistance = THREE.MathUtils.lerp(CONFIG.cameraDistance, CONFIG.crouchCameraDistance, crouchAmount) + (wormRide.cam * 26);
+      const cameraHeight = THREE.MathUtils.lerp(CONFIG.cameraHeight, CONFIG.crouchCameraHeight, crouchAmount) + (wormRide.cam * 8) + (flight.cam * 4.5);
+      const cameraDistance = THREE.MathUtils.lerp(CONFIG.cameraDistance, CONFIG.crouchCameraDistance, crouchAmount) + (wormRide.cam * 26) + (flight.cam * 13);
       // The camera tracks the player exactly on the ground plane. A lagging follow drifts by a
       // different amount each frame when frame times vary, which shows up as judder.
       if (cameraLookY === null || Math.abs(cameraLookY - player.position.y) > 12) cameraLookY = player.position.y;
@@ -10525,7 +10565,7 @@
       tempCameraPos.copy(tempCameraLook);
       tempCameraPos.addScaledVector(tempForward, -cameraDistance);
 	      // Keep the forward sightline clear of the cloak, including on touch screens.
-      const shoulderTarget = 1.8 * (1 - wormRide.cam);
+      const shoulderTarget = 1.8 * (1 - wormRide.cam) * (1 - flight.cam);
       cameraShoulderAmount = THREE.MathUtils.lerp(cameraShoulderAmount, shoulderTarget, 1 - Math.exp(-7 * delta));
       if (Math.abs(cameraShoulderAmount) > 0.001) {
         tempRight.crossVectors(tempForward, tempUp).normalize();
@@ -10825,7 +10865,7 @@
 	      ui.hudPhase.textContent = `Phase: ${state.cyclePhaseName}`;
 	      ui.hudSpeed.textContent = `Spd ${horizontalSpeed.toFixed(1)} ${moveMode}`;
 	      ui.hudPos.textContent = `Pos: (${player.position.x.toFixed(1)}, ${player.position.z.toFixed(1)})`;
-	      ui.hudSurface.textContent = `Surf ${state.surfaceType === "rock" ? "Rock" : "Sand"}`;
+	      ui.hudSurface.textContent = `Surf ${state.surfaceType === "rock" ? "Rock" : state.surfaceType === "air" ? "Air" : "Sand"}`;
 	      ui.hudCargo.textContent = `Spice ${state.spiceCarry}/${CONFIG.spiceMaxCarry}`;
 	      ui.hudScore.textContent = getScoreLabel();
 	      const activePlume = spiceObjective.nodes.find(n => n.type === "plume" && n.active);
@@ -10980,7 +11020,9 @@
 		      updateDayNight(delta);
       updateWormUiTimers(delta);
 		      updateShieldSystem(delta);
-		      if (!updateWormRide(delta)) updateMovement(delta);
+		      if (flight.piloting) updateFlight(delta);
+		      else if (!updateWormRide(delta)) updateMovement(delta);
+		      flight.update(delta, { interact: keyState.KeyE && !state.paused && controls.isLocked });
 	      updateKnifeCombat(delta);
 	      updateMaulaCombat(delta);
 	      updateMaulaProjectiles(delta);
@@ -11549,6 +11591,7 @@
         harvestActive: Boolean(state.harvestNode),
         climbing: climbing.state.mode === "hands",
         holstered: isHolstered(),
+        vehicleMode: flight.piloting ? flight.mode : undefined,
         beamEnd: state.lasgunBeamTimer > 0
           ? { x: state.lasgunBeamEnd.x, y: state.lasgunBeamEnd.y, z: state.lasgunBeamEnd.z }
           : null,
@@ -11707,6 +11750,7 @@
 	        mp.scores = { ...snapshot.scores };
 	        state.spiceScore = snapshot.scores[team] ?? 0;
 	        applyNetworkWormState(snapshot.worm);
+	        flight.applyState(snapshot.raptors);
 	        const self = snapshot.players?.find((p) => p.id === id);
 	        if (self && Number.isFinite(Number(self.spiceCarry))) {
 	          state.spiceCarry = THREE.MathUtils.clamp(Math.floor(Number(self.spiceCarry) || 0), 0, CONFIG.spiceMaxCarry);
@@ -11727,6 +11771,11 @@
 
       });
 
+      socket.on("raptorState", (list) => flight.applyState(list));
+      socket.on("raptorBoarded", ({ id }) => flight.boarded(id));
+      socket.on("raptorRejected", ({ reason }) => flight.rejected(reason));
+      socket.on("raptorExited", () => flight.exited());
+      socket.on("raptorExitRejected", () => flight.exitRejected());
       socket.on("positionCorrection", ({ x, y, z }) => {
         if (![x, y, z].every(Number.isFinite)) return;
         player.position.set(x, y, z);

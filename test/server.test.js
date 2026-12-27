@@ -37,7 +37,7 @@ function request(port,url) {
 
 test('public routes work; dotfiles, source, raw/encoded traversal and symlink escape do not', async t=>{
   const f=await fixture(t);
-  for(const url of ['/','/world.js','/fx.js','/rocks.js','/scenery.js','/climbing.js','/player-model.js','/admin.js','/mobile-controls.js','/vendor/socket.io.min.js']) assert.equal((await request(f.port,url)).status,200,url);
+  for(const url of ['/','/world.js','/fx.js','/rocks.js','/scenery.js','/climbing.js','/player-model.js','/admin.js','/flight.js','/assets/raptor-scout.js','/mobile-controls.js','/vendor/socket.io.min.js']) assert.equal((await request(f.port,url)).status,200,url);
   for(const url of ['/.git/HEAD','/.env','/server.js','/package.json','/review/server-checks.json','/missing.js','/../server.js','/%2e%2e/server.js','/assets/%2e%2e/server.js','/assets/..%5cserver.js']) {
     assert.equal((await request(f.port,url)).status,404,url);
   }
@@ -222,4 +222,39 @@ test('a player can mount the worm as it leaves a breach, steer it, and leap off'
   const corrections=[];a.s.on('positionCorrection',c=>corrections.push(c));pos={x:end.x,z:end.z};
   await step({x:end.x+10,z:end.z});await step({x:end.x+10,z:end.z});await delay(200);
   assert.deepEqual(corrections,[]);
+});
+
+test('a Raptor Scout is boarded and left through the server, and a pilot cannot fight', {timeout:20000}, async t=>{
+  const f=await fixture(t);const a=await f.connect(),b=await f.connect();
+  assert.equal(a.w.snapshot.raptors.length,2);
+  const pad=World.RAPTOR_PADS.find(p=>p.id===a.w.team);
+  const y=(x,z)=>World.groundHeight(terrain,x,z);
+  let pos={x:a.w.spawn.x,z:a.w.spawn.z};
+  const go=async(x,z,up=0,extra={})=>{
+    // Walk or fly there in steps the server's speed limit accepts.
+    for(;;){const d=Math.hypot(x-pos.x,z-pos.z),step=Math.min(d,3);
+      if(d>0.01)pos={x:pos.x+(x-pos.x)/d*step,z:pos.z+(z-pos.z)/d*step};
+      a.s.emit('move',{x:pos.x,z:pos.z,y:y(pos.x,pos.z)+up,rotY:0,equipped:'knife',...extra});await delay(140);if(d<=3)break;}
+  };
+  // Claiming a vehicle without boarding gives no height.
+  let corrected=event(a.s,'positionCorrection');
+  a.s.emit('move',{x:pos.x,z:pos.z,y:y(pos.x,pos.z)+260,rotY:0,equipped:'knife',vehicleMode:'jet'});await corrected;
+  await go(pad.x+3,pad.z);
+  const boarded=event(a.s,'raptorBoarded'),seen=event(b.s,'raptorState');
+  a.s.emit('boardRaptor',{id:pad.id});
+  assert.equal((await boarded).id,pad.id);
+  assert.equal((await seen).find(c=>c.id===pad.id).occupant,a.s.id);
+  const taken=event(b.s,'raptorRejected');b.s.emit('boardRaptor',{id:pad.id});assert.ok(['taken','far'].includes((await taken).reason));
+  // In the air: others see the craft, the pilot cannot step out or shoot.
+  const moved=new Promise(r=>b.s.on('playerMoved',d=>{if(d.id===a.s.id&&d.vehicleMode==='hover')r(d);}));
+  await go(pad.x+3,pad.z,25,{vehicleMode:'hover'});await go(pad.x+3,pad.z,50,{vehicleMode:'hover'});await go(pad.x+3,pad.z,75,{vehicleMode:'hover'});
+  assert.equal((await moved).vehicle,'raptor');
+  const refused=event(a.s,'raptorExitRejected');a.s.emit('exitRaptor');await refused;
+  let darts=0;b.s.on('dartFired',()=>{darts++;});
+  a.s.emit('equipWeapon',{weapon:'maula'});a.s.emit('weaponFired',{direction:{x:0,y:0,z:1}});await delay(300);
+  assert.equal(darts,0,'no shooting from the cockpit');
+  // Leaving the game mid-flight sends the craft home.
+  const home=new Promise(r=>b.s.on('raptorState',list=>{const c=list.find(c=>c.id===pad.id);if(!c.occupant)r(c);}));
+  a.s.disconnect();
+  const craft=await home;assert.deepEqual([craft.x,craft.z,craft.y],[pad.x,pad.z,null]);
 });

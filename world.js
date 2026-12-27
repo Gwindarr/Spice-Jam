@@ -14,6 +14,13 @@
     landmarkCount: 8,
     outpostCount: 34,
   };
+  // One Raptor Scout ornithopter waits on a pad beside each team's spawn point.
+  const RAPTOR_PADS = [
+    { id: "fremen", x: CONFIG.bases.fremen.x - 2, z: CONFIG.bases.fremen.z + 14, yaw: Math.PI },
+    { id: "harkonnen", x: CONFIG.bases.harkonnen.x + 2, z: CONFIG.bases.harkonnen.z - 14, yaw: 0 },
+  ];
+  // A piloted craft this far above the ground is out of the worm's reach.
+  const RAPTOR_AIRBORNE_HEIGHT = 8;
   const BASE = CONFIG.playerStart;
   const BASES = [CONFIG.bases.fremen, CONFIG.bases.harkonnen];
   function mulberry32(seed) {
@@ -214,5 +221,5 @@ function createRockPatches() {
     }
     return nodes;
   }
-  return {CONFIG, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
+  return {CONFIG, RAPTOR_PADS, RAPTOR_AIRBORNE_HEIGHT, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
 });

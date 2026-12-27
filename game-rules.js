@@ -7,6 +7,14 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 // Units above the dunes a player may be: in open desert, with a lift belt, and on or falling
 // from a rock formation (within CLIMB_REACH of a rock patch's edge).
 const CEILING_OPEN = 28, CEILING_BELT = 95, CEILING_ROCK = 240, CLIMB_REACH = 90;
+// Raptor Scout flight: the jet tops out near 50 units/s and the craft can clear the tallest rock.
+const FOOT_SPEED = 16.5 * 1.65, RAPTOR_SPEED = 60, CEILING_RAPTOR = 290;
+const RAPTOR_MODES = new Set(['landed', 'glide', 'hover', 'jet']);
+const nearRock = (terrain, at) => terrain.rockPatches.some(p => Math.hypot(at.x - p.x, at.z - p.z) < p.radius + CLIMB_REACH);
+// How far above the dunes a player on foot may be at this spot.
+function footCeiling(player, at, terrain) {
+  return nearRock(terrain, at) ? CEILING_ROCK : (player.team === 'harkonnen' ? CEILING_BELT : CEILING_OPEN);
+}
 
 function reset(player, now = Date.now()) {
   player.moveBudget = 3;
@@ -50,6 +58,7 @@ function noiseFloor(player, dt) {
     + ((player.spiceCarry || 0) > 0 ? 0.1 : 0)
     + (player.harvest ? 0.72 : 0)
     + (player.lifting ? 0.7 : 0)
+    + (player.flying ? 0.5 : 0) // beating wings carry through the sand
     + (player.shieldActive ? (sand ? 0.62 : 0.18) : 0)) * 0.9;
   const exposure = Math.min(1, Math.max(0, (noise - 0.28) / 0.72));
   const damp = (from, to, rate) => from + (to - from) * (1 - Math.exp(-rate * dt));
@@ -68,13 +77,16 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0) {
   const ground = World.groundHeight(terrain, data.x, data.z);
   // Height limit: players can climb tall rock formations, which the heightfield does not
   // include, and a lift belt carries Harkonnen through open air. Elsewhere stay near the dunes.
-  const nearRock = terrain.rockPatches.some(p => Math.hypot(data.x - p.x, data.z - p.z) < p.radius + CLIMB_REACH);
-  const ceiling = nearRock ? CEILING_ROCK : (player.team === 'harkonnen' ? CEILING_BELT : CEILING_OPEN);
+  const byRock = nearRock(terrain, data);
+  // Flight limits apply only while the server itself has the player aboard a Raptor Scout
+  // (player.vehicle is set by boarding, never by the move payload).
+  const flying = player.vehicle === 'raptor';
+  const ceiling = flying ? CEILING_RAPTOR : footCeiling(player, data, terrain);
   if (data.y < ground - 5 || data.y > ground + ceiling) return false;
   // High over open sand with no rock to stand on: only a lift belt does that, and it is loud.
-  player.lifting = player.team === 'harkonnen' && !nearRock && data.y > ground + 7;
+  player.lifting = !flying && player.team === 'harkonnen' && !byRock && data.y > ground + 7;
   const dt = Math.max(0, (now - player.lastMoveAt) / 1000);
-  const speed = 16.5 * 1.65 + pullSpeed;
+  const speed = (flying ? RAPTOR_SPEED : FOOT_SPEED) + pullSpeed;
   const available = Math.min(3 + speed * 0.35, player.moveBudget + dt * speed);
   const travelled = distance(player, data);
   player.lastMoveAt = now;
@@ -150,4 +162,4 @@ function hit(player, target, type, terrain, now = Date.now()) {
   return 90 * duration; // keep in step with lasgunDPS on the page
 }
 
-module.exports = { fallDamage, record, finite, WEAPONS, distance, reset, move, visible, fireDart, hit, shield, noiseFloor };
+module.exports = { footCeiling, RAPTOR_MODES, fallDamage, record, finite, WEAPONS, distance, reset, move, visible, fireDart, hit, shield, noiseFloor };

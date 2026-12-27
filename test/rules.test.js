@@ -138,3 +138,70 @@ test('a client reporting silence is still heard when harvesting, shielded or run
   const sheltered = player(); sheltered.surfaceType = 'rock'; sheltered.serverSign = 0.8;
   assert.ok(Rules.noiseFloor(sheltered, 1).sign < 0.8, 'rock bleeds sign');
 });
+
+test('flight limits need a server-side boarding; claiming a vehicle in the move does nothing', () => {
+  let open = null;
+  for (let x = -1900; x < 1900 && !open; x += 40) {
+    if (terrain.rockPatches.every(r => Math.hypot(x - r.x, 300 - r.z) > r.radius + 200)) open = { x, z: 300 };
+  }
+  const at = (extra, dx, up, payload = {}, now = 1100) => {
+    const p = { ...player('a', open.x, open.z), team: 'fremen', ...extra };
+    return Rules.move(p, { x: p.x + dx, z: p.z, y: World.groundHeight(terrain, p.x + dx, p.z) + up, rotY: 0, equipped: 'knife', ...payload }, terrain, now);
+  };
+  const spoof = { vehicle: 'raptor', vehicleMode: 'jet' };
+  assert.equal(at({}, 0, 60, spoof), false, 'on foot: no height from a claimed vehicle');
+  assert.equal(at({}, 10, 0, spoof), false, 'on foot: no speed from a claimed vehicle');
+  const aboard = { vehicle: 'raptor' };
+  assert.equal(at(aboard, 5.5, 60), true, 'aboard: faster and higher');
+  assert.equal(at(aboard, 0, 290), true);
+  assert.equal(at(aboard, 0, 291), false, 'aboard: still a ceiling');
+  assert.equal(at(aboard, 20, 0), false, 'aboard: still a speed limit');
+  assert.equal(at(aboard, 100, 0, {}, 2000), false, 'aboard: no teleporting');
+});
+
+test('craft: boarding rules, exit only where a player could stand, return to pad', () => {
+  const { createVehicles, RETURN_AFTER_MS } = require('../vehicles');
+  let clock = 1000; const sent = [];
+  const v = createVehicles({ terrain, broadcast: (name, data) => sent.push([name, data]), now: () => clock });
+  const pad = World.RAPTOR_PADS[0];
+  const pilot = { ...player('p', pad.x + 3, pad.z), team: 'fremen' };
+  const other = { ...player('q', pad.x - 3, pad.z), team: 'fremen' };
+  assert.equal(World.RAPTOR_PADS.length, 2);
+  assert.equal(v.board({ ...pilot, x: pad.x + 40 }, 'fremen'), 'far');
+  assert.equal(v.board({ ...pilot, spiceCarry: 2 }, 'fremen'), 'spice');
+  assert.equal(v.board({ ...pilot, health: 0 }, 'fremen'), 'dead');
+  assert.equal(v.board(pilot, 'fremen'), null);
+  assert.equal(pilot.vehicle, 'raptor');
+  assert.equal(v.board(other, 'fremen'), 'taken');
+  assert.equal(v.board(pilot, 'harkonnen'), 'dead', 'cannot board a second craft');
+
+  // Fly out over open sand, high up: no stepping out there.
+  let open = null;
+  for (let x = -1900; x < 1900 && !open; x += 40) {
+    if (terrain.rockPatches.every(r => Math.hypot(x - r.x, 300 - r.z) > r.radius + 200)) open = { x, z: 300 };
+  }
+  const ground = World.groundHeight(terrain, open.x, open.z);
+  Object.assign(pilot, { x: open.x, z: open.z, y: ground + 60 });
+  assert.equal(v.onMove(pilot, { vehicleMode: 'glide' }), true, 'airborne');
+  assert.equal(pilot.flying, true);
+  assert.ok(Rules.noiseFloor({ ...pilot, surfaceType: 'air' }, 0.05).noise > Rules.noiseFloor({ ...pilot, flying: false, surfaceType: 'air' }, 0.05).noise + 0.3, 'wings are loud');
+  assert.equal(v.exit(pilot), false, 'no exit in mid-air');
+  assert.equal(pilot.vehicle, 'raptor', 'a refused exit leaves the pilot aboard');
+  Object.assign(pilot, { y: ground });
+  assert.equal(v.onMove(pilot, { vehicleMode: 'landed' }), false);
+  assert.equal(v.exit(pilot), true);
+  assert.equal(pilot.vehicle, null);
+  const parked = v.state().find(c => c.id === 'fremen');
+  assert.deepEqual([parked.x, parked.z, parked.occupant], [open.x, open.z, null], 'craft stays where it landed');
+
+  clock += RETURN_AFTER_MS + 1;
+  assert.equal(v.tick(), true);
+  const home = v.state().find(c => c.id === 'fremen');
+  assert.deepEqual([home.x, home.z, home.y], [pad.x, pad.z, null], 'abandoned craft returns to its pad');
+
+  assert.equal(v.board({ ...other, id: 'q' }, 'fremen'), null);
+  const q = { ...other, id: 'q', vehicle: 'raptor' };
+  Object.assign(q, { x: open.x, z: open.z });
+  v.release(q, { home: true });
+  assert.equal(v.state().find(c => c.id === 'fremen').x, pad.x, 'a dead pilot\'s craft goes home');
+});

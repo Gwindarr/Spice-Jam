@@ -3,6 +3,7 @@ const { Server } = require("socket.io");
 const World = require("./world");
 const Rules = require("./game-rules");
 const staticFiles = require("./static-files");
+const { createVehicles } = require("./vehicles");
 
 const PORT = process.env.PORT || 3001;
 const HOST = process.env.HOST || "127.0.0.1";
@@ -287,6 +288,7 @@ function getWorldSnapshot() {
     spiceDrops: [...spiceDrops.values()],
     scores,
     seed: MAP_SEED,
+    raptors: vehicles.state(),
     worm: {
       position: { ...worm.position },
       velocity: { ...worm.velocity },
@@ -367,6 +369,8 @@ function publicPlayer(player) {
 function movedPayload(player) {
   return {
     id: player.id,
+    vehicle: player.vehicle || null,
+    vehicleMode: player.vehicle ? (player.vehicleMode || "landed") : null,
     x: player.x,
     y: player.y,
     z: player.z,
@@ -922,6 +926,7 @@ function sampleStrongestWormHotspot() {
 function killPlayerByWorm(target) {
   if (!target || target.health <= 0 || isSpawnProtected(target)) return;
 	  target.health = 0;
+	  vehicles.release(target, { home: true });
 	  dropPlayerCarriedSpice(target);
 	  clearPlayerTransientState(target, { clearCarry: true });
 	  emitPlayerCarry(target);
@@ -1246,6 +1251,7 @@ setInterval(() => {
     p.health = Math.max(0, p.health - dmg);
     io.emit("playerDamaged", { id: p.id, health: p.health, attackerId: p.poisonAttackerId });
 	    if (p.health <= 0) {
+	      vehicles.release(p, { home: true });
 			      dropPlayerCarriedSpice(p);
 	      clearPlayerTransientState(p, { clearCarry: true });
 	      emitPlayerCarry(p);
@@ -1266,6 +1272,10 @@ const io = new Server(httpServer, {
   // Prefer WebSocket, fall back to polling
   transports: ["websocket", "polling"],
 });
+
+// Raptor Scout ornithopters (vehicles.js): one per base pad.
+const vehicles = createVehicles({ terrain, broadcast: (event, data) => io.emit(event, data) });
+setInterval(() => vehicles.tick(), 5000).unref();
 
 io.on("connection", (socket) => {
   const clientSeed = parseMapSeed(socket.handshake.auth?.seed);
@@ -1328,11 +1338,11 @@ io.on("connection", (socket) => {
   if (saved) player.darts = saved.darts;
   players.set(socket.id, player);
   // Drop malformed and excessive events before any handler dereferences input.
-  const objectEvents = new Set(["move", "wormSteer", "noiseHotspot", "holtzmanDetonation", "harvestNode", "beginHarvest", "hitPlayer", "weaponFired", "equipWeapon"]);
+  const objectEvents = new Set(["move", "wormSteer", "noiseHotspot", "holtzmanDetonation", "harvestNode", "beginHarvest", "hitPlayer", "weaponFired", "equipWeapon", "boardRaptor"]);
   const limits = new Map();
   socket.use(([event, data], next) => {
     if (objectEvents.has(event) && !Rules.record(data)) return;
-    if (![...objectEvents, "spiceDeposited", "pickupSpiceDrop", "cancelHarvest", "wormMount", "wormDismount"].includes(event)) return;
+    if (![...objectEvents, "spiceDeposited", "pickupSpiceDrop", "cancelHarvest", "wormMount", "wormDismount", "exitRaptor"].includes(event)) return;
     const now = Date.now();
     let limit = limits.get(event);
     if (!limit || now - limit.at >= 1000) { limit = { at: now, count: 0 }; limits.set(event, limit); }
@@ -1354,13 +1364,23 @@ io.on("connection", (socket) => {
   socket.on("equipWeapon", ({ weapon }) => {
     if (player.health > 0 && Rules.WEAPONS.has(weapon)) player.equipped = weapon;
   });
+  // ── Raptor Scout: boarding and leaving are decided here, the page only asks ──
+  socket.on("boardRaptor", ({ id }) => {
+    const refused = worm.riderId === socket.id ? "dead" : vehicles.board(player, id);
+    if (refused) socket.emit("raptorRejected", { reason: refused });
+    else socket.emit("raptorBoarded", { id });
+  });
+  socket.on("exitRaptor", () => {
+    socket.emit(vehicles.exit(player) ? "raptorExited" : "raptorExitRejected");
+  });
   socket.on("weaponFired", (data) => {
+    if (player.vehicle) return; // both hands are on the controls
     if (!Rules.fireDart(player, data)) return;
     socket.broadcast.emit("dartFired", { id: socket.id, x: player.x, y: player.y, z: player.z, direction: { x: player.shot.direction.x, y: player.shot.direction.y, z: player.shot.direction.z } });
   });
   socket.on("beginHarvest", ({ id }) => {
     const node = Number.isInteger(id) ? spiceNodes[id] : null;
-    if (player.health <= 0 || !node?.active || Rules.distance(player, node) > 9) return;
+    if (player.health <= 0 || player.vehicle || !node?.active || Rules.distance(player, node) > 9) return;
     if (player.harvest?.id === id) return;
     player.harvest = { id, x: player.x, z: player.z, at: Date.now() };
   });
@@ -1400,6 +1420,7 @@ io.on("connection", (socket) => {
     target.lastDamagedAt = Date.now();
     io.emit("playerDamaged", { id: targetId, health: target.health, attackerId });
 	    if (target.health <= 0) {
+	      vehicles.release(target, { home: true });
 			      dropPlayerCarriedSpice(target);
 	      clearPlayerTransientState(target, { clearCarry: true });
 	      emitPlayerCarry(target);
@@ -1440,8 +1461,8 @@ io.on("connection", (socket) => {
 	    p.z = z;
 	    p.rotY = data.rotY;
 	    p.equipped = data.equipped;
-    p.surfaceType = surfaceAt(x, z);
-    p.shieldActive = Rules.shield(p, Boolean(data.shieldActive));
+    p.surfaceType = vehicles.onMove(p, data) ? "air" : surfaceAt(x, z);
+    p.shieldActive = Rules.shield(p, Boolean(data.shieldActive) && !p.vehicle);
     p.harvestActive = Boolean(p.harvest);
     p.climbing = Boolean(data.climbing);
     p.holstered = Boolean(data.holstered);
@@ -1677,7 +1698,7 @@ io.on("connection", (socket) => {
   // ── Spice drop pickup ──
   socket.on("pickupSpiceDrop", (dropId) => {
 	    const p = players.get(socket.id);
-	    if (!p || p.health <= 0) return;
+	    if (!p || p.health <= 0 || p.vehicle) return;
 	    const drop = spiceDrops.get(dropId);
 	    if (!drop || Rules.distance(p, drop) > 5) return;
 	    const take = Math.min(drop.amount, SPICE_MAX_CARRY - getPlayerSpiceCarry(p));
@@ -1702,6 +1723,7 @@ io.on("connection", (socket) => {
   function handleHit({ targetId, attackType }) {
     const attacker = players.get(socket.id);
     const target = players.get(targetId);
+    if (attacker?.vehicle) return;
     const damage = Rules.hit(attacker, target, attackType, terrain);
     if (!damage) return;
     if (attackType === "lasgun" && target.shieldActive) {
@@ -1723,6 +1745,7 @@ io.on("connection", (socket) => {
     const sessionTokenOnDisconnect = socketSessionTokens.get(socket.id);
     socketSessionTokens.delete(socket.id);
     const leftPlayer = players.get(socket.id);
+    vehicles.release(leftPlayer, { home: true });
     if (sessionTokenOnDisconnect) {
       const sessionState = playerSessions.get(sessionTokenOnDisconnect);
       if (sessionState && sessionState.socketId === socket.id) {
