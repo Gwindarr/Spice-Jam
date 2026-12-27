@@ -339,7 +339,7 @@ function setPlayerCapsule(out = tempPlayerCapsule) {
   return out;
 }
 
-export function intersectWorldCapsule(capsule, out = tempCapsuleHit) {
+export function intersectWorldCapsule(capsule, out = tempCapsuleHit, margin = 0) {
   if (!worldCollisionMesh?.geometry?.boundsTree) return null;
 
   out.depth = 0;
@@ -352,8 +352,8 @@ export function intersectWorldCapsule(capsule, out = tempCapsuleHit) {
   tempCollisionBox.makeEmpty();
   tempCollisionBox.expandByPoint(tempCollisionSegment.start);
   tempCollisionBox.expandByPoint(tempCollisionSegment.end);
-  tempCollisionBox.min.addScalar(-capsule.radius);
-  tempCollisionBox.max.addScalar(capsule.radius);
+  tempCollisionBox.min.addScalar(-capsule.radius - margin);
+  tempCollisionBox.max.addScalar(capsule.radius + margin);
 
   tempCollisionNormalMatrix.getNormalMatrix(worldCollisionMesh.matrixWorld);
   let foundHit = false;
@@ -366,7 +366,7 @@ export function intersectWorldCapsule(capsule, out = tempCapsuleHit) {
         tempCollisionTrianglePoint,
         tempCollisionCapsulePoint
       );
-      if (distance >= capsule.radius) return false;
+      if (distance >= capsule.radius + margin) return false;
 
       tempCollisionLocalNormal.subVectors(tempCollisionCapsulePoint, tempCollisionTrianglePoint);
       if (tempCollisionLocalNormal.lengthSq() <= 1e-10) {
@@ -393,14 +393,8 @@ export function intersectWorldCapsule(capsule, out = tempCapsuleHit) {
       }
 
       const depth = capsule.radius - distance;
-      const horizontalPush = Math.hypot(tempCollisionWorldNormal.x, tempCollisionWorldNormal.z);
-      if (tempCollisionWorldNormal.y > 0.6 && horizontalPush < 0.35) {
-        const isShallowFloorContact = depth <= (CONFIG.playerGroundSnapEpsilon + 0.05);
-        const isStableState = player.userData.grounded || player.userData.velocity.y > -0.04;
-        if (isShallowFloorContact && isStableState) {
-          return false;
-        }
-      }
+      // Only the rounded foot can rest on a contact within the extra margin.
+      if (depth <= 1e-4 && tempCollisionWorldNormal.y < 0.6) return false;
 
       if (!foundHit || depth > out.depth) {
         out.depth = depth;
@@ -414,22 +408,29 @@ export function intersectWorldCapsule(capsule, out = tempCapsuleHit) {
   return foundHit ? out : null;
 }
 
-export function resolveRockCollisions(delta, velocity) {
+export function resolveRockCollisions(delta, velocity, onFoot = false) {
   player.userData.collisionNormal.set(0, 0, 0);
-  if (!worldCollisionMesh?.geometry?.boundsTree) return null;
-
   const playerCapsule = setPlayerCapsule(tempPlayerCapsule);
-  const firstHit = intersectWorldCapsule(playerCapsule, tempCapsuleHit);
-  if (!firstHit) return null;
-
+  // A narrow tip can support the capsule even when the ray down its centre
+  // misses, or hits one of the steep faces either side of the tip.
+  const canStand = onFoot && velocity.y <= 0;
+  let supported = false;
   tempCollisionAccumulatedNormal.set(0, 0, 0);
-  let collided = false;
 
   for (let iteration = 0; iteration < 5; iteration += 1) {
-    const hit = iteration === 0
-      ? firstHit
-      : intersectWorldCapsule(playerCapsule, tempCapsuleHit);
+    const hit = intersectWorldCapsule(playerCapsule, tempCapsuleHit, canStand ? 0.025 : 0);
     if (!hit) break;
+    if (canStand && hit.normal.y >= 0.6) {
+      supported = true;
+      if (hit.depth <= 1e-4) break;
+      // Step up along the vertical axis. Projecting a landing onto the
+      // tangent launches the player sideways off a pointed foothold.
+      const lift = (hit.depth + 1e-3) / hit.normal.y;
+      player.position.y += lift;
+      playerCapsule.start.y += lift;
+      playerCapsule.end.y += lift;
+      continue;
+    }
     if (hit.depth <= 1e-4) break;
 
     const pushDepth = hit.depth + 1e-3;
@@ -437,18 +438,13 @@ export function resolveRockCollisions(delta, velocity) {
     playerCapsule.start.addScaledVector(hit.normal, pushDepth);
     playerCapsule.end.addScaledVector(hit.normal, pushDepth);
     tempCollisionAccumulatedNormal.add(hit.normal);
-    collided = true;
 
     const intoSurface = velocity.dot(hit.normal);
     if (intoSurface < 0) {
       velocity.addScaledVector(hit.normal, -intoSurface);
     }
-    if (hit.normal.y > 0.45 && velocity.y < 0) {
-      velocity.y = 0;
-    }
   }
 
-  if (!collided || tempCollisionAccumulatedNormal.lengthSq() <= 1e-6) return null;
   player.userData.collisionNormal.copy(tempCollisionAccumulatedNormal).normalize();
-  return player.userData.collisionNormal;
+  return supported ? player.position.y : -Infinity;
 }

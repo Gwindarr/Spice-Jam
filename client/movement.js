@@ -50,8 +50,10 @@ export function updateMovement(delta) {
   // Tick jump buffer down
   player.userData.jumpBuffer = Math.max(0, player.userData.jumpBuffer - delta);
 
-  const canJump = player.userData.coyoteTimer > 0;
-  if (player.userData.jumpBuffer > 0 && canJump && !crouchActive && !state.paused && controls.isLocked) {
+  const onWall = climbing.state.mode === "hands" || climbing.state.mode === "mantle";
+  const groundJump = !onWall && player.userData.coyoteTimer > 0 && player.userData.jumpBuffer > 0
+    && !crouchActive && !state.paused && controls.isLocked;
+  if (groundJump) {
     emitNoiseImpulse(
       state.surfaceType === "rock"
         ? CONFIG.noiseJumpImpulseRock
@@ -79,6 +81,7 @@ export function updateMovement(delta) {
   const climb = climbState = climbing.step(delta, {
     style: getClimbStyle(),
     held: keyState.Space,
+    groundJump,
     jumpPressed: player.userData.jumpBuffer > 0,
     climb: (keyState.KeyW ? 1 : 0) - (keyState.KeyS ? 1 : 0) + (IS_MOBILE && mobileInput.active ? mobileInput.moveY : 0),
     grounded: player.userData.grounded,
@@ -88,8 +91,12 @@ export function updateMovement(delta) {
     cameraYaw: camera.rotation.y,
     velocity,
   });
-  if (climb.active) player.userData.grounded = false;
-  if (climb.leapt) player.userData.jumpBuffer = 0;
+  if (climb.active || climb.leapt) player.userData.grounded = false;
+  if (climb.steer || climb.leapt) {
+    player.userData.jumpBuffer = 0;
+    player.userData.coyoteTimer = 0;
+  }
+  if (climb.leapt) emitNoiseImpulse(CONFIG.noiseJumpImpulseRock);
   if (climb.noise > 0) emitNoiseImpulse(climb.noise);
 
   if (!player.userData.grounded && !climb.active) {
@@ -136,7 +143,7 @@ export function updateMovement(delta) {
       targetVelocityX = tempInput.x * CONFIG.playerSpeed * stanceMultiplier * slopeSpeedMult;
       targetVelocityZ = tempInput.z * CONFIG.playerSpeed * stanceMultiplier * slopeSpeedMult;
 
-      const targetYaw = state.knifeTimer > 0 ? player.rotation.y : Math.atan2(tempInput.x, tempInput.z);
+      const targetYaw = state.knifeTimer > 0 || climb.steer ? player.rotation.y : Math.atan2(tempInput.x, tempInput.z);
       const yawDiff = ((targetYaw - player.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
       player.rotation.y += yawDiff * (1 - Math.exp(-CONFIG.playerTurnSpeed * delta));
     }
@@ -145,6 +152,15 @@ export function updateMovement(delta) {
   const horizontalResponse = hasMovementInput
     ? CONFIG.playerAcceleration * (player.userData.grounded ? 1 : CONFIG.playerAirControl)
     : CONFIG.playerDrag;
+
+  // Give simultaneous direction + jump a takeoff step even on a foothold
+  // too short for a run-up. Preserve a faster running start.
+  const stepSpeed = CONFIG.playerSpeed * 0.6;
+  if (groundJump && state.surfaceType === "rock" && hasMovementInput && Math.hypot(velocity.x, velocity.z) < stepSpeed) {
+    const launchSpeed = Math.min(stepSpeed, Math.hypot(targetVelocityX, targetVelocityZ));
+    velocity.x = tempInput.x * launchSpeed;
+    velocity.z = tempInput.z * launchSpeed;
+  }
 
   // In the air, cap the target horizontal speed to whatever you launched with.
   // This lets you steer slightly mid-jump but prevents direction-flicks from
@@ -169,7 +185,8 @@ export function updateMovement(delta) {
     player.rotation.y += faceDiff * (1 - Math.exp(-10 * delta));
   }
   // A leap off the rock keeps its speed; without this, air drag stops it within a body length.
-  const steerResponse = climb.steer ? 14 : (climb.glide ? (hasMovementInput ? 1.5 : 0) : horizontalResponse);
+  const leapResponse = hasMovementInput && !climb.pushing ? 1.5 : 0;
+  const steerResponse = climb.steer ? 14 : (climb.glide ? leapResponse : horizontalResponse);
   velocity.x = THREE.MathUtils.damp(velocity.x, targetVelocityX, steerResponse, delta);
   velocity.z = THREE.MathUtils.damp(velocity.z, targetVelocityZ, steerResponse, delta);
 
@@ -182,7 +199,7 @@ export function updateMovement(delta) {
 
   // Rock collision cancels downward speed, so note it first for landing noise and fall damage.
   const fallSpeed = Math.max(0, -velocity.y);
-  resolveRockCollisions(delta, velocity);
+  const supportY = resolveRockCollisions(delta, velocity, true);
   resolveDummyCollision(velocity);
 
   const impactSpeed = Math.max(fallSpeed, -velocity.y);
@@ -218,6 +235,14 @@ export function updateMovement(delta) {
 
   state.surfaceType = getPlayerSurfaceType(player.position.y, velocity.y);
   if (climb.steer) state.surfaceType = "rock"; // hanging on a rock face counts as rock
+
+  // The centre ray may have snapped to a lower surface between two tips.
+  if (supportY >= player.position.y && velocity.y <= 0) {
+    player.position.y = supportY;
+    velocity.y = 0;
+    player.userData.grounded = true;
+    state.surfaceType = "rock";
+  }
 
   if (!wasGrounded && player.userData.grounded && impactSpeed > 1.0) {
     const landingSurface = state.surfaceType;

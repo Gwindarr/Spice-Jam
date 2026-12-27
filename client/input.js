@@ -64,6 +64,7 @@ function applyMobileLookDelta(dx, dy) {
   const yawSensitivity = 0.0042;
   const pitchSensitivity = 0.0035;
   mobileInput.lookYaw -= dx * yawSensitivity;
+  const previousPitch = mobileInput.lookPitch;
   mobileInput.lookPitch = THREE.MathUtils.clamp(
     mobileInput.lookPitch - (dy * pitchSensitivity),
     -1.18,
@@ -71,7 +72,9 @@ function applyMobileLookDelta(dx, dy) {
   );
   camera.rotation.order = "YXZ";
   camera.rotation.y = mobileInput.lookYaw;
-  camera.rotation.x = mobileInput.lookPitch;
+  // Apply touch as a delta, just like mouse look, to preserve the current
+  // climbing/ledge adjustment until the camera eases it out.
+  camera.rotation.x += mobileInput.lookPitch - previousPitch;
 }
 
 function setJumpHeld(held) {
