@@ -403,6 +403,33 @@
       opacity: 1;
     }
 
+    #raptorPrompt {
+      position: fixed;
+      left: 50%;
+      bottom: 164px;
+      transform: translateX(-50%);
+      z-index: 22;
+      padding: 9px 18px;
+      border-radius: 999px;
+      background: rgba(10, 6, 0, 0.78);
+      border: 1px solid rgba(255, 205, 120, 0.48);
+      color: #ffe1a6;
+      font-size: 13px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 120ms linear;
+      white-space: nowrap;
+      max-width: 94vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #raptorPrompt.show {
+      opacity: 1;
+    }
+
     #killFeed {
       position: fixed;
       top: 16px;
@@ -781,6 +808,7 @@
   <div id="damageNumbers"></div>
   <div id="killFeed" aria-live="polite"></div>
   <div id="portalPrompt">Press E to Enter Portal</div>
+  <div id="raptorPrompt">Press E to board Raptor Scout</div>
 
   <div id="resumeHint">CLICK TO RESUME</div>
 
@@ -857,6 +885,7 @@
     import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
     import { Capsule } from "three/addons/math/Capsule.js";
     import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+    import { createRaptorScout } from "./assets/raptor-scout.js";
     import {
       MeshBVH,
       StaticGeometryGenerator,
@@ -1197,6 +1226,7 @@
       killFeed: document.getElementById("killFeed"),
       hudPlayerCount: document.getElementById("hudPlayerCount"),
       portalPrompt: document.getElementById("portalPrompt"),
+      raptorPrompt: document.getElementById("raptorPrompt"),
       hudDay: document.getElementById("hudDay"),
       hudPhase: document.getElementById("hudPhase"),
       hudSpeed: document.getElementById("hudSpeed"),
@@ -1689,6 +1719,47 @@
       scene.add(sign);
       return sign;
     }
+
+    // Must be declared before startup: respawnAtBase() and animate() read "raptor".
+    // ── Raptor Scout ornithopter ─────────────────────────────────────────────
+    // One shared scout parked on the starting rock plateau. Walk up and press E to board,
+    // fly with WASD + mouse, Space/Ctrl to climb/descend, Shift for jet boost, E to exit once landed.
+    const RAPTOR_SKID_OFFSET = 1.58; // group origin sits this far above the skid bottoms
+    const RAPTOR_BOARD_RANGE = 9;
+    const raptorScout = createRaptorScout(THREE, { mode: "landed", shadows: CONFIG.shadowEnabled });
+    // Slightly brighter albedo so the hull reads cleanly under Spice Jam's lighting.
+    raptorScout.group.traverse((obj) => {
+      if (obj.isMesh && obj.material?.isMeshStandardMaterial && obj.material.vertexColors) {
+        obj.material.color.setScalar(1.22);
+        obj.material.roughness = Math.max(0.3, obj.material.roughness - 0.06);
+      }
+    });
+    scene.add(raptorScout.group);
+    const raptor = {
+      x: GameWorld.RAPTOR_PARK.x,
+      z: GameWorld.RAPTOR_PARK.z,
+      yaw: Math.PI, // nose (+Z) points back toward the spawn point
+      occupant: null, // null, "local", or a remote socket id
+      piloting: false,
+      mode: "landed",
+      speed: 0,
+      vy: 0,
+      bank: 0,
+      pitch: 0,
+      eWasDown: false,
+      exitLock: 0,
+      remoteMode: "landed",
+    };
+
+    function raptorGroundAt(x, z) {
+      return samplePlayerGroundHeight(x, z, Infinity, 0);
+    }
+
+    function placeRaptorParked() {
+      raptorScout.group.position.set(raptor.x, raptorGroundAt(raptor.x, raptor.z) + RAPTOR_SKID_OFFSET, raptor.z);
+      raptorScout.group.rotation.y = raptor.yaw;
+    }
+    placeRaptorParked();
 
     const mesaWeaponSign = createMesaWeaponSign();
     const holtzmanWarningSign = createHoltzmanWarningSign();
@@ -5642,7 +5713,7 @@
 
       const canHarvest = Boolean(nearbyHarvestNode) && state.spiceCarry < CONFIG.spiceMaxCarry;
 
-      const harvestHeld = keyState.KeyE && !state.paused && controls.isLocked && state.wormPhase === "idle";
+      const harvestHeld = keyState.KeyE && !state.paused && controls.isLocked && state.wormPhase === "idle" && !raptor.piloting;
       if (state.harvestNode) {
         const activeNode = state.harvestNode.active ? state.harvestNode : null;
         if (!activeNode) {
@@ -11063,6 +11134,10 @@
     }
 
     function updateMovement(delta) {
+      if (raptor.piloting) {
+        updateRaptorFlight(delta);
+        return;
+      }
       const velocity = player.userData.velocity;
       const shiftActive = keyState.Shift || keyState.ShiftLeft || keyState.ShiftRight;
       const controlActive = keyState.Control || keyState.ControlLeft || keyState.ControlRight;
@@ -11336,6 +11411,10 @@
     }
 
     function updateCameraRig(delta) {
+      if (raptor.piloting && state.wormPhase !== "devour" && state.wormPhase !== "recover") {
+        updateRaptorCamera(delta);
+        return;
+      }
       if (state.wormPhase === "devour" || state.wormPhase === "recover") {
         updateDevourCamera(delta);
         return;
@@ -11618,7 +11697,7 @@
 	      ui.hudPhase.textContent = `Phase: ${state.cyclePhaseName}`;
 	      ui.hudSpeed.textContent = `Spd ${horizontalSpeed.toFixed(1)} ${moveMode}`;
 	      ui.hudPos.textContent = `Pos: (${player.position.x.toFixed(1)}, ${player.position.z.toFixed(1)})`;
-	      ui.hudSurface.textContent = `Surf ${state.surfaceType === "rock" ? "Rock" : "Sand"}`;
+	      ui.hudSurface.textContent = `Surf ${state.surfaceType === "rock" ? "Rock" : state.surfaceType === "air" ? "Air" : "Sand"}`;
 	      ui.hudCargo.textContent = `Spice ${state.spiceCarry}/${CONFIG.spiceMaxCarry}`;
 	      ui.hudScore.textContent = getScoreLabel();
 	      const activePlume = spiceObjective.nodes.find(n => n.type === "plume" && n.active);
@@ -11742,6 +11821,304 @@
       ui.deathFlash.style.opacity = "0";
     }
 
+
+    function raptorDistanceToPlayer() {
+      return Math.hypot(player.position.x - raptorScout.group.position.x, player.position.z - raptorScout.group.position.z);
+    }
+
+    function raptorCanBoard() {
+      return !raptor.piloting && !raptor.occupant && raptorDistanceToPlayer() <= RAPTOR_BOARD_RANGE
+        && Math.abs(player.position.y - (raptorScout.group.position.y - RAPTOR_SKID_OFFSET)) < 4
+        && state.wormPhase !== "devour" && state.wormPhase !== "recover"
+        && !state.pvpDead && state.holtzmanDeathTimer <= 0;
+    }
+
+    function boardRaptor() {
+      raptor.piloting = true;
+      raptor.occupant = "local";
+      raptor.mode = "landed";
+      raptor.speed = 0;
+      raptor.vy = 0;
+      raptor.bank = 0;
+      raptor.pitch = 0;
+      raptor.yaw = raptorScout.group.rotation.y;
+      cancelHarvest();
+      player.visible = false;
+      player.userData.velocity.set(0, 0, 0);
+      player.position.set(raptor.x, raptorGroundAt(raptor.x, raptor.z), raptor.z);
+      player.rotation.y = raptor.yaw;
+      // Face the chase camera along the nose.
+      camera.rotation.set(-0.12, raptor.yaw + Math.PI, 0);
+      syncMobileLookFromCamera();
+      if (mp.connected) {
+        raptor.pendingBoard = true;
+        mp.emit("boardRaptor");
+      }
+    }
+
+    function exitRaptor(force = false) {
+      if (!raptor.piloting) return;
+      const ground = raptorGroundAt(player.position.x, player.position.z);
+      if (!force && (raptor.mode !== "landed" || player.position.y > ground + 1.5)) return false;
+      raptor.piloting = false;
+      raptor.occupant = null;
+      raptor.x = player.position.x;
+      raptor.z = player.position.z;
+      raptor.mode = "landed";
+      raptor.speed = 0;
+      raptor.vy = 0;
+      player.visible = true;
+      // Step out beside the left skid, or wherever nearby is standable.
+      const side = raptor.yaw + Math.PI / 2;
+      let exitX = raptor.x + Math.sin(side) * 4.2;
+      let exitZ = raptor.z + Math.cos(side) * 4.2;
+      if (raptorGroundAt(exitX, exitZ) > ground + 2.5) {
+        exitX = raptor.x - Math.sin(side) * 4.2;
+        exitZ = raptor.z - Math.cos(side) * 4.2;
+      }
+      player.position.set(exitX, raptorGroundAt(exitX, exitZ) + CONFIG.playerStandHeight, exitZ);
+      player.userData.velocity.set(0, 0, 0);
+      player.userData.grounded = true;
+      player.userData.jumpBuffer = 0;
+      player.rotation.y = raptor.yaw;
+      placeRaptorParked();
+      if (mp.connected) mp.emit("exitRaptor");
+      return true;
+    }
+
+    function updateRaptorFlight(delta) {
+      const velocity = player.userData.velocity;
+      const dead = state.wormPhase === "devour" || state.wormPhase === "recover" || state.holtzmanDeathTimer > 0 || state.pvpDead;
+      if (dead) {
+        exitRaptor(true);
+        return;
+      }
+      const active = controls.isLocked && !state.paused;
+      const shiftActive = keyState.Shift || keyState.ShiftLeft || keyState.ShiftRight;
+      const descendActive = keyState.Control || keyState.ControlLeft || keyState.ControlRight || keyState.KeyC;
+      player.userData.jumpBuffer = 0;
+
+      // Heading follows the camera yaw; A/D add a little extra yaw.
+      camera.getWorldDirection(tempForward);
+      tempForward.y = 0;
+      if (tempForward.lengthSq() < 0.0001) tempForward.set(0, 0, -1);
+      tempForward.normalize();
+      let targetYaw = Math.atan2(tempForward.x, tempForward.z);
+      const prevYaw = raptor.yaw;
+      const yawDiff = ((targetYaw - raptor.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      const grounded = raptor.mode === "landed";
+      if (active && !grounded) {
+        raptor.yaw += yawDiff * (1 - Math.exp(-3.2 * delta));
+        if (keyState.KeyA) raptor.yaw += 0.9 * delta;
+        if (keyState.KeyD) raptor.yaw -= 0.9 * delta;
+      } else if (active && grounded && (keyState.KeyA || keyState.KeyD)) {
+        raptor.yaw += ((keyState.KeyA ? 1 : 0) - (keyState.KeyD ? 1 : 0)) * 0.8 * delta;
+      }
+      const yawRate = (((raptor.yaw - prevYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) / Math.max(delta, 1e-4);
+
+      const jet = active && !grounded && shiftActive;
+      const forward = active && keyState.KeyW;
+      const braking = active && keyState.KeyS;
+      let targetSpeed = 0;
+      if (!grounded) {
+        if (jet) targetSpeed = forward || !braking ? 50 : 30;
+        else if (forward) targetSpeed = 24;
+        else if (braking) targetSpeed = -5;
+        else targetSpeed = 0; // hover
+      } else if (forward) {
+        targetSpeed = 0; // taxiing is not supported; W lifts off instead
+      }
+      const accel = jet ? 1.4 : 1.8;
+      raptor.speed = THREE.MathUtils.damp(raptor.speed, targetSpeed, braking ? 2.6 : accel, delta);
+
+      // Vertical control
+      const feetGround = raptorGroundAt(player.position.x, player.position.z);
+      let altitude = player.position.y - feetGround;
+      let climb = 0;
+      if (active && keyState.Space) climb += 1;
+      if (active && descendActive) climb -= 1;
+      if (grounded) {
+        if (active && (keyState.Space || keyState.KeyW)) {
+          raptor.mode = "hover";
+          raptor.vy = 5;
+        } else {
+          raptor.vy = 0;
+          player.position.y = feetGround;
+        }
+      }
+      if (raptor.mode !== "landed") {
+        const targetVy = climb > 0 ? 11 : climb < 0 ? -9 : (altitude < 6 && raptor.speed < 3 ? 0 : -0.6);
+        raptor.vy = THREE.MathUtils.damp(raptor.vy, targetVy, 2.4, delta);
+        // Gentle lift while cruising so the craft doesn't sink into dunes.
+        if (climb === 0 && raptor.speed > 6 && altitude < 8) raptor.vy = Math.max(raptor.vy, 1.5);
+      }
+
+      const nx = player.position.x + Math.sin(raptor.yaw) * raptor.speed * delta;
+      const nz = player.position.z + Math.cos(raptor.yaw) * raptor.speed * delta;
+      const halfWorld = (CONFIG.worldSize * 0.5) - 8;
+      const cx = THREE.MathUtils.clamp(nx, -halfWorld, halfWorld);
+      const cz = THREE.MathUtils.clamp(nz, -halfWorld, halfWorld);
+      // Don't fly through rock faces: block moves that would put terrain above the skids.
+      const nextGround = raptorGroundAt(cx, cz);
+      if (raptor.mode === "landed" || nextGround <= player.position.y + 1.2) {
+        player.position.x = cx;
+        player.position.z = cz;
+      } else {
+        raptor.speed *= 0.5;
+        raptor.vy = Math.max(raptor.vy, 4);
+      }
+      if (raptor.mode !== "landed") {
+        player.position.y += raptor.vy * delta;
+        const groundNow = raptorGroundAt(player.position.x, player.position.z);
+        const ceiling = groundNow + 120;
+        if (player.position.y > ceiling) {
+          player.position.y = ceiling;
+          raptor.vy = Math.min(raptor.vy, 0);
+        }
+        if (nextGround > player.position.y && nextGround - player.position.y < 6) {
+          player.position.y = Math.max(player.position.y, Math.min(nextGround, player.position.y + 12 * delta));
+        }
+        altitude = player.position.y - groundNow;
+        if (altitude <= 0.05 && raptor.vy <= 0.5 && climb <= 0) {
+          player.position.y = groundNow;
+          raptor.vy = 0;
+          if (Math.abs(raptor.speed) < 7) {
+            raptor.mode = "landed";
+            raptor.speed = 0;
+          } else {
+            // Touching down fast: skid along and bleed speed.
+            raptor.speed = THREE.MathUtils.damp(raptor.speed, 0, 1.6, delta);
+            raptor.mode = "glide";
+          }
+        } else if (altitude < 0) {
+          player.position.y = groundNow;
+        }
+      }
+      velocity.set(Math.sin(raptor.yaw) * raptor.speed, raptor.vy, Math.cos(raptor.yaw) * raptor.speed);
+      player.userData.grounded = raptor.mode === "landed";
+      player.rotation.y = raptor.yaw;
+
+      const groundAfter = raptorGroundAt(player.position.x, player.position.z);
+      altitude = Math.max(0, player.position.y - groundAfter);
+      if (raptor.mode !== "landed") {
+        raptor.mode = jet ? "jet" : (Math.abs(raptor.speed) < 5 ? "hover" : "glide");
+      }
+      const targetBank = THREE.MathUtils.clamp(yawRate * 0.22, -0.55, 0.55) * (raptor.mode === "landed" ? 0 : 1);
+      raptor.bank = THREE.MathUtils.damp(raptor.bank, targetBank, 4, delta);
+      const targetPitch = raptor.mode === "landed" ? 0 : THREE.MathUtils.clamp(raptor.vy * 0.025, -0.25, 0.25) - (jet ? 0.04 : 0);
+      raptor.pitch = THREE.MathUtils.damp(raptor.pitch, targetPitch, 3, delta);
+      state.surfaceType = altitude > GameWorld.RAPTOR_AIRBORNE_HEIGHT ? "air" : getPlayerSurfaceType(player.position.y, 0);
+      updateNoiseSystem(delta, { horizSpeed: 0, crouchActive: false, runActive: false });
+
+      raptor.x = player.position.x;
+      raptor.z = player.position.z;
+      raptorScout.group.position.set(player.position.x, player.position.y + RAPTOR_SKID_OFFSET, player.position.z);
+      raptorScout.group.rotation.y = raptor.yaw;
+    }
+
+    function updateRaptor(delta) {
+      const eDown = keyState.KeyE && !state.paused && controls.isLocked;
+      const ePressed = eDown && !raptor.eWasDown;
+      raptor.eWasDown = eDown;
+      raptor.exitLock = Math.max(0, raptor.exitLock - delta);
+      let prompt = "";
+
+      if (raptor.piloting) {
+        if (ePressed && raptor.exitLock <= 0) {
+          if (exitRaptor(false) === false) prompt = "Land to exit the Raptor Scout";
+        }
+        if (raptor.piloting) {
+          const speed = Math.abs(raptor.speed);
+          prompt = prompt || (raptor.mode === "landed"
+            ? "Raptor Scout · Space / W take off · E exit"
+            : `Raptor Scout · ${raptor.mode.toUpperCase()} · ${speed.toFixed(0)} m/s · W/S speed · Space climb · Ctrl descend · Shift jet · E exit (landed)`);
+        }
+      } else if (raptorCanBoard()) {
+        prompt = "Press E to board Raptor Scout";
+        if (ePressed) {
+          boardRaptor();
+          raptor.exitLock = 0.35;
+          prompt = "";
+        }
+      }
+
+      // Occupied by a remote pilot: follow that pilot.
+      if (!raptor.piloting && raptor.occupant && raptor.occupant !== "local") {
+        const rp = remotePlayers.get(raptor.occupant);
+        if (rp) {
+          raptor.remoteMode = rp.data.vehicleMode || raptor.remoteMode;
+          raptorScout.group.position.set(rp.mesh.position.x, rp.mesh.position.y + RAPTOR_SKID_OFFSET, rp.mesh.position.z);
+          raptorScout.group.rotation.y = rp.mesh.rotation.y;
+          rp.mesh.visible = false;
+          raptor.mode = raptor.remoteMode;
+        }
+      } else if (!raptor.piloting) {
+        raptor.mode = "landed";
+        // Keep parked craft seated on the terrain.
+        raptorScout.group.position.y = raptorGroundAt(raptorScout.group.position.x, raptorScout.group.position.z) + RAPTOR_SKID_OFFSET;
+      }
+      for (const [id, rp] of remotePlayers) {
+        if (id !== raptor.occupant || raptor.piloting) rp.mesh.visible = true;
+      }
+
+      const altitude = Math.max(0, raptorScout.group.position.y - RAPTOR_SKID_OFFSET
+        - raptorGroundAt(raptorScout.group.position.x, raptorScout.group.position.z)) + RAPTOR_SKID_OFFSET;
+      raptorScout.update(delta, {
+        mode: raptor.mode,
+        bank: raptor.piloting || (raptor.occupant && raptor.occupant !== "local") ? raptor.bank : 0,
+        pitch: raptor.piloting ? raptor.pitch : 0,
+        altitude,
+      });
+      if (!raptor.piloting && raptor.occupant && raptor.occupant !== "local") {
+        // Remote bank isn't synced; keep wings level.
+      }
+
+      if (ui.raptorPrompt) {
+        if (prompt) {
+          ui.raptorPrompt.textContent = prompt;
+          ui.raptorPrompt.classList.add("show");
+        } else {
+          ui.raptorPrompt.classList.remove("show");
+        }
+      }
+    }
+
+    function applyRaptorState(data) {
+      if (!data || !Number.isFinite(data.x) || !Number.isFinite(data.z)) return;
+      const occupant = typeof data.occupant === "string" ? data.occupant : null;
+      if (raptor.piloting) {
+        // Server says someone else has it, or we were released (e.g. rejected board).
+        if (occupant === mp.socket?.id) return;
+        if (occupant === null && raptor.pendingBoard) return;
+        exitRaptor(true);
+      }
+      raptor.occupant = occupant && occupant === mp.socket?.id ? "local" : occupant;
+      if (!occupant) {
+        raptor.x = data.x;
+        raptor.z = data.z;
+        raptor.yaw = raptorScout.group.rotation.y;
+        placeRaptorParked();
+      }
+      if (occupant && typeof data.mode === "string") raptor.remoteMode = data.mode;
+    }
+
+    function updateRaptorCamera(delta) {
+      const fx = Math.sin(raptor.yaw);
+      const fz = Math.cos(raptor.yaw);
+      const jet = raptor.mode === "jet";
+      const distance = jet ? 20 : 16;
+      const height = 6.5;
+      tempCameraLook.set(player.position.x + fx * 6, player.position.y + 3.2, player.position.z + fz * 6);
+      tempCameraPos.set(player.position.x - fx * distance, player.position.y + height, player.position.z - fz * distance);
+      resolveCameraObstruction(tempCameraLook, tempCameraPos, tempCameraPos);
+      const followAlpha = 1 - Math.exp(-6 * delta);
+      camera.position.lerp(tempCameraPos, followAlpha);
+      const camGroundY = sampleGroundHeight(camera.position.x, camera.position.z);
+      camera.position.y = Math.max(camera.position.y, camGroundY + 1.5);
+      // Keep the pointer-lock orientation (mouse look steers); only nudge the view toward the craft
+      // when the camera is looking away from it, so the chase view stays readable.
+    }
+
 	    function animate() {
 	      requestAnimationFrame(animate);
 	      const delta = Math.min(clock.getDelta(), 0.05);
@@ -11756,6 +12133,7 @@
       updateWormUiTimers(delta);
 		      updateShieldSystem(delta);
 		      updateMovement(delta);
+      updateRaptor(delta);
 	      updateKnifeCombat(delta);
 	      updateMaulaCombat(delta);
 	      updateMaulaProjectiles(delta);
@@ -12302,6 +12680,7 @@
           ? { x: state.lasgunBeamEnd.x, y: state.lasgunBeamEnd.y, z: state.lasgunBeamEnd.z }
           : null,
         thumperActive: thumper.active,
+        vehicleMode: raptor.piloting ? raptor.mode : undefined,
       });
     }
 
@@ -12436,6 +12815,7 @@
         for (const id of [...remotePlayers.keys()]) removeRemotePlayer(id);
         pendingRemoteCarry.clear();
         for (const drop of [...droppedSpicePickups]) removeDropById(drop.dropId);
+        if (snapshot.raptor) applyRaptorState(snapshot.raptor);
         // Spawn existing players
         for (const p of snapshot.players) {
           if (p.id !== id) addRemotePlayer(p);
@@ -12480,6 +12860,14 @@
         player.userData.velocity.set(0, 0, 0);
         cancelHarvest();
       });
+
+      socket.on("raptorState", (data) => applyRaptorState(data));
+      socket.on("raptorRejected", (data) => {
+        raptor.pendingBoard = false;
+        if (raptor.piloting) exitRaptor(true);
+        applyRaptorState(data);
+      });
+      socket.on("raptorBoarded", () => { raptor.pendingBoard = false; });
 
       socket.on("playerJoined", (data) => addRemotePlayer(data));
 
