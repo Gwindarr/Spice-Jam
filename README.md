@@ -84,6 +84,7 @@ npm run vendor:three -- --check
 npm test
 npx playwright install chromium
 npm run test:browser
+npm run test:play
 ```
 
 The browser check starts a disposable local server and uses keyboard movement to
@@ -91,6 +92,10 @@ reach the starter field, harvest and return to the bank. It also checks renderin
 movement after reconnection and mobile startup. On macOS it uses installed Google
 Chrome. Elsewhere it uses Playwright Chromium. Set `CHROME_PATH` to override the browser
 executable. Set `REVIEW_OUTPUT` to save screenshots and a JSON result.
+
+The play check covers climbing, holstering, weapon switching, worm riding and flight in solo
+play, then connects two players and checks what one sees of the other. It prints the frame
+rate. Set `UNCAPPED=1` to lift the display's limit and see how much room is left.
 
 ## Multiplayer rules
 

@@ -25,7 +25,7 @@ import {
 } from "./lasgun.js";
 import { createMaulaDustFX, updateMaulaCombat, updateMaulaDustFX, updateMaulaProjectiles } from "./maula.js";
 import { updateMovement } from "./movement.js";
-import { initMultiplayer, tickMultiplayer } from "./multiplayer.js";
+import { initMultiplayer, sendMoveUpdate, tickMultiplayer } from "./multiplayer.js";
 import { emitNoiseImpulse, updateNoiseHotspots, updateNoiseSystem } from "./noise.js";
 import { createNpc, npcs, updateNpcs } from "./npcs.js";
 import { createPlayerModels } from "./player-model.js";
@@ -226,6 +226,7 @@ export const flight = createFlight({
   online: () => mp.connected,
   localId: () => mp.socket?.id,
   emit: (event, data) => mp.emit(event, data),
+  sendMove: () => sendMoveUpdate(),
   remotePlayers,
   blocked: () => isPlayerDown() || wormRide.active || climbing.state.mode !== "none",
   carrying: () => state.spiceCarry > 0,

@@ -33,7 +33,7 @@ export function createFlight(deps) {
     raycast,           // (origin, direction, maxDistance) -> { point, distance } against rock, or null
     pushOut,           // (delta, velocity) -> moves the player out of rock they overlap
     worldHalf, airborneHeight,
-    online, localId, emit, remotePlayers,
+    online, localId, emit, sendMove, remotePlayers,
     blocked,           // () -> true when the player cannot board or fly (dead, riding, climbing)
     carrying,          // () -> true when the player holds spice
     onBoard, onExit,
@@ -208,6 +208,7 @@ export function createFlight(deps) {
     if (!pilot || pilot.mode !== "landed") { say("Land to get out"); return; }
     if (online()) {
       pending = "exit";
+      sendMove(); // the server must know we have landed before it is asked
       emit("exitRaptor");
     } else {
       leaveSeat();
