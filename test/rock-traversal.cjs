@@ -189,6 +189,53 @@ async function checkTraversal() {
       if (count() !== before + 2) throw Error('Landing should make just two prints');
     });
     console.log('Boot placement, stride timing, rock, air and landing checks passed');
+
+    // Exercise the same joints through a stride and sharp aim changes.
+    await page.evaluate(async () => {
+      const { player, THREE } = window.game;
+      const { animateStride } = await import('/client/player-model.js');
+      const { advanceArms, solveFigure } = await import('/client/arms.js');
+      const d = player.userData, { arms, weapons } = d.armState;
+      const aim = new THREE.Vector3(), local = new THREE.Vector3();
+      player.position.set(0, 0, 0);
+      player.rotation.set(0, 0, 0);
+      d.clothTime = 0;
+      const pose = (weapon, speed, raised) => {
+        animateStride(player, speed, true, 1 / 60);
+        advanceArms(player, { weapon, raised, aim, swing: 1, reload: 0, recoil: 0, holstered: false }, 1 / 60);
+        solveFigure(player);
+      };
+      for (const [weapon, speed, yaw, pitch] of [['lasgun', 0, -1.04, -0.96], ['maula', 27, 1.04, 0.35]]) {
+        aim.set(Math.sin(yaw), Math.tan(pitch), Math.cos(yaw)).multiplyScalar(50);
+        for (let i = 0; i < 100; i++) {
+          pose(weapon, speed, i >= 60);
+          if (i < 30) continue; // let the chest turn to the aim point
+          const side = weapon === 'lasgun' ? 'left' : 'right';
+          arms[side].hand.getWorldPosition(local);
+          weapons[weapon].worldToLocal(local);
+          const grip = weapon === 'lasgun'
+            ? new THREE.Vector3(-0.1, THREE.MathUtils.clamp(local.y, 1.4, 1.78), 0)
+            : new THREE.Vector3(-0.11, -0.02, 0);
+          if (!(local.distanceTo(grip) < 0.05)) throw Error(side + ' hand left the ' + weapon);
+        }
+      }
+      for (const speed of [0, 8, 16.5, 27]) {
+        for (let i = 0; i < 90; i++) {
+          const step = Math.floor(d.stride / Math.PI);
+          pose('knife', speed, false);
+          const next = Math.floor(d.stride / Math.PI);
+          if (i < 30 || (speed && step === next)) continue;
+          for (const [index, { foot }] of d.legRig.legs.entries()) {
+            if (speed && index !== next % 2) continue;
+            foot.updateWorldMatrix(true, true);
+            const bounds = new THREE.Box3().setFromObject(foot, true);
+            if (!(Math.abs(bounds.min.y) < 0.015)) throw Error('Boot missed the ground at speed ' + speed);
+          }
+        }
+      }
+    });
+    console.log('Weapon grips and planted soles passed');
+
   } finally {
     await browser?.close();
     server.close();
