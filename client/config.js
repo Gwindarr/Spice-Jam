@@ -7,7 +7,7 @@ export const CONFIG = {
   ...GameTuning, // numbers shared with the server: tuning.js
   worldSize: GameWorld.CONFIG.worldSize,
   terrainTileSize: 250,
-  terrainTileSegments: 50,
+  terrainTileSegments: 100,
   terrainViewTiles: 3,   // tiles kept around the camera in each direction
 
   starCount: 400,
@@ -170,15 +170,15 @@ export const CONFIG = {
 
 // sky = zenith, fog = horizon haze (also the scene fog colour).
 export const DAY_NIGHT_KEYS = [
-  { t: 0.0,  name: "Day",    sky: 0x6f9fc4, fog: 0xead6b4, hemiSky: 0xbcd0e2, hemiGround: 0xc9965a, sunColor: 0xffe9c4, sunIntensity: 1.7 },
-  { t: 0.17, name: "Day",    sky: 0x7d9bb4, fog: 0xecca9c, hemiSky: 0xc8cfd8, hemiGround: 0xc78e52, sunColor: 0xffdca4, sunIntensity: 1.5 },
-  { t: 0.25, name: "Sunset", sky: 0x7a5f78, fog: 0xf0934e, hemiSky: 0xe0a070, hemiGround: 0xa85e2c, sunColor: 0xff9a4a, sunIntensity: 0.88 },
+  { t: 0.0,  name: "Day",    sky: 0x5b80a6, fog: 0xe2b078, hemiSky: 0x98887c, hemiGround: 0x542610, sunColor: 0xffdea8, sunIntensity: 3.65 },
+  { t: 0.17, name: "Day",    sky: 0x6b6d85, fog: 0xe49f5e, hemiSky: 0xa08270, hemiGround: 0x50230e, sunColor: 0xffc278, sunIntensity: 3.15 },
+  { t: 0.25, name: "Sunset", sky: 0x563e56, fog: 0xe67c3c, hemiSky: 0xb87450, hemiGround: 0x4a1d0c, sunColor: 0xff7e34, sunIntensity: 1.45 },
   { t: 0.34, name: "Night",  sky: 0x070711, fog: 0x0b0a12, hemiSky: 0x16213c, hemiGround: 0x080706, sunColor: 0x38486f, sunIntensity: 0.14 },
   { t: 0.5,  name: "Night",  sky: 0x020309, fog: 0x05060c, hemiSky: 0x0c1428, hemiGround: 0x050404, sunColor: 0x26345f, sunIntensity: 0.08 },
   { t: 0.66, name: "Night",  sky: 0x07050c, fog: 0x0a080e, hemiSky: 0x12182f, hemiGround: 0x070504, sunColor: 0x38456e, sunIntensity: 0.12 },
-  { t: 0.75, name: "Dawn",   sky: 0x6f7896, fog: 0xeba56a, hemiSky: 0xf0c090, hemiGround: 0xa8703c, sunColor: 0xffc890, sunIntensity: 0.72 },
-  { t: 0.83, name: "Day",    sky: 0x7d9db8, fog: 0xeccfa4, hemiSky: 0xc8d0d8, hemiGround: 0xc78e52, sunColor: 0xffe0ac, sunIntensity: 1.45 },
-  { t: 1.0,  name: "Day",    sky: 0x6f9fc4, fog: 0xead6b4, hemiSky: 0xbcd0e2, hemiGround: 0xc9965a, sunColor: 0xffe9c4, sunIntensity: 1.7 },
+  { t: 0.75, name: "Dawn",   sky: 0x5a6484, fog: 0xe09056, hemiSky: 0xb88664, hemiGround: 0x522612, sunColor: 0xffb268, sunIntensity: 1.35 },
+  { t: 0.83, name: "Day",    sky: 0x647d9a, fog: 0xe2a86c, hemiSky: 0x9c8878, hemiGround: 0x522510, sunColor: 0xffce8a, sunIntensity: 3.15 },
+  { t: 1.0,  name: "Day",    sky: 0x5b80a6, fog: 0xe2b078, hemiSky: 0x98887c, hemiGround: 0x542610, sunColor: 0xffdea8, sunIntensity: 3.65 },
 ];
 
 function isProbablyMobile() {

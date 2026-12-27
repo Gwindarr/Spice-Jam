@@ -67,7 +67,7 @@ export const MAX_SUN_INTENSITY = DAY_NIGHT_KEYS.reduce(
 
 export const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x5ab4e8);
-scene.fog = new THREE.Fog(0xdcc6a0, 30, 660);
+scene.fog = new THREE.Fog(0xe2b078, 30, 760);
 // Shared haze and sun rim for every material; must exist before the first render.
 export const atmosphere = installAtmosphere();
 
@@ -75,7 +75,7 @@ const StaticCollisionGroup = new THREE.Group();
 StaticCollisionGroup.name = "StaticCollisionGroup";
 scene.add(StaticCollisionGroup);
 
-export const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 900);
+export const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 1050);
 export const CAMERA_BASE_FOV = camera.fov;
 camera.rotation.order = "YXZ";
 camera.rotation.x = CONFIG.cameraPitchDown;
@@ -121,22 +121,22 @@ export const controls = IS_MOBILE
 camera.layers.enable(MOON_RENDER_LAYER);
 scene.add(camera);
 
-export const hemiLight = new THREE.HemisphereLight(0xa0d8f8, 0xc49060, 0.6);
+export const hemiLight = new THREE.HemisphereLight(0x98887c, 0x542610, 0.30);
 scene.add(hemiLight);
 // Low-frequency fill so silhouettes don't collapse to black during dusk/night.
-export const fillLight = new THREE.AmbientLight(0x8aa0c8, 0.1);
+export const fillLight = new THREE.AmbientLight(0x8c7058, 0.03);
 scene.add(fillLight);
 
-export const sun = new THREE.DirectionalLight(0xfff4cc, 1.4);
-sun.position.set(130, 120, 40);
+export const sun = new THREE.DirectionalLight(0xffdea8, 3.65);
+sun.position.set(210, 86, -78);
 sun.castShadow = CONFIG.shadowEnabled;
 sun.shadow.mapSize.set(CONFIG.shadowMapSize, CONFIG.shadowMapSize);
 sun.shadow.camera.near = 1;
-sun.shadow.camera.far = 420;
-sun.shadow.camera.left = -110;
-sun.shadow.camera.right = 110;
-sun.shadow.camera.top = 110;
-sun.shadow.camera.bottom = -110;
+sun.shadow.camera.far = 520;
+sun.shadow.camera.left = -135;
+sun.shadow.camera.right = 135;
+sun.shadow.camera.top = 135;
+sun.shadow.camera.bottom = -135;
 sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.6;
 scene.add(sun);
@@ -179,7 +179,8 @@ export const MAP_SEED = _urlSeed
 export const rng = mulberry32(MAP_SEED);
 export const portalInboundParams = queryParams;
 
-export const { duneLayers: DUNE_LAYERS, rockPatches: ROCK_PATCHES } = GameWorld.createTerrain(MAP_SEED, rng);
+export const TERRAIN_WORLD = GameWorld.createTerrain(MAP_SEED, rng);
+export const { duneLayers: DUNE_LAYERS, rockPatches: ROCK_PATCHES } = TERRAIN_WORLD;
 
 export const mobileInput = {
   moveX: 0,

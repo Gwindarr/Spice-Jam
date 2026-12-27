@@ -34,11 +34,56 @@
   }
   function randomRange(min, max, rng) { return min + (max - min) * rng(); }
   function isInStartZone(x, z) { return BASES.some(b => Math.hypot(x - b.x, z - b.z) <= 12); }
+  // Smooth 2D periodic value noise table for deterministic domain-warped dunes.
+  function makeNoiseGrid(size, rng) {
+    const table = new Float32Array(size * size);
+    for (let i = 0; i < table.length; i += 1) table[i] = (rng() * 2) - 1;
+    const mask = size - 1;
+    return function sample(x, z) {
+      const xi = Math.floor(x);
+      const zi = Math.floor(z);
+      const xf = x - xi;
+      const zf = z - zi;
+      const u = xf * xf * (3 - (2 * xf));
+      const v = zf * zf * (3 - (2 * zf));
+      const x0 = xi & mask;
+      const x1 = (xi + 1) & mask;
+      const z0 = (zi & mask) * size;
+      const z1 = ((zi + 1) & mask) * size;
+      const a = table[z0 + x0] + ((table[z0 + x1] - table[z0 + x0]) * u);
+      const b = table[z1 + x0] + ((table[z1 + x1] - table[z1 + x0]) * u);
+      return a + ((b - a) * v);
+    };
+  }
+  // Asymmetric wind-sculpted dune profile: long windward slope (skew ~0.70) rising to a
+  // razor-sharp knife-edge crest, then dropping steeply down the leeward slip-face.
+  function ridgedDune(phase, skew) {
+    const e = phase - Math.floor(phase);
+    const n = e < skew ? e / skew : (1 - e) / (1 - skew);
+    return (n * n * (3 - (2 * n)) * 0.50) + (n * 0.50);
+  }
   function createTerrain(seed, rng = mulberry32(seed)) {
-    const duneLayers = [[30,.016],[26,.010],[20,.013],[9,.038],[7,.042],[1.8,.13]].map(([amp, mag]) => {
-      const angle = rng() * Math.PI * 2;
-      return {amp, xf: Math.cos(angle)*mag, zf: Math.sin(angle)*mag, phase: rng()*Math.PI*2};
-    });
+    // Advance the shared rng by the original 12 draws so rockPatch placement stays identical per seed.
+    const legacyDraws = [];
+    for (let i = 0; i < 12; i += 1) legacyDraws.push(rng());
+    // Dedicated sub-RNG for the warp tables and ridged dune field.
+    const warpRng = mulberry32((seed ^ 0x51a7c3) >>> 0);
+    const warpCoarse = makeNoiseGrid(64, warpRng);
+    const warpMed = makeNoiseGrid(64, warpRng);
+    // Primary wind-aligned transverse ridges oriented to catch low raking sunlight
+    // across the horizon, plus secondary cross-dunes and subtle sand swells.
+    const primaryAngle = 2.58 + ((legacyDraws[0] - 0.5) * 0.24); // windward faces sun, slip-face drops into shadow
+    const secondaryAngle = primaryAngle + 1.08 + ((legacyDraws[2] - 0.5) * 0.22);
+    const swellAngle = primaryAngle - 0.85 + ((legacyDraws[4] - 0.5) * 0.35);
+    const duneLayers = [
+      { amp: 25.5, freq: 0.0048, skew: 0.74, warp: 1.15, warpScale: 0.0034, modScale: 0.0021, modMin: 0.34, modMax: 1.22,
+        xf: Math.cos(primaryAngle) * 0.0048, zf: Math.sin(primaryAngle) * 0.0048, phase: legacyDraws[1] },
+      { amp: 4.4,  freq: 0.0082, skew: 0.70, warp: 1.45, warpScale: 0.0062, modScale: 0.0042, modMin: 0.15, modMax: 1.0,
+        xf: Math.cos(secondaryAngle) * 0.0082, zf: Math.sin(secondaryAngle) * 0.0082, phase: legacyDraws[3] },
+      { amp: 1.4,  freq: 0.016,  skew: 0.55, warp: 1.2,  warpScale: 0.012,  modScale: 0.008,  modMin: 0.3,  modMax: 1.0,
+        xf: Math.cos(swellAngle) * 0.016, zf: Math.sin(swellAngle) * 0.016, phase: legacyDraws[5] },
+    ];
+    const duneField = { layers: duneLayers, warpCoarse, warpMed };
 function createRockPatches() {
 	      const patches = [];
 	      const halfWorld = (CONFIG.worldSize * 0.5) - 90;
@@ -160,10 +205,32 @@ function createRockPatches() {
 
 	      return patches;
 	    }
-    return { duneLayers, rockPatches: createRockPatches() };
+    return { duneLayers, duneField, rockPatches: createRockPatches() };
   }
   function duneHeight(terrain, x, z) {
-    return terrain.duneLayers.reduce((h, l) => h + Math.max(0, Math.sin(x*l.xf + z*l.zf + l.phase))*l.amp, 0);
+    const field = terrain.duneField;
+    if (!field) {
+      return terrain.duneLayers.reduce((h, l) => h + Math.max(0, Math.sin(x*l.xf + z*l.zf + l.phase))*l.amp, 0);
+    }
+    const { layers, warpCoarse, warpMed } = field;
+    const w0 = warpCoarse(x * 0.0032, z * 0.0032);
+    const w1 = warpMed((x * 0.0068) + 11.3, (z * 0.0068) - 7.1);
+    const m0 = 0.5 + (0.5 * warpCoarse((x * 0.0020) + 23.7, (z * 0.0020) + 5.4));
+    const m1 = 0.5 + (0.5 * warpMed((x * 0.0042) - 14.2, (z * 0.0042) + 19.8));
+
+    const l0 = layers[0];
+    const amp0 = l0.amp * (l0.modMin + ((l0.modMax - l0.modMin) * m0));
+    let h = ridgedDune((x * l0.xf) + (z * l0.zf) + l0.phase + (w0 * l0.warp) + (w1 * 0.28), l0.skew) * amp0;
+
+    const l1 = layers[1];
+    const amp1 = l1.amp * (l1.modMin + ((l1.modMax - l1.modMin) * m1));
+    h += ridgedDune((x * l1.xf) + (z * l1.zf) + l1.phase + (w1 * l1.warp) + (w0 * 0.55), l1.skew) * amp1;
+
+    // Smooth organic mid-scale sand swells (no repeating cross-stripes).
+    h += (warpMed((x * 0.015) + 4.7, (z * 0.015) - 13.4) + 1) * 1.1;
+    // Gentle macro basin undulation so the desert rolls organically over kilometres.
+    h += (warpCoarse((x * 0.0014) - 9.1, (z * 0.0014) + 31.2) + 1) * 4.5;
+    return h;
   }
   // The foot of the ramp must meet the sand under the player, even on a steep dune.
   function patchHeight(p, distance, top, sand) {

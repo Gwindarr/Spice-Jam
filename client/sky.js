@@ -352,10 +352,10 @@ export function updateDayNight(delta) {
   copyLerpedColor(hemiLight.groundColor, current.a.hemiGround, current.b.hemiGround, amount);
   copyLerpedColor(sun.color, current.a.sunColor, current.b.sunColor, amount);
   sun.intensity = THREE.MathUtils.lerp(current.a.sunIntensity, current.b.sunIntensity, amount);
-  const nightFactor = THREE.MathUtils.clamp((0.86 - sun.intensity) / 0.66, 0, 1);
-  hemiLight.intensity = THREE.MathUtils.lerp(0.68, 0.24, nightFactor);
-  fillLight.intensity = THREE.MathUtils.lerp(0.08, 0.1, nightFactor);
-  renderer.toneMappingExposure = THREE.MathUtils.lerp(1.05, 0.72, nightFactor);
+  const nightFactor = THREE.MathUtils.clamp((1.2 - sun.intensity) / 1.0, 0, 1);
+  hemiLight.intensity = THREE.MathUtils.lerp(0.30, 0.2, nightFactor);
+  fillLight.intensity = THREE.MathUtils.lerp(0.03, 0.08, nightFactor);
+  renderer.toneMappingExposure = THREE.MathUtils.lerp(1.06, 0.72, nightFactor);
   const eyeGlow = THREE.MathUtils.lerp(0.9, 2.2, nightFactor);
   if (player.userData.eyeMaterial) {
     player.userData.eyeMaterial.emissiveIntensity = eyeGlow;
@@ -368,13 +368,18 @@ export function updateDayNight(delta) {
   stars.material.opacity = THREE.MathUtils.clamp((0.72 - sun.intensity) / 0.54, 0, 0.95);
   stars.position.set(player.position.x, 0, player.position.z);
 
+  // Keep daytime sun low (~20.6° max elevation) raking across the primary dune ridges
+  // so sunlit windward slopes blaze golden against deep burnt-amber slip-face shadows.
   const sunAngle = (state.dayTime * Math.PI * 2) + (Math.PI * 0.5);
-  const sunRadius = 170;
+  const sunElev = Math.sin(sunAngle) * 0.36; // max ~20.6 deg above horizon at midday
+  const sunAz = (state.dayTime * Math.PI * 2) - 0.35;
+  const sunDist = 240;
+  const cosElev = Math.cos(sunElev);
   tempSunTarget.copy(player.position);
   sun.position.set(
-    tempSunTarget.x + Math.cos(sunAngle) * sunRadius,
-    tempSunTarget.y + Math.sin(sunAngle) * 92, // kept low so light rakes across the dunes
-    tempSunTarget.z + Math.sin(sunAngle * 0.7) * 90
+    tempSunTarget.x + (Math.cos(sunAz) * cosElev * sunDist),
+    tempSunTarget.y + (Math.sin(sunElev) * sunDist),
+    tempSunTarget.z + (Math.sin(sunAz) * cosElev * sunDist)
   );
   sun.target.position.copy(tempSunTarget);
   sun.target.updateMatrixWorld();

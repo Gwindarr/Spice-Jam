@@ -10,11 +10,11 @@ import * as THREE from "three";
 // from it. Lit surfaces also pick up a rim of sunlight when seen against the sun.
 const ATMOSPHERE_UNIFORMS = {
   atmoSunDir: { value: new THREE.Vector3(0.6, 0.5, 0.2).normalize() },
-  atmoSunHaze: { value: new THREE.Color(0xf0d2a0) },
-  atmoShade: { value: new THREE.Color(0xc8bca8) },
-  atmoRimColor: { value: new THREE.Color(0xfff0d2) },
+  atmoSunHaze: { value: new THREE.Color(0xf2b068) },
+  atmoShade: { value: new THREE.Color(0x9b7256) },
+  atmoRimColor: { value: new THREE.Color(0xffd296) },
   // x: dust density at ground level, y: falloff with height, z: sun glow, w: rim light
-  atmoParams: { value: new THREE.Vector4(0.0026, 0.008, 0.5, 0.4) },
+  atmoParams: { value: new THREE.Vector4(0.0028, 0.018, 0.72, 0.45) },
 };
 
 // Haze colour for a world-space view direction. `base` is the plain horizon colour.
@@ -95,11 +95,11 @@ export function installAtmosphere() {
     const daylight = THREE.MathUtils.clamp((sunIntensity - 0.2) / 0.7, 0, 1)
       * THREE.MathUtils.smoothstep(u.atmoSunDir.value.y, -0.08, 0.1);
     const lowSun = 1 - THREE.MathUtils.smoothstep(u.atmoSunDir.value.y, 0.05, 0.6);
-    day.copy(sunColor).multiplyScalar(0.55 + 0.5 * lowSun);
-    u.atmoSunHaze.value.copy(fogColor).lerp(day, 0.5).multiplyScalar(1.1 + 0.3 * lowSun);
-    u.atmoShade.value.copy(fogColor).lerp(skyColor, 0.4).multiplyScalar(0.9);
-    u.atmoParams.value.z = (0.45 + 0.4 * lowSun) * daylight;
-    u.atmoParams.value.w = (0.6 + 1.0 * lowSun) * daylight;
+    day.copy(sunColor).multiplyScalar(0.6 + 0.5 * lowSun);
+    u.atmoSunHaze.value.copy(fogColor).lerp(day, 0.55).multiplyScalar(1.08 + 0.25 * lowSun);
+    u.atmoShade.value.copy(fogColor).lerp(skyColor, 0.28).multiplyScalar(0.76);
+    u.atmoParams.value.z = (0.55 + 0.4 * lowSun) * daylight;
+    u.atmoParams.value.w = (0.45 + 0.75 * lowSun) * daylight;
     u.atmoRimColor.value.copy(sunColor).multiplyScalar(sunIntensity);
   }
   return { uniforms: ATMOSPHERE_UNIFORMS, update };
@@ -136,13 +136,16 @@ export function createSandMaterial({ detail = 1 } = {}) {
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>
         attribute float aRock;
+        attribute float aRidge;
         varying vec3 vSandPos;
         varying float vSandUp;
-        varying float vSandRock;`)
+        varying float vSandRock;
+        varying float vSandRidge;`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
         vSandPos = transformed;
         vSandUp = normal.y;
-        vSandRock = aRock;`);
+        vSandRock = aRock;
+        vSandRidge = aRidge;`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
         uniform float uGlint;
@@ -153,6 +156,7 @@ export function createSandMaterial({ detail = 1 } = {}) {
         varying vec3 vSandPos;
         varying float vSandUp;
         varying float vSandRock;
+        varying float vSandRidge;
         float sandHash(vec2 p) {
           p = fract(p * vec2(123.34, 456.21));
           p += dot(p, p + 45.32);
@@ -191,7 +195,7 @@ export function createSandMaterial({ detail = 1 } = {}) {
         float sandSlope = sqrt(max(0.0, 1.0 - (vSandUp * vSandUp)));
         float rockFree = 1.0 - smoothstep(0.04, 0.45, vSandRock);
         // Wind ripples only hold on gentle slopes; steep leeward slip-faces are glassy.
-        float gentle = 1.0 - smoothstep(0.34, 0.58, sandSlope);
+        float gentle = 1.0 - smoothstep(0.28, 0.50, sandSlope);
         float sandMask = rockFree * gentle * uRippleStrength;
         float nearFade = 1.0 - smoothstep(35.0, 170.0, sandDist);
         float grainFadeD = 1.0 - smoothstep(6.0, 40.0, sandDist);
@@ -234,10 +238,13 @@ export function createSandMaterial({ detail = 1 } = {}) {
         // golden-ochre in the low ground. Multiplied onto the vertex palette.
         float macro = (sandNoise(sp * 0.0045 + 2.0) * 0.6) + (sandNoise(sp * 0.013 + 9.0) * 0.4);
         float elev = clamp(vSandPos.y / 40.0, 0.0, 1.0);
-        vec3 paleGold = vec3(1.07, 1.035, 0.95);
-        vec3 warmOchre = vec3(1.0, 0.955, 0.86);
-        vec3 macroTint = mix(warmOchre, paleGold, smoothstep(0.25, 0.8, (macro * 0.55) + (elev * 0.45)));
+        vec3 paleGold = vec3(1.10, 1.02, 0.88);
+        vec3 warmOchre = vec3(0.95, 0.85, 0.72);
+        vec3 macroTint = mix(warmOchre, paleGold, smoothstep(0.22, 0.82, (macro * 0.45) + (elev * 0.55)));
         diffuseColor.rgb *= mix(vec3(1.0), macroTint, rockFree);
+        // Subtle sandstone texture on rock-patch terrain aprons so mesas blend naturally.
+        float rockTex = 0.86 + (0.28 * sandNoise(sp * 0.65)) * (0.85 + 0.3 * sandNoise(sp * 2.4));
+        diffuseColor.rgb *= mix(1.0, rockTex, smoothstep(0.05, 0.6, vSandRock));
         // Ripple shading: lee sides of ripples a touch darker, kept very faint.
         diffuseColor.rgb *= mix(1.0, 0.89 + (ripple * 0.19), sandMask * nearFade);
         diffuseColor.rgb *= mix(1.0, 0.975 + (swell * 0.05), rockFree);
@@ -284,13 +291,17 @@ export function createSandMaterial({ detail = 1 } = {}) {
             float sunUp = smoothstep(-0.02, 0.15, sandL.y);
             totalEmissiveRadiance += vec3(1.0, 0.93, 0.78) * sparkle * uGlint * sunUp * 4.5;
           #endif
-          // Warm backlit rim along grazing dune edges and crests.
-          float fres = pow(1.0 - clamp(dot(sandN, sandV), 0.0, 1.0), 3.0);
+          // Warm backlit rim along grazing dune edges and razor knife-edge crests.
+          float fres = pow(1.0 - clamp(dot(sandN, sandV), 0.0, 1.0), 3.2);
           float back = clamp(dot(-sandV, sandL) * 0.5 + 0.5, 0.0, 1.0);
-          float lowSun = 1.0 - smoothstep(0.1, 0.7, sandL.y);
-          float rimFade = 1.0 - smoothstep(200.0, 700.0, sandDist);
-          totalEmissiveRadiance += vec3(1.0, 0.82, 0.55) * diffuseColor.rgb
-            * fres * back * back * (0.10 + 0.25 * lowSun) * uGlint * rimFade * rockFree;
+          float lowSun = 1.0 - smoothstep(0.1, 0.65, sandL.y);
+          float rimFade = 1.0 - smoothstep(240.0, 760.0, sandDist);
+          float sunLit = smoothstep(-0.08, 0.22, dot(sandN, sandL));
+          totalEmissiveRadiance += vec3(1.0, 0.68, 0.36) * diffuseColor.rgb
+            * fres * back * back * (0.12 + 0.30 * lowSun) * uGlint * rimFade * rockFree;
+          totalEmissiveRadiance += vec3(1.0, 0.66, 0.34) * vSandRidge
+            * (0.04 + 0.34 * back * back * back) * (0.35 + 0.65 * sunLit)
+            * (0.45 + 0.55 * fres) * uGlint * rimFade * rockFree;
         }`);
   };
   return material;

@@ -4,24 +4,20 @@ import {
   getRockPlatformSupport, sampleRockPatchSupportHeight, sampleWorldCollisionSupportHeight,
 } from "./collision.js";
 import { CONFIG } from "./config.js";
-import { DUNE_LAYERS, ROCK_PATCHES, sandMaterial, scene } from "./main.js";
+import { ROCK_PATCHES, TERRAIN_WORLD, sandMaterial, scene } from "./main.js";
 
 const tempRockColor = new THREE.Color();
 const terrainTiles = new Map();
 const terrainPalette = {
-  valley: new THREE.Color(0xb88c5a), // shaded trough
-  crest: new THREE.Color(0xe8c690),  // sun-bleached crest
-  rock: new THREE.Color(0x8d7355),
+  valley: new THREE.Color(0x9a562a), // deep warm sienna-amber trough
+  crest: new THREE.Color(0xe8b97a),  // sunlit golden-ochre crest
+  rock: new THREE.Color(0x76482b),   // warm iron-oxide sandstone ground
   sand: new THREE.Color(),
 };
 let terrainTileIndex = null;
 
 export function sampleDuneHeight(x, z) {
-  let h = 0;
-  for (const l of DUNE_LAYERS) {
-    h += Math.max(0, Math.sin(x * l.xf + z * l.zf + l.phase)) * l.amp;
-  }
-  return h;
+  return GameWorld.duneHeight(TERRAIN_WORLD, x, z);
 }
 
 export function smoothstep(t) {
@@ -95,7 +91,8 @@ function buildTerrainTile(ix, iz) {
   const normals = new Float32Array(side * side * 3);
   const colors = new Float32Array(side * side * 3);
   const rockData = new Float32Array(side * side);
-  const CREST_HEIGHT = 38;
+  const ridgeData = new Float32Array(side * side);
+  const CREST_HEIGHT = 34;
   const { valley, crest, rock, sand } = terrainPalette;
   for (let j = 0; j < side; j += 1) {
     for (let i = 0; i < side; i += 1) {
@@ -117,14 +114,19 @@ function buildTerrainTile(ix, iz) {
       normals[(v * 3) + 1] = ny * inv;
       normals[(v * 3) + 2] = nz * inv;
 
+      // Local convexity identifies knife-edge dune crests for backlit rim glow.
+      const avgNbr = 0.25 * (heights[h - 1] + heights[h + 1] + heights[h - ring] + heights[h + ring]);
+      const ridge = THREE.MathUtils.clamp((y - avgNbr) * (2.6 / step), 0, 1);
+      ridgeData[v] = ridge;
+
       // Height tint only: the lights and the sand shader do the rest, so the dunes
       // stay correct as the sun moves.
-      const heightFactor = THREE.MathUtils.clamp(y / CREST_HEIGHT, 0, 1);
-      sand.lerpColors(valley, crest, Math.pow(heightFactor, 0.7));
-      sand.offsetHSL(0, 0, Math.sin(x * 0.008) * Math.sin(z * 0.01) * 0.025);
+      const heightFactor = THREE.MathUtils.clamp((y - 2) / CREST_HEIGHT, 0, 1);
+      sand.lerpColors(valley, crest, Math.pow(heightFactor, 0.78));
+      sand.offsetHSL(0, 0, Math.sin(x * 0.008) * Math.sin(z * 0.01) * 0.02);
       const blend = sampleRockPatchBlend(x, z);
       rockData[v] = blend;
-      tempRockColor.copy(sand).lerp(rock, blend * 0.9);
+      tempRockColor.copy(sand).lerp(rock, blend * 0.85);
       colors[v * 3] = tempRockColor.r;
       colors[(v * 3) + 1] = tempRockColor.g;
       colors[(v * 3) + 2] = tempRockColor.b;
@@ -150,6 +152,7 @@ function buildTerrainTile(ix, iz) {
   geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
   geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   geometry.setAttribute("aRock", new THREE.BufferAttribute(rockData, 1));
+  geometry.setAttribute("aRidge", new THREE.BufferAttribute(ridgeData, 1));
   geometry.setIndex(terrainTileIndex);
   geometry.computeBoundingSphere();
   geometry.computeBoundingBox();
