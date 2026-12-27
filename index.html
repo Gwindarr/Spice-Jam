@@ -10455,6 +10455,7 @@
 
     function updateRockPitch(delta, forward) {
       const gripping = climbing.state.mode === "hands" || climbing.state.mode === "mantle";
+      const velocity = player.userData.velocity;
       let lift = 0;
       if (gripping || wormRide.active || climbing.state.mode === "belt" || player.userData.grounded) {
         cameraDrop = 0;
@@ -10478,16 +10479,19 @@
       // Apply only the change in assistance to the mouse/touch aim. A manual
       // look up or down still orbits the player and never accumulates drift.
       const pitch = THREE.MathUtils.clamp(camera.rotation.x - cameraPitchAssist, -1.55, 1.55);
-      const velocity = player.userData.velocity;
+      // Looking out from a handhold puts the wall directly behind the camera.
+      // Stay above the climber, even if a catch just stopped a vertical fall.
+      const facingOut = forward.x * climbing.state.wallX + forward.z * climbing.state.wallZ;
+      const overWall = gripping ? THREE.MathUtils.smoothstep(facingOut, -0.25, 0.4) : 0;
       const fall = THREE.MathUtils.smoothstep(-velocity.y, 1, 18);
       const weight = 1 - THREE.MathUtils.smoothstep(pitch, -0.12, 0.5);
-      const tiltDown = Math.max(0, pitch + 1.38) * (0.42 + fall * 0.32) * cameraDrop;
+      const tiltDown = Math.max(0, pitch + 1.38) * Math.max(0.8 * overWall, (0.42 + fall * 0.32) * cameraDrop);
       const assist = (lift - tiltDown) * weight;
       cameraPitchAssist = THREE.MathUtils.damp(cameraPitchAssist, assist, 7, delta);
       camera.rotation.x = THREE.MathUtils.clamp(pitch + cameraPitchAssist, -1.55, 1.55);
       const speed = Math.hypot(velocity.x, velocity.z);
       const vertical = 1 - THREE.MathUtils.smoothstep(speed, 0, CONFIG.playerSpeed);
-      const overhead = fall * cameraDrop * weight * (0.38 + 0.5 * vertical);
+      const overhead = weight * Math.max(0.93 * overWall, fall * cameraDrop * (0.38 + 0.5 * vertical));
       cameraFall = THREE.MathUtils.damp(cameraFall, overhead, 10, delta);
     }
 
@@ -10497,7 +10501,7 @@
       const length = boom.length();
       tempCameraDir.copy(boom).divideScalar(length);
       let clear = length;
-      for (const offset of [0, -0.65, 0.65]) {
+      for (let offset = -0.65; offset <= 0.65; offset += 0.65) {
         tempCameraProbe.copy(origin);
         tempCameraProbe.y += offset;
         const hit = raycastWorldCollision(tempCameraProbe, tempCameraDir, clear);

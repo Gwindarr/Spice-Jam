@@ -98,6 +98,14 @@ async function checkTraversal() {
         for (let i = 0; i < fps / 2; i++) frame();
         check(climbing.state.mode === 'hands', 'grabbed the wall once');
         checkView();
+        // Turn to inspect the landing without changing the handhold.
+        for (const yaw of [Math.PI, 0]) {
+          camera.rotation.y = yaw;
+          for (let i = 0; i < fps; i++) updateCameraRig(1 / fps);
+          camera.updateMatrixWorld();
+          checkView();
+          check(camera.rotation.y === yaw, 'camera changed the leap heading');
+        }
         keyState.Space = false;
         for (let i = 0; i < fps / 12; i++) frame();
         keyState.Space = true;
