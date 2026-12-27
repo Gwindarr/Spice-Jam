@@ -40,7 +40,7 @@ live in `client/race-hud.js`.
 ## Code layout
 
 - `server.js` runs the multiplayer game. `game-rules.js`, `race.js` and `vehicles.js` hold its rules.
-- `world.js` is the map: the server and the page both load it.
+- `world.js` is the map and `tuning.js` the gameplay numbers: the server and the page both load them.
 - `client/` is everything the browser runs. `main.js` builds the world in order and runs the
   frame loop; each other file is one subject (`worm.js`, `lasgun.js`, `spice.js`, `hud.js`, ...).
   Shared live data is in `state.js`, and tunable numbers are in `config.js`.

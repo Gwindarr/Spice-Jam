@@ -1053,7 +1053,7 @@ export function createSpiceDepot(startPatch = ROCK_PATCHES[0]) {
 
   return {
     worldPos: new THREE.Vector3(depotX, depotY, depotZ),
-    depositRadius: 7.5,
+    depositRadius: CONFIG.spiceDepositRadius,
     triggerDeposit() { depositFlash = 1.0; },
     update(delta, elapsed, carrying, nearDepot = false) {
       const pulse = 0.5 + 0.5 * Math.sin(elapsed * 2.2);

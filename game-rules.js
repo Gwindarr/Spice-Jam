@@ -1,4 +1,5 @@
 const World = require('./world');
+const Tuning = require('./tuning');
 const WEAPONS = new Set(['knife', 'maula', 'lasgun']);
 const WORLD_EDGE = (World.CONFIG.worldSize * 0.5) - 10;
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -8,7 +9,7 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 // from a rock formation (within CLIMB_REACH of a rock patch's edge).
 const CEILING_OPEN = 28, CEILING_BELT = 95, CEILING_ROCK = 240, CLIMB_REACH = 90;
 // Raptor Scout flight: the jet tops out near 95 units/s and the craft can clear the tallest rock.
-const FOOT_SPEED = 16.5 * 1.65, RAPTOR_SPEED = 115, CEILING_RAPTOR = 290;
+const FOOT_SPEED = Tuning.playerSpeed * Tuning.playerRunMultiplier, RAPTOR_SPEED = 115, CEILING_RAPTOR = 290;
 const RAPTOR_MODES = new Set(['landed', 'glide', 'hover', 'jet']);
 const nearRock = (terrain, at) => terrain.rockPatches.some(p => Math.hypot(at.x - p.x, at.z - p.z) < p.radius + CLIMB_REACH);
 // How far above the dunes a player on foot may be at this spot.
@@ -25,7 +26,7 @@ function reset(player, now = Date.now()) {
   player.lastLaserAt = now;
   player.laserCharge = 1;
   player.laserUpdatedAt = now;
-  player.darts = 4;
+  player.darts = Tuning.maulaMaxDarts;
   player.shot = null;
   player.thumperUntil = 0;
   player.shieldCharge = 1;
@@ -35,7 +36,7 @@ function reset(player, now = Date.now()) {
 
 // Server-side shield battery. Drain is slightly under the client's and recharge uses the client's
 // best (full daylight) rate, so an honest client is never cut off but a shield can't stay up forever.
-const SHIELD_DRAIN = 0.16 * 0.85, SHIELD_RECHARGE = 0.055, SHIELD_MIN_ACTIVATE = 0.08;
+const SHIELD_DRAIN = Tuning.shieldDrainRate * 0.85, SHIELD_RECHARGE = Tuning.shieldRechargeRate, SHIELD_MIN_ACTIVATE = Tuning.shieldMinActivateCharge;
 function shield(player, wantOn, now = Date.now()) {
   const dt = Math.max(0, (now - player.shieldUpdatedAt) / 1000);
   player.shieldUpdatedAt = now;
@@ -52,20 +53,20 @@ function shield(player, wantOn, now = Date.now()) {
 function noiseFloor(player, dt) {
   const sand = player.surfaceType === 'sand';
   const speed = Math.hypot(player.vx || 0, player.vz || 0);
-  const running = speed > 16.5 * 1.08;
-  const movement = running ? Math.min(1, speed / 16.5) * 0.6 : 0;
-  const noise = Math.min(1, (sand ? 1 : 0.32) * movement
-    + ((player.spiceCarry || 0) > 0 ? 0.1 : 0)
-    + (player.harvest ? 0.72 : 0)
+  const running = speed > Tuning.playerSpeed * 1.08;
+  const movement = running ? Math.min(1, speed / Tuning.playerSpeed) * 0.6 : 0;
+  const noise = Math.min(1, (sand ? 1 : Tuning.noiseRockMultiplier) * movement
+    + ((player.spiceCarry || 0) > 0 ? Tuning.spiceCarryNoiseBonus : 0)
+    + (player.harvest ? Tuning.spiceHarvestNoiseBonus : 0)
     + (player.lifting ? 0.7 : 0)
     + (player.flying ? 0.5 : 0) // beating wings carry through the sand
-    + (player.shieldActive ? (sand ? 0.62 : 0.18) : 0)) * 0.9;
-  const exposure = Math.min(1, Math.max(0, (noise - 0.28) / 0.72));
+    + (player.shieldActive ? (sand ? Tuning.shieldNoiseBonusSand : Tuning.shieldNoiseBonusRock) : 0)) * 0.9;
+  const exposure = Math.min(1, Math.max(0, (noise - Tuning.noiseSignThreshold) / (1 - Tuning.noiseSignThreshold)));
   const damp = (from, to, rate) => from + (to - from) * (1 - Math.exp(-rate * dt));
-  if (!sand) player.serverSign = damp(player.serverSign, 0, 0.28);
+  if (!sand) player.serverSign = damp(player.serverSign, 0, Tuning.noiseSignRockDecayRate);
   else {
-    const target = Math.max(Math.pow(exposure, 2.1), player.shieldActive ? 0.58 * 0.9 : 0);
-    player.serverSign = damp(player.serverSign, target, target > player.serverSign ? 0.28 : 0.09);
+    const target = Math.max(Math.pow(exposure, Tuning.noiseSignExposureCurve), player.shieldActive ? Tuning.shieldSignFloorSand * 0.9 : 0);
+    player.serverSign = damp(player.serverSign, target, target > player.serverSign ? Tuning.noiseSignRiseRate : Tuning.noiseSignDecayRate);
   }
   return { noise, sign: player.serverSign };
 }
@@ -110,10 +111,10 @@ function visible(terrain, a, b) {
   return true;
 }
 
-// Damage for hitting the ground at `speed`. Keep in step with fallDamage in climbing.js.
+// Damage for hitting the ground at `speed`. The page (client/climbing.js) works it out the same way.
 function fallDamage(speed, onSand = false) {
-  if (!finite(speed) || speed <= 42) return 0;
-  return Math.min(100, (speed - 42) * 1.72 * (onSand ? 0.6 : 1));
+  if (!finite(speed) || speed <= Tuning.safeFallSpeed) return 0;
+  return Math.min(100, (speed - Tuning.safeFallSpeed) * Tuning.fallDamagePerSpeed * (onSand ? Tuning.fallSandCushion : 1));
 }
 
 function fireDart(player, data, now = Date.now()) {
@@ -136,12 +137,12 @@ function hit(player, target, type, terrain, now = Date.now()) {
     const dx = target.x - shot.x, dz = target.z - shot.z;
     const dy = target.y + 2.56 - (shot.y + 3.3);
     const along = dx * shot.direction.x + dy * shot.direction.y + dz * shot.direction.z;
-    const flight = Math.max(0, along / 55);
+    const flight = Math.max(0, along / Tuning.maulaProjectileSpeed);
     const miss = Math.hypot(dx - along * shot.direction.x,
-      dy - along * shot.direction.y + 1.75 * flight * flight, dz - along * shot.direction.z);
+      dy - along * shot.direction.y + (Tuning.maulaProjectileGravity / 2) * flight * flight, dz - along * shot.direction.z);
     if (along < -2 || along > 90 || miss > 4 || now - shot.at + 180 < flight * 1000 || !visible(terrain, shot, target)) return 0;
     player.shot = null;
-    return 20;
+    return Tuning.maulaImpactDamage;
   }
   if (type !== player.equipped || !['knife', 'lasgun'].includes(type) || !visible(terrain, player, target)) return 0;
   const range = distance(player, target);
@@ -150,16 +151,16 @@ function hit(player, target, type, terrain, now = Date.now()) {
     if (range > 7 || Math.abs(player.y - target.y) > 6 || facing < range * Math.cos(50 * Math.PI / 180)
         || now - player.lastKnifeAt < 460) return 0;
     player.lastKnifeAt = now;
-    return 25;
+    return Tuning.knifeDamage;
   }
-  if (range > 505 || (range > 10 && facing < range * Math.cos(20 * Math.PI / 180))) return 0;
+  if (range > Tuning.lasgunRange + 5 || (range > 10 && facing < range * Math.cos(20 * Math.PI / 180))) return 0;
   const elapsed = Math.min(.1, Math.max(0, (now - player.lastLaserAt) / 1000));
-  player.laserCharge = Math.min(1, player.laserCharge + Math.max(0, (now - player.laserUpdatedAt) / 1000 - .15) * .10);
+  player.laserCharge = Math.min(1, player.laserCharge + Math.max(0, (now - player.laserUpdatedAt) / 1000 - .15) * Tuning.lasgunRechargeRate);
   player.laserUpdatedAt = now;
   player.lastLaserAt = now;
-  const duration = Math.min(elapsed, player.laserCharge / .24);
-  player.laserCharge = Math.max(0, player.laserCharge - duration * .24);
-  return 90 * duration; // keep in step with lasgunDPS on the page
+  const duration = Math.min(elapsed, player.laserCharge / Tuning.lasgunDrainRate);
+  player.laserCharge = Math.max(0, player.laserCharge - duration * Tuning.lasgunDrainRate);
+  return Tuning.lasgunDPS * duration;
 }
 
 module.exports = { footCeiling, RAPTOR_MODES, fallDamage, record, finite, WEAPONS, distance, reset, move, visible, fireDart, hit, shield, noiseFloor };

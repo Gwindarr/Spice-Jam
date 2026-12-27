@@ -2,36 +2,37 @@ const { createServer } = require("http");
 const { Server } = require("socket.io");
 const World = require("./world");
 const Rules = require("./game-rules");
+const Tuning = require("./tuning");
 const Race = require("./race");
 const staticFiles = require("./static-files");
 const { createVehicles } = require("./vehicles");
 
 const PORT = process.env.PORT || 3001;
 const HOST = process.env.HOST || "127.0.0.1";
-const SPICE_RESPAWN_SECONDS = 32;
-const SPICE_SMALL_YIELD_MIN = 6;
-const SPICE_SMALL_YIELD_MAX = 9;
-const SPICE_PLUME_YIELD_MIN = 16;
-const SPICE_PLUME_YIELD_MAX = 20;
-const SPICE_DECAY_SECONDS = 45;          // seconds after first harvest before node auto-depletes
-const SPICE_MAX_CARRY = 10;
-const SPICE_TUTORIAL_NODE_ID = 0;
-const SPICE_TUTORIAL_YIELD_MIN = 1;
-const SPICE_TUTORIAL_YIELD_MAX = 3;
+const SPICE_RESPAWN_SECONDS = Tuning.spiceRespawnDuration;
+const SPICE_SMALL_YIELD_MIN = Tuning.spiceSmallYieldMin;
+const SPICE_SMALL_YIELD_MAX = Tuning.spiceSmallYieldMax;
+const SPICE_PLUME_YIELD_MIN = Tuning.spicePlumeYieldMin;
+const SPICE_PLUME_YIELD_MAX = Tuning.spicePlumeYieldMax;
+const SPICE_DECAY_SECONDS = Tuning.spiceDecayDuration;          // seconds after first harvest before node auto-depletes
+const SPICE_MAX_CARRY = Tuning.spiceMaxCarry;
+const SPICE_TUTORIAL_NODE_ID = Tuning.spiceTutorialNodeId;
+const SPICE_TUTORIAL_YIELD_MIN = Tuning.spiceTutorialYieldMin;
+const SPICE_TUTORIAL_YIELD_MAX = Tuning.spiceTutorialYieldMax;
 const MAX_PLAYERS = 20;
 const SESSION_RESTORE_MS = 30000;        // reconnect window that keeps position, health and carried spice
 const SESSION_EXPIRY_MS = 60 * 60 * 1000;
 const WORM_TICK_MS = 100;
 const WORLD_SIZE = World.CONFIG.worldSize;
 const WORLD_HALF = WORLD_SIZE * 0.5;
-const PLAYER_SPEED = 16.5;
-const PLAYER_RUN_MULTIPLIER = 1.65;
+const PLAYER_SPEED = Tuning.playerSpeed;
+const PLAYER_RUN_MULTIPLIER = Tuning.playerRunMultiplier;
 const PLAYER_MAX_RUN_SPEED = PLAYER_SPEED * PLAYER_RUN_MULTIPLIER;
-const POISON_DPS = 4;
-const POISON_DURATION = 6;
-const HOLTZMAN_LETHAL_RADIUS = 35;
-const HOLTZMAN_DAMAGE_RADIUS = 70;
-const HOLTZMAN_DAMAGE = 80;
+const POISON_DPS = Tuning.maulaPoisonDamagePerSecond;
+const POISON_DURATION = Tuning.maulaPoisonDuration;
+const HOLTZMAN_LETHAL_RADIUS = Tuning.holtzmanExplosionLethalRadius;
+const HOLTZMAN_DAMAGE_RADIUS = Tuning.holtzmanExplosionDamageRadius;
+const HOLTZMAN_DAMAGE = Tuning.holtzmanExplosionDamage;
 const HOLTZMAN_EVENT_COOLDOWN_MS = 250;
 const SPAWN_PROTECTION_SECONDS = 1.0;
 const PLAYER_SPAWN_CENTER_X = World.CONFIG.playerStart.x;
@@ -42,7 +43,7 @@ const SPICE_DEPOT_OFFSET_Z = -10;
 function baseFor(team) {
   return World.CONFIG.bases[team] || World.CONFIG.bases.fremen;
 }
-const SPICE_DEPOSIT_RADIUS = 7.5;
+const SPICE_DEPOSIT_RADIUS = Tuning.spiceDepositRadius;
 const SPICE_DEPOSIT_SERVER_PADDING = 2.5;
 const NPC_SPICE_DROP_AMOUNT = 1;
 const NPC_SPICE_DROP_MAX_DISTANCE = 240;
@@ -96,48 +97,48 @@ function rollTutorialSpiceYield(cycle = 0) {
 }
 
 const WORM_CFG = {
-  noisePressureSpawnThreshold: 0.68,
-  noisePressureRise: 0.38,
-  noisePressureDecay: 0.14,
-  hotspotMinIntensity: 0.18,
-  spawnMinDistance: 300,
-  spawnMaxDistance: 500,
-  inboundSpeed: 48,
-  huntingSpeed: 58,
-  retreatSpeed: 38,
-  steering: 3.4,
-  retreatSteering: 2.2,
-  attackTriggerDistance: 36,
-  offMapTravelDistance: 1900,
+  noisePressureSpawnThreshold: Tuning.wormNoisePressureSpawnThreshold,
+  noisePressureRise: Tuning.wormNoisePressureRise,
+  noisePressureDecay: Tuning.wormNoisePressureDecay,
+  hotspotMinIntensity: Tuning.wormHotspotMinIntensity,
+  spawnMinDistance: Tuning.wormSpawnMinDistance,
+  spawnMaxDistance: Tuning.wormSpawnMaxDistance,
+  inboundSpeed: Tuning.wormInboundSpeed,
+  huntingSpeed: Tuning.wormHuntingSpeed,
+  retreatSpeed: Tuning.wormRetreatSpeed,
+  steering: Tuning.wormSteering,
+  retreatSteering: Tuning.wormRetreatSteering,
+  attackTriggerDistance: Tuning.wormAttackTriggerDistance,
+  offMapTravelDistance: Tuning.wormOffMapTravelDistance,
   // Riding: a player who reaches the travelling worm can mount and steer it.
-  mountRange: 34, mountBodyRange: 32,
+  mountRange: Tuning.wormMountRange, mountBodyRange: Tuning.wormMountBodyRange,
   retreatSlowSeconds: 10, // the worm leaves a breach slowly: the window to run in and mount
-  rideSpeed: 62,
+  rideSpeed: Tuning.wormRideSpeed,
   rideSteering: 1.5,
-  rideMaxSeconds: 50,
+  rideMaxSeconds: Tuning.wormRideDuration,
   retreatMinSeconds: 5,
   retreatMaxSeconds: 18,
   retreatClearDistance: 420,
   inboundDuration: 2.2,
-  warningDuration: 2.8,
-  breachDuration: 4.0,
-  strikeDelay: 0.35,
-  strikeWindow: 0.65,
-  devourDuration: 3.2,
+  warningDuration: Tuning.wormWarningDuration,
+  breachDuration: Tuning.wormBreachDuration,
+  strikeDelay: Tuning.wormStrikeDelay,
+  strikeWindow: Tuning.wormStrikeWindow,
+  devourDuration: Tuning.wormDevourDuration,
   recoverDuration: 2.0,
-  cooldownDuration: 14,
-  killRadius: 28,
-  mawRadius: 15, // the mouth itself stays deadly for the whole breach
-  attackMinSign: 0.32,
-  warningSignFloor: 0.72,
-  warningRadius: 42,
-  leadDistance: 18,
+  cooldownDuration: Tuning.wormCooldownDuration,
+  killRadius: Tuning.wormKillRadius,
+  mawRadius: Tuning.wormMawRadius, // the mouth itself stays deadly for the whole breach
+  attackMinSign: Tuning.wormAttackMinSign,
+  warningSignFloor: Tuning.wormWarningSignFloor,
+  warningRadius: Tuning.wormWarningRadius,
+  leadDistance: Tuning.wormLeadDistance,
   targetTrackSharpness: 4.6,
-  targetLockProgress: 0.45, // after this share of the warning the circle stops moving
-  pullRadius: 18.5,
-  pullWarningStrength: 10,
-  pullBreachStrength: 22,
-  shieldHotspotBonus: 0.34,
+  targetLockProgress: Tuning.wormTargetLockProgress, // after this share of the warning the circle stops moving
+  pullRadius: Tuning.wormPullRadius,
+  pullWarningStrength: Tuning.wormPullWarningStrength,
+  pullBreachStrength: Tuning.wormPullBreachStrength,
+  shieldHotspotBonus: Tuning.shieldHotspotBonus,
   maxNoiseHotspots: 32,
 };
 

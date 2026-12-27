@@ -1,0 +1,103 @@
+// Gameplay numbers used by both the server and the page. Change a value here and solo play,
+// online play and the server's checks all follow. Page-only numbers (camera, visuals, solo
+// tools) are in client/config.js; the map's size and layout are in world.js.
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.GameTuning = factory();
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+  return Object.freeze({
+    // Moving
+    playerSpeed: 16.5,
+    playerRunMultiplier: 1.65,
+    playerMaxHealth: 100,
+    safeFallSpeed: 42,          // landing slower than this is free (a drop of about 12 units)
+    fallDamagePerSpeed: 1.72,   // 100 damage at speed 100 (a drop of about 67 units)
+    fallSandCushion: 0.6,
+
+    // Noise and the trail it leaves for the worm
+    noiseRockMultiplier: 0.32,
+    noiseSignThreshold: 0.28,
+    noiseSignExposureCurve: 2.1,
+    noiseSignRiseRate: 0.28,
+    noiseSignDecayRate: 0.09,
+    noiseSignRockDecayRate: 0.28,
+
+    // Spice
+    spiceMaxCarry: 10,
+    spiceTutorialNodeId: 0,
+    spiceTutorialYieldMin: 1,
+    spiceTutorialYieldMax: 3,
+    spiceSmallYieldMin: 6,
+    spiceSmallYieldMax: 9,
+    spicePlumeYieldMin: 16,
+    spicePlumeYieldMax: 20,
+    spiceDecayDuration: 45,     // seconds after the first harvest before a patch runs out
+    spiceRespawnDuration: 32,
+    spiceHarvestNoiseBonus: 0.72,
+    spiceCarryNoiseBonus: 0.1,
+    spiceDepositRadius: 7.5,
+
+    // Weapons
+    knifeDamage: 25,
+    maulaImpactDamage: 20,
+    maulaPoisonDamagePerSecond: 4,
+    maulaPoisonDuration: 6,
+    maulaMaxDarts: 4,
+    maulaProjectileSpeed: 55,
+    maulaProjectileGravity: 3.5,
+    lasgunDPS: 90,
+    lasgunDrainRate: 0.24,
+    lasgunRechargeRate: 0.10,
+    lasgunRange: 500,
+
+    // Holtzman shield, and the blast when a lasgun hits one
+    shieldDrainRate: 0.16,
+    shieldRechargeRate: 0.055,
+    shieldMinActivateCharge: 0.08,
+    shieldNoiseBonusSand: 0.62,
+    shieldNoiseBonusRock: 0.18,
+    shieldSignFloorSand: 0.58,
+    shieldHotspotBonus: 0.34,
+    holtzmanExplosionLethalRadius: 35,
+    holtzmanExplosionDamageRadius: 70,
+    holtzmanExplosionDamage: 80,
+
+    // Worm: hunting
+    wormNoisePressureSpawnThreshold: 0.68,
+    wormNoisePressureRise: 0.38,
+    wormNoisePressureDecay: 0.14,
+    wormHotspotMinIntensity: 0.18,
+    wormSpawnMinDistance: 300,
+    wormSpawnMaxDistance: 500,
+    wormInboundSpeed: 48,
+    wormHuntingSpeed: 58,
+    wormRetreatSpeed: 38,
+    wormSteering: 3.4,
+    wormRetreatSteering: 2.2,
+    wormAttackTriggerDistance: 36,
+    wormOffMapTravelDistance: 1900,
+    // Worm: warning and breach
+    wormAttackMinSign: 0.32,
+    wormWarningSignFloor: 0.72,
+    wormWarningDuration: 2.8,
+    wormBreachDuration: 4.0,
+    wormStrikeDelay: 0.35,
+    wormStrikeWindow: 0.65,
+    wormDevourDuration: 3.2,
+    wormCooldownDuration: 14,
+    wormKillRadius: 28,
+    wormMawRadius: 15,          // the mouth itself stays deadly for the whole breach
+    wormWarningRadius: 42,
+    wormLeadDistance: 18,
+    wormTargetLockProgress: 0.45, // after this share of the warning the circle stops moving
+    wormPullRadius: 18.5,
+    wormPullWarningStrength: 10,
+    wormPullBreachStrength: 22,
+    // Worm: riding
+    wormMountRange: 34,
+    wormMountBodyRange: 32,
+    wormRideSpeed: 62,
+    wormRideDuration: 50,
+  });
+});

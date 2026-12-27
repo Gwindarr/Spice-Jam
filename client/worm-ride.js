@@ -12,10 +12,10 @@ import {
 } from "./worm.js";
 
 // Worm riding. Online the server owns the ride; offline the page runs the same rules.
-const WORM_MOUNT_RANGE = 34;
-const WORM_MOUNT_BODY_RANGE = 32;
-const WORM_RIDE_SECONDS = 50;
-const WORM_RIDE_SPEED = 62;
+const WORM_MOUNT_RANGE = CONFIG.wormMountRange;
+const WORM_MOUNT_BODY_RANGE = CONFIG.wormMountBodyRange;
+const WORM_RIDE_SECONDS = CONFIG.wormRideDuration;
+const WORM_RIDE_SPEED = CONFIG.wormRideSpeed;
 const tempRidePoint = new THREE.Vector3();
 
 export function updateRidePose(delta) {

@@ -27,15 +27,12 @@ export const CLIMB = {
   beltCharge: 4.5,      // seconds of lift from full
   beltRecover: 7,
   beltNoise: 0.9,       // worm noise per second while lifting
-  safeFallSpeed: 42,    // landing slower than this is free (a drop of about 12 units)
-  fallDamagePerSpeed: 1.72, // 100 damage at speed 100 (a drop of about 67 units)
-  sandCushion: 0.6,
 };
 
-// Damage for hitting the ground at `speed`. Keep in step with fallDamage in game-rules.js.
+// Damage for hitting the ground at `speed`. The server works it out the same way.
 export function fallDamage(speed, onSand = false) {
-  if (!(speed > CLIMB.safeFallSpeed)) return 0;
-  return Math.min(100, (speed - CLIMB.safeFallSpeed) * CLIMB.fallDamagePerSpeed * (onSand ? CLIMB.sandCushion : 1));
+  if (!(speed > GameTuning.safeFallSpeed)) return 0;
+  return Math.min(100, (speed - GameTuning.safeFallSpeed) * GameTuning.fallDamagePerSpeed * (onSand ? GameTuning.fallSandCushion : 1));
 }
 
 export function createClimbing() {
