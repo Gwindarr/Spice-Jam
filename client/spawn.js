@@ -1,5 +1,6 @@
 // Placing the player at a base.
 import * as THREE from "three";
+import { foldGlider } from "./glider.js";
 import { updateCameraRig } from "./camera.js";
 import { getPlayerSurfaceType } from "./collision.js";
 import { CONFIG } from "./config.js";
@@ -14,6 +15,7 @@ import { samplePlayerGroundHeight } from "./terrain.js";
 
 // Single respawn point for ALL deaths — same place as game start
 export function respawnAtBase(opts = {}) {
+  foldGlider();
   const applyMaulaLoadout = opts.applyMaulaLoadout === true;
   const spawnX = Number.isFinite(opts.spawnX) ? opts.spawnX : CONFIG.playerStart.x;
   const spawnZ = Number.isFinite(opts.spawnZ) ? opts.spawnZ : CONFIG.playerStart.z;

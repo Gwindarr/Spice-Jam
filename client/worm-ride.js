@@ -1,11 +1,11 @@
 // Mounting, steering and leaving the worm.
 import * as THREE from "three";
 import { CONFIG, IS_MOBILE } from "./config.js";
-import { ROCK_PATCHES, camera, player, rideReins, wormBody } from "./main.js";
+import { terrain, ROCK_PATCHES, camera, player, rideReins, wormBody } from "./main.js";
 import { sendMoveUpdate } from "./multiplayer.js";
 import { tempForward, tempWormTarget } from "./scratch.js";
 import { cancelHarvest } from "./spice.js";
-import { mp, remotePlayers, state, worm, wormRide } from "./state.js";
+import { glider, mp, remotePlayers, state, worm, wormRide } from "./state.js";
 import { getSurfaceType, sampleGroundHeight } from "./terrain.js";
 import {
   getDisplayedWormPhase, getDisplayedWormState, setWormTargetHotspot, steerWormTowards,
@@ -72,6 +72,12 @@ function wormRideYaw() {
   return Math.atan2(-tempForward.x, -tempForward.z);
 }
 
+function updateRideButtons(riding) {
+  if (!IS_MOBILE) return;
+  document.querySelector(".mc-jump").textContent = riding ? "Leap" : "Jump";
+  if (glider.enabled) document.querySelector(".mc-interact").textContent = riding ? "Glide" : "E";
+}
+
 export function startLocalRide(seconds) {
   wormRide.active = true;
   wormRide.left = Number.isFinite(seconds) ? seconds : WORM_RIDE_SECONDS;
@@ -79,7 +85,7 @@ export function startLocalRide(seconds) {
   wormRide.leapQueued = false;
   wormRide.seated = 0;
   player.userData.jumpBuffer = 0;
-  if (IS_MOBILE) document.querySelector(".mc-jump").textContent = "Leap";
+  updateRideButtons(true);
   wormRide.steerTimer = 0;
   cancelHarvest(false);
 }
@@ -87,8 +93,9 @@ export function startLocalRide(seconds) {
 export function stopLocalRide(x, z, reason) {
   if (!wormRide.active) return;
   wormRide.active = false;
-  if (IS_MOBILE) document.querySelector(".mc-jump").textContent = "Jump";
-  if (Number.isFinite(x) && Number.isFinite(z)) {
+  wormRide.leapQueued = false;
+  updateRideButtons(false);
+  if (reason !== "glide" && Number.isFinite(x) && Number.isFinite(z)) {
     player.position.set(x, sampleGroundHeight(x, z), z);
   }
   player.userData.velocity.set(0, 0, 0);
@@ -98,7 +105,8 @@ export function stopLocalRide(x, z, reason) {
   wormRide.noteTimer = wormRide.note ? 3 : 0;
 }
 
-// Offline only: the worm dives where it is and sets the rider down beside it.
+// Ordinary dismounts place the rider beside the worm. A glide leaves
+// the pilot at the current crown position as the plates sink away.
 function endOfflineRide(reason) {
   const speed = Math.hypot(worm.velocity.x, worm.velocity.z) || 1;
   const x = worm.position.x - ((worm.velocity.z / speed) * 14);
@@ -108,6 +116,17 @@ function endOfflineRide(reason) {
   setWormTargetHotspot(null);
   state.wormCooldown = Math.max(state.wormCooldown, 8);
   stopLocalRide(x, z, reason);
+}
+
+export function releaseForGlide() {
+  if (mp.connected || !wormRide.active || worm.state !== "ridden") return false;
+  const { x, z } = worm.velocity;
+  endOfflineRide("glide");
+  // A rolling plate can be just under the sand when the rider pushes off.
+  const pos = player.position;
+  pos.y = Math.max(pos.y, sampleGroundHeight(pos.x, pos.z));
+  player.userData.velocity.set(x, 0, z);
+  return true;
 }
 
 // Returns true while the player is being carried, so normal movement is skipped.
@@ -191,6 +210,9 @@ export function ridingTowardRock() {
   const dx = worm.velocity.x, dz = worm.velocity.z;
   const speedSq = dx * dx + dz * dz;
   if (speedSq < 1) return false;
+  for (let t = 0.25; t <= 1.5; t += 0.25) {
+    if (GameWorld.isBedrock(terrain, worm.position.x + dx * t, worm.position.z + dz * t)) return true;
+  }
   // Closest approach along the next 1.5 seconds of the current heading.
   return ROCK_PATCHES.some(p => {
     const x = p.x - worm.position.x, z = p.z - worm.position.z;

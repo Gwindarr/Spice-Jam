@@ -1,6 +1,8 @@
 // Visual effects for Spice Jam: rippled sand, dust particles, the plated worm, and the
 // final colour pass. Rendering only: nothing here touches game rules or network state.
 import * as THREE from "three";
+import { wallMaterial } from "./wall-material.js";
+import { createSandTextures } from "./sand-texture.js";
 
 // ── Atmosphere ────────────────────────────────────────────────────────────────
 
@@ -107,10 +109,11 @@ export function installAtmosphere() {
 
 // ── Sand ──────────────────────────────────────────────────────────────────────
 
-// Wind ripples are computed per pixel from world position, so they stay sharp underfoot
-// and need no texture. Each layer fades out before it would alias in the distance.
 export function createSandMaterial({ detail = 1 } = {}) {
+  const { ripple, noise } = createSandTextures();
   const uniforms = {
+    uRippleMap: { value: ripple },
+    uNoise: { value: noise },
     uGlint: { value: 1 },
     uRippleStrength: { value: 1 },
     uTime: { value: 0 },
@@ -133,12 +136,15 @@ export function createSandMaterial({ detail = 1 } = {}) {
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>
         attribute float aRock;
+        attribute vec4 aRegion;
         varying vec3 vSandPos;
-        varying float vSandUp;
+        varying vec3 vSandNormal;
+        varying vec4 vRegion;
         varying float vSandRock;`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
         vSandPos = transformed;
-        vSandUp = normal.y;
+        vSandNormal = normal;
+        vRegion = aRegion;
         vSandRock = aRock;`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
@@ -147,90 +153,140 @@ export function createSandMaterial({ detail = 1 } = {}) {
         uniform float uTime;
         uniform vec2 uWind;
         uniform float uGust;
+        uniform sampler2D uRippleMap;
+        uniform sampler2D uNoise;
+        #ifndef USE_FOG
+          uniform vec3 atmoSunDir;
+        #endif
         varying vec3 vSandPos;
-        varying float vSandUp;
+        varying vec3 vSandNormal;
+        varying vec4 vRegion;
         varying float vSandRock;
-        float sandHash(vec2 p) {
-          p = fract(p * vec2(123.34, 456.21));
-          p += dot(p, p + 45.32);
-          return fract(p.x * p.y);
+
+        // Irregular polygon edges for salt crust and fractured rock.
+        float cellEdges(vec2 point) {
+          vec2 cell = floor(point);
+          vec2 f = fract(point);
+          float nearest = 8.0, second = 8.0;
+          for (int j = -1; j <= 1; j++) {
+            for (int i = -1; i <= 1; i++) {
+              vec2 offset = vec2(float(i), float(j));
+              vec2 key = (cell + offset + 0.5) / 128.0;
+              vec2 jitter = vec2(textureLod(uNoise, key, 0.0).r, textureLod(uNoise, key + 0.25, 0.0).r);
+              vec2 delta = offset + 0.2 + jitter * 0.6 - f;
+              float d = dot(delta, delta);
+              second = min(second, max(nearest, d));
+              nearest = min(nearest, d);
+            }
+          }
+          return 1.0 - smoothstep(0.004, 0.069, second - nearest);
         }
+
+        // Fade the last portion of the sun's local shadow projection. Otherwise
+        // a distant dune's shadow ends abruptly at the edge of the map in flight.
+        float sandShadowCoverage(vec4 coord) {
+          vec3 edge = abs(coord.xyz / coord.w - 0.5);
+          return 1.0 - smoothstep(0.36, 0.5, max(max(edge.x, edge.y), edge.z));
+        }
+        // Low-frequency value noise for warping and gusts.
         float sandNoise(vec2 p) {
-          vec2 i = floor(p);
           vec2 f = fract(p);
-          f = f * f * (3.0 - 2.0 * f);
-          return mix(
-            mix(sandHash(i), sandHash(i + vec2(1.0, 0.0)), f.x),
-            mix(sandHash(i + vec2(0.0, 1.0)), sandHash(i + vec2(1.0, 1.0)), f.x),
-            f.y
-          );
+          vec2 cell = floor(p) + f * f * (3.0 - 2.0 * f);
+          return textureLod(uNoise, (cell + 0.5) / 128.0, 0.0).r;
         }
-        // One ripple train: narrow crests, broad troughs, faded where a wave is under ~2px.
-        float sandWave(float phase) {
-          float fade = 1.0 - smoothstep(0.45, 1.5, fwidth(phase));
-          float s = 0.5 + 0.5 * sin(phase);
-          return (s * s * (3.0 - 2.0 * s)) * fade;
-        }
-        vec3 sandPerturb(vec3 surfPos, vec3 surfNorm, vec2 dHdxy) {
-          vec3 sigmaX = dFdx(surfPos);
-          vec3 sigmaY = dFdy(surfPos);
-          vec3 r1 = cross(sigmaY, surfNorm);
-          vec3 r2 = cross(surfNorm, sigmaX);
-          float det = dot(sigmaX, r1);
-          vec3 grad = sign(det) * (dHdxy.x * r1 + dHdxy.y * r2);
-          vec3 bent = abs(det) * surfNorm - grad;
-          return dot(bent, bent) > 1e-12 ? normalize(bent) : surfNorm;
-        }`)
+        ${wallMaterial}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec2 sp = vSandPos.xz;
-        float sandMask = (1.0 - smoothstep(0.04, 0.45, vSandRock))
-          * smoothstep(0.72, 0.93, vSandUp) * uRippleStrength;
-        float warpBroad = sandNoise(sp * 0.045);
-        float warpFine = sandNoise(sp * 0.4 + 17.3);
-        float region = smoothstep(0.3, 0.7, sandNoise(sp * 0.011 + 5.1));
-        float warp = (warpBroad * 9.0) + (warpFine * 3.4) + (sandNoise(sp * 1.3 + 4.0) * 0.9);
-        // Ripples only form in patches; elsewhere the sand lies nearly smooth.
-        float ripplePatch = mix(0.18, 1.0, smoothstep(0.38, 0.72, sandNoise(sp * 0.027 + 11.0)));
-        // Two ripple fields with different headings, blended by region so the lines turn.
-        float rippleA = sandWave(dot(sp, vec2(4.85, 1.25)) + warp);
-        float rippleB = sandWave(dot(sp, vec2(2.1, 4.4)) - warp * 1.1);
-        float ripple = mix(rippleA, rippleB, region) * ripplePatch;
-        // Soft uneven lumps instead of regular bands, so mid-distance sand has no stripes.
-        float swell = (sandNoise(sp * 0.06 + 3.7) * 0.65) + (sandNoise(sp * 0.17 + 8.2) * 0.35);
-        float sandHeight = (ripple * 0.05) + (swell * 0.3);
-        #if SAND_DETAIL > 0
-          float fineRipple = sandWave(dot(sp, vec2(11.5, 6.5)) + warp * 2.0);
-          sandHeight += fineRipple * 0.01 * (0.2 + ripple);
-        #endif
-        sandHeight *= sandMask;
-        float mottle = sandNoise(sp * 0.028) * 0.6 + sandNoise(sp * 0.13) * 0.4;
-        diffuseColor.rgb *= mix(1.0, 0.94 + (ripple * 0.1), sandMask);
-        diffuseColor.rgb *= mix(1.0, 0.96 + (swell * 0.07), sandMask);
-        diffuseColor.rgb *= 0.92 + (mottle * 0.16);
-        // Loose sand skimming the surface: pale veils that slide downwind in long streaks,
-        // thickening and thinning with the gusts.
         vec2 windSide = vec2(-uWind.y, uWind.x);
-        float along = dot(sp, uWind);
-        float across = dot(sp, windSide);
-        float veil = sandNoise(vec2(along * 0.035 - uTime * 0.5, across * 0.06))
-          * sandNoise(vec2(along * 0.09 - uTime * 1.1, across * 0.19 + 9.0));
-        float streak = sandNoise(vec2(along * 0.11 - uTime * 2.4, across * 0.55));
-        float blowing = smoothstep(0.16, 0.5, veil) * (0.35 + (streak * 0.65)) * sandMask * uGust;
-        diffuseColor.rgb = mix(diffuseColor.rgb, (diffuseColor.rgb * 1.16) + 0.035, blowing * 0.5);`)
+        vec2 windPos = vec2(dot(sp, uWind), dot(sp, windSide));
+        vec3 bedNormal = normalize(vSandNormal);
+        float sandMask = (1.0 - smoothstep(0.04, 0.45, vSandRock))
+          * (1.0 - smoothstep(0.08, 0.85, vRegion.x + vRegion.y));
+        // Slipping sand leaves a smoother sheet on the sheltered face.
+        float lee = smoothstep(0.16, 0.51, dot(bedNormal.xz, uWind));
+        float drift = sandNoise(windPos * vec2(0.046, 0.092));
+        float exposure = smoothstep(0.17, 0.72, drift);
+        float relief = mix(0.46, 1.0, exposure) * (1.0 - 0.78 * lee)
+          * smoothstep(0.7, 0.91, bedNormal.y) * sandMask * uRippleStrength;
+
+        // Warp the UVs in world space so the small ripples follow larger bends.
+        float duneWarp = sandNoise(windPos * 0.068 + 17.0);
+        vec2 uv = windPos / 12.0 + vec2(duneWarp, drift) * vec2(0.21, 0.17);
+        vec4 ripple = texture2D(uRippleMap, uv);
+        vec2 slope = (ripple.rg * 255.0 - 128.0) / 127.0;
+        float wave = ripple.b - 0.32;
+        float grain = ripple.a - 0.5;
+        #if SAND_DETAIL > 0
+          // A second, oblique train at finer scale breaks up the long troughs.
+          mat2 turn = mat2(0.94, -0.342, 0.342, 0.94);
+          vec4 fine = texture2D(uRippleMap, turn * uv * 2.35 + 0.38);
+          slope += ((fine.rg * 255.0 - 128.0) / 127.0) * turn * (0.19 + 0.23 * drift);
+          wave += (fine.b - 0.32) * 0.35;
+          // The smallest grains filter to neutral within a few metres.
+          float grit = texture2D(uRippleMap, uv * 6.8).a;
+          grain = 0.58 * grain + 0.62 * (fine.a - 0.5) + 0.9 * (grit - 0.5);
+        #endif
+        relief *= 1.0 - 0.48 * vRegion.z;
+        slope *= relief;
+        float stain = sandNoise(windPos * vec2(0.022, 0.061) + 4.7);
+        float flecks = sandNoise(windPos * vec2(0.23, 0.54) + 9.0);
+        float tone = wave * 0.42 * relief + grain * 0.32 * sandMask;
+        tone += ((stain - 0.5) * 0.2 + (flecks - 0.5) * 0.08) * sandMask;
+        diffuseColor.rgb *= 1.0 + tone;
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(1.0, 0.86, 0.74), lee * sandMask);
+
+        // Faint bedding on small outcrops, fractured stone on the wall.
+        float strata = vSandPos.y * 1.4 + flecks * 0.8 + drift * 1.8;
+        float bands = 0.87 + sin(strata) * 0.14 + sin(strata * 3.85) * 0.065;
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(bands, bands * 0.93, bands * 0.91), vRegion.x);
+        float cliff = vRegion.w;
+        vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+        float wallBump = 0.0;
+        if (cliff > 0.001) {
+          vec4 wall = wallSurface(vSandPos, max(length(dx), length(dy)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, wall.rgb, cliff);
+          wallBump = wall.a;
+        }
+        vec2 wallSlope = vec2(dFdx(wallBump), dFdy(wallBump));
+        float nearCrust = vRegion.y * (1.0 - smoothstep(32.0, 88.0, length(vViewPosition)));
+        if (nearCrust > 0.001) {
+          float crack = cellEdges(sp * 0.61 + sandNoise(sp * 3.8) * 0.046);
+          diffuseColor.rgb *= 1.0 - vec3(0.36, 0.43, 0.48) * crack * nearCrust;
+        }
+
+        // Preserve the existing surface gusts without moving the ripple bed.
+        float veil = sandNoise(windPos * vec2(0.035, 0.06) - vec2(uTime * 0.5, 0.0))
+          * sandNoise(windPos * vec2(0.09, 0.19) - vec2(uTime * 1.1, 9.0));
+        float streak = sandNoise(windPos * vec2(0.11, 0.55) - vec2(uTime * 2.4, 0.0));
+        float blowing = smoothstep(0.16, 0.5, veil) * (0.35 + streak * 0.65) * sandMask * uGust;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.16 + 0.035, blowing * 0.5);`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, 0.74, ripple * sandMask * 0.35);`)
-      .replace("#include <normal_fragment_maps>", `
-        normal = sandPerturb(-vViewPosition, normal, vec2(dFdx(sandHeight), dFdy(sandHeight)));`)
-      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
-        // Grains that catch the sun: cells twinkle as the view moves.
-        vec2 grain = sp * 34.0;
-        float grainFade = 1.0 - smoothstep(0.35, 1.1, max(fwidth(grain.x), fwidth(grain.y)));
-        float grainSeed = sandHash(floor(grain));
-        float twinkle = fract((grainSeed * 91.7) + dot(vViewPosition.xy, vec2(0.61, 0.37)));
-        vec2 grainCell = fract(grain) - 0.5;
-        float glint = step(0.955, grainSeed) * smoothstep(0.9, 1.0, twinkle) * grainFade * sandMask
-          * (1.0 - smoothstep(0.1, 0.42, length(grainCell)));
-        totalEmissiveRadiance += vec3(1.0, 0.9, 0.7) * glint * uGlint * 0.5;`);
+        roughnessFactor = mix(roughnessFactor, 0.83 - 0.14 * wave - 0.1 * grain, relief);`)
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+        vec2 tilt = uWind * slope.x + windSide * slope.y;
+        vec3 gradient = mat3(viewMatrix) * vec3(tilt.x, 0.0, tilt.y);
+        normal = normalize(normal - gradient + normal * dot(gradient, normal));
+        if (cliff > 0.001) {
+          normal = normalize(mix(normal, wallNormal(normal, dx, dy, wallSlope), cliff));
+        }`)
+      .replace("#include <lights_fragment_begin>", THREE.ShaderChunk.lights_fragment_begin.replace(
+        "directionalLightShadow.shadowIntensity",
+        "directionalLightShadow.shadowIntensity * sandShadowCoverage(vDirectionalShadowCoord[ i ])"
+      ))
+      .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+        // Retain the sun's shadow map. Give lit facets more contrast against
+        // the diffuse sky, particularly when the light grazes the ridges.
+        float day = smoothstep(-0.02, 0.16, atmoSunDir.y) * sandMask;
+        float rake = 1.0 - smoothstep(0.17, 0.77, atmoSunDir.y);
+        reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(0.63, 0.55, 0.59), day);
+        reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(0.60, 0.63, 0.70), cliff);
+        reflectedLight.directDiffuse *= 1.0 + day * (0.32 + 1.05 * rake);
+        #if SAND_DETAIL > 0
+          float sparkle = smoothstep(0.36, 0.52, grain) * uGlint * relief;
+          float facing = dot(normal, normalize(vViewPosition));
+          float flash = smoothstep(0.86, 1.0, fract(6.5 * facing + 8.4 * ripple.a));
+          reflectedLight.directSpecular += reflectedLight.directDiffuse * sparkle * flash * 2.8;
+        #endif`);
   };
   return material;
 }

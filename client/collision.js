@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { MeshBVH, StaticGeometryGenerator } from "three-mesh-bvh";
 import { CONFIG, randomRange } from "./config.js";
 import {
-  MAP_SEED, ROCK_PATCHES, player, rockMaterial, scene, shieldedDummies, worldCollisionMesh,
+  MAP_SEED, ROCK_PATCHES, terrain, player, rockMaterial, scene, shieldedDummies, worldCollisionMesh,
 } from "./main.js";
 import { getAllTrainingDummies } from "./maula.js";
 import { npcs } from "./npcs.js";
@@ -99,6 +99,7 @@ export function buildRockInstances() {
     CONFIG,
     MAP_SEED,
     ROCK_PATCHES,
+    terrain,
     ROCK_PLATFORMS,
     ROCK_COLLIDERS,
     rockMaterial,
@@ -276,6 +277,7 @@ export function getPlayerSurfaceType(feetY = player.position.y, velocityY = play
   if (sampleRockPatchSupportHeight(player.position.x, player.position.z, feetY, velocityY) > -Infinity) {
     return "rock";
   }
+  if (GameWorld.isBedrock(terrain, player.position.x, player.position.z)) return "rock";
   if (detectRockSurfaceBelow(feetY)) return "rock";
   return getRockPlatformSupport(player.position.x, player.position.z, feetY, velocityY) ? "rock" : "sand";
 }

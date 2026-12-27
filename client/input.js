@@ -2,13 +2,14 @@
 import * as THREE from "three";
 import { enableAudio } from "./audio.js";
 import { CONFIG, DEFAULT_OVERLAY_COPY, IS_MOBILE } from "./config.js";
+import { foldGlider, jumpFromWorm, openGlider } from "./glider.js";
 import { equipWeapon, tryPrimaryAttack } from "./knife.js";
 import {
   CAMERA_BASE_FOV, camera, controls, dustFX, mobileInput, player, portalSystem, postFX, renderer, sfx,
   spiceObjective,
 } from "./main.js";
 import { resetHoltzmanFuse, toggleShieldVisual } from "./shield.js";
-import { keyState, mp, state, ui, wormRide } from "./state.js";
+import { glider, keyState, mp, state, ui, wormRide } from "./state.js";
 import { tryDeployThumper } from "./thumper.js";
 
 export function createMobileControlsShim() {
@@ -76,15 +77,35 @@ function applyMobileLookDelta(dx, dy) {
 
 function setJumpHeld(held) {
   keyState.Space = held;
+  if (!held) glider.hold = -1;
+}
+
+function deployWing(tapped = false) {
+  if (!openGlider(tapped)) return false;
+  glider.hold = -1;
+  endPrimaryAttack();
+  return true;
 }
 
 function queueJump() {
   if (state.paused || !controls.isLocked) return;
-  if (wormRide.active) {
-    wormRide.leapQueued = true;
+  if (glider.active) {
+    if (glider.spread === 1) foldGlider(true);
     return;
   }
+  if (glider.enabled) glider.hold = 0;
+  if (wormRide.active) {
+    if (!jumpFromWorm()) wormRide.leapQueued = true;
+    return;
+  }
+  if (!player.userData.grounded && deployWing(true)) return;
   player.userData.jumpBuffer = CONFIG.playerJumpBuffer;
+}
+
+export function updateGlideInput(dt, belt) {
+  if (glider.hold < 0 || !keyState.Space || glider.active) return;
+  glider.hold += dt;
+  if (glider.hold >= 0.22 && !player.userData.grounded && (!belt || glider.wormLeap)) deployWing();
 }
 
 function endPrimaryAttack() {
@@ -99,7 +120,7 @@ function startPrimaryAttack() {
 }
 
 function setInteractPressed(pressed) {
-  if (pressed && !wormRide.active) wormRide.mountBuffer = 0.35;
+  if (pressed && !wormRide.active && !glider.active) wormRide.mountBuffer = 0.35;
   keyState.KeyE = Boolean(pressed);
 }
 
@@ -113,9 +134,13 @@ export async function initMobileControlScheme() {
     onLookDelta: applyMobileLookDelta,
     onJump: queueJump,
     onJumpHold: setJumpHeld,
+    onDive: held => { glider.touchDive = held; },
     onPrimaryStart: startPrimaryAttack,
     onPrimaryEnd: endPrimaryAttack,
-    onInteractChange: setInteractPressed,
+    onInteractChange: pressed => {
+      if (pressed && wormRide.active && glider.enabled) deployWing();
+      else setInteractPressed(pressed);
+    },
     onEquipWeapon: (weapon) => {
       enableAudio();
       equipWeapon(weapon);
@@ -139,13 +164,14 @@ export function bindEvents() {
     keyState.Shift = event.shiftKey;
     keyState.Control = event.ctrlKey;
 
+    if (event.code === "KeyG" && !event.repeat) deployWing();
     if (event.code === "Space") {
       event.preventDefault();
       if (!event.repeat) queueJump();
     }
 
     if (event.code === "KeyE" && !event.repeat) setInteractPressed(true);
-    if (event.code in keyState) {
+    if (event.code in keyState && !event.repeat) {
       keyState[event.code] = true;
     }
 
@@ -173,6 +199,7 @@ export function bindEvents() {
     keyState.Shift = event.shiftKey;
     keyState.Control = event.ctrlKey;
 
+    if (event.code === "Space") setJumpHeld(false);
     if (event.code in keyState) {
       keyState[event.code] = false;
     }
@@ -248,6 +275,8 @@ export function bindEvents() {
 }
 
 function clearMovementInput() {
+  glider.hold = -1;
+  glider.touchDive = false;
   wormRide.mountBuffer = 0;
   wormRide.leapQueued = false;
   for (const code of Object.keys(keyState)) {

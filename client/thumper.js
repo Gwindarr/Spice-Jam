@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { CONFIG, randomRange } from "./config.js";
 import { camera, controls, player, rng, scene, sfx, thumper } from "./main.js";
 import { emitNoiseImpulse } from "./noise.js";
-import { mp, state } from "./state.js";
+import { glider, mp, state } from "./state.js";
 import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "./terrain.js";
 import { broadcastWormRadio } from "./worm.js";
 
@@ -92,7 +92,7 @@ function findThumperPlacement(out = tempThumperPlacement) {
 }
 
 export function tryDeployThumper() {
-  if (state.paused || !controls.isLocked || state.wormPhase !== "idle") return false;
+  if (glider.active || state.paused || !controls.isLocked || state.wormPhase !== "idle") return false;
 
   const placement = findThumperPlacement();
   if (!placement) {

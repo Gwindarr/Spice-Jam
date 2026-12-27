@@ -2,11 +2,12 @@
 import * as THREE from "three";
 import { CONFIG, IS_MOBILE } from "./config.js";
 import { camera, climbing, homeDepot, player, spiceObjective, thumper, updateRaceHud } from "./main.js";
+import { canGlide } from "./glider.js";
 import { getClimbStyle } from "./movement.js";
 import { getSynchronizedWorldTimeSeconds } from "./multiplayer.js";
 import { getShieldHotspotStrength, isShieldOperational } from "./shield.js";
 import { formatCycleTime } from "./sky.js";
-import { keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";
+import { glider, keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";
 import { ridingTowardRock } from "./worm-ride.js";
 import { getDisplayedWormPhase, getDisplayedWormTimer, wormProximity } from "./worm.js";
 
@@ -24,6 +25,8 @@ export function pushKillFeedMessage(message) {
 }
 
 export function refreshHud() {
+  const onCliff = player.userData.cliff === "grip" && climbing.state.mode === "hands";
+  ui.reticle.hidden = onCliff || glider.active;
   // Tick hit marker — set to 0.18 by triggerHitFeedback, decays each frame
   if (state.hitMarkerTimer > 0) {
     state.hitMarkerTimer = Math.max(0, state.hitMarkerTimer - 0.016);
@@ -37,7 +40,7 @@ export function refreshHud() {
   const controlActive = keyState.Control || keyState.ControlLeft || keyState.ControlRight;
   const crouchActive = keyState.KeyC || controlActive;
   const runActive = shiftActive && !crouchActive;
-  const moveMode = crouchActive ? "Crouch" : runActive ? "Run" : "Walk";
+  const moveMode = glider.active ? "Glide" : crouchActive ? "Crouch" : runActive ? "Run" : "Walk";
   const shieldChargePercent = Math.round(state.shieldCharge * 100);
   const shieldMeter = getShieldHotspotStrength(
     state.surfaceType,
@@ -76,7 +79,9 @@ export function refreshHud() {
   ui.hudPlume.textContent = activePlume
     ? `Plume (${activePlume.x.toFixed(0)}, ${activePlume.z.toFixed(0)}) ${activePlume.remaining}/${activePlume.totalYield}`
     : "Plume —";
-  if (state.equippedWeapon === "maula") {
+  if (glider.active) {
+    ui.hudWeapon.textContent = Math.round(glider.speed) + " m/s";
+  } else if (state.equippedWeapon === "maula") {
     const maulaTotal = state.maulaReserveAmmo + (state.maulaLoaded ? 1 : 0);
     if (state.maulaReloadTimer > 0) {
       ui.hudWeapon.textContent = `Darts — loading...`;
@@ -115,7 +120,13 @@ export function refreshHud() {
     ui.hudMaulaReloadMeter.style.display = "none";
   }
   ui.hudContextMeter.style.display = "none";
-  if (state.harvestNode) {
+  if (glider.active) {
+    ui.hudContextMeter.style.display = "";
+    ui.hudContextLabel.textContent = "AGL";
+    ui.hudContextValue.textContent = Math.round(glider.height) + "m";
+    ui.hudContextFill.style.width = Math.min(100, glider.height / 2) + "%";
+    ui.hudContextFill.style.backgroundColor = glider.height < 15 ? "#ffc777" : "#9edde2";
+  } else if (state.harvestNode) {
     ui.hudContextMeter.style.display = "";
     ui.hudContextLabel.textContent = "Spc";
     ui.hudContextValue.textContent = `${harvestProgress}%`;
@@ -143,8 +154,14 @@ export function refreshHud() {
   ui.signFill.style.backgroundColor = `hsl(${signHue}, 88%, 48%)`;
   ui.wormFill.style.width = `${(wormMeter * 100).toFixed(1)}%`;
   ui.wormFill.style.backgroundColor = `hsl(${wormHue}, 92%, 52%)`;
-  if (wormRide.active) {
-    const leap = IS_MOBILE ? "Tap Leap" : "Space to leap";
+  if (glider.active) {
+    const flare = glider.height < 16 && glider.age > 0.6 && player.userData.velocity.y < 0;
+    ui.hudStatus.textContent = flare ? (IS_MOBILE ? "Pull back to flare" : "Hold S to flare")
+      : IS_MOBILE ? "Steer · Pull back to brake" : "A/D bank · C dive · S brake · Space fold";
+  } else if (wormRide.active) {
+    const leap = glider.enabled
+      ? (IS_MOBILE ? "Hold Leap to glide" : "Hold Space to glide")
+      : (IS_MOBILE ? "Tap Leap" : "Space to leap");
     ui.hudStatus.textContent = ridingTowardRock()
       ? `Rock ahead · turn or leap! · ${leap}`
       : `${Math.ceil(wormRide.left)}s · Look to steer · ${leap}`;
@@ -161,6 +178,20 @@ export function refreshHud() {
     ui.hudStatus.textContent = strikeDistance <= radius
       ? (maw ? "Inside the maw · run!" : "Worm strike · run!")
       : (maw ? "Watch for the retreat" : "Worm nearby · stay clear");
+  } else if (canGlide(true)) {
+    const jump = IS_MOBILE ? "Jump" : "Space";
+    if (!player.userData.grounded) ui.hudStatus.textContent = "Tap " + jump + " to glide";
+    else if (getClimbStyle() === "belt") ui.hudStatus.textContent = "Tap " + jump + " twice to glide";
+    else ui.hudStatus.textContent = "Hold " + jump + " to glide · " +
+      (IS_MOBILE ? "Ease stick to descend" : "C + W to descend");
+  } else if (player.userData.cliff === "edge") {
+    ui.hudStatus.textContent = getClimbStyle() === "belt" ? "Drop · Hold jump for lift"
+      : IS_MOBILE ? "Ease stick forward to descend" : "Cliff · Hold C + W to descend";
+  } else if (player.userData.cliff === "wall") {
+    ui.hudStatus.textContent = getClimbStyle() === "belt" ? "Hold jump for lift" : "Jump toward rock to climb";
+  } else if (onCliff) {
+    ui.hudStatus.textContent = IS_MOBILE ? "Pull back to descend · Jump to leap"
+      : player.userData.velocity.y < 0 ? "Descending · Release to hang" : "W up · S down · Space to leap";
   } else if (state.spawnProtectionTimer > 0) {
     ui.hudStatus.textContent = `Spawn shield ${state.spawnProtectionTimer.toFixed(1)}s`;
   } else if (state.harvestNode) {

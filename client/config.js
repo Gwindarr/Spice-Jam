@@ -6,9 +6,8 @@ export const MOON_RENDER_LAYER = 1;
 export const CONFIG = {
   ...GameTuning, // numbers shared with the server: tuning.js
   worldSize: GameWorld.CONFIG.worldSize,
-  terrainTileSize: 250,
-  terrainTileSegments: 50,
-  terrainViewTiles: 3,   // tiles kept around the camera in each direction
+  terrainTileSegments: 24,  // even, for stitching the perimeter to the next grid
+  terrainSteps: [0.5, 1, 2, 4, 8, 16, 32],
 
   starCount: 400,
   starRadius: 500,

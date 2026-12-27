@@ -1,23 +1,28 @@
 // Walking, jumping, climbing and landing.
 import * as THREE from "three";
 import { playSurfaceFootstep, updateFootstepAudio } from "./audio.js";
+import { resolveCliff } from "./cliff-motion.js";
+import { flyGlider, foldGlider } from "./glider.js";
+import { updateGlideInput } from "./input.js";
 import { fallDamage } from "./climbing.js";
 import { getPlayerSurfaceType, resolveDummyCollision, resolveRockCollisions } from "./collision.js";
 import { CONFIG, IS_MOBILE, randomRange } from "./config.js";
-import { audioState, camera, climbing, controls, mobileInput, offlineTeam, player } from "./main.js";
+import { audioState, camera, climbing, controls, mobileInput, offlineTeam, player, terrain } from "./main.js";
 import { emitNoiseImpulse, updateNoiseSystem } from "./noise.js";
 import { tempForward, tempRight, tempUp } from "./scratch.js";
-import { keyState, mp, state, wormRide } from "./state.js";
+import { glider, keyState, mp, state, wormRide } from "./state.js";
 import { samplePlayerGroundHeight, sampleSlopeFactor } from "./terrain.js";
 
 const tempInput = new THREE.Vector3();
-export let climbState = { rate: 0 };
+const stepStart = new THREE.Vector3();
+const noClimb = { rate: 0, steer: false };
+export let climbState = noClimb;
 
 // Harkonnen ride a lift belt; everyone else (and offline play) climbs by hand.
 // Offline, ?team=harkonnen tries the belt.
 // Weapons are put away by choice (H) and always while both hands are on the rock.
 export function isHolstered() {
-  return Boolean(state.holstered) || climbing.state.mode === "hands" || climbing.state.mode === "mantle";
+  return glider.active || Boolean(state.holstered) || climbing.state.mode === "hands" || climbing.state.mode === "mantle";
 }
 
 export function getClimbStyle() {
@@ -28,13 +33,13 @@ export function updateMovement(delta) {
   const velocity = player.userData.velocity;
   const shiftActive = keyState.Shift || keyState.ShiftLeft || keyState.ShiftRight;
   const controlActive = keyState.Control || keyState.ControlLeft || keyState.ControlRight;
-  const crouchActive = keyState.KeyC || controlActive;
+  const crouchActive = !glider.active && (keyState.KeyC || controlActive);
   const mobileRunActive = IS_MOBILE && mobileInput.magnitude > 0.82;
-  const runActive = (shiftActive || mobileRunActive) && !crouchActive;
+  const runActive = !glider.active && (shiftActive || mobileRunActive) && !crouchActive;
 
   const crouchAlpha = 1 - Math.exp(-CONFIG.crouchTransitionSpeed * delta);
   player.userData.crouchAmount = THREE.MathUtils.lerp(
-    player.userData.crouchAmount, crouchActive ? 1 : 0, crouchAlpha
+    player.userData.crouchAmount, crouchActive && player.userData.cliff !== "grip" ? 1 : 0, crouchAlpha
   );
   player.scale.y = THREE.MathUtils.lerp(1, CONFIG.crouchScale, player.userData.crouchAmount);
 
@@ -64,6 +69,7 @@ export function updateMovement(delta) {
   }
 
   if (state.wormPhase === "devour" || state.wormPhase === "recover" || state.holtzmanDeathTimer > 0 || state.pvpDead) {
+    foldGlider();
     if (state.pvpDead) {
       state.pvpDeathPose = Math.min(1, state.pvpDeathPose + (delta / 0.55));
       const fall = state.pvpDeathPose * state.pvpDeathPose;
@@ -76,11 +82,33 @@ export function updateMovement(delta) {
   }
 
   // Climbing: hold jump against rock (by hand) or in the air (lift belt). See climbing.js.
+  const style = getClimbStyle();
+  updateGlideInput(delta, style === "belt");
+  const forward = (keyState.KeyW ? 1 : 0) - (keyState.KeyS ? 1 : 0)
+    + (IS_MOBILE && mobileInput.active ? mobileInput.moveY : 0);
+  const lowering = style === "hands" && forward > 0 &&
+    (crouchActive || (IS_MOBILE && mobileInput.magnitude < 0.82));
+  if (glider.active) {
+    climbState = noClimb;
+    flyGlider(delta);
+  } else if (glider.wormLeap) {
+    climbState = noClimb;
+    velocity.y -= CONFIG.playerGravity * (velocity.y < 0 ? CONFIG.playerFallGravityMultiplier : 1) * delta;
+  } else {
+    moveOnFoot(delta, style, forward, lowering, runActive, crouchActive);
+  }
+  // Walking and gliding share collision, landing damage and surface audio.
+  finishMovement(delta, wasGrounded, lowering && !glider.active, runActive, crouchActive);
+}
+
+function moveOnFoot(delta, style, forward, lowering, runActive, crouchActive) {
+  const velocity = player.userData.velocity;
   const climb = climbState = climbing.step(delta, {
-    style: getClimbStyle(),
+    style,
     held: keyState.Space,
     jumpPressed: player.userData.jumpBuffer > 0,
-    climb: (keyState.KeyW ? 1 : 0) - (keyState.KeyS ? 1 : 0) + (IS_MOBILE && mobileInput.active ? mobileInput.moveY : 0),
+    climb: forward,
+    lower: lowering && player.userData.cliff === "grip",
     grounded: player.userData.grounded,
     enabled: controls.isLocked && !state.paused && !wormRide.active,
     normal: player.userData.collisionNormal,
@@ -172,9 +200,13 @@ export function updateMovement(delta) {
   const steerResponse = climb.steer ? 14 : (climb.glide ? (hasMovementInput ? 1.5 : 0) : horizontalResponse);
   velocity.x = THREE.MathUtils.damp(velocity.x, targetVelocityX, steerResponse, delta);
   velocity.z = THREE.MathUtils.damp(velocity.z, targetVelocityZ, steerResponse, delta);
+}
 
+function finishMovement(delta, wasGrounded, lowering, runActive, crouchActive) {
+  const climb = climbState;
+  const velocity = player.userData.velocity;
+  stepStart.copy(player.position);
   player.position.addScaledVector(velocity, delta);
-  const horizSpeed = Math.hypot(velocity.x, velocity.z);
 
   const halfWorld = (CONFIG.worldSize * 0.5) - 8;
   player.position.x = THREE.MathUtils.clamp(player.position.x, -halfWorld, halfWorld);
@@ -186,37 +218,19 @@ export function updateMovement(delta) {
   resolveDummyCollision(velocity);
 
   const impactSpeed = Math.max(fallSpeed, -velocity.y);
-  const groundHeight = samplePlayerGroundHeight(
-    player.position.x,
-    player.position.z,
-    player.position.y,
-    velocity.y
-  ) + CONFIG.playerStandHeight;
-  if (player.position.y <= groundHeight + CONFIG.playerGroundSnapEpsilon && velocity.y <= 0) {
-    player.position.y = groundHeight;
-    velocity.y = 0;
-    player.userData.grounded = true;
-  } else {
+  if (resolveCliff(terrain, player, stepStart, player.userData.grounded, lowering, climbing, climb, delta)) {
     player.userData.grounded = false;
+  } else {
+    resolveFooting(velocity);
   }
-
-  // Clip pop-out: if the player is buried in terrain (common when running
-  // straight into a steep dune face), pop them to the true surface.
-  // Uses feetY=Infinity to bypass the per-frame step-up limit that causes
-  // the normal ground-snap to miss steep ramps at sprint speed.
-  // Cap of 4.5 units prevents snapping to a platform far above the player.
-  {
-    const trueGroundY = samplePlayerGroundHeight(player.position.x, player.position.z, Infinity, 0) + CONFIG.playerStandHeight;
-    const buried = player.position.y < trueGroundY - CONFIG.playerGroundSnapEpsilon;
-    const reachable = trueGroundY - player.position.y < 4.5;
-    if (buried && reachable) {
-      player.position.y = trueGroundY;
-      velocity.y = Math.max(0, velocity.y);
-      player.userData.grounded = true;
-    }
+  if ((glider.active || glider.wormLeap) && (player.userData.grounded || player.userData.cliff === "grip" ||
+      player.userData.collisionNormal.y > 0.45)) {
+    foldGlider();
+    velocity.x *= 0.35;
+    velocity.z *= 0.35;
   }
-
-  state.surfaceType = getPlayerSurfaceType(player.position.y, velocity.y);
+  const horizSpeed = Math.hypot(velocity.x, velocity.z);
+  state.surfaceType = glider.active || glider.wormLeap ? "air" : getPlayerSurfaceType(player.position.y, velocity.y);
   if (climb.steer) state.surfaceType = "rock"; // hanging on a rock face counts as rock
 
   if (!wasGrounded && player.userData.grounded && impactSpeed > 1.0) {
@@ -255,4 +269,36 @@ export function updateMovement(delta) {
   const slopeFactorNoise = player.userData.grounded
     ? sampleSlopeFactor(player.position.x, player.position.z) : 0;
   updateNoiseSystem(delta, { horizSpeed, crouchActive, runActive, slopeFactor: slopeFactorNoise });
+}
+
+function resolveFooting(velocity) {
+  const groundHeight = samplePlayerGroundHeight(
+    player.position.x,
+    player.position.z,
+    player.position.y,
+    velocity.y
+  ) + CONFIG.playerStandHeight;
+  if (player.position.y <= groundHeight + CONFIG.playerGroundSnapEpsilon && velocity.y <= 0) {
+    player.position.y = groundHeight;
+    velocity.y = 0;
+    player.userData.grounded = true;
+  } else {
+    player.userData.grounded = false;
+  }
+
+  // Clip pop-out: if the player is buried in terrain (common when running
+  // straight into a steep dune face), pop them to the true surface.
+  // Uses feetY=Infinity to bypass the per-frame step-up limit that causes
+  // the normal ground-snap to miss steep ramps at sprint speed.
+  // Cap of 4.5 units prevents snapping to a platform far above the player.
+  {
+    const trueGroundY = samplePlayerGroundHeight(player.position.x, player.position.z, Infinity, 0) + CONFIG.playerStandHeight;
+    const buried = player.position.y < trueGroundY - CONFIG.playerGroundSnapEpsilon;
+    const reachable = trueGroundY - player.position.y < 4.5;
+    if (buried && reachable) {
+      player.position.y = trueGroundY;
+      velocity.y = Math.max(0, velocity.y);
+      player.userData.grounded = true;
+    }
+  }
 }

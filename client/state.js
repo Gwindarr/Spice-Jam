@@ -1,6 +1,6 @@
 // Shared live state: the player's own state, input, and the network link.
 import * as THREE from "three";
-import { CONFIG } from "./config.js";
+import { CONFIG, PAGE_PARAMS } from "./config.js";
 
 export const ui = {
   overlay: document.getElementById("overlay"),
@@ -15,6 +15,7 @@ export const ui = {
   deathText: document.getElementById("deathText"),
   deathHint: document.getElementById("deathHint"),
   hitMarker: document.getElementById("hitMarker"),
+  reticle: document.getElementById("reticle"),
   damageNumbers: document.getElementById("damageNumbers"),
   killFeed: document.getElementById("killFeed"),
   hudPlayerCount: document.getElementById("hudPlayerCount"),
@@ -179,5 +180,11 @@ export const mp = {
 export const remotePlayers = new Map(); // id -> { mesh, data }
 export const pendingRemoteCarry = new Map();
 export const remoteDarts = [];
+
+export const glider = {
+  enabled: PAGE_PARAMS.has("solo"),
+  active: false, age: 0, spread: 0, yaw: 0, bank: 0, pitch: 0, speed: 0, height: 0,
+  wormLeap: false, hold: -1, touchDive: false, brake: 0, dive: 0,
+};
 
 export const wormRide = { active: false, left: 0, steerTimer: 0, canMount: false, mountBuffer: 0, retryIn: 0, leapQueued: false, seated: 0, cam: 0, riderId: null, note: "", noteTimer: 0 };

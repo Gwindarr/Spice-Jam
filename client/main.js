@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { createAdminPanel } from "./admin.js";
 import { createSfxBank } from "./audio.js";
-import { updateCameraRig } from "./camera.js";
+import { renderCamera, updateCameraRig } from "./camera.js";
 import { createClimbing } from "./climbing.js";
 import {
   buildRockInstances, generateCollisionBVH, getPlayerSurfaceType, getWorldCollisionHitNormal, raycastWorldCollision,
@@ -12,13 +12,14 @@ import {
 } from "./collision.js";
 import { CONFIG, DAY_NIGHT_KEYS, IS_MOBILE, MOON_RENDER_LAYER, PAGE_PARAMS } from "./config.js";
 import { updateDesertFX } from "./desert-fx.js";
+import { foldGlider } from "./glider.js";
 import { createFlight } from "./flight.js";
 import {
   createDustSystem, createFootprints, createPostFX, createSandMaterial, createWormBody,
   createWormMaterials, installAtmosphere,
 } from "./fx.js";
 import { refreshDeathFeedback, refreshHud } from "./hud.js";
-import { bindEvents, createMobileControlsShim, initMobileControlScheme } from "./input.js";
+import { bindEvents, createMobileControlsShim, initMobileControlScheme, syncMobileLookFromCamera } from "./input.js";
 import { createKnifeHitFX, updateKnifeCombat, updateKnifeHitFX } from "./knife.js";
 import {
   createLasgunBeam, createLasgunRockFX, updateLasgunBeam, updateLasgunCombat, updateLasgunRockFX,
@@ -46,10 +47,10 @@ import {
   cancelHarvest, createSpiceDepot, createSpiceObjective, updateDroppedSpice, updatePlumeEvent,
   updateSpiceObjective,
 } from "./spice.js";
-import { keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";
+import { glider, keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";
 import { createTrainingDummy, updateShieldedDummy, updateTrainingDummy } from "./targets.js";
 import {
-  createTerrain, sampleGroundHeight, samplePlayerGroundHeight, updateTerrainTiles,
+  createTerrain, invalidateTerrainTiles, sampleGroundHeight, samplePlayerGroundHeight, updateTerrainTiles,
 } from "./terrain.js";
 import { createThumper, updateThumper } from "./thumper.js";
 import { updatePlayerArms } from "./weapon-pose.js";
@@ -68,7 +69,7 @@ export const MAX_SUN_INTENSITY = DAY_NIGHT_KEYS.reduce(
 
 export const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x5ab4e8);
-scene.fog = new THREE.Fog(0xdcc6a0, 30, 660);
+scene.fog = new THREE.Fog(0xdcc6a0, 30, 1320);
 // Shared haze and sun rim for every material; must exist before the first render.
 export const atmosphere = installAtmosphere();
 
@@ -76,7 +77,7 @@ const StaticCollisionGroup = new THREE.Group();
 StaticCollisionGroup.name = "StaticCollisionGroup";
 scene.add(StaticCollisionGroup);
 
-export const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 900);
+export const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 1500);
 export const CAMERA_BASE_FOV = camera.fov;
 camera.rotation.order = "YXZ";
 camera.rotation.x = CONFIG.cameraPitchDown;
@@ -104,9 +105,10 @@ document.body.appendChild(renderer.domElement);
 // Final colour pass (glow, grade, tone map). Phones and ?post=0 render directly.
 export let postFX = null;
 function renderFrame() {
+  const view = renderCamera();
   if (postFX) {
     try {
-      postFX.render(scene, camera, performance.now() / 1000);
+      postFX.render(scene, view, performance.now() / 1000);
       return;
     } catch (error) {
       console.warn("Post-processing disabled:", error);
@@ -114,7 +116,7 @@ function renderFrame() {
       renderer.setRenderTarget(null);
     }
   }
-  renderer.render(scene, camera);
+  renderer.render(scene, view);
 }
 export const controls = IS_MOBILE
   ? createMobileControlsShim()
@@ -180,7 +182,11 @@ export const MAP_SEED = _urlSeed
 export const rng = mulberry32(MAP_SEED);
 export const portalInboundParams = queryParams;
 
-export const { duneLayers: DUNE_LAYERS, rockPatches: ROCK_PATCHES } = GameWorld.createTerrain(MAP_SEED, rng);
+// Only explicit solo sessions can use a painted map. Networked games use
+// the same chart as the server, including while disconnected.
+const chart = queryParams.has("solo") ? queryParams.get("chart") || "" : "";
+export const terrain = GameWorld.createTerrain(MAP_SEED, rng, chart);
+export const ROCK_PATCHES = terrain.rockPatches;
 
 export const mobileInput = {
   moveX: 0,
@@ -237,7 +243,7 @@ export const flight = createFlight({
     }
   },
   remotePlayers,
-  blocked: () => isPlayerDown() || wormRide.active || climbing.state.mode !== "none",
+  blocked: () => isPlayerDown() || glider.active || glider.wormLeap || wormRide.active || climbing.state.mode !== "none",
   onBoard: () => { cancelHarvest(); state.shieldActive = false; climbing.reset(); },
 });
 function isPlayerDown() {
@@ -363,6 +369,7 @@ const adminPanel = createAdminPanel({
   team: () => (offlineTeam === "harkonnen" ? "harkonnen" : "fremen"),
   setTeam: (team) => { offlineTeam = team; climbing.reset(); },
   teleport: (x, z, yaw) => {
+    foldGlider();
     player.position.set(x, samplePlayerGroundHeight(x, z) + CONFIG.playerStandHeight, z);
     player.userData.velocity.set(0, 0, 0);
     camera.rotation.y = yaw;
@@ -387,12 +394,55 @@ const adminPanel = createAdminPanel({
 });
 setInterval(adminPanel.refresh, 1500); // hides itself once a server connection is made
 
+let atlasDialog;
+if (queryParams.has("solo")) {
+  const { createAtlasView } = await import("./atlas-view.js");
+  atlasDialog = createAtlasView({
+    terrain, player, controls, startOpen: queryParams.has("atlas"),
+    blocked: () => {
+      if (glider.active || glider.wormLeap) return "Land before changing locations.";
+      if (flight.piloting || wormRide.active) return "Dismount before changing locations.";
+      if (isPlayerDown()) return "Wait for respawn to explore.";
+      return "";
+    },
+    visit: ({ x, z, yaw, pitch = -0.18 }, revised) => {
+      cancelHarvest();
+      if (revised) {
+        terrain.atlas = revised;
+        invalidateTerrainTiles();
+        // Reproject the frontier fields without resetting cargo or yield.
+        for (const node of spiceObjective.nodes) {
+          if (node.id < GameWorld.CONFIG.frontierStart || node.type !== "small") continue;
+          const spawn = GameWorld.spicePosition(MAP_SEED, node.id, node.respawnCount, node.type, spiceObjective.nodes, terrain);
+          node.x = spawn.x;
+          node.z = spawn.z;
+          node.group.position.set(node.x, sampleGroundHeight(node.x, node.z), node.z);
+          spiceObjective.refreshNodeVisual(node);
+        }
+      }
+      climbing.reset();
+      player.userData.collisionNormal.set(0, 0, 0);
+      player.userData.cliff = null;
+      player.position.set(x, samplePlayerGroundHeight(x, z) + CONFIG.playerStandHeight, z);
+      player.userData.velocity.set(0, 0, 0);
+      player.userData.grounded = true;
+      player.rotation.y = yaw + Math.PI;
+      camera.rotation.set(pitch, yaw, 0, "YXZ");
+      syncMobileLookFromCamera();
+      updateCameraRig(1);
+      updateTerrainTiles(camera.position.x, camera.position.z, Infinity);
+      state.spawnProtectionTimer = 0;
+    },
+  });
+}
+
 animate();
 initMultiplayer();
 
 function animate() {
   requestAnimationFrame(animate);
   frameTimer.update();
+  if (atlasDialog?.open) return;
   const delta = Math.min(frameTimer.getDelta(), 0.05);
   // Offline pause (Esc/alt-tab after starting) freezes the world; the shared online world never pauses.
   if (state.paused && state.hasPlayed && !mp.connected) {
@@ -405,7 +455,7 @@ function animate() {
   updateWormUiTimers(delta);
   updateShieldSystem(delta);
   if (flight.piloting) updateFlight(delta);
-  else if (!updateWormRide(delta)) updateMovement(delta);
+  else if (glider.active || glider.wormLeap || !updateWormRide(delta)) updateMovement(delta);
   flight.update(delta, { interact: keyState.KeyE && !state.paused && controls.isLocked });
   updateKnifeCombat(delta);
   updateMaulaCombat(delta);
@@ -426,7 +476,7 @@ function animate() {
   if (!mp.connected) updateWormActor(delta);
   updateWormBreach(delta);
   updateDesertFX(delta);
-  updateTerrainTiles(camera.position.x, camera.position.z, 1);
+  updateTerrainTiles(camera.position.x, camera.position.z);
   updateSpiceObjective(delta);
   portalSystem.update(delta);
   updatePlumeEvent(delta);

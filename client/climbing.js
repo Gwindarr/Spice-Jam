@@ -7,6 +7,7 @@
 // gravity and the player object.
 
 export const CLIMB = {
+  wallNormalY: 0.52,    // minimum upward normal for standing on rock
   handSpeed: 7.5,       // units per second up the face
   handDownSpeed: 9,
   handStamina: 14,      // seconds of grip while moving
@@ -59,7 +60,7 @@ export function createClimbing() {
 
     // A face steep enough that you cannot stand on it, but not a ceiling.
     const horizontal = Math.hypot(normal.x, normal.z);
-    const touching = horizontal > 0.4 && normal.y < 0.52 && normal.y > -0.6;
+    const touching = horizontal > 0.4 && normal.y < CLIMB.wallNormalY && normal.y > -0.6;
     if (touching) {
       state.wallX = normal.x / horizontal;
       state.wallZ = normal.z / horizontal;
@@ -93,7 +94,7 @@ export function createClimbing() {
 
     if (state.mode === "hands") {
       state.latched += dt;
-      const climb = Math.max(-1, Math.min(1, input.climb || 0));
+      const climb = input.lower ? -1 : Math.max(-1, Math.min(1, input.climb || 0));
       if (state.energy <= 0) {
         letGo();
       } else if (input.jumpPressed && state.latched > CLIMB.leapDelay) {
@@ -135,7 +136,10 @@ export function createClimbing() {
         }
         const strafe = Math.max(-1, Math.min(1, input.strafe || 0)) * CLIMB.strafeSpeed;
         const moving = climb !== 0 || strafe !== 0;
-        state.energy = Math.max(0, state.energy - (dt / (moving ? CLIMB.handStamina : CLIMB.hangStamina)));
+        // Lowering under gravity leaves some grip for finding a foothold
+        // at the end of a long pitch. Pulling up still costs full effort.
+        const effort = input.lower ? 0.75 : 1;
+        state.energy = Math.max(0, state.energy - dt * effort / (moving ? CLIMB.handStamina : CLIMB.hangStamina));
         result.moveX = (-state.wallX * CLIMB.press) + (tangentX * strafe);
         result.moveZ = (-state.wallZ * CLIMB.press) + (tangentZ * strafe);
         result.rate = moving ? Math.max(Math.abs(climb), Math.abs(strafe) / CLIMB.strafeSpeed) : 0;

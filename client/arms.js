@@ -248,10 +248,15 @@ const POSES = { knife: poseKnife, maula: poseMaula, lasgun: poseLasgun };
 
 // Places the legs, head, arms and weapon from the figure's current state. Has no memory of its own, so
 // it can be called again within a frame (to read the muzzle) and gives the same answer.
-export function solveFigure(figure) {
+export function solveFigure(figure, glider) {
   const data = figure.userData;
   const state = data.armState;
   if (!state) return;
+  const spread = glider?.active ? glider.spread : 0;
+  if (spread > 0) {
+    data.legs[0].rotation.x = (0.46 + glider.bank * 0.24) * spread;
+    data.legs[1].rotation.x = (0.58 - glider.bank * 0.24) * spread;
+  }
   solveLegs(data);
   poseHead(data.head, state);
   const swing = Math.sin(data.stride ?? 0) * 0.7 * (data.strideAmount ?? 0);
@@ -287,6 +292,15 @@ export function solveFigure(figure) {
     rightRod.lerp(SIDE, climb);
     leftPole.lerp(tA.set(1, -0.5, -0.2), climb);
     rightPole.lerp(tA.set(-1, -0.5, -0.2), climb);
+  }
+  if (spread > 0) {
+    // Both suspension lines follow the actual fists as the pilot banks.
+    leftHand.lerp(tA.set(1.44, 4.62 + glider.bank * 0.52, 0.87), spread);
+    rightHand.lerp(tA.set(-1.44, 4.62 - glider.bank * 0.52, 0.87), spread);
+    leftRod.lerp(UP, spread);
+    rightRod.lerp(UP, spread);
+    leftPole.lerp(tA.set(1, -0.5, -0.2), spread);
+    rightPole.lerp(tA.set(-1, -0.5, -0.2), spread);
   }
   state.chest.rotation.y = state.twist;
   reach(state.arms.left, "left", leftHand, leftRod, leftPole, state.twist);

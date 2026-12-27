@@ -1,0 +1,310 @@
+// The interactive editor and terrain cache in a real browser, without a socket server.
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const path = require('node:path');
+const { chromium } = require('playwright');
+const staticFiles = require('../static-files');
+const World = require('../world');
+
+// Drive the actual player controller with fixed timesteps so a monitor's
+// refresh rate cannot hide a snap-to-ground regression on the escarpment.
+async function checkDescent(page) {
+  const runs = await page.evaluate(async () => {
+    const { player, camera, climbing } = await import('/client/main.js');
+    const { updateMovement } = await import('/client/movement.js');
+    const { keyState, state } = await import('/client/state.js');
+    const { position, userData } = player;
+    const rim = position.clone(), yaw = camera.rotation.y;
+    const results = [];
+    for (const fps of [20, 60, 144]) {
+      const advance = frames => {
+        for (let i = 0; i < frames; i++) updateMovement(1 / fps);
+      };
+      const reset = () => {
+        position.copy(rim);
+        camera.rotation.y = yaw;
+        userData.velocity.set(0, 0, 0);
+        userData.collisionNormal.set(0, 0, 0);
+        userData.cliff = null;
+        userData.grounded = true;
+        userData.jumpBuffer = 0;
+        keyState.ShiftLeft = keyState.KeyC = false;
+        keyState.KeyW = true;
+        climbing.reset();
+      };
+      reset();
+      keyState.ShiftLeft = true;
+      advance(fps);
+      const edge = userData.cliff === 'edge' && userData.grounded && position.y > rim.y - 2;
+      keyState.ShiftLeft = false;
+      keyState.KeyC = true;
+      advance(fps * 3);
+      const grip = !userData.grounded && climbing.state.mode === 'hands' && position.y < rim.y - 20;
+      const hold = position.clone();
+      keyState.KeyC = keyState.KeyW = false;
+      advance(fps);
+      const hanging = position.distanceTo(hold) < 0.05 && climbing.state.energy < 1;
+      keyState.KeyW = keyState.KeyC = true;
+      advance(fps * 11);
+      const shelf = position.clone();
+      advance(fps * 15);
+      const landed = userData.grounded && position.y < 30 && state.surfaceType === 'sand' && state.playerHealth === 100;
+      reset();
+      position.copy(shelf);
+      camera.rotation.y = yaw + Math.PI;
+      advance(fps);
+      const blocked = userData.cliff === 'wall' && position.y < shelf.y + 3;
+      userData.jumpBuffer = 0.14;
+      advance(fps * 2);
+      const upward = climbing.state.mode === 'hands' && position.y > shelf.y + 8;
+      climbing.state.energy = 0;
+      keyState.KeyW = false;
+      advance(Math.round(fps / 4));
+      const falling = !userData.grounded && climbing.state.mode === 'none' && userData.velocity.y < -5;
+      results.push({ fps, edge, grip, hanging, landed, blocked, upward, falling });
+      reset();
+    }
+    keyState.KeyW = false;
+    return results;
+  });
+  for (const run of runs) {
+    assert.ok(run.edge && run.grip && run.hanging && run.landed && run.blocked && run.upward && run.falling,
+      JSON.stringify(run));
+  }
+  console.log('Shield Wall stop, descent, hang, landing, ascent and grip loss passed at 20, 60 and 144 FPS');
+}
+
+// Fly the same route through the pass with the actual movement and input
+// handlers. The camera can turn independently of the pilot.
+async function checkGlider(page) {
+  const flights = await page.evaluate(async () => {
+    const { player, camera, climbing } = await import('/client/main.js');
+    const { updateMovement, isHolstered } = await import('/client/movement.js');
+    const { glider, state } = await import('/client/state.js');
+    const { tryPrimaryAttack } = await import('/client/knife.js');
+    const { position, userData } = player;
+    const start = position.clone(), yaw = camera.rotation.y;
+    const results = [];
+    const key = (code, down) => document.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }));
+    const tap = code => { key(code, true); key(code, false); };
+    for (const fps of [20, 60, 144]) {
+      const step = () => updateMovement(1 / fps);
+      position.copy(start);
+      camera.rotation.y = yaw;
+      userData.velocity.set(0, 0, 0);
+      userData.collisionNormal.set(0, 0, 0);
+      userData.grounded = true;
+      climbing.reset();
+      if (fps === 60) {
+        tap('Space');
+        for (let i = 0; i < 12; i++) step();
+        tap('Space');
+      } else {
+        key('Space', true);
+        for (let i = 0; i < fps * 0.25; i++) step();
+        key('Space', false);
+      }
+      const launched = glider.active && !userData.grounded && isHolstered() && !tryPrimaryAttack();
+      camera.rotation.y += 0.8;
+      for (let i = 0; i < fps * 3.5; i++) step();
+      const straight = glider.spread === 1 && Math.abs(glider.yaw - yaw) < 0.01 &&
+        position.x > start.x + 80 && Math.abs(position.z - start.z) < 10 && userData.velocity.y > -5;
+      camera.rotation.y = yaw;
+      key('KeyD', true);
+      for (let i = 0; i < Math.round(fps * 1.6); i++) step();
+      key('KeyD', false);
+      const turned = glider.bank > 0.5 && userData.velocity.z > 25;
+      let flared = false, braking = false;
+      for (let i = 0; glider.active && i < fps * 95; i++) {
+        if (!braking && glider.height < 15) {
+          key('KeyS', true);
+          braking = true;
+        }
+        step();
+        if (braking && glider.active && glider.speed < 25 && userData.velocity.y > -3) flared = true;
+      }
+      const landed = !glider.active && userData.grounded && !isHolstered() &&
+        glider.age > 45 && position.z > start.z + 1450 && state.playerHealth === 100 && state.surfaceType === 'sand';
+      const stop = position.clone();
+      for (let i = 0; i < fps; i++) step();
+      key('KeyS', false);
+      tap('KeyG');
+      const stayed = position.distanceTo(stop) < 2 && !glider.active;
+      results.push({ fps, launched, straight, turned, flared, landed, stayed });
+    }
+    const floor = position.clone();
+    const advance = frames => {
+      for (let i = 0; i < frames; i++) updateMovement(1 / 60);
+    };
+    key('Space', true);
+    advance(60);
+    key('Space', false);
+    if (!userData.grounded || glider.active) throw Error('Ordinary jump deployed glider');
+
+    position.y += 120;
+    userData.grounded = false;
+    tap('Space');
+    key('KeyW', true);
+    advance(180);
+    key('KeyW', false);
+    if (!glider.active || glider.speed > 36 || userData.velocity.y < -5) throw Error('Forward caused a dive');
+    key('KeyC', true);
+    advance(90);
+    key('KeyC', false);
+    if (glider.speed < 46 || userData.velocity.y > -10) throw Error('Dive did not gain speed');
+    key('KeyS', true);
+    advance(48);
+    key('KeyS', false);
+    if (glider.speed > 40 || userData.velocity.y < 0) throw Error('Pull-up did not trade speed for lift');
+    tap('Space');
+    advance(12);
+    if (glider.active || userData.grounded) throw Error('Fold failed');
+    tap('Space');
+    advance(36);
+    if (!glider.active || glider.spread !== 1) throw Error('Redeploy failed');
+    tap('Space');
+
+    // A very late opening still hits the ground hard.
+    position.copy(floor);
+    position.y += 9;
+    userData.grounded = false;
+    userData.velocity.set(0, -90, 0);
+    tap('KeyG');
+    const opened = glider.active;
+    for (let i = 0; i < 15 && !userData.grounded; i++) updateMovement(1 / 60);
+    if (!opened || glider.active || state.playerHealth >= 100) throw Error('Late opening bypassed impact');
+    return results;
+  });
+  for (const flight of flights) {
+    assert.ok(flight.launched && flight.straight && flight.turned && flight.flared &&
+      flight.landed && flight.stayed, JSON.stringify(flight));
+  }
+  console.log('Glider launch, coast, bank, dive, flare, fold, redeploy and landing checks passed');
+}
+
+(async () => {
+  const server = http.createServer(staticFiles(path.resolve(__dirname, '..')));
+  let browser;
+  try {
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const url = `http://127.0.0.1:${server.address().port}/?solo&atlas&seed=abcdef`;
+    const executablePath = process.env.CHROME_PATH || (process.platform === 'darwin'
+      ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : undefined);
+    browser = await chromium.launch({ executablePath, headless: true });
+    const errors = [];
+    async function open(options) {
+      const page = await browser.newPage(options);
+      page.on('pageerror', e => errors.push(e.message));
+      page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      await page.goto(url);
+      await page.waitForSelector('#atlas[open]');
+      return page;
+    }
+    const page = await open({ viewport: { width: 1280, height: 800 } });
+    // The first survey pin should have room for the third-person camera.
+    await page.click('[data-region="2"]');
+    await page.click('.land');
+    await page.waitForFunction(() => document.pointerLockElement);
+    const ledge = await page.evaluate(async () => {
+      const { camera, player, terrain } = await import('/client/main.js');
+      const { x, y, z } = player.position;
+      return { x, y, z, solid: GameWorld.isBedrock(terrain, x, z),
+        boom: Math.hypot(camera.position.x - x, camera.position.z - z) };
+    });
+    assert.ok(ledge.solid && ledge.y > 150 && ledge.boom > 7);
+    assert.equal(ledge.y, World.groundHeight(World.createTerrain(0xabcdef), ledge.x, ledge.z));
+    await checkDescent(page);
+    await checkGlider(page);
+    await page.keyboard.press('m');
+    await page.waitForSelector('#atlas[open]');
+    // Exercise the streaming budget at 95 m/s without modifying the live player.
+    const result = await page.evaluate(async () => {
+      const { scene, camera, player, renderer, sandMaterial, terrain } = await import('/client/main.js');
+      const { updateTerrainTiles, sampleGroundHeight } = await import('/client/terrain.js');
+      const heights = [], durations = [];
+      for (let frame = 0; frame < 360; frame++) {
+        await new Promise(requestAnimationFrame);
+        const x = 1900 + frame * 95 / 60, z = 1270;
+        const now = performance.now();
+        updateTerrainTiles(x, z);
+        durations.push(performance.now() - now);
+        const y = sampleGroundHeight(x, z);
+        camera.position.set(x, y + 25, z);
+        camera.rotation.set(-0.25, -Math.PI / 2, 0, "YXZ");
+        renderer.render(scene, camera);
+        if (frame % 10 !== 0) continue;
+        const tiles = scene.children.filter(m => m.material === sandMaterial);
+        if (!tiles.some(t => {
+          const { min, max } = t.geometry.boundingBox;
+          return x >= min.x && x <= max.x && z >= min.z && z <= max.z;
+        })) throw new Error('missing ground at ' + x);
+        heights.push([x, z, y]);
+      }
+      updateTerrainTiles(player.position.x, player.position.z, Infinity);
+      return { heights, cached: terrain.atlas.sectors.size, p95: durations.sort((a,b) => a-b)[342] };
+    });
+    const terrain = World.createTerrain(0xabcdef);
+    for (const [x,z,y] of result.heights) assert.equal(y, World.groundHeight(terrain, x, z));
+    assert.ok(result.cached <= 192);
+    console.log('Crossing into the erg, p95 tile update (ms)', result.p95);
+    const map = page.locator('#atlas canvas');
+    const rect = await map.boundingBox();
+    const point = { x: rect.width * 0.9, y: rect.height * 0.75 };
+    await page.click('[data-mode="paint"]');
+    await page.click('[data-region="3"]');
+    await map.click({ position: point });
+    await page.waitForSelector('.undo:enabled');
+    await page.click('.undo');
+    assert.ok(await page.locator('.undo').isDisabled());
+    await map.click({ position: point });
+    await page.waitForSelector('.undo:enabled');
+    await page.click('.land');
+    await page.waitForFunction(() => document.pointerLockElement);
+    assert.ok(new URL(page.url()).searchParams.has('chart'));
+    const checkLocation = async () => page.evaluate(async () => {
+      const { terrain } = await import('/client/main.js');
+      return GameWorld.isBedrock(terrain, 3200, 2000);
+    });
+    assert.equal(await checkLocation(), true);
+    await page.keyboard.press('m');
+    await page.waitForSelector('#atlas[open]');
+    await page.reload();
+    await page.waitForSelector('#atlas[open]');
+    assert.equal(await checkLocation(), true);
+    await page.click('[data-mode="paint"]');
+    await page.click('.reset');
+    await page.click('.land');
+    assert.equal(await checkLocation(), false);
+    assert.equal(new URL(page.url()).searchParams.has('chart'), false);
+    await page.close();
+
+    const phone = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await phone.locator('[data-region="3"]').tap();
+    await phone.locator('.land').tap();
+    await phone.waitForSelector('#overlay.hidden', { state: 'attached' });
+    await phone.locator('#atlasToggle').tap();
+    await phone.waitForSelector('#atlas[open]');
+    await phone.locator('[data-region="2"]').tap();
+    await phone.locator('.land').tap();
+    const pilot = await phone.evaluateHandle(async () => ({
+      player: (await import('/client/main.js')).player,
+      glider: (await import('/client/state.js')).glider,
+    }));
+    await phone.locator('.mc-jump').tap();
+    await phone.waitForFunction(({ player }) => !player.userData.grounded, pilot);
+    await phone.locator('.mc-jump').tap();
+    await phone.waitForFunction(({ glider, player }) =>
+      glider.active && glider.spread === 1 && player.getObjectByName('Fabric glider')?.visible, pilot);
+    assert.equal(await phone.locator('.mc-attack').isVisible(), false);
+    assert.equal(await phone.locator('.mc-dive').isVisible(), true);
+    assert.equal(await phone.locator('.mc-jump').textContent(), 'Fold');
+    await phone.locator('.mc-jump').tap();
+    assert.equal(await phone.locator('.mc-dive').isVisible(), false);
+    assert.equal(await phone.locator('.mc-jump').textContent(), 'Jump');
+    assert.deepEqual(errors, []);
+    console.log('Atlas painting, undo, link reload, restore and touch navigation passed');
+  } finally {
+    await browser?.close();
+    server.close();
+  }
+})().catch(err => { console.error(err); process.exitCode = 1; });

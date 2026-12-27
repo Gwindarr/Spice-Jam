@@ -4,24 +4,26 @@ import {
   getRockPlatformSupport, sampleRockPatchSupportHeight, sampleWorldCollisionSupportHeight,
 } from "./collision.js";
 import { CONFIG } from "./config.js";
-import { DUNE_LAYERS, ROCK_PATCHES, sandMaterial, scene } from "./main.js";
+import { duneIndices, duneTiles } from "./dune-grid.js";
+import { terrain, ROCK_PATCHES, sandMaterial, scene } from "./main.js";
 
 const tempRockColor = new THREE.Color();
 const terrainTiles = new Map();
 const terrainPalette = {
-  valley: new THREE.Color(0xb88c5a), // shaded trough
-  crest: new THREE.Color(0xe8c690),  // sun-bleached crest
+  valley: new THREE.Color(0xbd7548), // shaded trough
+  crest: new THREE.Color(0xffce8b),  // sun-bleached crest
   rock: new THREE.Color(0x8d7355),
   sand: new THREE.Color(),
+  bled: new THREE.Color(0xdda268),
+  erg: new THREE.Color(0xe78646),
+  wall: new THREE.Color(0x91543c),
+  salt: new THREE.Color(0xfaf2de),
 };
-let terrainTileIndex = null;
+const tileIndices = new Map();
+let focusX, focusZ, pending;
 
 export function sampleDuneHeight(x, z) {
-  let h = 0;
-  for (const l of DUNE_LAYERS) {
-    h += Math.max(0, Math.sin(x * l.xf + z * l.zf + l.phase)) * l.amp;
-  }
-  return h;
+  return GameWorld.duneHeight(terrain, x, z);
 }
 
 export function smoothstep(t) {
@@ -44,9 +46,9 @@ export function getRockPatchTopY(patch) {
   return getRockPatchBaseHeight(patch) + patch.rise;
 }
 
-function sampleRockPatchBlend(worldX, worldZ) {
+function sampleRockPatchBlend(worldX, worldZ, patches) {
   let blend = 0;
-  for (const patch of ROCK_PATCHES) {
+  for (const patch of patches) {
     const dx = worldX - patch.x;
     const dz = worldZ - patch.z;
     const dist = Math.sqrt((dx * dx) + (dz * dz));
@@ -60,9 +62,9 @@ function sampleRockPatchBlend(worldX, worldZ) {
   return blend;
 }
 
-export function sampleRockPatchHeight(worldX, worldZ) {
+export function sampleRockPatchHeight(worldX, worldZ, patches = ROCK_PATCHES) {
   let height = -Infinity;
-  for (const patch of ROCK_PATCHES) {
+  for (const patch of patches) {
     const dx = worldX - patch.x;
     const dz = worldZ - patch.z;
     const dist = Math.sqrt((dx * dx) + (dz * dz));
@@ -74,20 +76,30 @@ export function sampleRockPatchHeight(worldX, worldZ) {
   return height;
 }
 
-// The desert is built in square tiles around the camera. The haze hides anything
-// farther than a few tiles, so distant tiles are never built and old ones are freed.
-function buildTerrainTile(ix, iz) {
-  const size = CONFIG.terrainTileSize;
+function buildTerrainTile(x0, z0, step) {
   const segments = CONFIG.terrainTileSegments;
-  const step = size / segments;
+  const size = segments * step;
   const side = segments + 1;
-  const ring = side + 2; // one extra sample all round, for seamless normals
+  const ring = side + 2;
   const heights = new Float32Array(ring * ring);
-  const x0 = ix * size;
-  const z0 = iz * size;
+  // Broad phase for the entire tile including its normal samples.
+  const patches = ROCK_PATCHES.filter(p => p.x + p.radius >= x0 - step && p.x - p.radius <= x0 + size + step
+    && p.z + p.radius >= z0 - step && p.z - p.radius <= z0 + size + step);
+  const layers = new Float32Array(side * side * 4);
+  const erg = new Float32Array(side * side); // Only used for vertex tint.
+  const surface = {};
+  const ground = (x, z) => Math.max(GameWorld.duneHeight(terrain, x, z, surface), sampleRockPatchHeight(x, z, patches));
   for (let j = 0; j < ring; j += 1) {
     for (let i = 0; i < ring; i += 1) {
-      heights[(j * ring) + i] = sampleGroundHeight(x0 + ((i - 1) * step), z0 + ((j - 1) * step));
+      heights[(j * ring) + i] = ground(x0 + ((i - 1) * step), z0 + ((j - 1) * step));
+      if (i && j && i <= side && j <= side) {
+        const k = 4 * ((j - 1) * side + i - 1);
+        layers[k] = surface.stone;
+        layers[k + 1] = surface.salt;
+        layers[k + 2] = surface.bled;
+        layers[k + 3] = surface.cliff;
+        erg[k / 4] = surface.erg;
+      }
     }
   }
 
@@ -109,9 +121,10 @@ function buildTerrainTile(ix, iz) {
       positions[(v * 3) + 2] = z;
 
       // Normal from the height field itself, so neighbouring tiles agree at the seam.
-      const nx = heights[h - 1] - heights[h + 1];
-      const nz = heights[h - ring] - heights[h + ring];
-      const ny = 2 * step;
+      const border = (i === 0 || j === 0 || i === segments || j === segments) && step !== 0.5;
+      const nx = border ? ground(x - 0.5, z) - ground(x + 0.5, z) : heights[h - 1] - heights[h + 1];
+      const nz = border ? ground(x, z - 0.5) - ground(x, z + 0.5) : heights[h - ring] - heights[h + ring];
+      const ny = border ? 1 : 2 * step;
       const inv = 1 / Math.hypot(nx, ny, nz);
       normals[v * 3] = nx * inv;
       normals[(v * 3) + 1] = ny * inv;
@@ -122,7 +135,12 @@ function buildTerrainTile(ix, iz) {
       const heightFactor = THREE.MathUtils.clamp(y / CREST_HEIGHT, 0, 1);
       sand.lerpColors(valley, crest, Math.pow(heightFactor, 0.7));
       sand.offsetHSL(0, 0, Math.sin(x * 0.008) * Math.sin(z * 0.01) * 0.025);
-      const blend = sampleRockPatchBlend(x, z);
+      const k = 4 * v;
+      sand.lerp(terrainPalette.bled, layers[k + 2] * 0.75)
+        .lerp(terrainPalette.erg, erg[v] * 0.53)
+        .lerp(terrainPalette.wall, layers[k])
+        .lerp(terrainPalette.salt, layers[k + 1]);
+      const blend = sampleRockPatchBlend(x, z, patches);
       rockData[v] = blend;
       tempRockColor.copy(sand).lerp(rock, blend * 0.9);
       colors[v * 3] = tempRockColor.r;
@@ -131,62 +149,83 @@ function buildTerrainTile(ix, iz) {
     }
   }
 
-  if (!terrainTileIndex) {
-    const index = [];
-    for (let j = 0; j < segments; j += 1) {
-      for (let i = 0; i < segments; i += 1) {
-        const a = (j * side) + i;
-        const b = a + 1;
-        const c = a + side;
-        const d = c + 1;
-        index.push(a, c, b, b, c, d);
-      }
-    }
-    terrainTileIndex = new THREE.Uint16BufferAttribute(index, 1);
-  }
-
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
   geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  geometry.setAttribute("aRegion", new THREE.BufferAttribute(layers, 4));
   geometry.setAttribute("aRock", new THREE.BufferAttribute(rockData, 1));
-  geometry.setIndex(terrainTileIndex);
   geometry.computeBoundingSphere();
   geometry.computeBoundingBox();
 
   const mesh = new THREE.Mesh(geometry, sandMaterial);
+  mesh.castShadow = CONFIG.shadowEnabled;
   mesh.receiveShadow = CONFIG.shadowEnabled;
   mesh.matrixAutoUpdate = false;
-  scene.add(mesh);
   return mesh;
 }
 
-// Build missing tiles near (x, z), nearest first, and free those left far behind.
-export function updateTerrainTiles(x, z, buildBudget = 1) {
-  const size = CONFIG.terrainTileSize;
-  const reach = CONFIG.terrainViewTiles;
-  const cx = Math.floor(x / size);
-  const cz = Math.floor(z / size);
-  let built = 0;
-  for (let ringIndex = 0; ringIndex <= reach && built < buildBudget; ringIndex += 1) {
-    for (let dz = -ringIndex; dz <= ringIndex && built < buildBudget; dz += 1) {
-      for (let dx = -ringIndex; dx <= ringIndex && built < buildBudget; dx += 1) {
-        if (Math.max(Math.abs(dx), Math.abs(dz)) !== ringIndex) continue;
-        const key = `${cx + dx},${cz + dz}`;
-        if (terrainTiles.has(key)) continue;
-        terrainTiles.set(key, { ix: cx + dx, iz: cz + dz, mesh: buildTerrainTile(cx + dx, cz + dz) });
-        built += 1;
-      }
+// Prepare a few tiles per frame, then swap the entire grid at once. Until
+// the swap, the old grid and all its stitched edges remain visible.
+export function updateTerrainTiles(x, z, budget = 4) {
+  const { terrainSteps, terrainTileSegments } = CONFIG;
+  const stride = 2 * terrainSteps[0] * terrainTileSegments;
+  const cx = Math.floor(x / stride);
+  const cz = Math.floor(z / stride);
+  // Initial placement and teleports must have full detail immediately.
+  if (Math.abs(cx - focusX) > 1 || Math.abs(cz - focusZ) > 1) budget = Infinity;
+  if (cx !== focusX || cz !== focusZ) {
+    focusX = cx;
+    focusZ = cz;
+    const layout = new Map();
+    const missing = [];
+    for (const tile of duneTiles(x, z, terrainSteps, terrainTileSegments)) {
+      const key = tile.step + "," + tile.x + "," + tile.z;
+      layout.set(key, tile);
+      if (!terrainTiles.has(key)) missing.push(key);
     }
+    pending = { layout, missing };
   }
-  if (terrainTiles.size > ((reach * 2) + 3) ** 2) {
-    for (const [key, tile] of terrainTiles) {
-      if (Math.max(Math.abs(tile.ix - cx), Math.abs(tile.iz - cz)) <= reach + 2) continue;
-      scene.remove(tile.mesh);
-      tile.mesh.geometry.dispose();
+  if (!pending) return;
+  const { layout, missing } = pending;
+  while (missing.length && budget-- > 0) {
+    const key = missing.pop();
+    const tile = layout.get(key);
+    terrainTiles.set(key, buildTerrainTile(tile.x, tile.z, tile.step));
+  }
+  if (missing.length) return;
+
+  for (const [key, mesh] of terrainTiles) {
+    const tile = layout.get(key);
+    if (!tile) {
+      scene.remove(mesh);
+      mesh.geometry.dispose();
       terrainTiles.delete(key);
+      continue;
     }
+    const { edges } = tile;
+    if (mesh.userData.edges === edges) continue;
+    if (!tileIndices.has(edges)) tileIndices.set(edges, duneIndices(terrainTileSegments, edges));
+    const index = tileIndices.get(edges);
+    if (!mesh.geometry.index) {
+      mesh.geometry.setIndex(new THREE.Uint16BufferAttribute(index, 1));
+      scene.add(mesh);
+    } else {
+      mesh.geometry.index.array.set(index);
+      mesh.geometry.index.needsUpdate = true;
+    }
+    mesh.userData.edges = edges;
   }
+  pending = null;
+}
+
+export function invalidateTerrainTiles() {
+  for (const mesh of terrainTiles.values()) {
+    scene.remove(mesh);
+    mesh.geometry.dispose();
+  }
+  terrainTiles.clear();
+  focusX = focusZ = pending = undefined;
 }
 
 export function createTerrain() {
@@ -228,7 +267,7 @@ export function sampleSlopeFactor(worldX, worldZ) {
 }
 
 export function getSurfaceType(worldX, worldZ) {
-  if (sampleRockPatchHeight(worldX, worldZ) > -Infinity) return "rock";
+  if (GameWorld.isBedrock(terrain, worldX, worldZ) || sampleRockPatchHeight(worldX, worldZ) > -Infinity) return "rock";
   return getRockPlatformSupport(worldX, worldZ) ? "rock" : "sand";
 }
 

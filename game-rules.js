@@ -19,6 +19,7 @@ function footCeiling(player, at, terrain) {
 
 function reset(player, now = Date.now()) {
   player.moveBudget = 3;
+  player.cliffDescent = null;
   player.lastMoveAt = now;
   player.harvest = null;
   player.lastKnifeAt = -Infinity;
@@ -83,7 +84,26 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0) {
   // (player.vehicle is set by boarding, never by the move payload).
   const flying = player.vehicle === 'raptor';
   const ceiling = flying ? CEILING_RAPTOR : footCeiling(player, data, terrain);
-  if (data.y < ground - 5 || data.y > ground + ceiling) return false;
+  if (data.y < ground - 5) return false;
+  // Over the Shield Wall the floor can drop by a hundred metres in a
+  // second. Anchor a temporary falling ceiling to the last accepted pose.
+  // It cannot refresh until the player is back within the normal limit.
+  let descent = null;
+  if (data.y > ground + ceiling) {
+    descent = player.cliffDescent;
+    if (!descent) {
+      if (!World.Atlas.sample(terrain.atlas, player.x, player.z).cliff ||
+          ground >= World.groundHeight(terrain, player.x, player.z)) return false;
+      descent = { y: player.y, start: now, flying };
+    }
+    if (descent.flying !== flying) return false;
+    const seconds = (now - descent.start) / 1000;
+    // Allow the last part of a jump. Pilots already descend at 60 m/s
+    // above their local limit, with a little tolerance for network jitter.
+    const maxY = flying ? descent.y - 45 * Math.max(0, seconds - 0.2)
+      : descent.y + 6 - 25 * Math.max(0, seconds - 0.5) ** 2;
+    if (data.y > maxY) return false;
+  }
   // High over open sand with no rock to stand on: only a lift belt does that, and it is loud.
   player.lifting = !flying && player.team === 'harkonnen' && !byRock && data.y > ground + 7;
   const dt = Math.max(0, (now - player.lastMoveAt) / 1000);
@@ -94,6 +114,7 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0) {
   player.moveBudget = available;
   if (travelled > available) return false;
   player.moveBudget -= travelled;
+  player.cliffDescent = descent;
   if (player.harvest && (distance(player.harvest, data) > 1.2 || !data.harvestActive)) player.harvest = null;
   return true;
 }

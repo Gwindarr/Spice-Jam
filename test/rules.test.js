@@ -44,6 +44,39 @@ test('height limit allows climbing rock formations and lift belts but not flying
   assert.equal(at('harkonnen', open.x, open.z, 120), false, 'past belt range');
 });
 
+test('the Shield Wall allows a jump or descending flight over a drop, but no hovering above the limit', () => {
+  for (const flying of [false, true]) {
+    const x0 = flying ? -439 : -412, z = flying ? -3020 : -3080;
+    const p = player('a', x0, z);
+    if (flying) {
+      p.vehicle = 'raptor';
+      p.y += 149;
+    }
+    const y0 = p.y;
+    let over = false;
+    for (let tick = 1; tick <= 60; tick++) {
+      const t = tick * 0.05;
+      const x = x0 + t * (flying ? 95 : 27);
+      const ground = World.groundHeight(terrain, x, z);
+      const air = flying ? p.y - (p.y > ground + 150 ? 3 : 0.03)
+        : y0 + 21 * t - 25 * t * t - 12.5 * Math.max(0, t - 0.42) ** 2;
+      const y = Math.max(ground, air);
+      const now = 1000 + tick * 50;
+      assert.ok(Rules.move(p, { ...p, x, y }, terrain, now));
+      p.x = x;
+      p.y = y;
+      if (!over && y - ground > (flying ? 290 : 28)) {
+        over = true;
+        assert.equal(Rules.move({ ...p }, { ...p, y: y + 20 }, terrain, now + 50), false);
+        assert.equal(Rules.move({ ...p }, p, terrain, now + 1500), false);
+      }
+      if (!flying && y === ground) break;
+    }
+    assert.ok(over);
+    assert.equal(p.cliffDescent, null);
+  }
+});
+
 test('fall damage spares short drops, scales with speed, and sand cushions it', () => {
   assert.equal(Rules.fallDamage(26), 0, 'a normal jump');
   assert.equal(Rules.fallDamage(42), 0);
