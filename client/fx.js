@@ -109,6 +109,9 @@ export function installAtmosphere() {
 
 // Wind ripples are computed per pixel from world position, so they stay sharp underfoot
 // and need no texture. Each layer fades out before it would alias in the distance.
+// The look aims for dry, silky Arrakis sand: faint wind ripples only on the gentle
+// windward slopes, glassy slip-faces, fine grain and quartz glints close up, and broad
+// colour shifts between pale crests and warmer troughs.
 export function createSandMaterial({ detail = 1 } = {}) {
   const uniforms = {
     uGlint: { value: 1 },
@@ -119,7 +122,7 @@ export function createSandMaterial({ detail = 1 } = {}) {
   };
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.92,
+    roughness: 0.94,
     metalness: 0.0,
     polygonOffset: true,
     polygonOffsetFactor: 2,
@@ -165,11 +168,11 @@ export function createSandMaterial({ detail = 1 } = {}) {
             f.y
           );
         }
-        // One ripple train: narrow crests, broad troughs, faded where a wave is under ~2px.
-        float sandWave(float phase) {
-          float fade = 1.0 - smoothstep(0.45, 1.5, fwidth(phase));
-          float s = 0.5 + 0.5 * sin(phase);
-          return (s * s * (3.0 - 2.0 * s)) * fade;
+        // Soft ripple train: a rounded sine rather than sharp crests, faded by its own
+        // screen-space footprint so it dissolves before it can alias into moire.
+        float sandWave(float phase, float lo, float hi) {
+          float fade = 1.0 - smoothstep(lo, hi, fwidth(phase));
+          return (0.5 + 0.5 * sin(phase)) * fade;
         }
         vec3 sandPerturb(vec3 surfPos, vec3 surfNorm, vec2 dHdxy) {
           vec3 sigmaX = dFdx(surfPos);
@@ -183,54 +186,112 @@ export function createSandMaterial({ detail = 1 } = {}) {
         }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec2 sp = vSandPos.xz;
-        float sandMask = (1.0 - smoothstep(0.04, 0.45, vSandRock))
-          * smoothstep(0.72, 0.93, vSandUp) * uRippleStrength;
-        float warpBroad = sandNoise(sp * 0.045);
-        float warpFine = sandNoise(sp * 0.4 + 17.3);
-        float region = smoothstep(0.3, 0.7, sandNoise(sp * 0.011 + 5.1));
-        float warp = (warpBroad * 9.0) + (warpFine * 3.4) + (sandNoise(sp * 1.3 + 4.0) * 0.9);
-        // Ripples only form in patches; elsewhere the sand lies nearly smooth.
-        float ripplePatch = mix(0.18, 1.0, smoothstep(0.38, 0.72, sandNoise(sp * 0.027 + 11.0)));
-        // Two ripple fields with different headings, blended by region so the lines turn.
-        float rippleA = sandWave(dot(sp, vec2(4.85, 1.25)) + warp);
-        float rippleB = sandWave(dot(sp, vec2(2.1, 4.4)) - warp * 1.1);
-        float ripple = mix(rippleA, rippleB, region) * ripplePatch;
-        // Soft uneven lumps instead of regular bands, so mid-distance sand has no stripes.
-        float swell = (sandNoise(sp * 0.06 + 3.7) * 0.65) + (sandNoise(sp * 0.17 + 8.2) * 0.35);
-        float sandHeight = (ripple * 0.05) + (swell * 0.3);
-        #if SAND_DETAIL > 0
-          float fineRipple = sandWave(dot(sp, vec2(11.5, 6.5)) + warp * 2.0);
-          sandHeight += fineRipple * 0.01 * (0.2 + ripple);
-        #endif
-        sandHeight *= sandMask;
-        float mottle = sandNoise(sp * 0.028) * 0.6 + sandNoise(sp * 0.13) * 0.4;
-        diffuseColor.rgb *= mix(1.0, 0.94 + (ripple * 0.1), sandMask);
-        diffuseColor.rgb *= mix(1.0, 0.96 + (swell * 0.07), sandMask);
-        diffuseColor.rgb *= 0.92 + (mottle * 0.16);
-        // Loose sand skimming the surface: pale veils that slide downwind in long streaks,
-        // thickening and thinning with the gusts.
+        float sandDist = length(vViewPosition);
+        // Slope of the dune face: 0 flat, ~0.53 on a 32-degree slip-face.
+        float sandSlope = sqrt(max(0.0, 1.0 - (vSandUp * vSandUp)));
+        float rockFree = 1.0 - smoothstep(0.04, 0.45, vSandRock);
+        // Wind ripples only hold on gentle slopes; steep leeward slip-faces are glassy.
+        float gentle = 1.0 - smoothstep(0.34, 0.58, sandSlope);
+        float sandMask = rockFree * gentle * uRippleStrength;
+        float nearFade = 1.0 - smoothstep(35.0, 170.0, sandDist);
+        float grainFadeD = 1.0 - smoothstep(6.0, 40.0, sandDist);
+
         vec2 windSide = vec2(-uWind.y, uWind.x);
         float along = dot(sp, uWind);
         float across = dot(sp, windSide);
+        // Bend the ripple lines gently so they wander instead of running straight.
+        float warp = (sandNoise(sp * 0.035) * 7.0) + (sandNoise(sp * 0.16 + 17.3) * 2.2)
+          + (sandNoise(sp * 0.6 + 4.0) * 0.5);
+        // Ripples come in soft patches; elsewhere the sand lies nearly smooth.
+        float ripplePatch = mix(0.5, 1.0, smoothstep(0.35, 0.7, sandNoise(sp * 0.02 + 11.0)));
+        // Medium wind ripples, ~1.4 m apart, running across the wind.
+        float ripple = sandWave((along * 4.4) + warp, 0.35, 1.3);
+        // A second, fainter train at a slight angle breaks up any regular banding.
+        float ripple2 = sandWave((along * 3.1) + (across * 0.9) - (warp * 0.8) + 2.0, 0.35, 1.3);
+        ripple = mix(ripple, ripple * (0.55 + 0.45 * ripple2), 0.6) * ripplePatch;
+
+        // Broad, soft undulation so mid-distance sand is not perfectly flat.
+        float swell = (sandNoise(sp * 0.05 + 3.7) * 0.65) + (sandNoise(sp * 0.14 + 8.2) * 0.35);
+
+        // Low amplitude: real ripples are a couple of centimetres tall.
+        float rippleHeight = ripple * 0.11 * nearFade;
+        #if SAND_DETAIL > 0
+          float fineRipple = sandWave((along * 9.5) + (warp * 1.6), 0.3, 1.1);
+          rippleHeight += fineRipple * 0.009 * ripplePatch * (1.0 - smoothstep(8.0, 45.0, sandDist));
+        #endif
+        float sandHeight = (rippleHeight * sandMask) + (swell * 0.05 * rockFree * nearFade);
+
+        // Micro grain: tiny random bumps, only visible within a few metres.
+        #if SAND_DETAIL > 0
+          vec2 gp = sp * 28.0;
+          float gfp = max(fwidth(gp.x), fwidth(gp.y));
+          float grainVis = (1.0 - smoothstep(0.25, 0.9, gfp)) * grainFadeD * rockFree;
+          float grainH = sandNoise(gp) * 0.006 * grainVis;
+          sandHeight += grainH;
+        #endif
+
+        // Macro colour: broad warm/pale variation, pale sun-bleached crests, richer
+        // golden-ochre in the low ground. Multiplied onto the vertex palette.
+        float macro = (sandNoise(sp * 0.0045 + 2.0) * 0.6) + (sandNoise(sp * 0.013 + 9.0) * 0.4);
+        float elev = clamp(vSandPos.y / 40.0, 0.0, 1.0);
+        vec3 paleGold = vec3(1.07, 1.035, 0.95);
+        vec3 warmOchre = vec3(1.0, 0.955, 0.86);
+        vec3 macroTint = mix(warmOchre, paleGold, smoothstep(0.25, 0.8, (macro * 0.55) + (elev * 0.45)));
+        diffuseColor.rgb *= mix(vec3(1.0), macroTint, rockFree);
+        // Ripple shading: lee sides of ripples a touch darker, kept very faint.
+        diffuseColor.rgb *= mix(1.0, 0.89 + (ripple * 0.19), sandMask * nearFade);
+        diffuseColor.rgb *= mix(1.0, 0.975 + (swell * 0.05), rockFree);
+        // Slip-faces are slightly smoother and a touch paler where fresh sand slid down.
+        float slip = smoothstep(0.28, 0.55, sandSlope) * rockFree;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.035, 1.02, 0.985), slip * 0.6);
+
+        // Loose sand skimming the surface: pale veils sliding downwind in long streaks.
         float veil = sandNoise(vec2(along * 0.035 - uTime * 0.5, across * 0.06))
           * sandNoise(vec2(along * 0.09 - uTime * 1.1, across * 0.19 + 9.0));
         float streak = sandNoise(vec2(along * 0.11 - uTime * 2.4, across * 0.55));
-        float blowing = smoothstep(0.16, 0.5, veil) * (0.35 + (streak * 0.65)) * sandMask * uGust;
-        diffuseColor.rgb = mix(diffuseColor.rgb, (diffuseColor.rgb * 1.16) + 0.035, blowing * 0.5);`)
+        float blowing = smoothstep(0.16, 0.5, veil) * (0.35 + (streak * 0.65)) * rockFree * uGust;
+        // Stronger near crests and ridges, where wind lifts sand off the top.
+        float crestLift = smoothstep(0.55, 0.95, elev);
+        diffuseColor.rgb = mix(diffuseColor.rgb, (diffuseColor.rgb * 1.12) + 0.025, blowing * (0.28 + 0.3 * crestLift));`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, 0.74, ripple * sandMask * 0.35);`)
+        roughnessFactor = mix(roughnessFactor, 0.8, ripple * sandMask * 0.25);
+        roughnessFactor = mix(roughnessFactor, 0.97, slip * 0.5);`)
       .replace("#include <normal_fragment_maps>", `
         normal = sandPerturb(-vViewPosition, normal, vec2(dFdx(sandHeight), dFdy(sandHeight)));`)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
-        // Grains that catch the sun: cells twinkle as the view moves.
-        vec2 grain = sp * 34.0;
-        float grainFade = 1.0 - smoothstep(0.35, 1.1, max(fwidth(grain.x), fwidth(grain.y)));
-        float grainSeed = sandHash(floor(grain));
-        float twinkle = fract((grainSeed * 91.7) + dot(vViewPosition.xy, vec2(0.61, 0.37)));
-        vec2 grainCell = fract(grain) - 0.5;
-        float glint = step(0.955, grainSeed) * smoothstep(0.9, 1.0, twinkle) * grainFade * sandMask
-          * (1.0 - smoothstep(0.1, 0.42, length(grainCell)));
-        totalEmissiveRadiance += vec3(1.0, 0.9, 0.7) * glint * uGlint * 0.5;`);
+        {
+          // World-space view and sun directions for sparkle and rim.
+          vec3 sandV = normalize((vec4(vViewPosition, 0.0) * viewMatrix).xyz);
+          vec3 sandL = normalize(atmoSunDir);
+          vec3 sandN = inverseTransformDirection(normal, viewMatrix);
+          // Quartz micro-sparkle: sparse grains whose facets flash when the half-vector
+          // lines up, only in sunlight and only close to the camera.
+          #if SAND_DETAIL > 0
+            vec2 sg = sp * 42.0;
+            float sgf = max(fwidth(sg.x), fwidth(sg.y));
+            float sparkVis = (1.0 - smoothstep(0.3, 1.0, sgf)) * (1.0 - smoothstep(5.0, 35.0, sandDist));
+            vec2 cell = floor(sg);
+            float seed = sandHash(cell);
+            float facet = sandHash(cell + 31.7) * 6.2831;
+            float tilt = 0.15 + sandHash(cell + 7.1) * 0.85;
+            vec3 facetN = normalize(sandN + vec3(cos(facet), (sandHash(cell + 3.3) - 0.5) * 0.9, sin(facet)) * tilt);
+            // Only facets that lean back toward the viewer/sun line can flash.
+            vec3 Hv = normalize(sandV + sandL);
+            float spec = pow(max(dot(facetN, Hv), 0.0), 48.0);
+            vec2 sgf2 = fract(sg) - 0.5;
+            float pinpoint = 1.0 - smoothstep(0.12, 0.42, length(sgf2));
+            float sparkle = step(0.80, seed) * spec * pinpoint * sparkVis * rockFree;
+            float sunUp = smoothstep(-0.02, 0.15, sandL.y);
+            totalEmissiveRadiance += vec3(1.0, 0.93, 0.78) * sparkle * uGlint * sunUp * 4.5;
+          #endif
+          // Warm backlit rim along grazing dune edges and crests.
+          float fres = pow(1.0 - clamp(dot(sandN, sandV), 0.0, 1.0), 3.0);
+          float back = clamp(dot(-sandV, sandL) * 0.5 + 0.5, 0.0, 1.0);
+          float lowSun = 1.0 - smoothstep(0.1, 0.7, sandL.y);
+          float rimFade = 1.0 - smoothstep(200.0, 700.0, sandDist);
+          totalEmissiveRadiance += vec3(1.0, 0.82, 0.55) * diffuseColor.rgb
+            * fres * back * back * (0.10 + 0.25 * lowSun) * uGlint * rimFade * rockFree;
+        }`);
   };
   return material;
 }
