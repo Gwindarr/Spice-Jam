@@ -104,11 +104,14 @@ For a direct route down the pass, coast for three seconds and hold **D**
 for about a second and a half to bank right. **A** banks left. With no
 movement input you can look around freely. Hold **W** to turn toward your view.
 
-For **ridge lift**, fly farther across the gap toward the sand streaming up
-the opposite wall. On seed `abcdef`, start the right turn about six seconds
-after jumping. Keep the wall on your left and follow the rising sand.
-The tips flex up and the HUD shows how much lift the wind is providing.
-At cruise, a strong gust can reduce your descent from 2.9 to 0.4 m/s.
+For **ridge lift**, launch from Shield Wall 01 facing the rising sand across
+the gap. Release the movement keys and coast. On seed `abcdef`, the wing
+banks right along the cliff by itself. The wingtips flex up and **Ridge lift**
+appears above the wing. The number shows how much the wind slows your
+descent. At cruise, a strong gust can reduce it from 2.9 to 0.4 m/s.
+
+Steer, dive or brake to take over the turn. The automatic bank only helps
+when coasting in rising air with at least 40 m of ground clearance.
 Lift fades above the ridge, near the ground and over the open desert.
 
 - **C** dives for speed. Release to coast.

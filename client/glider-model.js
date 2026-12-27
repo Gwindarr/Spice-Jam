@@ -95,7 +95,7 @@ function shapeSail(geometry, t, open, pressure) {
     const fore = lerp(a[1], b[1], s);
     const aft = lerp(a[2], b[2], s);
     const u = x / 12;
-    const flex = (0.12 * Math.sin(3.6 * t - 4 * u) + 0.38 * pressure) * u * u;
+    const flex = (0.12 * Math.sin(3.6 * t - 4 * u) + 0.9 * pressure) * u * u;
     const tension = Math.sin(Math.PI * s);
     const ripple = 0.09 * Math.sin(17 * t - 2 * x) + pressure * 0.07 * Math.sin(25 * t - 3 * x);
     for (let j = 0; j <= rows; j++) {

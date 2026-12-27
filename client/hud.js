@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { CONFIG, IS_MOBILE } from "./config.js";
 import { camera, climbing, homeDepot, player, spiceObjective, thumper, updateRaceHud } from "./main.js";
 import { canGlide } from "./glider.js";
+import { MAX_RIDGE_LIFT } from "./ridge-lift.js";
 import { getClimbStyle } from "./movement.js";
 import { getSynchronizedWorldTimeSeconds } from "./multiplayer.js";
 import { getShieldHotspotStrength, isShieldOperational } from "./shield.js";
@@ -27,6 +28,11 @@ export function pushKillFeedMessage(message) {
 export function refreshHud() {
   const onCliff = player.userData.cliff === "grip" && climbing.state.mode === "hands";
   ui.reticle.hidden = onCliff || glider.active;
+  ui.ridgeHud.hidden = !glider.active || glider.ridgeLift < 0.1 || state.paused;
+  if (!ui.ridgeHud.hidden) {
+    ui.ridgeValue.textContent = glider.ridgeLift.toFixed(1) + " m/s";
+    ui.ridgeHud.style.setProperty("--lift", glider.ridgeLift / MAX_RIDGE_LIFT);
+  }
   // Tick hit marker — set to 0.18 by triggerHitFeedback, decays each frame
   if (state.hitMarkerTimer > 0) {
     state.hitMarkerTimer = Math.max(0, state.hitMarkerTimer - 0.016);
@@ -157,8 +163,10 @@ export function refreshHud() {
   if (glider.active) {
     const flare = glider.height < 16 && glider.age > 0.6 && player.userData.velocity.y < 0;
     if (flare) ui.hudStatus.textContent = IS_MOBILE ? "Pull back to flare" : "Hold S to flare";
-    else if (glider.ridgeLift > 0.3) ui.hudStatus.textContent = `Ridge lift · ${glider.ridgeLift.toFixed(1)} m/s`;
-    else ui.hudStatus.textContent = IS_MOBILE ? "Steer · Pull back to brake" : "A/D bank · C dive · S brake · RMB cancel";
+    else if (glider.ridgeTurn) {
+      const direction = glider.ridgeTurn > 0 ? "right" : "left";
+      ui.hudStatus.textContent = "Banking " + direction + (IS_MOBILE ? " · Stick to steer" : " · A/D to steer");
+    } else ui.hudStatus.textContent = IS_MOBILE ? "Steer · Pull back to brake" : "A/D bank · C dive · S brake · RMB cancel";
   } else if (wormRide.active) {
     const leap = glider.enabled
       ? (IS_MOBILE ? "Leap then Jump to glide" : "Tap Space twice to glide")

@@ -4,7 +4,7 @@ import { CONFIG, IS_MOBILE } from "./config.js";
 import { camera, climbing, controls, flight, mobileInput, player, sandMaterial, terrain } from "./main.js";
 import { glider, keyState, mp, state, wormRide } from "./state.js";
 import { sampleGroundHeight, samplePlayerGroundHeight } from "./terrain.js";
-import { MAX_RIDGE_LIFT, sampleRidgeLift } from "./ridge-lift.js";
+import { MAX_RIDGE_LIFT, ridgeBank, sampleRidgeLift } from "./ridge-lift.js";
 import { releaseForGlide } from "./worm-ride.js";
 
 const CRUISE = 35;
@@ -90,7 +90,7 @@ export function foldGlider(manual = false) {
   glider.active = false;
   glider.spread = 0;
   glider.touchDive = false;
-  glider.ridgeLift = 0;
+  glider.ridgeLift = glider.ridgeTurn = 0;
 }
 
 export function flyGlider(dt) {
@@ -106,15 +106,24 @@ export function flyGlider(dt) {
   glider.dive = damp(glider.dive, (keyState.KeyC || glider.touchDive) && forward >= 0 ? 1 : 0, 4, dt);
   const { brake, dive } = glider;
 
-  // Let go to coast and look around. Forward steers towards the view
-  // without tipping the nose down. A manual bank carries the view with it.
+  const { uWind, uGust } = sandMaterial.userData.uniforms;
+  const wind = uWind.value, gust = uGust.value;
+  const risingAir = sampleRidgeLift(terrain, player.position, wind, gust);
+
+  // Let the wing bank along a windward face only when the pilot is
+  // coasting. A manual bank, aiming with forward, diving or braking wins.
   const offset = camera.rotation.y - glider.yaw;
-  const follow = forward > 0 && Math.abs(turn) < 0.05;
   const aim = clamp(-2 * Math.atan2(Math.sin(offset), Math.cos(offset)), -1, 1);
-  glider.bank = damp(glider.bank, MAX_BANK * (follow ? aim * forward : turn), 5.5, dt);
+  const follow = forward > 0 && Math.abs(turn) < 0.05;
+  const coast = Math.abs(turn) < 0.05 && (!follow || Math.abs(aim) < 0.08)
+    && forward >= 0 && !keyState.KeyC && !glider.touchDive;
+  glider.ridgeTurn = coast && glider.spread === 1 && glider.height > 40 && risingAir > 0
+    ? ridgeBank(terrain, player.position, wind, glider.yaw, glider.bank, glider.speed) : 0;
+  const steer = glider.ridgeTurn || (follow ? aim * forward : turn);
+  glider.bank = damp(glider.bank, MAX_BANK * steer, 5.5, dt);
   const yawStep = -1.6 * glider.bank * (1 - 0.28 * dive) * dt;
   glider.yaw += yawStep;
-  if (!follow) camera.rotation.y += yawStep;
+  if (!follow || glider.ridgeTurn) camera.rotation.y += yawStep;
   if (IS_MOBILE) mobileInput.lookYaw = camera.rotation.y;
   player.rotation.y = glider.yaw + Math.PI;
 
@@ -125,9 +134,6 @@ export function flyGlider(dt) {
   const energy = (oldSpeed ** 2 - glider.speed ** 2) / (2 * CONFIG.playerGravity * dt);
   const pullUp = energy > 0 ? energy * (0.35 + 0.63 * brake) : energy;
   const bankLoss = 1.25 * (glider.bank / MAX_BANK) ** 2;
-  const { uWind, uGust } = sandMaterial.userData.uniforms;
-  const wind = uWind.value, gust = uGust.value;
-  const risingAir = sampleRidgeLift(terrain, player.position, wind, gust);
   // Ease in over a few metres and let a dive or flare take priority.
   const support = risingAir * glider.spread * (1 - dive) * (1 - brake);
   glider.ridgeLift = damp(glider.ridgeLift, support, 4, dt);

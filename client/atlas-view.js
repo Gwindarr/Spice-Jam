@@ -28,7 +28,7 @@ function wallOverlook(terrain) {
       }
     }
   }
-  return { id: 2, x, z, yaw, pitch: -0.20, note: "Jump, then press Space or tap Jump in midair to glide. Cross the gap and bank right along the rising sand for lift." };
+  return { id: 2, x, z, yaw, pitch: -0.20, note: "Jump twice to glide. Coast toward the rising sand. The wing banks along the cliff on its own." };
 }
 
 export function createAtlasView({ terrain, player, controls, blocked, visit, startOpen }) {

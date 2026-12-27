@@ -81,7 +81,8 @@ async function checkGlider(page) {
     const { player, camera, climbing, terrain, sandMaterial, scene } = await import('/client/main.js');
     const { sampleRidgeLift } = await import('/client/ridge-lift.js');
     const { updateMovement, isHolstered } = await import('/client/movement.js');
-    const { glider, state } = await import('/client/state.js');
+    const { glider, state, ui } = await import('/client/state.js');
+    const { refreshHud } = await import('/client/hud.js');
     const { tryPrimaryAttack } = await import('/client/knife.js');
     const { position, userData } = player;
     const start = position.clone(), yaw = camera.rotation.y;
@@ -101,8 +102,9 @@ async function checkGlider(page) {
         sampleRidgeLift(terrain, start, wind, 1)) throw Error('Ridge wind or altitude mask failed');
     if (!scene.getObjectByName('Ridge sand')?.visible) throw Error('Missing wind cues at the rim');
 
-    uGust.value = 0.75;
-    function flyPass(fps, ridge) {
+    function flyPass(fps, ridge, coast = false) {
+      // The weakest gust used to fall below the HUD threshold for the entire flight.
+      uGust.value = coast && fps === 60 ? 0.12 : 0.75;
       const step = () => updateMovement(1 / fps);
       position.copy(start);
       camera.rotation.y = yaw;
@@ -131,13 +133,26 @@ async function checkGlider(page) {
       camera.rotation.y = yaw;
       tap('Space');
       if (!glider.active) throw Error('Jump closed the wing');
-      key('Space', true);
-      key('KeyD', true);
-      for (let i = 0; i < Math.round(fps * (ridge ? 1.5 : 1.6)); i++) step();
-      key('KeyD', false);
-      key('Space', false);
-      if (!glider.active || glider.spread !== 1) throw Error('Holding Jump interrupted flight');
-      const turned = glider.bank > 0.5 && userData.velocity.z > 25;
+      if (coast) {
+        // No timed turn. Fly at the wind from the overlook and let go.
+        for (let i = 0; i < fps * 3; i++) {
+          step();
+          if (glider.ridgeTurn > 0) break;
+        }
+        if (!glider.ridgeTurn) throw Error('No assisted turn before the cliff');
+        for (let i = 0; i < fps * 2; i++) step();
+        refreshHud();
+        if (ui.ridgeHud.hidden || !glider.active) throw Error('No visible ridge lift while coasting');
+      } else {
+        key('Space', true);
+        key('KeyD', true);
+        for (let i = 0; i < Math.round(fps * (ridge ? 1.5 : 1.6)); i++) step();
+        if (glider.ridgeTurn) throw Error('Ridge assist took over a manual bank');
+        key('KeyD', false);
+        key('Space', false);
+        if (!glider.active || glider.spread !== 1) throw Error('Holding Jump interrupted flight');
+      }
+      const turned = (coast || glider.bank > 0.5) && userData.velocity.z > 25;
       let flared = false, braking = false, liftSeconds = 0;
       for (let i = 0; glider.active && i < fps * 95; i++) {
         if (!braking && glider.height < 15) {
@@ -145,25 +160,28 @@ async function checkGlider(page) {
           braking = true;
         }
         step();
-        if (glider.ridgeLift > 0.4) liftSeconds += 1 / fps;
+        if (glider.ridgeLift > (coast ? 0.1 : 0.4)) liftSeconds += 1 / fps;
         if (glider.ridgeLift > 1.5 && (userData.velocity.y >= 0 || glider.speed > 35.1)) {
           throw Error('Passive lift gained altitude or speed at cruise');
         }
         if (braking && glider.active && glider.speed < 25 && userData.velocity.y > -3) flared = true;
       }
       if (ridge ? liftSeconds < 10 : liftSeconds > 1) throw Error('Wrong lift duration at ' + fps + ' FPS: ' + liftSeconds);
-      const landed = !glider.active && !glider.ridgeLift && userData.grounded && !isHolstered() &&
+      refreshHud();
+      const landed = !glider.active && !glider.ridgeLift && !glider.ridgeTurn && ui.ridgeHud.hidden &&
+        userData.grounded && !isHolstered() &&
         glider.age > 45 && position.z > start.z + 1450 && state.playerHealth === 100 && state.surfaceType === 'sand';
       const stop = position.clone();
       for (let i = 0; i < fps; i++) step();
       key('KeyS', false);
       tap('KeyG');
       const stayed = position.distanceTo(stop) < 2 && !glider.active;
-      results.push({ fps, ridge, launched, straight, turned, flared, landed, stayed });
+      results.push({ fps, ridge, coast, launched, straight, turned, flared, landed, stayed });
     }
     for (const fps of [20, 60, 144]) {
       flyPass(fps, false);
       flyPass(fps, true);
+      flyPass(fps, true, true);
     }
     uGust.value = gust;
     const floor = position.clone();
