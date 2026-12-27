@@ -1106,34 +1106,164 @@ export function createPostFX(renderer, { samples = 4 } = {}) {
   return { render, setSize, uniforms: finalMaterial.uniforms };
 }
 
+
 // ── Footprints ────────────────────────────────────────────────────────────────
 
-// Prints darken the sand beneath them and fade as the wind fills them in.
-export function createFootprints(scene, { capacity = 180, life = 28 } = {}) {
-  const geometry = new THREE.CircleGeometry(1, 12);
+// Terrain-conforming, left/right-mirrored boot impressions with directional sun/shadow
+// indentation contrast that fade out smoothly over ~22s as wind-blown sand fills them in.
+export function createFootprints(scene, { capacity = 220, life = 22 } = {}) {
+  const geometry = new THREE.PlaneGeometry(1, 1);
   geometry.rotateX(-Math.PI / 2);
-  const material = new THREE.MeshBasicMaterial({
-    color: 0xffffff,
+
+  // Per-instance attributes: x = birthTime, y = lifeSpan, z = footSide (-1 left, +1 right), w = depth
+  const printData = new Float32Array(capacity * 4);
+  const printDataAttr = new THREE.InstancedBufferAttribute(printData, 4);
+  printDataAttr.setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute("aPrintData", printDataAttr);
+
+  const uniforms = THREE.UniformsUtils.merge([
+    THREE.UniformsLib.fog,
+    {
+      uTime: { value: 0 },
+      uSunDir: { value: new THREE.Vector3(0.86, 0.35, -0.32).normalize() },
+      uShadowColor: { value: new THREE.Color(0x281306) },
+      uRimColor: { value: new THREE.Color(0xffdfa6) },
+      uLightLevel: { value: 1.0 },
+    },
+  ]);
+
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: `
+      attribute vec4 aPrintData;
+      varying vec2 vUv;
+      varying vec4 vPrintData;
+      varying vec3 vWorldNormal;
+      varying vec3 vWorldRight;
+      varying vec3 vWorldForward;
+      varying float vDist;
+      #include <fog_pars_vertex>
+      void main() {
+        vUv = uv;
+        vPrintData = aPrintData;
+        mat4 worldMat = modelMatrix * instanceMatrix;
+        vWorldRight = normalize(vec3(worldMat[0].xyz));
+        vWorldNormal = normalize(vec3(worldMat[1].xyz));
+        vWorldForward = normalize(vec3(worldMat[2].xyz));
+        vec4 worldPos = worldMat * vec4(position, 1.0);
+        vec4 mvPosition = viewMatrix * worldPos;
+        vDist = length(mvPosition.xyz);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uSunDir;
+      uniform vec3 uShadowColor;
+      uniform vec3 uRimColor;
+      uniform float uLightLevel;
+      varying vec2 vUv;
+      varying vec4 vPrintData;
+      varying vec3 vWorldNormal;
+      varying vec3 vWorldRight;
+      varying vec3 vWorldForward;
+      varying float vDist;
+      #include <fog_pars_fragment>
+
+      // Signed distance to a sculpted desert boot sole (forefoot + narrowed arch + heel)
+      float bootSdf(vec2 p) {
+        // Forefoot pad (slightly curved inward for natural left/right asymmetry)
+        vec2 fp = p - vec2(0.03, 0.24);
+        float fore = length(vec2(fp.x * 1.48, fp.y * 1.08)) - 0.37;
+        // Heel cup
+        vec2 hp = p - vec2(-0.02, -0.35);
+        float heel = length(vec2(hp.x * 1.65, hp.y * 1.38)) - 0.31;
+        // Smooth union of forefoot and heel with a subtle instep arch
+        float k = 0.14;
+        float h = clamp(0.5 + (0.5 * (heel - fore) / k), 0.0, 1.0);
+        float d = mix(heel, fore, h) - (k * h * (1.0 - h));
+        // Slight instep pinch on inner arch
+        float archPinch = exp(-pow((p.y + 0.05) * 4.8, 2.0)) * smoothstep(-0.15, 0.22, -p.x) * 0.065;
+        return d + archPinch;
+      }
+
+      void main() {
+        float lifeSpan = vPrintData.y;
+        if (lifeSpan <= 0.0) discard;
+        float age = (uTime - vPrintData.x) / lifeSpan;
+        if (age < 0.0 || age >= 1.0) discard;
+
+        // Smooth wind fill-in fade over lifeSpan
+        float fade = (1.0 - smoothstep(0.18, 1.0, age));
+        fade *= fade;
+        // Distance fade so distant prints dissolve gently into the dune grain
+        float distFade = 1.0 - smoothstep(75.0, 145.0, vDist);
+        float strength = fade * distFade * vPrintData.w;
+        if (strength <= 0.01) discard;
+
+        // Map UV to boot local space [-1, 1], mirroring X by footSide (-1 left, +1 right)
+        vec2 p = (vUv - 0.5) * 2.0;
+        p.x *= vPrintData.z;
+
+        float d = bootSdf(p);
+        // Outside both the depression and pushed-up sand rim
+        if (d > 0.26) discard;
+
+        // Depression interior mask (softens inward as wind fills the print in)
+        float edgeSoft = mix(0.08, 0.19, age);
+        float inside = 1.0 - smoothstep(-0.02, edgeSoft, d);
+        // Subtle boot tread ribs across forefoot and heel
+        float tread = sin(p.y * 28.0) * 0.09 * smoothstep(0.02, -0.1, d);
+        float basin = clamp(inside + tread, 0.0, 1.0);
+
+        // Analytical 2D slope of the depression wall for crisp sun-directional shading
+        vec2 eps = vec2(0.025, 0.0);
+        vec2 grad = vec2(
+          bootSdf(p + eps.xy) - bootSdf(p - eps.xy),
+          bootSdf(p + eps.yx) - bootSdf(p - eps.yx)
+        );
+        // Un-mirror X gradient back into world right axis
+        grad.x *= vPrintData.z;
+        float wallMask = smoothstep(-0.18, 0.02, d) * (1.0 - smoothstep(0.04, 0.22, d));
+        vec3 sunDir = normalize(uSunDir);
+        float sunDotRight = dot(vWorldRight, sunDir);
+        float sunDotFwd = dot(vWorldForward, sunDir);
+        // Positive when inner depression wall faces the sun; negative when facing away (in shadow)
+        float wallLight = dot(normalize(grad + vec2(1e-4)), vec2(sunDotRight, sunDotFwd));
+
+        // Shadowed cavity + directional shadow wall
+        float shadowAmt = (basin * 0.82) + (wallMask * max(0.0, -wallLight) * 0.55);
+        // Sunlit raised sand rim around the print perimeter facing the low sun
+        float rimBand = smoothstep(-0.04, 0.08, d) * (1.0 - smoothstep(0.09, 0.26, d));
+        float rimHighlight = rimBand * smoothstep(-0.2, 0.8, wallLight) * 0.58 * uLightLevel;
+
+        vec3 col = mix(uShadowColor, uRimColor, clamp(rimHighlight / max(0.05, shadowAmt + rimHighlight), 0.0, 1.0));
+        float alpha = clamp((shadowAmt * 0.78) + (rimHighlight * 0.58), 0.0, 0.90) * strength;
+        if (alpha <= 0.008) discard;
+
+        gl_FragColor = vec4(col, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }
+    `,
     transparent: true,
-    blending: THREE.MultiplyBlending,
-    premultipliedAlpha: true,
     depthWrite: false,
-    fog: false,
+    fog: true,
     polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
   });
+
   const mesh = new THREE.InstancedMesh(geometry, material, capacity);
   mesh.frustumCulled = false;
-  mesh.renderOrder = 2;
-  const white = new THREE.Color(1, 1, 1);
-  const tint = new THREE.Color();
+  mesh.renderOrder = 3;
   const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
-  const born = new Float32Array(capacity).fill(-Infinity);
   for (let i = 0; i < capacity; i += 1) {
     mesh.setMatrixAt(i, hidden);
-    mesh.setColorAt(i, white);
   }
+  mesh.instanceMatrix.needsUpdate = true;
   scene.add(mesh);
 
   const matrix = new THREE.Matrix4();
@@ -1141,43 +1271,369 @@ export function createFootprints(scene, { capacity = 180, life = 28 } = {}) {
   const up = new THREE.Vector3();
   const forward = new THREE.Vector3();
   const position = new THREE.Vector3();
-  const scale = new THREE.Vector3(0.36, 1, 0.66);
+  const scale = new THREE.Vector3(0.56, 1, 0.96);
   const rotation = new THREE.Quaternion();
   let cursor = 0;
   let clock = 0;
 
-  // normal: unit ground normal at the print; heading: unit travel direction (x, z).
-  function add(x, y, z, normal, headingX, headingZ) {
+  // normal: unit ground normal; heading: unit travel dir (x, z); footSide: -1 left, +1 right
+  function add(x, y, z, normal, headingX, headingZ, footSide = 1, depth = 0.95) {
     up.copy(normal);
     forward.set(headingX, 0, headingZ);
-    right.crossVectors(up, forward).normalize();
+    right.crossVectors(up, forward);
+    if (right.lengthSq() < 1e-6) right.set(1, 0, 0);
+    right.normalize();
     forward.crossVectors(right, up).normalize();
     matrix.makeBasis(right, up, forward);
     rotation.setFromRotationMatrix(matrix);
-    position.set(x, y, z).addScaledVector(up, 0.05);
+    // Slight normal lift + polygonOffset keeps prints clear of curved dune triangle facets with zero z-fighting
+    position.set(x, y, z).addScaledVector(up, 0.095);
+    const s = 0.94 + (Math.random() * 0.12);
+    scale.set(0.76 * s, 1, 1.24 * s);
     mesh.setMatrixAt(cursor, matrix.compose(position, rotation, scale));
-    born[cursor] = clock;
+    const idx = cursor * 4;
+    printData[idx] = clock;
+    printData[idx + 1] = life * (0.86 + (Math.random() * 0.28)); // 18-25s natural variation
+    printData[idx + 2] = footSide >= 0 ? 1 : -1;
+    printData[idx + 3] = depth;
     cursor = (cursor + 1) % capacity;
     mesh.instanceMatrix.needsUpdate = true;
+    printDataAttr.needsUpdate = true;
   }
 
-  function update(delta) {
+  function update(delta, sunDir = null, lightLevel = 1) {
     clock += delta;
-    for (let i = 0; i < capacity; i += 1) {
-      const age = (clock - born[i]) / life;
-      if (age >= 1) {
-        if (born[i] !== -Infinity) {
-          born[i] = -Infinity;
-          mesh.setMatrixAt(i, hidden);
-          mesh.instanceMatrix.needsUpdate = true;
-        }
-        continue;
-      }
-      const depth = 0.42 * (1 - age) * (1 - age);
-      mesh.setColorAt(i, tint.setRGB(1 - depth, 1 - (depth * 1.05), 1 - (depth * 1.15)));
-    }
-    mesh.instanceColor.needsUpdate = true;
+    uniforms.uTime.value = clock;
+    if (sunDir) uniforms.uSunDir.value.copy(sunDir).normalize();
+    uniforms.uLightLevel.value = lightLevel;
   }
 
   return { mesh, add, update };
+}
+
+// ── Blowing Sand Atmosphere ───────────────────────────────────────────────────
+
+// Low-hugging wind-aligned blowing sand drift sheets skimming across dune crests
+// plus sunlit ground-level airborne sand motes drifting around the player.
+export function createBlowingSand(scene, { sheetCount = 68, moteCount = 210 } = {}) {
+  const group = new THREE.Group();
+  scene.add(group);
+
+  // 1. Arched ribbon geometry for ground-hugging blowing sand sheets & crest plumes
+  const sheetGeo = new THREE.PlaneGeometry(1, 1, 6, 1);
+  sheetGeo.rotateX(-Math.PI / 2);
+  const sPos = sheetGeo.attributes.position;
+  for (let i = 0; i < sPos.count; i += 1) {
+    const x = sPos.getX(i); // -0.5..0.5 along wind length
+    // Gentle aerodynamic arch so the veil lifts slightly over crests and tapers to sand
+    const arch = Math.cos(x * Math.PI) * 0.22;
+    sPos.setY(i, arch);
+  }
+  sheetGeo.computeVertexNormals();
+
+  // Per-instance attributes: x = phase seed, y = opacity/crest boost, z = scroll speed, w = width taper
+  const sheetAttrData = new Float32Array(sheetCount * 4);
+  const sheetAttr = new THREE.InstancedBufferAttribute(sheetAttrData, 4);
+  sheetAttr.setUsage(THREE.DynamicDrawUsage);
+  sheetGeo.setAttribute("aSheet", sheetAttr);
+
+  const sheetUniforms = THREE.UniformsUtils.merge([
+    THREE.UniformsLib.fog,
+    {
+      uTime: { value: 0 },
+      uSunDir: { value: new THREE.Vector3(0.86, 0.35, -0.32).normalize() },
+      uColor: { value: new THREE.Color(0xe8bd82) },
+      uLitColor: { value: new THREE.Color(0xffdfa6) },
+      uGust: { value: 0.6 },
+    },
+  ]);
+
+  const sheetMat = new THREE.ShaderMaterial({
+    uniforms: sheetUniforms,
+    vertexShader: `
+      attribute vec4 aSheet;
+      varying vec2 vUv;
+      varying vec4 vSheet;
+      varying vec3 vWorldPos;
+      varying float vDist;
+      #include <fog_pars_vertex>
+      void main() {
+        vUv = uv;
+        vSheet = aSheet;
+        vec4 worldPos = modelMatrix * instanceMatrix * vec4(position, 1.0);
+        vWorldPos = worldPos.xyz;
+        vec4 mvPosition = viewMatrix * worldPos;
+        vDist = length(mvPosition.xyz);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uSunDir;
+      uniform vec3 uColor;
+      uniform vec3 uLitColor;
+      uniform float uGust;
+      varying vec2 vUv;
+      varying vec4 vSheet;
+      varying vec3 vWorldPos;
+      varying float vDist;
+      #include <fog_pars_fragment>
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - (2.0 * f));
+        float a = hash21(i);
+        float b = hash21(i + vec2(1.0, 0.0));
+        float c = hash21(i + vec2(0.0, 1.0));
+        float d = hash21(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+      }
+
+      void main() {
+        float seed = vSheet.x;
+        float intensity = vSheet.y;
+        if (intensity <= 0.005) discard;
+
+        // Soft oval envelope so quad edges are completely invisible
+        float envX = sin(vUv.x * 3.14159265);
+        float envY = sin(vUv.y * 3.14159265);
+        float envelope = pow(max(0.0, envX), 1.35) * pow(max(0.0, envY), 1.5);
+
+        // Wispy wind-streaked sand filaments scrolling rapidly downwind
+        float scroll = uTime * vSheet.z;
+        vec2 p1 = vec2((vUv.x * 3.2) - scroll, (vUv.y * 4.8) + seed * 7.1);
+        vec2 p2 = vec2((vUv.x * 7.5) - (scroll * 1.45), (vUv.y * 9.5) - seed * 11.3);
+        float wisp = (vnoise(p1) * 0.65) + (vnoise(p2) * 0.35);
+        float filaments = smoothstep(0.22, 0.78, wisp);
+
+        // Subtle forward-scatter golden glow when looking toward the low Arrakis sun
+        vec3 viewDir = normalize(vWorldPos - cameraPosition);
+        float sunForward = pow(clamp(dot(viewDir, normalize(uSunDir)), 0.0, 1.0), 3.0);
+        vec3 col = mix(uColor, uLitColor, 0.25 + (sunForward * 0.65));
+
+        // Keep sheets atmospheric and translucent: fade gently very close to camera & far away
+        float nearFade = smoothstep(3.5, 13.0, vDist);
+        float farFade = 1.0 - smoothstep(95.0, 175.0, vDist);
+        float alpha = envelope * filaments * intensity * (0.34 + (uGust * 0.28)) * nearFade * farFade;
+        if (alpha <= 0.004) discard;
+
+        gl_FragColor = vec4(col, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    fog: true,
+  });
+
+  const sheetMesh = new THREE.InstancedMesh(sheetGeo, sheetMat, sheetCount);
+  sheetMesh.frustumCulled = false;
+  sheetMesh.renderOrder = 16;
+  group.add(sheetMesh);
+
+  const sheets = [];
+  const FIELD_RADIUS = 105;
+  for (let i = 0; i < sheetCount; i += 1) {
+    sheets.push({
+      ox: (Math.random() - 0.5) * FIELD_RADIUS * 2,
+      oz: (Math.random() - 0.5) * FIELD_RADIUS * 2,
+      seed: Math.random() * 10,
+      speed: 10 + (Math.random() * 12),
+      baseLen: 14 + (Math.random() * 18),
+      baseWidth: 2.6 + (Math.random() * 3.8),
+      baseHeight: 0.55 + (Math.random() * 1.35),
+      tilt: (Math.random() - 0.5) * 0.22,
+    });
+  }
+
+  // 2. Sunlit airborne sand motes drifting near ground level around the player
+  const MOTE_SPAN = 64;
+  const motePos = new Float32Array(moteCount * 3);
+  const moteMeta = new Float32Array(moteCount * 3); // x: heightAboveGround, y: size, z: phase
+  for (let i = 0; i < moteCount; i += 1) {
+    motePos[i * 3] = (Math.random() - 0.5) * MOTE_SPAN;
+    motePos[(i * 3) + 1] = 0;
+    motePos[(i * 3) + 2] = (Math.random() - 0.5) * MOTE_SPAN;
+    moteMeta[i * 3] = 0.25 + (Math.pow(Math.random(), 1.6) * 6.8);
+    moteMeta[(i * 3) + 1] = 0.14 + (Math.random() * 0.24);
+    moteMeta[(i * 3) + 2] = Math.random() * 6.2831;
+  }
+  const moteGeo = new THREE.BufferGeometry();
+  const motePosAttr = new THREE.BufferAttribute(motePos, 3).setUsage(THREE.DynamicDrawUsage);
+  moteGeo.setAttribute("position", motePosAttr);
+  moteGeo.setAttribute("aMeta", new THREE.BufferAttribute(moteMeta, 3));
+  moteGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
+
+  const moteUniforms = THREE.UniformsUtils.merge([
+    THREE.UniformsLib.fog,
+    {
+      uTime: { value: 0 },
+      uScale: { value: 600 },
+      uColor: { value: new THREE.Color(0xf8dfb0) },
+      uAlpha: { value: 0.55 },
+    },
+  ]);
+
+  const moteMat = new THREE.ShaderMaterial({
+    uniforms: moteUniforms,
+    vertexShader: `
+      attribute vec3 aMeta;
+      uniform float uTime;
+      uniform float uScale;
+      varying float vAlpha;
+      varying float vSpark;
+      #include <fog_pars_vertex>
+      void main() {
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        float depth = max(0.2, -mvPosition.z);
+        gl_Position = projectionMatrix * mvPosition;
+        gl_PointSize = clamp((aMeta.y * uScale) / depth, 1.2, 7.5);
+        float nearFade = smoothstep(1.2, 4.5, depth);
+        float farFade = 1.0 - smoothstep(24.0, 44.0, depth);
+        vSpark = 0.65 + (0.35 * sin((uTime * 5.2) + (aMeta.z * 7.0)));
+        vAlpha = nearFade * farFade * vSpark;
+        #include <fog_vertex>
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uAlpha;
+      varying float vAlpha;
+      varying float vSpark;
+      #include <fog_pars_fragment>
+      void main() {
+        vec2 c = (gl_PointCoord - 0.5) * 2.0;
+        float d = dot(c, c);
+        if (d > 1.0 || vAlpha <= 0.01) discard;
+        float soft = (1.0 - d) * (1.0 - d);
+        gl_FragColor = vec4(uColor * (0.9 + (vSpark * 0.25)), soft * vAlpha * uAlpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    fog: true,
+  });
+
+  const motePoints = new THREE.Points(moteGeo, moteMat);
+  motePoints.frustumCulled = false;
+  motePoints.renderOrder = 19;
+  group.add(motePoints);
+
+  const matrix = new THREE.Matrix4();
+  const pos = new THREE.Vector3();
+  const quat = new THREE.Quaternion();
+  const scl = new THREE.Vector3();
+  const rightV = new THREE.Vector3();
+  const upV = new THREE.Vector3();
+  const fwdV = new THREE.Vector3();
+  let clock = 0;
+
+  function setViewport(heightPx, fovDegrees) {
+    moteUniforms.uScale.value = heightPx / (2 * Math.tan(THREE.MathUtils.degToRad(fovDegrees) * 0.5));
+  }
+
+  function wrapCoord(val, center, span) {
+    const half = span * 0.5;
+    let d = val - center;
+    if (d > half) d -= span * Math.ceil((d - half) / span);
+    else if (d < -half) d += span * Math.ceil((-half - d) / span);
+    return center + d;
+  }
+
+  function update(delta, {
+    centerX, centerZ, windX, windZ, gust, sunDir, sunColor, lightLevel, sampleGroundHeight, getSurfaceType,
+  }) {
+    clock += delta;
+    sheetUniforms.uTime.value = clock;
+    sheetUniforms.uGust.value = gust;
+    if (sunDir) sheetUniforms.uSunDir.value.copy(sunDir).normalize();
+    sheetUniforms.uColor.value.setHex(0xe5b97d).lerp(sunColor, 0.22).multiplyScalar(lightLevel);
+    sheetUniforms.uLitColor.value.setHex(0xffe1aa).lerp(sunColor, 0.35).multiplyScalar(Math.min(1.15, lightLevel * 1.15));
+
+    moteUniforms.uTime.value = clock;
+    moteUniforms.uColor.value.setHex(0xf8dfb0).lerp(sunColor, 0.3).multiplyScalar(Math.min(1.1, lightLevel * 1.1));
+    moteUniforms.uAlpha.value = (0.38 + (gust * 0.32)) * THREE.MathUtils.clamp(lightLevel, 0.15, 1);
+
+    const driftStep = delta * (0.7 + (gust * 0.9));
+    const span = FIELD_RADIUS * 2;
+
+    for (let i = 0; i < sheetCount; i += 1) {
+      const s = sheets[i];
+      s.ox = wrapCoord(s.ox + (windX * s.speed * driftStep), centerX, span);
+      s.oz = wrapCoord(s.oz + (windZ * s.speed * driftStep), centerZ, span);
+
+      const wx = s.ox;
+      const wz = s.oz;
+      if (getSurfaceType(wx, wz) !== "sand") {
+        sheetAttrData[(i * 4) + 1] = 0;
+        continue;
+      }
+
+      const hC = sampleGroundHeight(wx, wz);
+      const hUp = sampleGroundHeight(wx - (windX * 7.5), wz - (windZ * 7.5));
+      const hDn = sampleGroundHeight(wx + (windX * 7.5), wz + (windZ * 7.5));
+      const hSide = sampleGroundHeight(wx - (windZ * 5.0), wz + (windX * 5.0));
+
+      // Crest detection: ridges above upwind & downwind sand throw dramatic golden streamers
+      const crestDelta = Math.max(0, (hC - hUp) + (hC - hDn));
+      const crestBoost = THREE.MathUtils.clamp(crestDelta * 0.32, 0, 1.35);
+
+      // Local slope-aligned basis with X along the wind direction
+      const slopeAlong = (hDn - hUp) / 15.0;
+      const slopeAcross = (hSide - hC) / 5.0;
+      rightV.set(windX, slopeAlong * 0.72, windZ).normalize();
+      fwdV.set(-windZ, slopeAcross * 0.55, windX).normalize();
+      upV.crossVectors(fwdV, rightV).normalize();
+      fwdV.crossVectors(rightV, upV).normalize();
+
+      matrix.makeBasis(rightV, upV, fwdV);
+      quat.setFromRotationMatrix(matrix);
+
+      const len = s.baseLen * (1 + (crestBoost * 0.55) + (gust * 0.25));
+      const wid = s.baseWidth * (1 + (crestBoost * 0.32));
+      const lift = s.baseHeight + (crestBoost * 1.15);
+      pos.set(wx, hC + lift, wz);
+      scl.set(len, 1 + (crestBoost * 1.4), wid);
+
+      sheetMesh.setMatrixAt(i, matrix.compose(pos, quat, scl));
+      const idx = i * 4;
+      sheetAttrData[idx] = s.seed;
+      sheetAttrData[idx + 1] = 0.55 + (crestBoost * 0.95);
+      sheetAttrData[idx + 2] = 0.85 + (gust * 0.95) + (crestBoost * 0.55);
+      sheetAttrData[idx + 3] = 1.0;
+    }
+    sheetMesh.instanceMatrix.needsUpdate = true;
+    sheetAttr.needsUpdate = true;
+
+    // Update ground-hugging sunlit airborne sand motes
+    const moteSpeed = (8.5 + (gust * 11.5)) * delta;
+    for (let i = 0; i < moteCount; i += 1) {
+      const k = i * 3;
+      const phase = moteMeta[k + 2];
+      const mx = wrapCoord(motePos[k] + (windX * moteSpeed) + (Math.sin((clock * 1.4) + phase) * delta * 1.1), centerX, MOTE_SPAN);
+      const mz = wrapCoord(motePos[k + 2] + (windZ * moteSpeed) + (Math.cos((clock * 1.2) + phase) * delta * 1.1), centerZ, MOTE_SPAN);
+      const baseH = sampleGroundHeight(mx, mz);
+      const flutter = Math.sin((clock * 2.1) + (phase * 3.0)) * 0.35;
+      motePos[k] = mx;
+      motePos[k + 1] = baseH + moteMeta[k] + flutter;
+      motePos[k + 2] = mz;
+    }
+    motePosAttr.needsUpdate = true;
+  }
+
+  return { group, setViewport, update };
 }

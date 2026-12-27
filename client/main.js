@@ -14,7 +14,7 @@ import { CONFIG, DAY_NIGHT_KEYS, IS_MOBILE, MOON_RENDER_LAYER, PAGE_PARAMS } fro
 import { updateDesertFX } from "./desert-fx.js";
 import { createFlight } from "./flight.js";
 import {
-  createDustSystem, createFootprints, createPostFX, createSandMaterial, createWormBody,
+  createBlowingSand, createDustSystem, createFootprints, createPostFX, createSandMaterial, createWormBody,
   createWormMaterials, installAtmosphere,
 } from "./fx.js";
 import { refreshDeathFeedback, refreshHud } from "./hud.js";
@@ -271,9 +271,14 @@ export const rideReins = (() => {
   }
   return { ropes, hooks, hand: new THREE.Vector3(), anchor: new THREE.Vector3(), span: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), figure: null, pose: 0 };
 })();
-export const footprints = createFootprints(scene, { capacity: IS_MOBILE ? 90 : 180 });
+export const footprints = createFootprints(scene, { capacity: IS_MOBILE ? 120 : 240, life: 22 });
+export const blowingSand = createBlowingSand(scene, {
+  sheetCount: IS_MOBILE ? 36 : 72,
+  moteCount: IS_MOBILE ? 90 : 220,
+});
 
 dustFX.setViewport(window.innerHeight, CAMERA_BASE_FOV);
+blowingSand.setViewport(window.innerHeight, CAMERA_BASE_FOV);
 if (!IS_MOBILE && queryParams.get("post") !== "0"
     && (renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float"))) {
   try {

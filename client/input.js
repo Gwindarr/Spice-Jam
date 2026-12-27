@@ -4,7 +4,7 @@ import { enableAudio } from "./audio.js";
 import { CONFIG, DEFAULT_OVERLAY_COPY, IS_MOBILE } from "./config.js";
 import { equipWeapon, tryPrimaryAttack } from "./knife.js";
 import {
-  CAMERA_BASE_FOV, camera, controls, dustFX, mobileInput, player, portalSystem, postFX, renderer, sfx,
+  CAMERA_BASE_FOV, camera, controls, blowingSand, dustFX, mobileInput, player, portalSystem, postFX, renderer, sfx,
   spiceObjective,
 } from "./main.js";
 import { resetHoltzmanFuse, toggleShieldVisual } from "./shield.js";
@@ -278,4 +278,5 @@ function onWindowResize() {
   renderer.setSize(window.innerWidth, window.innerHeight);
   postFX?.setSize();
   dustFX.setViewport(window.innerHeight, CAMERA_BASE_FOV);
+  blowingSand.setViewport(window.innerHeight, CAMERA_BASE_FOV);
 }

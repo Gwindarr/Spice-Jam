@@ -6,7 +6,7 @@ import { updatePlayerCount } from "./hud.js";
 import { createPlayer, scene, worldCollisionMesh } from "./main.js";
 import { createMaulaProjectileMesh, maulaTrailGeo, maulaTrailMat, triggerMaulaDustPuff } from "./maula.js";
 import { getPlayerAccentColor, sanitizePlayerName } from "./multiplayer.js";
-import { applyClimbPose, applyHolster } from "./player-model.js";
+import { applyClimbPose, applyHolster, setPlayerTeamColor } from "./player-model.js";
 import { tempSupportNormal, tempUp, tempWormTarget } from "./scratch.js";
 import { disposeObject3D, setSpiceCargoVisual } from "./spice.js";
 import { pendingRemoteCarry, remoteDarts, remotePlayers, state } from "./state.js";
@@ -85,6 +85,7 @@ function createRemotePlayerMesh(team, playerId = "", playerName = "") {
 
   // Team indicator ring floating above head
   const indicatorColor = getPlayerAccentColor(team, playerId);
+  setPlayerTeamColor(root, indicatorColor);
   const indicatorMat = new THREE.MeshBasicMaterial({ color: indicatorColor });
   const indicator = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.055, 6, 16), indicatorMat);
   indicator.rotation.x = Math.PI / 2;
