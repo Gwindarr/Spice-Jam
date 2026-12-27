@@ -166,7 +166,9 @@ test('craft: boarding rules, exit only where a player could stand, return to pad
   const pad = World.RAPTOR_PADS[0];
   const pilot = { ...player('p', pad.x + 3, pad.z), team: 'fremen' };
   const other = { ...player('q', pad.x - 3, pad.z), team: 'fremen' };
-  assert.equal(World.RAPTOR_PADS.length, 2);
+  assert.equal(World.RAPTOR_PADS.length, 4);
+  assert.equal(World.RAPTOR_PADS.filter(p => p.model === 'raptor').length, 2);
+  assert.equal(World.RAPTOR_PADS.filter(p => p.model === 'dragonfly').length, 2);
   assert.equal(v.board({ ...pilot, x: pad.x + 40 }, 'fremen'), 'far');
   assert.equal(v.board({ ...pilot, spiceCarry: 2 }, 'fremen'), 'spice');
   assert.equal(v.board({ ...pilot, health: 0 }, 'fremen'), 'dead');
@@ -204,4 +206,42 @@ test('craft: boarding rules, exit only where a player could stand, return to pad
   Object.assign(q, { x: open.x, z: open.z });
   v.release(q, { home: true });
   assert.equal(v.state().find(c => c.id === 'fremen').x, pad.x, 'a dead pilot\'s craft goes home');
+});
+
+test('dragonfly thopter pads: board, fly, exit, and return to pad cleanly alongside Raptor Scouts', () => {
+  const { createVehicles, RETURN_AFTER_MS } = require('../vehicles');
+  let clock = 5000;
+  const v = createVehicles({ terrain, broadcast: () => {}, now: () => clock });
+  const dfPad = World.RAPTOR_PADS.find(p => p.model === 'dragonfly');
+  assert.ok(dfPad, 'a dragonfly pad exists');
+  const dfState = v.state().find(c => c.id === dfPad.id);
+  assert.equal(dfState.model, 'dragonfly');
+
+  // Verify spacing from the Raptor pad at the same base so the two craft never overlap
+  const raptorPad = World.RAPTOR_PADS.find(p => p.model === 'raptor' && p.id === dfPad.id.replace('-dragonfly', ''));
+  assert.ok(raptorPad, 'matching raptor pad exists');
+  assert.ok(Math.hypot(dfPad.x - raptorPad.x, dfPad.z - raptorPad.z) >= 24, 'pads have safe clearance');
+
+  const pilot = { ...player('df1', dfPad.x + 2, dfPad.z), team: 'fremen' };
+  assert.equal(v.board(pilot, dfPad.id), null);
+  assert.equal(pilot.vehicle, 'raptor');
+
+  let open = null;
+  for (let x = -1900; x < 1900 && !open; x += 40) {
+    if (terrain.rockPatches.every(r => Math.hypot(x - r.x, 300 - r.z) > r.radius + 200)) open = { x, z: 300 };
+  }
+  const ground = World.groundHeight(terrain, open.x, open.z);
+  Object.assign(pilot, { x: open.x, z: open.z, y: ground + 50 });
+  assert.equal(v.onMove(pilot, { vehicleMode: 'jet' }), true, 'dragonfly airborne in jet mode');
+  assert.equal(v.exit(pilot), false, 'cannot exit dragonfly mid-air');
+
+  Object.assign(pilot, { y: ground });
+  assert.equal(v.onMove(pilot, { vehicleMode: 'landed' }), false);
+  assert.equal(v.exit(pilot), true, 'can exit landed dragonfly');
+  assert.equal(pilot.vehicle, null);
+
+  clock += RETURN_AFTER_MS + 1;
+  assert.equal(v.tick(), true);
+  const home = v.state().find(c => c.id === dfPad.id);
+  assert.deepEqual([home.x, home.z, home.y, home.model], [dfPad.x, dfPad.z, null, 'dragonfly']);
 });

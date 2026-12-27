@@ -14,11 +14,13 @@
     landmarkCount: 8,
     outpostCount: 34,
   };
-  // One Raptor Scout ornithopter waits on the sand beside each team's base mesa: the craft is
-  // too big for the mesa top.
+  // Each team's base mesa has two ornithopters parked side-by-side on the sand: the classic
+  // Raptor Scout and the newer-model 4-wing Dragonfly Thopter.
   const RAPTOR_PADS = [
-    { id: "fremen", x: CONFIG.bases.fremen.x - 2, z: CONFIG.bases.fremen.z + 52, yaw: Math.PI },
-    { id: "harkonnen", x: CONFIG.bases.harkonnen.x + 2, z: CONFIG.bases.harkonnen.z - 52, yaw: 0 },
+    { id: "fremen", model: "raptor", x: CONFIG.bases.fremen.x - 2, z: CONFIG.bases.fremen.z + 52, yaw: Math.PI },
+    { id: "fremen-dragonfly", model: "dragonfly", x: CONFIG.bases.fremen.x + 28, z: CONFIG.bases.fremen.z + 48, yaw: Math.PI },
+    { id: "harkonnen", model: "raptor", x: CONFIG.bases.harkonnen.x + 2, z: CONFIG.bases.harkonnen.z - 52, yaw: 0 },
+    { id: "harkonnen-dragonfly", model: "dragonfly", x: CONFIG.bases.harkonnen.x - 28, z: CONFIG.bases.harkonnen.z - 48, yaw: 0 },
   ];
   // A piloted craft this far above the ground is out of the worm's reach.
   const RAPTOR_AIRBORNE_HEIGHT = 8;

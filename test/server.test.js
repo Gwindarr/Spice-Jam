@@ -44,7 +44,7 @@ test('public routes work; dotfiles, source, raw/encoded traversal and symlink es
   // Every browser file must be served, so a new module cannot be forgotten.
   const client=(await fs.readdir(path.resolve(__dirname,'../client'))).map(name=>'/client/'+name);
   assert.ok(client.includes('/client/main.js'));
-  for(const url of ['/','/world.js','/tuning.js',...client,'/assets/raptor-scout.js','/vendor/socket.io.min.js','/vendor/three/three.core.js','/vendor/three/three.module.js','/vendor/three-mesh-bvh/index.module.js']) assert.equal((await request(f.port,url)).status,200,url);
+  for(const url of ['/','/world.js','/tuning.js',...client,'/assets/raptor-scout.js','/assets/dragonfly-thopter.js','/vendor/socket.io.min.js','/vendor/three/three.core.js','/vendor/three/three.module.js','/vendor/three-mesh-bvh/index.module.js']) assert.equal((await request(f.port,url)).status,200,url);
   for(const url of ['/.git/HEAD','/.env','/server.js','/race.js','/vehicles.js','/game-rules.js','/package.json','/review/server-checks.json','/missing.js','/../server.js','/%2e%2e/server.js','/assets/%2e%2e/server.js','/client/%2e%2e/server.js','/assets/..%5cserver.js']) {
     assert.equal((await request(f.port,url)).status,404,url);
   }
@@ -320,7 +320,7 @@ test('a player can mount the worm as it leaves a breach, steer it, and leap off'
 
 test('a Raptor Scout is boarded and left through the server, and a pilot cannot fight', {timeout:20000}, async t=>{
   const f=await fixture(t);const a=await f.connect(),b=await f.connect();
-  assert.equal(a.w.snapshot.raptors.length,2);
+  assert.equal(a.w.snapshot.raptors.length,4);
   const pad=World.RAPTOR_PADS.find(p=>p.id===a.w.team);
   const y=(x,z)=>World.groundHeight(terrain,x,z);
   let pos={x:a.w.spawn.x,z:a.w.spawn.z};

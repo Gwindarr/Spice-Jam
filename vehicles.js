@@ -13,7 +13,7 @@ function createVehicles({ terrain, broadcast, now = Date.now }) {
   crafts.forEach(toPad);
 
   // y is null while a craft sits on its pad: each page seats it on its own copy of the rock.
-  const state = () => crafts.map(c => ({ id: c.id, x: c.x, y: c.y, z: c.z, yaw: c.yaw, occupant: c.occupant, mode: c.occupant ? c.mode : 'landed' }));
+  const state = () => crafts.map(c => ({ id: c.id, model: c.pad.model || 'raptor', x: c.x, y: c.y, z: c.z, yaw: c.yaw, occupant: c.occupant, mode: c.occupant ? c.mode : 'landed' }));
   const announce = () => broadcast('raptorState', state());
   const craftOf = player => (player ? crafts.find(c => c.occupant === player.id) : null);
 

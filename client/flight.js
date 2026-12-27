@@ -2,6 +2,7 @@
 // prompt. The page supplies input and world queries; online, the server decides who is aboard.
 import * as THREE from "three";
 import { createRaptorScout } from "../assets/raptor-scout.js";
+import { createDragonflyThopter } from "../assets/dragonfly-thopter.js";
 
 export const FLIGHT = {
   scale: 2.5,           // the model is built at human size; players here are about 5 units tall
@@ -57,10 +58,26 @@ export function createFlight(deps) {
   const velocity = player.userData.velocity;
 
   const crafts = pads.map((pad) => {
-    const model = createRaptorScout(THREE, { mode: "landed", shadows: deps.shadows !== false });
+    const modelType = pad.model === "dragonfly" ? "dragonfly" : "raptor";
+    const createModel = modelType === "dragonfly" ? createDragonflyThopter : createRaptorScout;
+    const model = createModel(THREE, { mode: "landed", shadows: deps.shadows !== false });
     model.group.scale.setScalar(FLIGHT.scale);
     scene.add(model.group);
-    return { pad, id: pad.id, model, x: pad.x, y: null, z: pad.z, yaw: pad.yaw, occupant: null, mode: "landed", bank: 0, pitch: 0 };
+    return {
+      pad,
+      id: pad.id,
+      modelType,
+      label: modelType === "dragonfly" ? "Dragonfly Thopter" : "Raptor Scout",
+      model,
+      x: pad.x,
+      y: null,
+      z: pad.z,
+      yaw: pad.yaw,
+      occupant: null,
+      mode: "landed",
+      bank: 0,
+      pitch: 0,
+    };
   });
 
   let pilot = null;        // the craft the local player is flying
@@ -229,11 +246,12 @@ export function createFlight(deps) {
     if (heading.lengthSq() < 1e-4) heading.set(0, 0, -1);
     heading.normalize();
     const previousYaw = craft.yaw;
+    const agile = craft.modelType === "dragonfly";
     if (active && !landed) {
-      craft.yaw += wrap(Math.atan2(heading.x, heading.z) - craft.yaw) * (1 - Math.exp(-3.2 * delta));
-      craft.yaw += input.turn * 0.9 * delta;
+      craft.yaw += wrap(Math.atan2(heading.x, heading.z) - craft.yaw) * (1 - Math.exp(-(agile ? 4.4 : 3.2) * delta));
+      craft.yaw += input.turn * (agile ? 1.15 : 0.9) * delta;
     } else if (active) {
-      craft.yaw += input.turn * 0.8 * delta;
+      craft.yaw += input.turn * (agile ? 1.0 : 0.8) * delta;
     }
     const yawRate = wrap(craft.yaw - previousYaw) / Math.max(delta, 1e-4);
 
@@ -263,7 +281,7 @@ export function createFlight(deps) {
     }
     if (craft.mode !== "landed") {
       const targetVy = climb > 0 ? FLIGHT.climbSpeed : climb < 0 ? -FLIGHT.sinkSpeed : (altitude < 6 && speed < 3 ? 0 : -0.6);
-      vy = THREE.MathUtils.damp(vy, targetVy, 3.5, delta);
+      vy = THREE.MathUtils.damp(vy, targetVy, agile ? 4.6 : 3.5, delta);
       // A little lift while cruising low, so the craft rides over dune crests.
       if (climb === 0 && speed > 6 && altitude < 8) vy = Math.max(vy, 1.5);
     }
@@ -345,12 +363,12 @@ export function createFlight(deps) {
     if (pilot && pressed && exitLock <= 0 && !pending) requestExit();
     if (pilot) {
       prompt = pilot.mode === "landed"
-        ? "Raptor Scout · Space or W take off · E get out"
-        : `Raptor Scout · ${Math.abs(speed).toFixed(0)} m/s · W speed · S slow, then descend · Space climb · Shift jet`;
+        ? `${pilot.label} · Space or W take off · E get out`
+        : `${pilot.label} · ${Math.abs(speed).toFixed(0)} m/s · W speed · S slow, then descend · Space climb · Shift jet`;
     } else if (!wasPiloting && !pending && !blocked()) {
       const craft = nearestFree();
       if (craft) {
-        prompt = "Press E to board the Raptor Scout";
+        prompt = `Press E to board the ${craft.label}`;
         if (pressed) requestBoard(craft);
       }
     }
