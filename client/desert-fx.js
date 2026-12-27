@@ -25,11 +25,9 @@ const WIND = new THREE.Vector2(0.92, 0.39).normalize();
 const dustDevils = [];
 const tempGroundNormal = new THREE.Vector3();
 const tempSunDir = new THREE.Vector3();
-let footSide = 1;
 let windGust = 0.6;
 const dustTint = new THREE.Color();
 const SAND_DUST_COLOR = new THREE.Color(0xe6cda4);
-let footDustTimer = 0;
 let windDustTimer = 0;
 let wasGrounded = true;
 let lastAirVy = 0;
@@ -59,6 +57,27 @@ function emitBootPuff(x, y, z, vx, vz, strength = 1) {
       gravity: 0.6,
     }
   );
+}
+
+// solveLegs puts the right boot under the hip at 0, the left at π.
+// Sample that boot after the pose is solved, including during a turn.
+function stampBoot(figure, index, vx, vz, impact = 0) {
+  const { foot, side } = figure.userData.legRig.legs[index];
+  const hx = Math.sin(figure.rotation.y), hz = Math.cos(figure.rotation.y);
+  const across = foot.position.x;
+  const along = foot.position.z + 0.13; // sole centre is ahead of the ankle
+  const x = figure.position.x + hz * across + hx * along;
+  const z = figure.position.z - hx * across + hz * along;
+  if (getSurfaceType(x, z) !== "sand") return;
+  const y = sampleGroundHeight(x, z);
+  const speed = Math.hypot(vx, vz);
+  const depth = impact ? 1.18 * impact : THREE.MathUtils.clamp(0.72 + speed * 0.018, 0.75, 1.08);
+  footprints.add(x, y, z, sampleSandNormal(x, z, tempGroundNormal), hx, hz, side, depth);
+  if (impact || speed > 3.5) {
+    const puff = impact ? 1.15 * impact : THREE.MathUtils.clamp(speed / 15, 0.55, 1.25);
+    emitBootPuff(x, y, z, vx, vz, puff);
+    if (impact) emitBootPuff(x, y, z, vx, vz, puff);
+  }
 }
 
 export function updateDesertFX(delta) {
@@ -169,6 +188,7 @@ export function updateDesertFX(delta) {
   const velocity = player.userData.velocity;
   const groundSpeed = Math.hypot(velocity.x, velocity.z);
   const grounded = Boolean(player.userData.grounded);
+  const previousStep = Math.floor(player.userData.stride / Math.PI);
   animateStride(player, groundSpeed, grounded, delta, {
     windX: WIND.x,
     windZ: WIND.y,
@@ -189,89 +209,35 @@ export function updateDesertFX(delta) {
     && climbing.state.mode === "none"
     && !wormRide.active;
 
-  // Landing on sand: drop paired deeper prints + burst of boot sand puffs
   if (!grounded) {
     lastAirVy = Math.min(lastAirVy, velocity.y);
-  } else if (!wasGrounded && canPrintLocal && lastAirVy < -3.5) {
-    const yaw = player.rotation.y || 0;
-    const hx = Math.sin(yaw);
-    const hz = Math.cos(yaw);
-    const impact = THREE.MathUtils.clamp(-lastAirVy / 14, 0.7, 1.35);
-    for (const side of [-1, 1]) {
-      const fx = player.position.x - (hz * 0.38 * side);
-      const fz = player.position.z + (hx * 0.38 * side);
-      if (getSurfaceType(fx, fz) === "sand") {
-        const fy = sampleGroundHeight(fx, fz);
-        sampleSandNormal(fx, fz, tempGroundNormal);
-        footprints.add(fx, fy, fz, tempGroundNormal, hx, hz, side, 1.18 * impact);
-        for (let p = 0; p < 2; p += 1) {
-          emitBootPuff(fx, fy, fz, velocity.x, velocity.z, 1.15 * impact);
-        }
-      }
+  } else {
+    const step = Math.floor(player.userData.stride / Math.PI);
+    if (canPrintLocal && !wasGrounded && lastAirVy < -3.5) {
+      // The landing replaces the next footfall on this frame.
+      const impact = THREE.MathUtils.clamp(-lastAirVy / 14, 0.7, 1.35);
+      stampBoot(player, 0, velocity.x, velocity.z, impact);
+      stampBoot(player, 1, velocity.x, velocity.z, impact);
+    } else if (canPrintLocal && groundSpeed > 1.8 && step !== previousStep) {
+      stampBoot(player, step % 2, velocity.x, velocity.z);
     }
-    lastAirVy = 0;
-  } else if (grounded) {
     lastAirVy = 0;
   }
   wasGrounded = grounded;
 
-  // Walking / sprinting footprints & directional footstep dust on sand
-  footDustTimer -= delta * groundSpeed;
-  if (footDustTimer <= 0 && canPrintLocal && groundSpeed > 1.8) {
-    footDustTimer = groundSpeed > 13 ? 3.55 : 2.95;
-    const hx = velocity.x / groundSpeed;
-    const hz = velocity.z / groundSpeed;
-    footSide = -footSide;
-    const fx = player.position.x - (hz * 0.36 * footSide);
-    const fz = player.position.z + (hx * 0.36 * footSide);
-    if (getSurfaceType(fx, fz) === "sand") {
-      const fy = sampleGroundHeight(fx, fz);
-      sampleSandNormal(fx, fz, tempGroundNormal);
-      const depth = THREE.MathUtils.clamp(0.76 + (groundSpeed * 0.022), 0.76, 1.12);
-      footprints.add(fx, fy, fz, tempGroundNormal, hx, hz, footSide, depth);
-      if (groundSpeed > 3.5) {
-        const puffStrength = THREE.MathUtils.clamp(groundSpeed / 15, 0.55, 1.25);
-        emitBootPuff(fx, fy, fz, velocity.x, velocity.z, puffStrength);
-      }
-    }
-  }
-
-  // Nearby remote players leave footprints on sand.
-  if (remotePlayers.size > 0 && delta > 0) {
-    for (const rp of remotePlayers.values()) {
-      const mesh = rp.mesh;
-      if (!mesh || !mesh.visible) continue;
-      const dxCam = mesh.position.x - camera.position.x;
-      const dzCam = mesh.position.z - camera.position.z;
-      if ((dxCam * dxCam) + (dzCam * dzCam) > 130 * 130) continue;
-
-      const prevX = rp._fxPrevX ?? mesh.position.x;
-      const prevZ = rp._fxPrevZ ?? mesh.position.z;
-      const vx = (mesh.position.x - prevX) / delta;
-      const vz = (mesh.position.z - prevZ) / delta;
-      rp._fxPrevX = mesh.position.x;
-      rp._fxPrevZ = mesh.position.z;
-
-      const spd = Math.min(28, Math.hypot(vx, vz));
-      const gY = sampleGroundHeight(mesh.position.x, mesh.position.z);
-      const onGround = !rp.data?.climbing && Math.abs(mesh.position.y - gY) < 1.1;
-
-      rp._footTimer = (rp._footTimer ?? 0) - (delta * spd);
-      if (rp._footTimer <= 0 && onGround && spd > 2.0) {
-        rp._footTimer = 3.1;
-        rp._footSide = -(rp._footSide ?? 1);
-        const hx = vx / spd;
-        const hz = vz / spd;
-        const fx = mesh.position.x - (hz * 0.36 * rp._footSide);
-        const fz = mesh.position.z + (hx * 0.36 * rp._footSide);
-        if (getSurfaceType(fx, fz) === "sand") {
-          const fy = sampleGroundHeight(fx, fz);
-          sampleSandNormal(fx, fz, tempGroundNormal);
-          footprints.add(fx, fy, fz, tempGroundNormal, hx, hz, rp._footSide, 0.88);
-          if (spd > 5.5) emitBootPuff(fx, fy, fz, vx, vz, 0.72);
-        }
-      }
-    }
+  // Remote poses advance during the network update. Track their last
+  // observed step even out of view so a returning player leaves no ghost print.
+  for (const rp of remotePlayers.values()) {
+    const { mesh, data } = rp;
+    const step = Math.floor(mesh.userData.stride / Math.PI);
+    const previous = rp.lastFootstep;
+    rp.lastFootstep = step;
+    if (previous === undefined || previous === step || !mesh.visible || data.climbing ||
+        data.vehicle || wormRide.riderId === data.id || rp.walkSpeed <= 2) continue;
+    const { x, y, z } = mesh.position;
+    if (Math.hypot(x - camera.position.x, z - camera.position.z) > 130 ||
+        Math.abs(y - sampleGroundHeight(x, z)) > 1.1) continue;
+    stampBoot(mesh, step % 2, Math.sin(mesh.rotation.y) * rp.walkSpeed, Math.cos(mesh.rotation.y) * rp.walkSpeed);
   }
 
   // Sand lifting off the ground around the camera. A point that stands above the

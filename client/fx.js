@@ -1122,7 +1122,7 @@ export function createFootprints(scene, { capacity = 220, life = 22 } = {}) {
   const geometry = new THREE.PlaneGeometry(1, 1);
   geometry.rotateX(-Math.PI / 2);
 
-  // Per-instance attributes: x = birthTime, y = lifeSpan, z = footSide (-1 left, +1 right), w = depth
+  // Per-instance attributes: x = birthTime, y = lifeSpan, z = footSide (-1 right, +1 left), w = depth
   const printData = new Float32Array(capacity * 4);
   const printDataAttr = new THREE.InstancedBufferAttribute(printData, 4);
   printDataAttr.setUsage(THREE.DynamicDrawUsage);
@@ -1143,19 +1143,18 @@ export function createFootprints(scene, { capacity = 220, life = 22 } = {}) {
     uniforms,
     vertexShader: `
       attribute vec4 aPrintData;
-      varying vec2 vUv;
+      varying vec2 vSole;
       varying vec4 vPrintData;
-      varying vec3 vWorldNormal;
       varying vec3 vWorldRight;
       varying vec3 vWorldForward;
       varying float vDist;
       #include <fog_pars_vertex>
       void main() {
-        vUv = uv;
-        vPrintData = aPrintData;
         mat4 worldMat = modelMatrix * instanceMatrix;
+        // On this horizontal plane +Z is the toe. UV.y runs the other way.
+        vSole = position.xz * vec2(length(worldMat[0].xyz), length(worldMat[2].xyz));
+        vPrintData = aPrintData;
         vWorldRight = normalize(vec3(worldMat[0].xyz));
-        vWorldNormal = normalize(vec3(worldMat[1].xyz));
         vWorldForward = normalize(vec3(worldMat[2].xyz));
         vec4 worldPos = worldMat * vec4(position, 1.0);
         vec4 mvPosition = viewMatrix * worldPos;
@@ -1170,29 +1169,22 @@ export function createFootprints(scene, { capacity = 220, life = 22 } = {}) {
       uniform vec3 uShadowColor;
       uniform vec3 uRimColor;
       uniform float uLightLevel;
-      varying vec2 vUv;
+      varying vec2 vSole;
       varying vec4 vPrintData;
-      varying vec3 vWorldNormal;
       varying vec3 vWorldRight;
       varying vec3 vWorldForward;
       varying float vDist;
       #include <fog_pars_fragment>
 
-      // Signed distance to a sculpted desert boot sole (forefoot + narrowed arch + heel)
+      // One continuous boot sole, about 0.33 by 0.67 m. The inside
+      // edge narrows at the arch and the toe is wider than the heel.
       float bootSdf(vec2 p) {
-        // Forefoot pad (slightly curved inward for natural left/right asymmetry)
-        vec2 fp = p - vec2(0.03, 0.24);
-        float fore = length(vec2(fp.x * 1.48, fp.y * 1.08)) - 0.37;
-        // Heel cup
-        vec2 hp = p - vec2(-0.02, -0.35);
-        float heel = length(vec2(hp.x * 1.65, hp.y * 1.38)) - 0.31;
-        // Smooth union of forefoot and heel with a subtle instep arch
-        float k = 0.14;
-        float h = clamp(0.5 + (0.5 * (heel - fore) / k), 0.0, 1.0);
-        float d = mix(heel, fore, h) - (k * h * (1.0 - h));
-        // Slight instep pinch on inner arch
-        float archPinch = exp(-pow((p.y + 0.05) * 4.8, 2.0)) * smoothstep(-0.15, 0.22, -p.x) * 0.065;
-        return d + archPinch;
+        float arch = 1.0 - smoothstep(0.0, 0.15, abs(p.y + 0.06));
+        float width = 0.138 + 0.026 * smoothstep(-0.1, 0.1, p.y);
+        float radius = mix(0.07, 0.12, smoothstep(0.10, 0.23, p.y));
+        vec2 q = abs(vec2(p.x - 0.019 * arch, p.y))
+               - vec2(width - 0.032 * arch, 0.335) + radius;
+        return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
       }
 
       void main() {
@@ -1209,46 +1201,29 @@ export function createFootprints(scene, { capacity = 220, life = 22 } = {}) {
         float strength = fade * distFade * vPrintData.w;
         if (strength <= 0.01) discard;
 
-        // Map UV to boot local space [-1, 1], mirroring X by footSide (-1 left, +1 right)
-        vec2 p = (vUv - 0.5) * 2.0;
+        vec2 p = vSole;
         p.x *= vPrintData.z;
-
         float d = bootSdf(p);
-        // Outside both the depression and pushed-up sand rim
-        if (d > 0.26) discard;
+        float aa = max(0.012, fwidth(d) * 0.65) + age * 0.035;
+        if (d > 0.105) discard;
 
-        // Depression interior mask (softens inward as wind fills the print in)
-        float edgeSoft = mix(0.08, 0.19, age);
-        float inside = 1.0 - smoothstep(-0.02, edgeSoft, d);
-        // Subtle boot tread ribs across forefoot and heel
-        float tread = sin(p.y * 28.0) * 0.09 * smoothstep(0.02, -0.1, d);
-        float basin = clamp(inside + tread, 0.0, 1.0);
-
-        // Analytical 2D slope of the depression wall for crisp sun-directional shading
-        vec2 eps = vec2(0.025, 0.0);
-        vec2 grad = vec2(
-          bootSdf(p + eps.xy) - bootSdf(p - eps.xy),
-          bootSdf(p + eps.yx) - bootSdf(p - eps.yx)
-        );
-        // Un-mirror X gradient back into world right axis
+        // Shade the depression with the real sun direction. Keep most of
+        // the sand visible through the print, especially between the treads.
+        vec2 eps = vec2(0.01, 0.0);
+        vec2 grad = vec2(bootSdf(p + eps.xy) - bootSdf(p - eps.xy),
+                         bootSdf(p + eps.yx) - bootSdf(p - eps.yx));
         grad.x *= vPrintData.z;
-        float wallMask = smoothstep(-0.18, 0.02, d) * (1.0 - smoothstep(0.04, 0.22, d));
-        vec3 sunDir = normalize(uSunDir);
-        float sunDotRight = dot(vWorldRight, sunDir);
-        float sunDotFwd = dot(vWorldForward, sunDir);
-        // Positive when inner depression wall faces the sun; negative when facing away (in shadow)
-        float wallLight = dot(normalize(grad + vec2(1e-4)), vec2(sunDotRight, sunDotFwd));
-
-        // Shadowed cavity + directional shadow wall
-        float shadowAmt = (basin * 0.82) + (wallMask * max(0.0, -wallLight) * 0.55);
-        // Sunlit raised sand rim around the print perimeter facing the low sun
-        float rimBand = smoothstep(-0.04, 0.08, d) * (1.0 - smoothstep(0.09, 0.26, d));
-        float rimHighlight = rimBand * smoothstep(-0.2, 0.8, wallLight) * 0.58 * uLightLevel;
-
-        vec3 col = mix(uShadowColor, uRimColor, clamp(rimHighlight / max(0.05, shadowAmt + rimHighlight), 0.0, 1.0));
-        float alpha = clamp((shadowAmt * 0.78) + (rimHighlight * 0.58), 0.0, 0.90) * strength;
+        vec2 light = vec2(dot(vWorldRight, uSunDir), dot(vWorldForward, uSunDir));
+        float facing = dot(normalize(grad + vec2(1e-4)), light);
+        float inside = 1.0 - smoothstep(-aa, aa + 0.016, d);
+        float edge = 1.0 - smoothstep(0.0, 0.043 + aa, abs(d + 0.015));
+        float tread = smoothstep(0.1, 0.85, cos((p.y + abs(p.x) * 0.26) * 76.0));
+        tread *= 1.0 - smoothstep(0.018, 0.045, aa);
+        float shade = inside * (0.44 - 0.11 * tread) + edge * (0.10 + 0.26 * max(0.0, facing));
+        float lip = edge * max(0.0, -facing) * 0.18 * uLightLevel;
+        float alpha = clamp((shade + lip) * strength, 0.0, 0.72);
         if (alpha <= 0.008) discard;
-
+        vec3 col = mix(uShadowColor, uRimColor, lip / (shade + lip));
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -1277,13 +1252,11 @@ export function createFootprints(scene, { capacity = 220, life = 22 } = {}) {
   const right = new THREE.Vector3();
   const up = new THREE.Vector3();
   const forward = new THREE.Vector3();
-  const position = new THREE.Vector3();
-  const scale = new THREE.Vector3(0.56, 1, 0.96);
-  const rotation = new THREE.Quaternion();
+  const scale = new THREE.Vector3(0.62, 1, 1.04);
   let cursor = 0;
   let clock = 0;
 
-  // normal: unit ground normal; heading: unit travel dir (x, z); footSide: -1 left, +1 right
+  // normal: unit ground normal; heading: unit travel dir (x, z); footSide: -1 right, +1 left
   function add(x, y, z, normal, headingX, headingZ, footSide = 1, depth = 0.95) {
     up.copy(normal);
     forward.set(headingX, 0, headingZ);
@@ -1292,12 +1265,11 @@ export function createFootprints(scene, { capacity = 220, life = 22 } = {}) {
     right.normalize();
     forward.crossVectors(right, up).normalize();
     matrix.makeBasis(right, up, forward);
-    rotation.setFromRotationMatrix(matrix);
-    // Slight normal lift + polygonOffset keeps prints clear of curved dune triangle facets with zero z-fighting
-    position.set(x, y, z).addScaledVector(up, 0.095);
-    const s = 0.94 + (Math.random() * 0.12);
-    scale.set(0.76 * s, 1, 1.24 * s);
-    mesh.setMatrixAt(cursor, matrix.compose(position, rotation, scale));
+    // A small depth bias handles coplanar sand. A large normal offset
+    // makes the trail appear to hover when looking along the ground.
+    matrix.scale(scale);
+    matrix.setPosition(x, y + 0.015, z);
+    mesh.setMatrixAt(cursor, matrix);
     const idx = cursor * 4;
     printData[idx] = clock;
     printData[idx + 1] = life * (0.86 + (Math.random() * 0.28)); // 18-25s natural variation
