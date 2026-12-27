@@ -3,10 +3,10 @@ import * as THREE from "three";
 import { getWorldCollisionHitNormal, raycastWorldCollision } from "./collision.js";
 import { CONFIG } from "./config.js";
 import { updatePlayerCount } from "./hud.js";
-import { createPlayer, scene, worldCollisionMesh } from "./main.js";
+import { createPlayer, sandMaterial, scene, worldCollisionMesh } from "./main.js";
 import { createMaulaProjectileMesh, maulaTrailGeo, maulaTrailMat, triggerMaulaDustPuff } from "./maula.js";
 import { getPlayerAccentColor, sanitizePlayerName } from "./multiplayer.js";
-import { animateStride, applyClimbPose, applyHolster } from "./player-model.js";
+import { animateStride, applyClimbPose, applyHolster, setPlayerTeamColor } from "./player-model.js";
 import { tempSupportNormal, tempUp, tempWormTarget } from "./scratch.js";
 import { disposeObject3D, setSpiceCargoVisual } from "./spice.js";
 import { pendingRemoteCarry, remoteDarts, remotePlayers, state, wormRide } from "./state.js";
@@ -78,10 +78,9 @@ function createRemotePlayerMesh(team, playerId = "", playerName = "") {
   const root = createPlayer();
   root.position.set(0, 0, 0);
 
-  root.userData.poisonMat = root.userData.suitMaterial;
-
   // Team indicator ring floating above head
   const indicatorColor = getPlayerAccentColor(team, playerId);
+  setPlayerTeamColor(root, indicatorColor);
   const indicatorMat = new THREE.MeshBasicMaterial({ color: indicatorColor });
   const indicator = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.055, 6, 16), indicatorMat);
   indicator.rotation.x = Math.PI / 2;
@@ -298,7 +297,16 @@ export function updateRemotePlayers(delta) {
     const vertical = Math.abs(rp.mesh.position.y - walkedY) / Math.max(delta, 0.001);
     const falling = vertical > 14;
     rp.walkSpeed = THREE.MathUtils.damp(rp.walkSpeed ?? 0, Math.min(moved, 30), 12, delta);
-    if (wormRide.riderId !== rp.data.id) animateStride(rp.mesh, rp.walkSpeed, !falling, delta);
+    if (wormRide.riderId !== rp.data.id) {
+      const wind = sandMaterial.userData.uniforms;
+      const dt = Math.max(delta, 0.001);
+      animateStride(rp.mesh, rp.walkSpeed, !falling, delta, {
+        windX: wind.uWind.value.x, windZ: wind.uWind.value.y, gust: wind.uGust.value,
+        vx: (rp.mesh.position.x - walkedX) / dt,
+        vy: (rp.mesh.position.y - walkedY) / dt,
+        vz: (rp.mesh.position.z - walkedZ) / dt,
+      });
+    }
     applyClimbPose(rp.mesh, Boolean(rp.data.climbing), Math.min(1, (moved + vertical) / 6), delta);
     updateRemotePlayerState(rp);
     applyHolster(rp.mesh, Boolean(rp.data.holstered), rp.data.equipped); // last: it hides the weapon in the hand

@@ -10,9 +10,9 @@ import { terrain, ROCK_PATCHES, sandMaterial, scene } from "./main.js";
 const tempRockColor = new THREE.Color();
 const terrainTiles = new Map();
 const terrainPalette = {
-  valley: new THREE.Color(0xbd7548), // shaded trough
-  crest: new THREE.Color(0xffce8b),  // sun-bleached crest
-  rock: new THREE.Color(0x8d7355),
+  valley: new THREE.Color(0x9a562a), // deep warm sienna-amber trough
+  crest: new THREE.Color(0xe8b97a),  // sunlit golden-ochre crest
+  rock: new THREE.Color(0x76482b),   // warm iron-oxide sandstone ground
   sand: new THREE.Color(),
   bled: new THREE.Color(0xdda268),
   erg: new THREE.Color(0xe78646),
@@ -107,7 +107,8 @@ function buildTerrainTile(x0, z0, step) {
   const normals = new Float32Array(side * side * 3);
   const colors = new Float32Array(side * side * 3);
   const rockData = new Float32Array(side * side);
-  const CREST_HEIGHT = 38;
+  const ridgeData = new Float32Array(side * side);
+  const CREST_HEIGHT = 34;
   const { valley, crest, rock, sand } = terrainPalette;
   for (let j = 0; j < side; j += 1) {
     for (let i = 0; i < side; i += 1) {
@@ -130,11 +131,16 @@ function buildTerrainTile(x0, z0, step) {
       normals[(v * 3) + 1] = ny * inv;
       normals[(v * 3) + 2] = nz * inv;
 
+      // Local convexity identifies knife-edge dune crests for backlit rim glow.
+      const avgNbr = 0.25 * (heights[h - 1] + heights[h + 1] + heights[h - ring] + heights[h + ring]);
+      const ridge = THREE.MathUtils.clamp((y - avgNbr) * (2.6 / step), 0, 1);
+      ridgeData[v] = ridge;
+
       // Height tint only: the lights and the sand shader do the rest, so the dunes
       // stay correct as the sun moves.
-      const heightFactor = THREE.MathUtils.clamp(y / CREST_HEIGHT, 0, 1);
-      sand.lerpColors(valley, crest, Math.pow(heightFactor, 0.7));
-      sand.offsetHSL(0, 0, Math.sin(x * 0.008) * Math.sin(z * 0.01) * 0.025);
+      const heightFactor = THREE.MathUtils.clamp((y - 2) / CREST_HEIGHT, 0, 1);
+      sand.lerpColors(valley, crest, Math.pow(heightFactor, 0.78));
+      sand.offsetHSL(0, 0, Math.sin(x * 0.008) * Math.sin(z * 0.01) * 0.02);
       const k = 4 * v;
       sand.lerp(terrainPalette.bled, layers[k + 2] * 0.75)
         .lerp(terrainPalette.erg, erg[v] * 0.53)
@@ -142,7 +148,7 @@ function buildTerrainTile(x0, z0, step) {
         .lerp(terrainPalette.salt, layers[k + 1]);
       const blend = sampleRockPatchBlend(x, z, patches);
       rockData[v] = blend;
-      tempRockColor.copy(sand).lerp(rock, blend * 0.9);
+      tempRockColor.copy(sand).lerp(rock, blend * 0.85);
       colors[v * 3] = tempRockColor.r;
       colors[(v * 3) + 1] = tempRockColor.g;
       colors[(v * 3) + 2] = tempRockColor.b;
@@ -155,6 +161,7 @@ function buildTerrainTile(x0, z0, step) {
   geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   geometry.setAttribute("aRegion", new THREE.BufferAttribute(layers, 4));
   geometry.setAttribute("aRock", new THREE.BufferAttribute(rockData, 1));
+  geometry.setAttribute("aRidge", new THREE.BufferAttribute(ridgeData, 1));
   geometry.computeBoundingSphere();
   geometry.computeBoundingBox();
 

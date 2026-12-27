@@ -302,7 +302,7 @@ export function solveFigure(figure, glider) {
     leftPole.lerp(tA.set(1, -0.5, -0.2), spread);
     rightPole.lerp(tA.set(-1, -0.5, -0.2), spread);
   }
-  state.chest.rotation.y = state.twist;
+  state.chest.rotation.y = state.twist + (data.strideTwist ?? 0);
   reach(state.arms.left, "left", leftHand, leftRod, leftPole, state.twist);
   reach(state.arms.right, "right", rightHand, rightRod, rightPole, state.twist);
 }

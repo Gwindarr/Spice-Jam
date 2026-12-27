@@ -257,7 +257,7 @@ export function createSkyDome() {
     craterMid: "rgba(118,113,101,0.28)",
     craterLow: "rgba(42,41,39,0.34)",
     craterRim: "rgba(248,241,218,0.5)",
-  }, Math.PI * 0.12, 0.34, 480, 46, true);
+  }, Math.PI * 0.12, 0.34, 1650, 158, true);
   // Arvon — "Muad'Dib" — smaller silvery companion
   const moonB = makeMoon({
     seed: 0x83bd4a,
@@ -279,7 +279,7 @@ export function createSkyDome() {
     craterMid: "rgba(82,96,122,0.30)",
     craterLow: "rgba(21,28,43,0.32)",
     craterRim: "rgba(228,238,255,0.42)",
-  }, Math.PI * 0.49, -0.18, 470, 15.5, false);
+  }, Math.PI * 0.49, -0.18, 1620, 53.5, false);
 
   return { mesh, mat, moonA, moonB };
 }
@@ -352,10 +352,10 @@ export function updateDayNight(delta) {
   copyLerpedColor(hemiLight.groundColor, current.a.hemiGround, current.b.hemiGround, amount);
   copyLerpedColor(sun.color, current.a.sunColor, current.b.sunColor, amount);
   sun.intensity = THREE.MathUtils.lerp(current.a.sunIntensity, current.b.sunIntensity, amount);
-  const nightFactor = THREE.MathUtils.clamp((0.86 - sun.intensity) / 0.66, 0, 1);
-  hemiLight.intensity = THREE.MathUtils.lerp(0.68, 0.24, nightFactor);
-  fillLight.intensity = THREE.MathUtils.lerp(0.08, 0.1, nightFactor);
-  renderer.toneMappingExposure = THREE.MathUtils.lerp(1.05, 0.72, nightFactor);
+  const nightFactor = THREE.MathUtils.clamp((1.2 - sun.intensity) / 1.0, 0, 1);
+  hemiLight.intensity = THREE.MathUtils.lerp(0.30, 0.2, nightFactor);
+  fillLight.intensity = THREE.MathUtils.lerp(0.03, 0.08, nightFactor);
+  renderer.toneMappingExposure = THREE.MathUtils.lerp(1.06, 0.72, nightFactor);
   const eyeGlow = THREE.MathUtils.lerp(0.9, 2.2, nightFactor);
   if (player.userData.eyeMaterial) {
     player.userData.eyeMaterial.emissiveIntensity = eyeGlow;
@@ -366,15 +366,20 @@ export function updateDayNight(delta) {
     }
   }
   stars.material.opacity = THREE.MathUtils.clamp((0.72 - sun.intensity) / 0.54, 0, 0.95);
-  stars.position.set(player.position.x, 0, player.position.z);
+  stars.position.copy(camera.position);
 
+  // Keep daytime sun low (~20.6° max elevation) raking across the primary dune ridges
+  // so sunlit windward slopes blaze golden against deep burnt-amber slip-face shadows.
   const sunAngle = (state.dayTime * Math.PI * 2) + (Math.PI * 0.5);
-  const sunRadius = 170;
+  const sunElev = Math.sin(sunAngle) * 0.36; // max ~20.6 deg above horizon at midday
+  const sunAz = (state.dayTime * Math.PI * 2) - 0.35;
+  const sunDist = 240;
+  const cosElev = Math.cos(sunElev);
   tempSunTarget.copy(player.position);
   sun.position.set(
-    tempSunTarget.x + Math.cos(sunAngle) * sunRadius,
-    tempSunTarget.y + Math.sin(sunAngle) * 92, // kept low so light rakes across the dunes
-    tempSunTarget.z + Math.sin(sunAngle * 0.7) * 90
+    tempSunTarget.x + (Math.cos(sunAz) * cosElev * sunDist),
+    tempSunTarget.y + (Math.sin(sunElev) * sunDist),
+    tempSunTarget.z + (Math.sin(sunAz) * cosElev * sunDist)
   );
   sun.target.position.copy(tempSunTarget);
   sun.target.updateMatrixWorld();
@@ -408,7 +413,9 @@ export function updateDayNight(delta) {
     THREE.MathUtils.clamp((Math.sin(maA + moonA.orbitTilt) * 0.46) - 0.1, -0.42, 0.46),
     Math.sin(maA) * 0.82
   ).normalize();
-  moonA.moon.position.copy(player.position).addScaledVector(moonDirA, moonA.orbitRadius);
+  // Anchor moons on the far sky sphere centered on the camera so they always sit
+  // behind every distant dune ridge and set cleanly past the horizon.
+  moonA.moon.position.copy(camera.position).addScaledVector(moonDirA, moonA.orbitRadius);
 
   const moonDirB = tempMoonDirB
     .copy(moonDirA)
@@ -417,18 +424,26 @@ export function updateDayNight(delta) {
   moonDirB.normalize();
   moonB.moon.position
     .copy(moonA.moon.position)
-    .addScaledVector(moonDirB, 142 + (Math.sin(worldClock * 0.05) * 10))
-    .addScaledVector(tempUp, 24 + (Math.sin((worldClock * 0.04) + 1.4) * 4));
+    .addScaledVector(moonDirB, 488 + (Math.sin(worldClock * 0.05) * 34))
+    .addScaledVector(tempUp, 82.5 + (Math.sin((worldClock * 0.04) + 1.4) * 14));
+  // Keep companion moon strictly on its far sky-sphere radius around the camera.
+  moonDirB.subVectors(moonB.moon.position, camera.position).normalize();
+  moonB.moon.position.copy(camera.position).addScaledVector(moonDirB, moonB.orbitRadius);
 
-  // Twilight-based visibility: moons start fading in at dusk, peak at deep night.
+  // Twilight-based visibility: moons start fading in at dusk, peak at deep night,
+  // and soften into horizon dust as they dip behind distant dunes.
   // sun.intensity range: 1.4 (noon) → 0.88 (sunset) → 0.2 (night).
   const twilightFactor = THREE.MathUtils.clamp((1.0 - sun.intensity) / 0.8, 0, 1);
   const moonPresence = THREE.MathUtils.smoothstep(twilightFactor, 0.05, 0.55);
   const moonVis = moonPresence > 0 ? THREE.MathUtils.lerp(0.25, 1, moonPresence) : 0;
+  const horizonFadeA = THREE.MathUtils.smoothstep(moonDirA.y, -0.06, 0.07);
+  const horizonFadeB = THREE.MathUtils.smoothstep(moonDirB.y, -0.06, 0.07);
+  const moonVisA = moonVis * horizonFadeA;
+  const moonVisB = moonVis * horizonFadeB;
   const moonPulseA = 0.92 + (Math.sin(worldClock * 0.35) * 0.04);
   const moonPulseB = 0.90 + (Math.sin((worldClock * 0.55) + 1.7) * 0.06);
-  moonA.moon.material.opacity = moonVis;
-  moonB.moon.material.opacity = moonVis * 0.96;
+  moonA.moon.material.opacity = moonVisA;
+  moonB.moon.material.opacity = moonVisB * 0.96;
   moonA.moon.material.emissiveIntensity = moonA.moon.material.userData.fillIntensity * (0.92 + (nightFactor * 0.18));
   moonB.moon.material.emissiveIntensity = moonB.moon.material.userData.fillIntensity * (0.92 + (nightFactor * 0.18));
   moonSurfaceLight.position.copy(camera.position)
@@ -440,16 +455,16 @@ export function updateDayNight(delta) {
   moonSurfaceFill.intensity = moonVis * 0.85;
   moonA.moon.rotation.set(0.08, worldClock * 0.006, -0.05);
   moonB.moon.rotation.set(-0.04, (worldClock * -0.01) + 1.2, 0.12);
-  moonA.moon.visible = moonVis > 0.02;
-  moonB.moon.visible = moonVis > 0.02;
+  moonA.moon.visible = moonVisA > 0.02;
+  moonB.moon.visible = moonVisB > 0.02;
   moonA.glowOuter.position.copy(moonA.moon.position);
   moonA.glowInner.position.copy(moonA.moon.position);
   moonB.glowOuter.position.copy(moonB.moon.position);
   moonB.glowInner.position.copy(moonB.moon.position);
-  moonA.glowOuter.material.opacity = moonVis * 0.34 * moonPulseA;
-  moonA.glowInner.material.opacity = moonVis * 0.2 * moonPulseA;
-  moonB.glowOuter.material.opacity = moonVis * 0.28 * moonPulseB;
-  moonB.glowInner.material.opacity = moonVis * 0.16 * moonPulseB;
+  moonA.glowOuter.material.opacity = moonVisA * 0.34 * moonPulseA;
+  moonA.glowInner.material.opacity = moonVisA * 0.2 * moonPulseA;
+  moonB.glowOuter.material.opacity = moonVisB * 0.28 * moonPulseB;
+  moonB.glowInner.material.opacity = moonVisB * 0.16 * moonPulseB;
   const moonAOuterScale = moonA.size * (3.6 + (Math.sin(worldClock * 0.22) * 0.08));
   const moonAInnerScale = moonA.size * (1.85 + (Math.sin(worldClock * 0.3) * 0.05));
   const moonBOuterScale = moonB.size * (3.4 + (Math.sin((worldClock * 0.28) + 0.8) * 0.08));
@@ -458,18 +473,19 @@ export function updateDayNight(delta) {
   moonA.glowInner.scale.set(moonAInnerScale, moonAInnerScale, 1);
   moonB.glowOuter.scale.set(moonBOuterScale, moonBOuterScale, 1);
   moonB.glowInner.scale.set(moonBInnerScale, moonBInnerScale, 1);
-  const moonGlowVisible = moonVis > 0.02;
-  moonA.glowOuter.visible = moonGlowVisible;
-  moonA.glowInner.visible = moonGlowVisible;
-  moonB.glowOuter.visible = moonGlowVisible;
-  moonB.glowInner.visible = moonGlowVisible;
+  const moonAGlowVisible = moonVisA > 0.02;
+  const moonBGlowVisible = moonVisB > 0.02;
+  moonA.glowOuter.visible = moonAGlowVisible;
+  moonA.glowInner.visible = moonAGlowVisible;
+  moonB.glowOuter.visible = moonBGlowVisible;
+  moonB.glowInner.visible = moonBGlowVisible;
 
   if (moonA.aura) {
     moonA.aura.position.copy(moonA.moon.position);
-    moonA.aura.material.opacity = moonVis * 0.07 * moonPulseA;
+    moonA.aura.material.opacity = moonVisA * 0.07 * moonPulseA;
     const moonAAuraScale = moonA.size * (5.6 + (Math.sin(worldClock * 0.18) * 0.12));
     moonA.aura.scale.set(moonAAuraScale, moonAAuraScale, 1);
-    moonA.aura.visible = moonGlowVisible;
+    moonA.aura.visible = moonAGlowVisible;
   }
 
   // Moonlight from Krelln — intensity rides moonVis, so it fades with twilight.

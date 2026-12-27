@@ -1,14 +1,14 @@
-// Dust, footprints, wind and the worm's wake.
+// Dust, footprints, blowing sand, wind and the worm's wake.
 import * as THREE from "three";
 import { applyGliderPose } from "./glider-model.js";
 import { IS_MOBILE } from "./config.js";
 import {
-  camera, climbing, dustFX, footprints, player, sandMaterial, sun, wormBody, wormHazard,
+  blowingSand, camera, climbing, dustFX, footprints, player, sandMaterial, sun, wormBody, wormHazard,
 } from "./main.js";
 import { climbState, isHolstered } from "./movement.js";
 import { solveFigure } from "./arms.js";
 import { animateStride, applyClimbPose, applyHolster } from "./player-model.js";
-import { glider, mp, state, worm, wormRide } from "./state.js";
+import { glider, mp, remotePlayers, state, worm, wormRide } from "./state.js";
 import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "./terrain.js";
 import { updateRidePose } from "./worm-ride.js";
 import { getDisplayedWormPhase, getDisplayedWormState } from "./worm.js";
@@ -20,23 +20,64 @@ const coastPosition = new THREE.Vector3();
 const coastVelocity = new THREE.Vector3();
 const departingBody = { position: coastPosition, velocity: coastVelocity };
 let coastLeft = 0;
-// Prevailing wind: sand veils, crest spray and dust all move this way.
+// Prevailing wind: sand veils, crest spray, cloak sway and dust all move this way.
 const WIND = new THREE.Vector2(0.92, 0.39).normalize();
 const dustDevils = [];
 const tempGroundNormal = new THREE.Vector3();
+const tempSunDir = new THREE.Vector3();
 let footSide = 1;
 let windGust = 0.6;
 const dustTint = new THREE.Color();
 const SAND_DUST_COLOR = new THREE.Color(0xe6cda4);
 let footDustTimer = 0;
 let windDustTimer = 0;
+let wasGrounded = true;
+let lastAirVy = 0;
+
+function sampleSandNormal(x, z, out) {
+  return out.set(
+    sampleGroundHeight(x - 0.6, z) - sampleGroundHeight(x + 0.6, z),
+    1.2,
+    sampleGroundHeight(x, z - 0.6) - sampleGroundHeight(x, z + 0.6)
+  ).normalize();
+}
+
+function emitBootPuff(x, y, z, vx, vz, strength = 1) {
+  dustFX.emit(
+    x + ((Math.random() - 0.5) * 0.35),
+    y + 0.14 + (Math.random() * 0.12),
+    z + ((Math.random() - 0.5) * 0.35),
+    (-vx * 0.09) + (WIND.x * (1.2 + (Math.random() * 1.4))),
+    0.55 + (Math.random() * 0.65 * strength),
+    (-vz * 0.09) + (WIND.y * (1.2 + (Math.random() * 1.4))),
+    {
+      size: 0.75 * strength,
+      grow: (2.2 + (Math.random() * 1.3)) * strength,
+      life: 0.85 + (Math.random() * 0.55),
+      alpha: Math.min(0.32, 0.2 * strength),
+      drag: 2.3,
+      gravity: 0.6,
+    }
+  );
+}
 
 export function updateDesertFX(delta) {
   // Dust takes its brightness from the sun so clouds dim at dusk and go dark at night.
   const lightLevel = THREE.MathUtils.clamp(0.1 + (sun.intensity * 0.62), 0.1, 1);
+  tempSunDir.copy(sun.position).sub(sun.target.position).normalize();
   dustTint.copy(SAND_DUST_COLOR).lerp(sun.color, 0.25).multiplyScalar(lightLevel);
   dustFX.material.uniforms.uColor.value.copy(dustTint);
   dustFX.material.uniforms.uShade.value.copy(dustTint).multiplyScalar(0.6);
+
+  // Wind comes in gusts: a slow swell with a faster flutter on top.
+  const t = state.elapsed;
+  windGust = THREE.MathUtils.clamp(
+    0.55 + (0.35 * Math.sin(t * 0.21)) + (0.2 * Math.sin((t * 0.67) + 1.3)), 0.12, 1
+  );
+  const sandUniforms = sandMaterial.userData.uniforms;
+  sandUniforms.uTime.value = t % 3600;
+  sandUniforms.uWind.value.copy(WIND);
+  sandUniforms.uGust.value = windGust;
 
   // The worm under way: plates arc out of the sand and throw dust where they cut it.
   const wormState = getDisplayedWormState();
@@ -124,48 +165,114 @@ export function updateDesertFX(delta) {
     }
   }
 
-  // Footfalls on sand.
+  // Local player stride, dynamic cloak/scarf sway, and sand footfalls.
   const velocity = player.userData.velocity;
   const groundSpeed = Math.hypot(velocity.x, velocity.z);
-  animateStride(player, groundSpeed, player.userData.grounded, delta);
+  const grounded = Boolean(player.userData.grounded);
+  animateStride(player, groundSpeed, grounded, delta, {
+    windX: WIND.x,
+    windZ: WIND.y,
+    gust: windGust,
+    vx: velocity.x,
+    vy: velocity.y,
+    vz: velocity.z,
+  });
   updateRidePose(delta);
   applyClimbPose(player, climbing.state.mode === "hands", climbState.rate, delta);
   applyHolster(player, isHolstered(), state.equippedWeapon);
   solveFigure(player, glider);
   applyGliderPose(player, glider, delta);
+
+  const canPrintLocal = player.visible
+    && grounded
+    && state.surfaceType === "sand"
+    && climbing.state.mode === "none"
+    && !wormRide.active;
+
+  // Landing on sand: drop paired deeper prints + burst of boot sand puffs
+  if (!grounded) {
+    lastAirVy = Math.min(lastAirVy, velocity.y);
+  } else if (!wasGrounded && canPrintLocal && lastAirVy < -3.5) {
+    const yaw = player.rotation.y || 0;
+    const hx = Math.sin(yaw);
+    const hz = Math.cos(yaw);
+    const impact = THREE.MathUtils.clamp(-lastAirVy / 14, 0.7, 1.35);
+    for (const side of [-1, 1]) {
+      const fx = player.position.x - (hz * 0.38 * side);
+      const fz = player.position.z + (hx * 0.38 * side);
+      if (getSurfaceType(fx, fz) === "sand") {
+        const fy = sampleGroundHeight(fx, fz);
+        sampleSandNormal(fx, fz, tempGroundNormal);
+        footprints.add(fx, fy, fz, tempGroundNormal, hx, hz, side, 1.18 * impact);
+        for (let p = 0; p < 2; p += 1) {
+          emitBootPuff(fx, fy, fz, velocity.x, velocity.z, 1.15 * impact);
+        }
+      }
+    }
+    lastAirVy = 0;
+  } else if (grounded) {
+    lastAirVy = 0;
+  }
+  wasGrounded = grounded;
+
+  // Walking / sprinting footprints & directional footstep dust on sand
   footDustTimer -= delta * groundSpeed;
-  if (footDustTimer <= 0 && player.userData.grounded && state.surfaceType === "sand" && groundSpeed > 2) {
-    footDustTimer = 3.2;
-    // Leave a print under the foot that just landed.
+  if (footDustTimer <= 0 && canPrintLocal && groundSpeed > 1.8) {
+    footDustTimer = groundSpeed > 13 ? 3.55 : 2.95;
     const hx = velocity.x / groundSpeed;
     const hz = velocity.z / groundSpeed;
     footSide = -footSide;
     const fx = player.position.x - (hz * 0.36 * footSide);
     const fz = player.position.z + (hx * 0.36 * footSide);
-    tempGroundNormal.set(
-      sampleGroundHeight(fx - 0.6, fz) - sampleGroundHeight(fx + 0.6, fz),
-      1.2,
-      sampleGroundHeight(fx, fz - 0.6) - sampleGroundHeight(fx, fz + 0.6)
-    ).normalize();
-    footprints.add(fx, sampleGroundHeight(fx, fz), fz, tempGroundNormal, hx, hz);
-    if (groundSpeed > 6) {
-      dustFX.emit(
-        player.position.x + ((Math.random() - 0.5) * 0.8), player.position.y + 0.25, player.position.z + ((Math.random() - 0.5) * 0.8),
-        -velocity.x * 0.08, 0.7 + (Math.random() * 0.6), -velocity.z * 0.08,
-        { size: 0.9, grow: 3 + (Math.random() * 1.6), life: 1 + (Math.random() * 0.6), alpha: 0.26, drag: 2.2 }
-      );
+    if (getSurfaceType(fx, fz) === "sand") {
+      const fy = sampleGroundHeight(fx, fz);
+      sampleSandNormal(fx, fz, tempGroundNormal);
+      const depth = THREE.MathUtils.clamp(0.76 + (groundSpeed * 0.022), 0.76, 1.12);
+      footprints.add(fx, fy, fz, tempGroundNormal, hx, hz, footSide, depth);
+      if (groundSpeed > 3.5) {
+        const puffStrength = THREE.MathUtils.clamp(groundSpeed / 15, 0.55, 1.25);
+        emitBootPuff(fx, fy, fz, velocity.x, velocity.z, puffStrength);
+      }
     }
   }
 
-  // Wind comes in gusts: a slow swell with a faster flutter on top.
-  const t = state.elapsed;
-  windGust = THREE.MathUtils.clamp(
-    0.55 + (0.35 * Math.sin(t * 0.21)) + (0.2 * Math.sin((t * 0.67) + 1.3)), 0.12, 1
-  );
-  const sandUniforms = sandMaterial.userData.uniforms;
-  sandUniforms.uTime.value = t % 3600;
-  sandUniforms.uWind.value.copy(WIND);
-  sandUniforms.uGust.value = windGust;
+  // Nearby remote players leave footprints on sand.
+  if (remotePlayers.size > 0 && delta > 0) {
+    for (const rp of remotePlayers.values()) {
+      const mesh = rp.mesh;
+      if (!mesh || !mesh.visible) continue;
+      const dxCam = mesh.position.x - camera.position.x;
+      const dzCam = mesh.position.z - camera.position.z;
+      if ((dxCam * dxCam) + (dzCam * dzCam) > 130 * 130) continue;
+
+      const prevX = rp._fxPrevX ?? mesh.position.x;
+      const prevZ = rp._fxPrevZ ?? mesh.position.z;
+      const vx = (mesh.position.x - prevX) / delta;
+      const vz = (mesh.position.z - prevZ) / delta;
+      rp._fxPrevX = mesh.position.x;
+      rp._fxPrevZ = mesh.position.z;
+
+      const spd = Math.min(28, Math.hypot(vx, vz));
+      const gY = sampleGroundHeight(mesh.position.x, mesh.position.z);
+      const onGround = !rp.data?.climbing && Math.abs(mesh.position.y - gY) < 1.1;
+
+      rp._footTimer = (rp._footTimer ?? 0) - (delta * spd);
+      if (rp._footTimer <= 0 && onGround && spd > 2.0) {
+        rp._footTimer = 3.1;
+        rp._footSide = -(rp._footSide ?? 1);
+        const hx = vx / spd;
+        const hz = vz / spd;
+        const fx = mesh.position.x - (hz * 0.36 * rp._footSide);
+        const fz = mesh.position.z + (hx * 0.36 * rp._footSide);
+        if (getSurfaceType(fx, fz) === "sand") {
+          const fy = sampleGroundHeight(fx, fz);
+          sampleSandNormal(fx, fz, tempGroundNormal);
+          footprints.add(fx, fy, fz, tempGroundNormal, hx, hz, rp._footSide, 0.88);
+          if (spd > 5.5) emitBootPuff(fx, fy, fz, vx, vz, 0.72);
+        }
+      }
+    }
+  }
 
   // Sand lifting off the ground around the camera. A point that stands above the
   // ground just upwind and downwind is a crest, and crests throw long streamers.
@@ -233,6 +340,18 @@ export function updateDesertFX(delta) {
     }
   }
 
-  footprints.update(delta);
+  footprints.update(delta, tempSunDir, lightLevel);
+  blowingSand.update(delta, {
+    centerX: camera.position.x,
+    centerZ: camera.position.z,
+    windX: WIND.x,
+    windZ: WIND.y,
+    gust: windGust,
+    sunDir: tempSunDir,
+    sunColor: sun.color,
+    lightLevel,
+    sampleGroundHeight,
+    getSurfaceType,
+  });
   dustFX.update(delta);
 }
