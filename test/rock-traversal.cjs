@@ -1,0 +1,119 @@
+// Run with node test/rock-traversal.cjs. Step the real player and camera against
+// a seeded spire without networking, render timing or input latency.
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const path = require('node:path');
+const { chromium } = require('playwright');
+const staticFiles = require('../static-files');
+
+async function checkTraversal() {
+  const server = http.createServer(staticFiles(path.resolve(__dirname, '..')));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  let browser;
+  try {
+    const executablePath = process.env.CHROME_PATH || (process.platform === 'darwin'
+      ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : undefined);
+    browser = await chromium.launch({ executablePath });
+    const page = await browser.newPage();
+    const base = 'http://127.0.0.1:' + server.address().port;
+    await page.route(base + '/?**', async route => {
+      const response = await route.fetch();
+      const source = await response.text();
+      const hook = '    animate();\n    initMultiplayer();';
+      assert.ok(source.includes(hook));
+      const body = source.replace(hook, `
+        window.game = { THREE, state, controls, keyState, player, camera, climbing, worldCollisionMesh,
+          ROCK_PATCHES, updateMovement, updateCameraRig, raycastWorldCollision, queueJump };
+      `);
+      await route.fulfill({ response, body });
+    });
+    await page.goto(base + '/?seed=abcdef&post=0');
+    await page.waitForFunction(() => window.game);
+    await page.evaluate(() => {
+      const { THREE, state, controls, keyState, player, camera, climbing, worldCollisionMesh,
+        ROCK_PATCHES, updateMovement, updateCameraRig, raycastWorldCollision, queueJump } = window.game;
+      const data = player.userData;
+      const spire = ROCK_PATCHES.slice(2).find(p => p.major && p.radius >= 26);
+      const points = worldCollisionMesh.geometry.attributes.position;
+      const peak = new THREE.Vector3(0, -Infinity, 0);
+      for (let i = 0; i < points.count; i++) {
+        if (points.getY(i) > peak.y && Math.hypot(points.getX(i) - spire.x, points.getZ(i) - spire.z) < spire.radius) {
+          peak.fromBufferAttribute(points, i);
+        }
+      }
+      controls.isLocked = true;
+      state.paused = false;
+      camera.rotation.set(-0.22, 0, 0, 'YXZ');
+      function place(point, grounded) {
+        keyState.KeyW = keyState.Space = false;
+        player.position.copy(point);
+        data.velocity.set(0, 0, 0);
+        data.collisionNormal.set(0, 0, 0);
+        data.grounded = grounded;
+        data.jumpBuffer = data.coyoteTimer = 0;
+        state.surfaceType = 'rock';
+        climbing.reset();
+        updateCameraRig(1);
+      }
+      for (const fps of [30, 60, 120]) {
+        function check(ok, why) { if (!ok) throw new Error(fps + ' FPS: ' + why); }
+        function frame() {
+          updateMovement(1 / fps);
+          updateCameraRig(1 / fps);
+          camera.updateMatrixWorld();
+        }
+        function checkView() {
+          const chest = player.position.clone();
+          chest.y += 2.4;
+          const ray = camera.position.clone().sub(chest);
+          const distance = ray.length();
+          check(!raycastWorldCollision(chest, ray.normalize(), distance), 'rock between camera and player');
+          check(player.visible && Math.abs(chest.project(camera).y) < 0.85, 'lost player framing');
+        }
+        place(peak, false);
+        for (let i = 0; i < fps / 2; i++) {
+          frame();
+          check(data.grounded && state.surfaceType === 'rock', 'tip must support standing');
+        }
+        keyState.KeyW = keyState.Space = true;
+        queueJump();
+        frame();
+        check(data.velocity.y > 18 && data.velocity.z < -8, 'takeoff without a run-up');
+        for (let i = 0; i < fps / 4; i++) frame();
+        check(player.position.y > peak.y + 3, 'jump was cancelled');
+
+        place(peak, true);
+        keyState.KeyW = true;
+        for (let i = 0; i < fps; i++) {
+          frame();
+          checkView();
+        }
+        check(player.position.y < peak.y - 5 && camera.rotation.x < -0.45, 'view down the drop');
+
+        const origin = peak.clone().add(new THREE.Vector3(0, -25, 10));
+        const wall = raycastWorldCollision(origin, new THREE.Vector3(0, 0, -1), 15);
+        place(wall.point.clone().add(new THREE.Vector3(0, 0, 1)), false);
+        keyState.KeyW = keyState.Space = true;
+        queueJump();
+        for (let i = 0; i < fps / 2; i++) frame();
+        check(climbing.state.mode === 'hands', 'grabbed the wall once');
+        checkView();
+        keyState.Space = false;
+        for (let i = 0; i < fps / 12; i++) frame();
+        keyState.Space = true;
+        queueJump();
+        frame();
+        check(data.velocity.y > 18 && data.velocity.z > 5, 'second press pushes off the wall');
+        const start = player.position.clone();
+        for (let i = 0; i < fps / 5; i++) frame();
+        check(climbing.state.mode === 'none' && player.position.z > start.z + 1, 'no immediate re-grab');
+      }
+    });
+    console.log('Spire footing, jump, crest visibility and climbing passed at 30, 60 and 120 FPS');
+  } finally {
+    await browser?.close();
+    server.close();
+  }
+}
+
+checkTraversal().catch(error => { console.error(error); process.exitCode = 1; });

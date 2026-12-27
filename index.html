@@ -798,12 +798,12 @@
       const defaultOverlayCopy = {
         mobile: {
           body: "Harvest spice and bring it back to the bank.",
-          hint: "Move: Left pad\nLook: Right side\nAttack: Attack button\nWeapons: 1–3\nHarvest: Hold E on spice\nDeposit: Tap E at the bank\nNoise attracts the giant worm\nWarning: lasgun + shield = huge explosion",
+          hint: "Move: Left pad\nLook: Right side\nHold Jump to climb rock · Tap again to leap\nAttack: Attack button\nWeapons: 1–3\nHarvest: Hold E on spice\nDeposit: Tap E at the bank\nNoise attracts the giant worm\nWarning: lasgun + shield = huge explosion",
           cta: "Tap to Play",
         },
         desktop: {
           body: "Harvest glowing spice patches and bring the spice back to the bank.",
-          hint: "Move: WASD\nAttack: Click\nWeapons: 1–3\nThumper: Q · Shield: F\nJump: Space · Run: Shift\nClimb: hold Space against rock\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: shooting a shield with the lasgun causes a huge explosion.",
+          hint: "Move: WASD\nAttack: Click\nWeapons: 1–3\nThumper: Q · Shield: F\nJump: Space · Run: Shift\nHold Space to climb rock · Tap again to leap\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: shooting a shield with the lasgun causes a huge explosion.",
           cta: "Click to Play",
         },
       };
@@ -1253,12 +1253,12 @@
       return isMobile
         ? {
             body: "Harvest spice and bring it back to the bank.",
-            hint: "Move: Left pad\nLook: Right side\nAttack: Attack button\nWeapons: 1–3\nHarvest: Hold E on spice\nDeposit: Tap E at the bank\nNoise attracts the giant worm\nWarning: lasgun + shield = huge explosion",
+            hint: "Move: Left pad\nLook: Right side\nHold Jump to climb rock · Tap again to leap\nAttack: Attack button\nWeapons: 1–3\nHarvest: Hold E on spice\nDeposit: Tap E at the bank\nNoise attracts the giant worm\nWarning: lasgun + shield = huge explosion",
             cta: "Tap to Play",
           }
         : {
             body: "Harvest glowing spice patches and bring the spice back to the bank.",
-            hint: "Move: WASD\nAttack: Click\nWeapons: 1–3\nThumper: Q · Shield: F\nJump: Space · Run: Shift\nClimb: hold Space against rock\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: shooting a shield with the lasgun causes a huge explosion.",
+            hint: "Move: WASD\nAttack: Click\nWeapons: 1–3\nThumper: Q · Shield: F\nJump: Space · Run: Shift\nHold Space to climb rock · Tap again to leap\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: shooting a shield with the lasgun causes a huge explosion.",
             cta: "Click to Play",
           };
     }
@@ -1555,9 +1555,13 @@
 	    let cameraShoulderAmount = 0;
 	    const climbing = createClimbing();
 	    const OFFLINE_TEAM = new URLSearchParams(window.location.search).get("team");
-	    let cameraBoom = 1; // how far along the boom the camera sits (pulled in by obstructions)
-	    let cameraLookY = null;
-	    const tempCameraBoom = new THREE.Vector3();
+    let cameraBoom = 1;
+    let cameraLookY = null;
+    let cameraPitchAssist = 0;
+    let cameraDrop = 0;
+    let cameraFall = 0;
+    const tempCameraBoom = new THREE.Vector3();
+    const tempCameraProbe = new THREE.Vector3();
 	    const tempCollisionBox = new THREE.Box3();
     const tempCollisionMatrix = new THREE.Matrix4();
     const tempCollisionNormalMatrix = new THREE.Matrix3();
@@ -5320,7 +5324,7 @@
       return out;
     }
 
-    function intersectWorldCapsule(capsule, out = tempCapsuleHit) {
+    function intersectWorldCapsule(capsule, out = tempCapsuleHit, margin = 0) {
       if (!worldCollisionMesh?.geometry?.boundsTree) return null;
 
       out.depth = 0;
@@ -5333,8 +5337,8 @@
       tempCollisionBox.makeEmpty();
       tempCollisionBox.expandByPoint(tempCollisionSegment.start);
       tempCollisionBox.expandByPoint(tempCollisionSegment.end);
-      tempCollisionBox.min.addScalar(-capsule.radius);
-      tempCollisionBox.max.addScalar(capsule.radius);
+      tempCollisionBox.min.addScalar(-capsule.radius - margin);
+      tempCollisionBox.max.addScalar(capsule.radius + margin);
 
       tempCollisionNormalMatrix.getNormalMatrix(worldCollisionMesh.matrixWorld);
       let foundHit = false;
@@ -5347,7 +5351,7 @@
             tempCollisionTrianglePoint,
             tempCollisionCapsulePoint
           );
-          if (distance >= capsule.radius) return false;
+          if (distance >= capsule.radius + margin) return false;
 
           tempCollisionLocalNormal.subVectors(tempCollisionCapsulePoint, tempCollisionTrianglePoint);
           if (tempCollisionLocalNormal.lengthSq() <= 1e-10) {
@@ -5374,14 +5378,8 @@
           }
 
           const depth = capsule.radius - distance;
-          const horizontalPush = Math.hypot(tempCollisionWorldNormal.x, tempCollisionWorldNormal.z);
-          if (tempCollisionWorldNormal.y > 0.6 && horizontalPush < 0.35) {
-            const isShallowFloorContact = depth <= (CONFIG.playerGroundSnapEpsilon + 0.05);
-            const isStableState = player.userData.grounded || player.userData.velocity.y > -0.04;
-            if (isShallowFloorContact && isStableState) {
-              return false;
-            }
-          }
+          // Only the rounded foot can rest on a contact within the extra margin.
+          if (depth <= 1e-4 && tempCollisionWorldNormal.y < 0.6) return false;
 
           if (!foundHit || depth > out.depth) {
             out.depth = depth;
@@ -5395,22 +5393,29 @@
       return foundHit ? out : null;
     }
 
-    function resolveRockCollisions(delta, velocity) {
+    function resolveRockCollisions(velocity) {
       player.userData.collisionNormal.set(0, 0, 0);
-      if (!worldCollisionMesh?.geometry?.boundsTree) return null;
-
       const playerCapsule = setPlayerCapsule(tempPlayerCapsule);
-      const firstHit = intersectWorldCapsule(playerCapsule, tempCapsuleHit);
-      if (!firstHit) return null;
-
+      // A narrow tip can support the capsule even when the ray down its centre
+      // misses, or hits one of the steep faces either side of the tip.
+      const canStand = velocity.y <= 0;
+      let supported = false;
       tempCollisionAccumulatedNormal.set(0, 0, 0);
-      let collided = false;
 
       for (let iteration = 0; iteration < 5; iteration += 1) {
-        const hit = iteration === 0
-          ? firstHit
-          : intersectWorldCapsule(playerCapsule, tempCapsuleHit);
+        const hit = intersectWorldCapsule(playerCapsule, tempCapsuleHit, canStand ? 0.025 : 0);
         if (!hit) break;
+        if (canStand && hit.normal.y >= 0.6) {
+          supported = true;
+          if (hit.depth <= 1e-4) break;
+          // Step up along the vertical axis. Projecting a landing onto the
+          // tangent launches the player sideways off a pointed foothold.
+          const lift = (hit.depth + 1e-3) / hit.normal.y;
+          player.position.y += lift;
+          playerCapsule.start.y += lift;
+          playerCapsule.end.y += lift;
+          continue;
+        }
         if (hit.depth <= 1e-4) break;
 
         const pushDepth = hit.depth + 1e-3;
@@ -5418,20 +5423,15 @@
         playerCapsule.start.addScaledVector(hit.normal, pushDepth);
         playerCapsule.end.addScaledVector(hit.normal, pushDepth);
         tempCollisionAccumulatedNormal.add(hit.normal);
-        collided = true;
 
         const intoSurface = velocity.dot(hit.normal);
         if (intoSurface < 0) {
           velocity.addScaledVector(hit.normal, -intoSurface);
         }
-        if (hit.normal.y > 0.45 && velocity.y < 0) {
-          velocity.y = 0;
-        }
       }
 
-      if (!collided || tempCollisionAccumulatedNormal.lengthSq() <= 1e-6) return null;
       player.userData.collisionNormal.copy(tempCollisionAccumulatedNormal).normalize();
-      return player.userData.collisionNormal;
+      return supported;
     }
 
 	    function createHoltzmanExplosion() {
@@ -8626,6 +8626,7 @@
     }
 
     function startLocalRide(seconds) {
+      climbing.reset();
       wormRide.active = true;
       wormRide.left = Number.isFinite(seconds) ? seconds : WORM_RIDE_SECONDS;
       wormRide.mountBuffer = 0;
@@ -9863,6 +9864,9 @@
       player.position.y = samplePlayerGroundHeight(
         spawnX, spawnZ
       ) + CONFIG.playerStandHeight;
+      climbing.reset();
+      player.userData.collisionNormal.set(0, 0, 0);
+      player.userData.coyoteTimer = 0;
       player.userData.velocity.set(0, 0, 0);
 	      player.userData.grounded = true;
 	      player.userData.jumpBuffer = 0;
@@ -9876,6 +9880,8 @@
       const dx = starter.x - spawnX, dz = starter.z - spawnZ;
       const pitch = Math.atan2(starter.group.position.y - player.position.y - 3, Math.hypot(dx, dz));
       player.rotation.y = Math.atan2(dx, dz);
+      cameraPitchAssist = cameraDrop = cameraFall = 0;
+      cameraLookY = null;
       camera.rotation.set(THREE.MathUtils.clamp(pitch - 0.08, -0.55, 0.14), Math.atan2(-dx, -dz), 0, "YXZ");
       syncMobileLookFromCamera();
       updateCameraRig(1);
@@ -9935,7 +9941,7 @@
       );
       camera.rotation.order = "YXZ";
       camera.rotation.y = mobileInput.lookYaw;
-      camera.rotation.x = mobileInput.lookPitch;
+      camera.rotation.x = mobileInput.lookPitch + cameraPitchAssist;
     }
 
     function setJumpHeld(held) {
@@ -10172,19 +10178,6 @@
       // Tick jump buffer down
       player.userData.jumpBuffer = Math.max(0, player.userData.jumpBuffer - delta);
 
-      const canJump = player.userData.coyoteTimer > 0;
-      if (player.userData.jumpBuffer > 0 && canJump && !crouchActive && !state.paused && controls.isLocked) {
-        emitNoiseImpulse(
-          state.surfaceType === "rock"
-            ? CONFIG.noiseJumpImpulseRock
-            : CONFIG.noiseJumpImpulseSand
-        );
-        velocity.y = CONFIG.playerJumpVelocity;
-        player.userData.grounded = false;
-        player.userData.coyoteTimer = 0;
-        player.userData.jumpBuffer = 0;
-      }
-
       if (state.wormPhase === "devour" || state.wormPhase === "recover" || state.holtzmanDeathTimer > 0 || state.pvpDead) {
         if (state.pvpDead) {
           state.pvpDeathPose = Math.min(1, state.pvpDeathPose + (delta / 0.55));
@@ -10198,17 +10191,34 @@
       }
 
       // Climbing: hold jump against rock (by hand) or in the air (lift belt). See climbing.js.
+      const enabled = controls.isLocked && !state.paused && !wormRide.active;
+      const jumpPressed = enabled && !crouchActive && player.userData.jumpBuffer > 0;
+      const groundJump = jumpPressed && player.userData.coyoteTimer > 0;
+      if (groundJump) {
+        velocity.y = CONFIG.playerJumpVelocity;
+        player.userData.grounded = false;
+      }
       const climb = climbing.step(delta, {
         style: getClimbStyle(),
         held: keyState.Space,
         grounded: player.userData.grounded,
-        enabled: controls.isLocked && !state.paused && !wormRide.active,
+        enabled, jumpPressed, groundJump,
         normal: player.userData.collisionNormal,
         strafe: (keyState.KeyD ? 1 : 0) - (keyState.KeyA ? 1 : 0) + (IS_MOBILE && mobileInput.active ? mobileInput.moveX : 0),
         cameraYaw: camera.rotation.y,
         velocity,
       });
-      if (climb.active) player.userData.grounded = false;
+      if (climb.jumped) velocity.y = CONFIG.playerJumpVelocity;
+      if (groundJump || climb.jumped) {
+        emitNoiseImpulse(climb.jumped || state.surfaceType === "rock"
+          ? CONFIG.noiseJumpImpulseRock : CONFIG.noiseJumpImpulseSand);
+      }
+      // The press that caught a wall cannot also launch a jump on the next frame.
+      if (groundJump || climb.jumped || climb.steer) {
+        player.userData.jumpBuffer = 0;
+        player.userData.coyoteTimer = 0;
+      }
+      if (climb.active || climb.jumped) player.userData.grounded = false;
       if (climb.noise > 0) emitNoiseImpulse(climb.noise);
 
       if (!player.userData.grounded && !climb.active) {
@@ -10255,7 +10265,7 @@
           targetVelocityX = tempInput.x * CONFIG.playerSpeed * stanceMultiplier * slopeSpeedMult;
           targetVelocityZ = tempInput.z * CONFIG.playerSpeed * stanceMultiplier * slopeSpeedMult;
 
-          const targetYaw = state.knifeTimer > 0 ? player.rotation.y : Math.atan2(tempInput.x, tempInput.z);
+          const targetYaw = state.knifeTimer > 0 || climb.steer ? player.rotation.y : Math.atan2(tempInput.x, tempInput.z);
           const yawDiff = ((targetYaw - player.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
           player.rotation.y += yawDiff * (1 - Math.exp(-CONFIG.playerTurnSpeed * delta));
         }
@@ -10264,6 +10274,15 @@
       const horizontalResponse = hasMovementInput
         ? CONFIG.playerAcceleration * (player.userData.grounded ? 1 : CONFIG.playerAirControl)
         : CONFIG.playerDrag;
+
+      // Give simultaneous direction + jump a takeoff step even on a foothold
+      // too short for a run-up. Preserve a faster running start.
+      const stepSpeed = CONFIG.playerSpeed * 0.6;
+      if (groundJump && state.surfaceType === "rock" && hasMovementInput && Math.hypot(velocity.x, velocity.z) < stepSpeed) {
+        const launchSpeed = Math.min(stepSpeed, Math.hypot(targetVelocityX, targetVelocityZ));
+        velocity.x = tempInput.x * launchSpeed;
+        velocity.z = tempInput.z * launchSpeed;
+      }
 
       // In the air, cap the target horizontal speed to whatever you launched with.
       // This lets you steer slightly mid-jump but prevents direction-flicks from
@@ -10287,7 +10306,8 @@
         const faceDiff = ((climb.faceYaw - player.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
         player.rotation.y += faceDiff * (1 - Math.exp(-10 * delta));
       }
-      const steerResponse = climb.steer ? 14 : horizontalResponse;
+      // Briefly preserve the push-off even if forward is still held into the rock.
+      const steerResponse = climbing.state.pushTime > 0 ? 0 : climb.steer ? 14 : horizontalResponse;
       velocity.x = THREE.MathUtils.damp(velocity.x, targetVelocityX, steerResponse, delta);
       velocity.z = THREE.MathUtils.damp(velocity.z, targetVelocityZ, steerResponse, delta);
 
@@ -10298,7 +10318,7 @@
       player.position.x = THREE.MathUtils.clamp(player.position.x, -halfWorld, halfWorld);
       player.position.z = THREE.MathUtils.clamp(player.position.z, -halfWorld, halfWorld);
 
-      resolveRockCollisions(delta, velocity);
+      const rockFooting = resolveRockCollisions(velocity);
       resolveDummyCollision(velocity);
 
       const impactSpeed = Math.max(0, -velocity.y);
@@ -10308,8 +10328,8 @@
         player.position.y,
         velocity.y
       ) + CONFIG.playerStandHeight;
-      if (player.position.y <= groundHeight + CONFIG.playerGroundSnapEpsilon && velocity.y <= 0) {
-        player.position.y = groundHeight;
+      if ((rockFooting || player.position.y <= groundHeight + CONFIG.playerGroundSnapEpsilon) && velocity.y <= 0) {
+        player.position.y = rockFooting ? Math.max(player.position.y, groundHeight) : groundHeight;
         velocity.y = 0;
         player.userData.grounded = true;
       } else {
@@ -10332,8 +10352,7 @@
         }
       }
 
-      state.surfaceType = getPlayerSurfaceType(player.position.y, velocity.y);
-      if (climb.steer) state.surfaceType = "rock"; // hanging on a rock face counts as rock
+      state.surfaceType = rockFooting || climb.steer ? "rock" : getPlayerSurfaceType(player.position.y, velocity.y);
 
       if (!wasGrounded && player.userData.grounded && impactSpeed > 1.0) {
         const landingSurface = state.surfaceType;
@@ -10434,8 +10453,63 @@
       camera.lookAt(tempCameraLook);
     }
 
+    function updateRockPitch(delta, forward) {
+      const gripping = climbing.state.mode === "hands" || climbing.state.mode === "mantle";
+      let lift = 0;
+      if (gripping || wormRide.active || climbing.state.mode === "belt" || player.userData.grounded) {
+        cameraDrop = 0;
+        if (!wormRide.active && (gripping || player.userData.grounded) && state.surfaceType === "rock") {
+          // Peek over the lip before the feet leave it. Keep that framing in
+          // flight so the start of a fall doesn't tilt the view back up.
+          tempCameraProbe.copy(player.position);
+          tempCameraProbe.y += 2;
+          if (raycastWorldCollision(tempCameraProbe, forward, 4)) {
+            if (gripping) lift = 0.29;
+          } else {
+            tempCameraProbe.addScaledVector(forward, 4);
+            const floor = sampleGroundHeight(tempCameraProbe.x, tempCameraProbe.z);
+            const hit = raycastWorldCollision(tempCameraProbe, tempDown, 8);
+            const drop = player.position.y - Math.max(floor, hit?.point.y ?? -Infinity);
+            cameraDrop = THREE.MathUtils.smoothstep(drop, 1.5, 5);
+          }
+        }
+      }
+
+      // Apply only the change in assistance to the mouse/touch aim. A manual
+      // look up or down still orbits the player and never accumulates drift.
+      const pitch = THREE.MathUtils.clamp(camera.rotation.x - cameraPitchAssist, -1.55, 1.55);
+      const velocity = player.userData.velocity;
+      const fall = THREE.MathUtils.smoothstep(-velocity.y, 1, 18);
+      const weight = 1 - THREE.MathUtils.smoothstep(pitch, -0.12, 0.5);
+      const tiltDown = Math.max(0, pitch + 1.38) * (0.42 + fall * 0.32) * cameraDrop;
+      const assist = (lift - tiltDown) * weight;
+      cameraPitchAssist = THREE.MathUtils.damp(cameraPitchAssist, assist, 7, delta);
+      camera.rotation.x = THREE.MathUtils.clamp(pitch + cameraPitchAssist, -1.55, 1.55);
+      const speed = Math.hypot(velocity.x, velocity.z);
+      const vertical = 1 - THREE.MathUtils.smoothstep(speed, 0, CONFIG.playerSpeed);
+      const overhead = fall * cameraDrop * weight * (0.38 + 0.5 * vertical);
+      cameraFall = THREE.MathUtils.damp(cameraFall, overhead, 10, delta);
+    }
+
+    function clearCameraBoom(origin, boom) {
+      // The pivot stays inside the torso. Check both it and the clearance
+      // above/below it, including very near hits as the player rounds a crest.
+      const length = boom.length();
+      tempCameraDir.copy(boom).divideScalar(length);
+      let clear = length;
+      for (const offset of [0, -0.65, 0.65]) {
+        tempCameraProbe.copy(origin);
+        tempCameraProbe.y += offset;
+        const hit = raycastWorldCollision(tempCameraProbe, tempCameraDir, clear);
+        if (hit) clear = Math.max(0, hit.distance - 0.35);
+      }
+      return clear / length;
+    }
+
     function updateCameraRig(delta) {
       if (state.wormPhase === "devour" || state.wormPhase === "recover") {
+        player.visible = true;
+        cameraPitchAssist = cameraDrop = cameraFall = 0;
         updateDevourCamera(delta);
         return;
       }
@@ -10444,49 +10518,59 @@
       tempForward.y = 0;
       if (tempForward.lengthSq() < 0.0001) tempForward.set(0, 0, -1);
       tempForward.normalize();
+      updateRockPitch(delta, tempForward);
 
       const crouchAmount = player.userData.crouchAmount;
       // Pull back and up while riding so the whole worm is in view.
       wormRide.cam = THREE.MathUtils.damp(wormRide.cam, wormRide.active ? 1 : 0, 2.5, delta);
       const cameraHeight = THREE.MathUtils.lerp(CONFIG.cameraHeight, CONFIG.crouchCameraHeight, crouchAmount) + (wormRide.cam * 8);
       const cameraDistance = THREE.MathUtils.lerp(CONFIG.cameraDistance, CONFIG.crouchCameraDistance, crouchAmount) + (wormRide.cam * 26);
-      // The camera tracks the player exactly on the ground plane. A lagging follow drifts by a
-      // different amount each frame when frame times vary, which shows up as judder.
-      if (cameraLookY === null || Math.abs(cameraLookY - player.position.y) > 12) cameraLookY = player.position.y;
-      cameraLookY = THREE.MathUtils.damp(cameraLookY, player.position.y, 16, delta);
+      // Orbit around the body when looking up or down. Vertical smoothing
+      // affects the far end only, never the origin of the visibility check.
+      const feetY = player.position.y;
+      cameraLookY = THREE.MathUtils.damp(cameraLookY ?? feetY, feetY, 16, delta);
+      cameraLookY = THREE.MathUtils.clamp(cameraLookY, feetY - 0.5, feetY + 0.5);
       tempCameraLook.copy(player.position);
-      tempCameraLook.y = cameraLookY + cameraHeight;
-      tempCameraPos.copy(tempCameraLook);
-      tempCameraPos.addScaledVector(tempForward, -cameraDistance);
-	      // Keep the forward sightline clear of the cloak, including on touch screens.
-      const shoulderTarget = 1.8 * (1 - wormRide.cam);
+      const pivotHeight = 2.9 * player.scale.y + wormRide.cam * 8;
+      tempCameraLook.y += pivotHeight;
+      const rise = cameraHeight - pivotHeight;
+      const neutral = Math.atan2(rise, cameraDistance);
+      // As a drop becomes a near-vertical fall, swing the boom overhead so
+      // the tip passes underneath it instead of forcing a sudden zoom.
+      const orbit = THREE.MathUtils.clamp(
+        Math.max(neutral, -camera.rotation.x) - Math.max(0, camera.rotation.x), -1.1, 1.45
+      );
+      const distance = Math.hypot(cameraDistance, rise);
+      tempCameraBoom.copy(tempForward).multiplyScalar(-distance * Math.cos(orbit) * (1 - cameraFall));
+      tempCameraBoom.y = distance * Math.sin(orbit) + (cameraLookY - feetY);
+      // Keep the forward sightline clear of the cloak, including on touch screens.
+      const shoulderTarget = 1.8 * (1 - wormRide.cam) * (1 - cameraFall);
       cameraShoulderAmount = THREE.MathUtils.lerp(cameraShoulderAmount, shoulderTarget, 1 - Math.exp(-7 * delta));
       if (Math.abs(cameraShoulderAmount) > 0.001) {
         tempRight.crossVectors(tempForward, tempUp).normalize();
-        tempCameraPos.addScaledVector(tempRight, cameraShoulderAmount);
+        tempCameraBoom.addScaledVector(tempRight, cameraShoulderAmount);
       }
       // Only the boom length is smoothed: it shortens at once when something blocks the
       // view and eases back out afterwards.
-      const boomLength = tempCameraPos.distanceTo(tempCameraLook);
-      tempCameraBoom.subVectors(tempCameraPos, tempCameraLook);
-      resolveCameraObstruction(tempCameraLook, tempCameraPos, tempCameraPos);
-      let clearFraction = boomLength > 0.001 ? Math.min(1, tempCameraPos.distanceTo(tempCameraLook) / boomLength) : 1;
+      let clearFraction = clearCameraBoom(tempCameraLook, tempCameraBoom);
       // A dune or the worm's back in the way also shortens the boom. Lifting the camera over
       // it would leave the view pointing at the sky with the player off the bottom edge.
-      for (let step = 0; step < 9 && clearFraction > 0.3; step += 1) {
+      for (let step = 0; step < 13 && clearFraction > 0; step += 1) {
         tempCameraPos.copy(tempCameraLook).addScaledVector(tempCameraBoom, clearFraction);
         const floor = Math.max(
           sampleGroundHeight(tempCameraPos.x, tempCameraPos.z) + 1.5,
           wormBody.topAt(tempCameraPos.x, tempCameraPos.z) + 3
         );
         if (tempCameraPos.y >= floor) break;
-        clearFraction -= 0.08;
+        clearFraction = Math.max(0, clearFraction - 0.08);
       }
-      clearFraction = Math.max(clearFraction, 0.3);
       cameraBoom = clearFraction < cameraBoom
         ? clearFraction
-        : THREE.MathUtils.damp(cameraBoom, clearFraction, 5, delta);
+        : THREE.MathUtils.damp(cameraBoom, clearFraction, CONFIG.cameraFollowSharpness, delta);
       camera.position.copy(tempCameraLook).addScaledVector(tempCameraBoom, cameraBoom);
+      // With the rock immediately behind us, keep the cloak out of the lens.
+      const viewDistance = camera.position.distanceTo(tempCameraLook);
+      player.visible = viewDistance > (player.visible ? 1.65 : 2.05);
 
       const camGroundY = sampleGroundHeight(camera.position.x, camera.position.z);
       camera.position.y = Math.max(camera.position.y, camGroundY + 1.5);

@@ -15,6 +15,9 @@ export const CLIMB = {
   mantleTime: 0.3,      // short vault over the lip
   mantleUp: 7,
   mantleForward: 7,
+  jumpGrace: 0.18,      // time to tap jump again after releasing a grip
+  pushSpeed: 11,
+  pushTime: 0.24,       // clear the face before steering back into it
   beltSpeed: 13,
   beltCharge: 4.5,      // seconds of lift from full
   beltRecover: 7,
@@ -22,15 +25,43 @@ export const CLIMB = {
 };
 
 export function createClimbing() {
-  const state = { mode: "none", energy: 1, wallX: 0, wallZ: 0, lostWall: 0, mantle: 0 };
-  const result = { active: false, steer: false, moveX: 0, moveZ: 0, faceYaw: 0, noise: 0 };
+  const state = { mode: "none", energy: 1, wallX: 0, wallZ: 0, lostWall: 0, mantle: 0, jumpGrace: 0, pushTime: 0 };
+  const result = { active: false, steer: false, moveX: 0, moveZ: 0, faceYaw: 0, noise: 0, jumped: false };
 
-  // input: { style, held, grounded, enabled, normal: {x,y,z}, strafe, cameraYaw, velocity }
+  // A fresh press while hanging kicks away from the face. Once over the lip
+  // the same press takes the vault forward, without pulling back to the wall.
+  function jump(velocity) {
+    const direction = state.mode === "mantle" ? -1 : 1;
+    velocity.x = direction * state.wallX * CLIMB.pushSpeed;
+    velocity.z = direction * state.wallZ * CLIMB.pushSpeed;
+    state.pushTime = CLIMB.pushTime;
+    state.jumpGrace = 0;
+    state.mantle = 0;
+    state.mode = "none";
+    result.jumped = true;
+  }
+
   function step(dt, input) {
     const { style, held, grounded, enabled, normal, velocity } = input;
     result.active = false;
     result.steer = false;
     result.noise = 0;
+    result.jumped = false;
+
+    if (!enabled || grounded || style !== "hands") {
+      state.jumpGrace = 0;
+      state.pushTime = 0;
+    }
+    if (!enabled || input.groundJump) state.mode = "none";
+    if (enabled && style === "hands" && !input.groundJump && !grounded && input.jumpPressed &&
+        (state.jumpGrace > 0 || state.mode === "mantle")) {
+      jump(velocity);
+    }
+    state.jumpGrace = Math.max(0, state.jumpGrace - dt);
+    if (state.pushTime > 0) {
+      state.pushTime = Math.max(0, state.pushTime - dt);
+      return result;
+    }
 
     // A face steep enough that you cannot stand on it, but not a ceiling.
     const horizontal = Math.hypot(normal.x, normal.z);
@@ -42,8 +73,6 @@ export function createClimbing() {
     } else {
       state.lostWall += dt;
     }
-
-    if (!enabled) state.mode = "none";
 
     if (style === "belt") {
       if (enabled && held && !grounded && state.energy > 0) {
@@ -59,7 +88,8 @@ export function createClimbing() {
       return result;
     }
 
-    if (state.mode === "none" && enabled && held && touching && state.energy > 0.05) {
+    // Holding jump through takeoff must not replace a faster ascent with a grip.
+    if (state.mode === "none" && enabled && held && touching && velocity.y <= CLIMB.handSpeed && state.energy > 0.05) {
       state.mode = "hands";
     }
 
@@ -71,6 +101,7 @@ export function createClimbing() {
         state.mode = "mantle";
         state.mantle = CLIMB.mantleTime;
       } else {
+        state.jumpGrace = CLIMB.jumpGrace;
         velocity.y = CLIMB.handSpeed;
         state.energy = Math.max(0, state.energy - (dt / CLIMB.handStamina));
         // Sideways along the face, in whichever direction matches the camera's right.
@@ -115,6 +146,8 @@ export function createClimbing() {
     state.energy = 1;
     state.lostWall = 0;
     state.mantle = 0;
+    state.jumpGrace = 0;
+    state.pushTime = 0;
   }
 
   return { state, step, reset };
