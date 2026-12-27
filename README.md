@@ -83,6 +83,11 @@ recover. **W** climbs up, **S** climbs down and **Space** leaps away.
 Jump toward a cliff from below to catch it. The Harkonnen use their lift
 belt instead.
 
+On a narrow rock tip, press a direction and tap **Space** together to jump
+without a run-up. While hanging, turn toward your landing and tap **Space**
+to push off. You can also jump during the vault over the lip. The camera
+looks down as you cross a crest so you can see the drop.
+
 The new terrain types affect gameplay. For this prototype, exposed rock and
 the salt crust use the existing solid-ground rules for noise, thumpers and worm
 rides. Eight extra spice fields favour open sand outside the basin.
@@ -149,6 +154,7 @@ npm test
 npx playwright install chromium
 npm run test:browser
 npm run test:atlas
+npm run test:traversal
 npm run test:play
 ```
 
@@ -161,6 +167,9 @@ executable. Set `REVIEW_OUTPUT` to save screenshots and a JSON result.
 The atlas check tests gliding and climbing at 20, 60 and 144 FPS, crosses a region
 boundary at jet speed, compares browser and server heights, and tests painting,
 undo, link reload, reset and touch controls.
+
+The traversal check walks over a spire at 30, 60 and 120 FPS and checks
+camera clearance, footing, and jumps from the tip, wall and vault.
 
 The play check covers climbing, holstering, weapon switching, worm riding and flight in solo
 play, then connects two players and checks what one sees of the other. It prints the frame
