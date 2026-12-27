@@ -186,6 +186,9 @@ in offline play only. Multiplayer atomic damage requires a validated hit on a sh
 player; local training explosions remain visual. PvP drops, patch harvesting, banking,
 and worm interactions remain shared.
 
+The Raptor Scout can climb to 450 m elevation. Hold **Space** on the approach
+to clear the Shield Wall. The same ceiling applies on both sides of the ridge.
+
 The Raptor Scout has health, kept by the server (`vehicles.js`). Weapons do the same
 damage to its hull as to a player, and a pilot aboard is not hurt while the hull holds.
 Flying into rock damages it by closing speed, and two craft that touch while either is

@@ -100,6 +100,7 @@
     wormRideSpeed: 62,
     wormRideDuration: 50,
     // Raptor Scout
+    raptorMaxElevation: 450,    // world height, with room to clear the Shield Wall from the lowlands
     raptorHealth: 150,            // weapons do the same damage to a craft as to a player
     raptorRespawnSeconds: 30,     // a destroyed craft is back on its pad after this long
     raptorCrashSafeSpeed: 30,     // hitting rock slower than this does nothing

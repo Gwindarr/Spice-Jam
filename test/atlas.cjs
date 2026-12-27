@@ -277,6 +277,28 @@ async function checkGlider(page) {
     await page.click('.land');
     assert.equal(await checkLocation(), false);
     assert.equal(new URL(page.url()).searchParams.has('chart'), false);
+    // Fly from the low plain over a high crown, then out over the far face.
+    const crossing = await page.evaluate(async () => {
+      const { flight, player, camera, terrain } = await import('/client/main.js');
+      flight.boarded(flight.crafts[0].id);
+      const x = -2844, z = -2850;
+      player.position.set(x, GameWorld.groundHeight(terrain, x, z), z);
+      camera.rotation.set(0, Math.PI, 0, "YXZ");
+      const input = { active: true, turn: 0, forward: 0, climb: 1, jet: false };
+      for (let i = 0; i < 500; ++i) flight.fly(0.05, input);
+      const high = player.position.y;
+      Object.assign(input, { climb: 0, forward: 1, jet: true });
+      let clearance = Infinity;
+      for (let i = 0; i < 280; ++i) {
+        flight.fly(0.05, input);
+        const p = player.position;
+        clearance = Math.min(clearance, p.y - GameWorld.groundHeight(terrain, p.x, p.z));
+      }
+      return { high, clearance, endY: player.position.y, endZ: player.position.z };
+    });
+    assert.equal(crossing.high, require('../tuning').raptorMaxElevation);
+    assert.ok(crossing.endZ > -1610 && crossing.clearance > 60 && crossing.endY > crossing.high - 10, JSON.stringify(crossing));
+    console.log('Raptor crossed the Shield Wall with', Math.round(crossing.clearance), 'm clearance');
     await page.close();
 
     const phone = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
