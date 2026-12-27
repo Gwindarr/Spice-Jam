@@ -302,3 +302,38 @@ test('craft: weapons, crashes and mid-air collisions destroy it, and it comes ba
   w.onMove(lander, { vehicleMode: 'landed' });
   assert.ok(w.state().every(c => !c.down));
 });
+
+test('craft: the worm swallows a craft on or low over sand, and height is the way out', () => {
+  const { createVehicles } = require('../vehicles');
+  const Tuning = require('../tuning');
+  const destroyed = [];
+  const v = createVehicles({ terrain, broadcast() {}, onDestroyed: e => destroyed.push(e), later() {} });
+  const pad = World.RAPTOR_PADS[0];
+  const craft = v.crafts.find(c => c.id === pad.id);
+  const sand = () => true, spot = { x: 0, z: 0 }, ground = World.groundHeight(terrain, 0, 0);
+
+  // A pilot within the worm's reach counts as on the sand; above it they are in the air.
+  const pilot = { ...player('p', pad.x + 3, pad.z) };
+  assert.equal(v.board(pilot, pad.id), null);
+  Object.assign(pilot, { x: 0, z: 0, y: ground + Tuning.raptorWormReach - 1 });
+  assert.equal(v.onMove(pilot, { vehicleMode: 'hover' }), false, 'low enough to be taken');
+  pilot.y = ground + Tuning.raptorWormReach + 1;
+  assert.equal(v.onMove(pilot, { vehicleMode: 'hover' }), true, 'high enough to evade');
+
+  // An occupied craft is left to the pilot's own fate; an empty one on the sand is swallowed.
+  v.wormStrike(spot, 28, sand);
+  assert.equal(destroyed.length, 0);
+  pilot.y = ground;
+  v.onMove(pilot, { vehicleMode: 'landed' });
+  v.release(pilot);
+  v.wormStrike({ x: 60, z: 0 }, 28, sand);
+  v.wormStrike(spot, 28, () => false);
+  assert.equal(destroyed.length, 0, 'out of range, or parked on rock, is safe');
+  v.wormStrike(spot, 28, sand);
+  assert.deepEqual([destroyed.length, destroyed[0].cause, destroyed[0].pilotId, v.state()[0].down], [1, 'worm', null, true]);
+
+  // A craft on its pad is left alone.
+  const other = v.crafts.find(c => c.id !== pad.id);
+  v.wormStrike({ x: other.x, z: other.z }, 28, sand);
+  assert.equal(destroyed.length, 1);
+});

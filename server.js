@@ -929,7 +929,7 @@ function sampleStrongestWormHotspot() {
 function killPlayerByWorm(target) {
   if (!target || target.health <= 0 || isSpawnProtected(target)) return;
 	  target.health = 0;
-	  vehicles.release(target, { home: true });
+	  vehicles.destroy(vehicles.craftOf(target), "worm", "worm"); // a pilot's craft is swallowed with them
 	  dropPlayerCarriedSpice(target);
 	  clearPlayerTransientState(target, { clearCarry: true });
 	  emitPlayerCarry(target);
@@ -1083,6 +1083,7 @@ function tickWorm(dt) {
 	      const victims = [];
       const killRadius = strikeActive ? WORM_CFG.killRadius : WORM_CFG.mawRadius;
       const killR2 = killRadius * killRadius;
+      vehicles.wormStrike(worm.target, killRadius, (x, z) => surfaceAt(x, z) === "sand");
       for (const p of players.values()) {
         if (strikeActive && p.thumperActive && dist2(p.thumperX ?? p.x, p.thumperZ ?? p.z, worm.target.x, worm.target.z) <= killR2) {
           consumePlayerThumper(p);
@@ -1300,8 +1301,10 @@ const vehicles = createVehicles({ terrain, broadcast: (event, data) => io.emit(e
 // A destroyed craft takes its pilot with it.
 function killRaptorPilot({ pilotId, attackerId, cause }) {
   const pilot = players.get(pilotId);
-  if (!pilot || pilot.health <= 0) return;
-  Object.assign(pilot, { vehicle: null, vehicleMode: null, flying: false, health: 0 });
+  if (!pilot) return;
+  Object.assign(pilot, { vehicle: null, vehicleMode: null, flying: false });
+  if (pilot.health <= 0) return; // the worm has them already
+  pilot.health = 0;
   const killerId = players.has(attackerId) ? attackerId : pilotId;
   dropPlayerCarriedSpice(pilot);
   clearPlayerTransientState(pilot, { clearCarry: true });

@@ -189,7 +189,8 @@ and worm interactions remain shared.
 The Raptor Scout has health, kept by the server (`vehicles.js`). Weapons do the same
 damage to its hull as to a player, and a pilot aboard is not hurt while the hull holds.
 Flying into rock damages it by closing speed, and two craft that touch while either is
-flying destroy each other. A destroyed craft takes its pilot with it and is back on its
-pad 30 seconds later. The numbers are in `tuning.js`.
+flying destroy each other. The worm swallows a craft, and its pilot, that is on sand or
+less than 30 units above it; a craft on its pad is left alone. A destroyed craft takes
+its pilot with it and is back on its pad 30 seconds later. The numbers are in `tuning.js`.
 
 See [Vultr deployment](deploy/README.md) for the service layout and rollback procedure.

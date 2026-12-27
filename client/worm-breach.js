@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { buildWormMaw, wormFlapAngle } from "./fx.js";
-import { breachStyle, player, scene, sfx, thumper, wormHazard, wormMaterials } from "./main.js";
+import { breachStyle, flight, player, scene, sfx, thumper, wormHazard, wormMaterials } from "./main.js";
 import { emitNoiseImpulse } from "./noise.js";
 import { mp, state } from "./state.js";
 import { killTargetsInRadius } from "./targets.js";
@@ -730,6 +730,7 @@ export function updateWormBreach(delta) {
       return;
     }
     killTargetsInRadius(state.wormTarget, CONFIG.wormKillRadius, "worm");
+    flight.wormStrike(state.wormTarget, CONFIG.wormKillRadius);
   } else if (breachElapsed > CONFIG.wormStrikeDelay + CONFIG.wormStrikeWindow && state.surfaceType === "sand"
       && Math.hypot(player.position.x - state.wormTarget.x, player.position.z - state.wormTarget.z) <= CONFIG.wormMawRadius) {
     // The mouth itself stays deadly for the whole breach.

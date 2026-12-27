@@ -229,7 +229,8 @@ export const flight = createFlight({
   raycast: (origin, direction, maxDistance) => raycastWorldCollision(origin, direction, maxDistance),
   pushOut: (delta, velocity) => resolveRockCollisions(delta, velocity),
   worldHalf: (CONFIG.worldSize * 0.5) - 12,
-  airborneHeight: GameWorld.RAPTOR_AIRBORNE_HEIGHT,
+  onSand: (x, z) => !GameWorld.isBedrock(terrain, x, z) &&
+    !ROCK_PATCHES.some((patch) => Math.hypot(x - patch.x, z - patch.z) <= patch.radius),
   online: () => mp.connected,
   localId: () => mp.socket?.id,
   emit: (event, data) => mp.emit(event, data),
@@ -251,7 +252,11 @@ function isPlayerDown() {
 }
 // The pilot's frame: flight replaces walking, and wings are loud but leave no footprints.
 function updateFlight(delta) {
-  if (isPlayerDown()) { flight.forceExit(); return; }
+  if (isPlayerDown()) {
+    if (state.wormPhase === "devour") flight.swallowed();
+    else flight.forceExit();
+    return;
+  }
   const key = (code) => (keyState[code] ? 1 : 0);
   const result = flight.fly(delta, {
     active: controls.isLocked && !state.paused,
