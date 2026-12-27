@@ -4,6 +4,7 @@ export function initMobileControls(options = {}) {
     onMove,
     onLookDelta,
     onJump,
+    onJumpHold,
     onPrimaryStart,
     onPrimaryEnd,
     onInteractChange,
@@ -479,9 +480,14 @@ export function initMobileControls(options = {}) {
     stop(event);
     jumpBtn.classList.add("active");
     onJump?.();
+    onJumpHold?.(true);
   });
-  jumpBtn.addEventListener("pointerup", () => jumpBtn.classList.remove("active"));
-  jumpBtn.addEventListener("pointercancel", () => jumpBtn.classList.remove("active"));
+  const releaseJump = () => {
+    jumpBtn.classList.remove("active");
+    onJumpHold?.(false);
+  };
+  jumpBtn.addEventListener("pointerup", releaseJump);
+  jumpBtn.addEventListener("pointercancel", releaseJump);
 
   shieldBtn.addEventListener("pointerdown", (event) => {
     if (!controls.isLocked) return;

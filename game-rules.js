@@ -4,6 +4,9 @@ const WORLD_EDGE = (World.CONFIG.worldSize * 0.5) - 10;
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+// Units above the dunes a player may be: in open desert, with a lift belt, and on or falling
+// from a rock formation (within CLIMB_REACH of a rock patch's edge).
+const CEILING_OPEN = 28, CEILING_BELT = 95, CEILING_ROCK = 240, CLIMB_REACH = 90;
 
 function reset(player, now = Date.now()) {
   player.moveBudget = 3;
@@ -62,7 +65,11 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0) {
       || !WEAPONS.has(data.equipped) || player.health <= 0
       || Math.abs(data.x) > WORLD_EDGE || Math.abs(data.z) > WORLD_EDGE) return false;
   const ground = World.groundHeight(terrain, data.x, data.z);
-  if (data.y < ground - 5 || data.y > ground + 28) return false;
+  // Height limit: players can climb tall rock formations, which the heightfield does not
+  // include, and a lift belt carries Harkonnen through open air. Elsewhere stay near the dunes.
+  const nearRock = terrain.rockPatches.some(p => Math.hypot(data.x - p.x, data.z - p.z) < p.radius + CLIMB_REACH);
+  const ceiling = nearRock ? CEILING_ROCK : (player.team === 'harkonnen' ? CEILING_BELT : CEILING_OPEN);
+  if (data.y < ground - 5 || data.y > ground + ceiling) return false;
   const dt = Math.max(0, (now - player.lastMoveAt) / 1000);
   const speed = 16.5 * 1.65 + pullSpeed;
   const available = Math.min(3 + speed * 0.35, player.moveBudget + dt * speed);

@@ -803,7 +803,7 @@
         },
         desktop: {
           body: "Harvest glowing spice patches and bring the spice back to the bank.",
-          hint: "Move: WASD\nAttack: Click\nWeapons: 1–3\nThumper: Q · Shield: F\nJump: Space · Run: Shift\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: shooting a shield with the lasgun causes a huge explosion.",
+          hint: "Move: WASD\nAttack: Click\nWeapons: 1–3\nThumper: Q · Shield: F\nJump: Space · Run: Shift\nClimb: hold Space against rock\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: shooting a shield with the lasgun causes a huge explosion.",
           cta: "Click to Play",
         },
       };
@@ -856,7 +856,6 @@
     import * as THREE from "three";
     import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
     import { Capsule } from "three/addons/math/Capsule.js";
-    import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
     import {
       createSandMaterial,
       createDustSystem,
@@ -866,15 +865,16 @@
       createWormBody,
       createFootprints,
       createPostFX,
+      installAtmosphere,
+      ATMOSPHERE_COLOR_GLSL,
     } from "./fx.js";
-    import { buildRockPatch, createRockMaterial as createFormationMaterial } from "./rocks.js";
+    import { createSandstoneMaterial, buildRockField } from "./scenery.js";
+    import { createClimbing } from "./climbing.js";
+    import { createPlayerModels, animateStride } from "./player-model.js";
     import {
       MeshBVH,
       StaticGeometryGenerator,
-      acceleratedRaycast,
     } from "three-mesh-bvh";
-
-    THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
     const MOON_RENDER_LAYER = 1;
 
@@ -1006,8 +1006,8 @@
 	      knifeThumperHitRadius: 1.8,
 	      trainingDummyHitRadius: 1.35,
 	      trainingDummyHeadRadius: 0.26,
-	      trainingDummyOffsetX: 5.4,
-	      trainingDummyOffsetZ: -6.2,
+	      trainingDummyOffsetX: -14,
+	      trainingDummyOffsetZ: 7,
 	      dummyMaxHealth: 100,
 		      dummyRespawnDelay: 7.5,
 		      npcRespawnDelay: 7.5,
@@ -1117,15 +1117,15 @@
 
     // sky = zenith, fog = horizon haze (also the scene fog colour).
     const DAY_NIGHT_KEYS = [
-      { t: 0.0,  name: "Day",    sky: 0xa4b8c4, fog: 0xe2cda8, hemiSky: 0xbfd4e6, hemiGround: 0xc79a62, sunColor: 0xfff0d2, sunIntensity: 1.5 },
-      { t: 0.17, name: "Day",    sky: 0xa3b0b8, fog: 0xe6c79a, hemiSky: 0xc8cfd6, hemiGround: 0xc79258, sunColor: 0xffe2b0, sunIntensity: 1.35 },
+      { t: 0.0,  name: "Day",    sky: 0x6f9fc4, fog: 0xead6b4, hemiSky: 0xbcd0e2, hemiGround: 0xc9965a, sunColor: 0xffe9c4, sunIntensity: 1.7 },
+      { t: 0.17, name: "Day",    sky: 0x7d9bb4, fog: 0xecca9c, hemiSky: 0xc8cfd8, hemiGround: 0xc78e52, sunColor: 0xffdca4, sunIntensity: 1.5 },
       { t: 0.25, name: "Sunset", sky: 0x7a5f78, fog: 0xf0934e, hemiSky: 0xe0a070, hemiGround: 0xa85e2c, sunColor: 0xff9a4a, sunIntensity: 0.88 },
       { t: 0.34, name: "Night",  sky: 0x070711, fog: 0x0b0a12, hemiSky: 0x16213c, hemiGround: 0x080706, sunColor: 0x38486f, sunIntensity: 0.14 },
       { t: 0.5,  name: "Night",  sky: 0x020309, fog: 0x05060c, hemiSky: 0x0c1428, hemiGround: 0x050404, sunColor: 0x26345f, sunIntensity: 0.08 },
       { t: 0.66, name: "Night",  sky: 0x07050c, fog: 0x0a080e, hemiSky: 0x12182f, hemiGround: 0x070504, sunColor: 0x38456e, sunIntensity: 0.12 },
       { t: 0.75, name: "Dawn",   sky: 0x6f7896, fog: 0xeba56a, hemiSky: 0xf0c090, hemiGround: 0xa8703c, sunColor: 0xffc890, sunIntensity: 0.72 },
-      { t: 0.83, name: "Day",    sky: 0xa3b2bc, fog: 0xe8cba0, hemiSky: 0xc8d2da, hemiGround: 0xc79258, sunColor: 0xffe6ba, sunIntensity: 1.3 },
-      { t: 1.0,  name: "Day",    sky: 0xa4b8c4, fog: 0xe2cda8, hemiSky: 0xbfd4e6, hemiGround: 0xc79a62, sunColor: 0xfff0d2, sunIntensity: 1.5 },
+      { t: 0.83, name: "Day",    sky: 0x7d9db8, fog: 0xeccfa4, hemiSky: 0xc8d0d8, hemiGround: 0xc78e52, sunColor: 0xffe0ac, sunIntensity: 1.45 },
+      { t: 1.0,  name: "Day",    sky: 0x6f9fc4, fog: 0xead6b4, hemiSky: 0xbcd0e2, hemiGround: 0xc9965a, sunColor: 0xffe9c4, sunIntensity: 1.7 },
     ];
 
     const MAX_SUN_INTENSITY = DAY_NIGHT_KEYS.reduce(
@@ -1185,7 +1185,9 @@
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x5ab4e8);
-    scene.fog = new THREE.Fog(0xdcc6a0, 30, 560);
+    scene.fog = new THREE.Fog(0xdcc6a0, 30, 660);
+    // Shared haze and sun rim for every material; must exist before the first render.
+    const atmosphere = installAtmosphere();
 
     const StaticCollisionGroup = new THREE.Group();
     StaticCollisionGroup.name = "StaticCollisionGroup";
@@ -1196,14 +1198,23 @@
     camera.rotation.order = "YXZ";
     camera.rotation.x = CONFIG.cameraPitchDown;
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+    } catch (error) {
+      document.body.classList.remove("spice-booting");
+      ui.overlayBody.textContent = "Spice Jam needs WebGL 2 to draw the desert.";
+      ui.overlayHint.textContent = "Enable hardware acceleration or try another browser, then reload.";
+      ui.overlayCta.style.display = "none";
+      throw error;
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = CONFIG.shadowEnabled;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.setClearColor(scene.background, 1);
     document.body.appendChild(renderer.domElement);
 
@@ -1247,7 +1258,7 @@
           }
         : {
             body: "Harvest glowing spice patches and bring the spice back to the bank.",
-            hint: "Move: WASD\nAttack: Click\nWeapons: 1–3\nThumper: Q · Shield: F\nJump: Space · Run: Shift\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: shooting a shield with the lasgun causes a huge explosion.",
+            hint: "Move: WASD\nAttack: Click\nWeapons: 1–3\nThumper: Q · Shield: F\nJump: Space · Run: Shift\nClimb: hold Space against rock\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: shooting a shield with the lasgun causes a huge explosion.",
             cta: "Click to Play",
           };
     }
@@ -1322,6 +1333,7 @@
     const skyDome = createSkyDome();
     const stars = createStarField();
 
+    const { createPlayer } = createPlayerModels({ CONFIG, scene, createShieldVisual });
     const player = createPlayer();
     const audioState = {
       enabled: false,
@@ -1504,7 +1516,8 @@
       active: false,
     };
 
-    const clock = new THREE.Clock();
+    const frameTimer = new THREE.Timer();
+    frameTimer.connect(document);
 
     const tempForward = new THREE.Vector3();
     const tempRight = new THREE.Vector3();
@@ -1540,8 +1553,11 @@
 	    const tempLasgunEnd = new THREE.Vector3();
 	    const tempLasgunAimPoint = new THREE.Vector3();
 	    let cameraShoulderAmount = 0;
-	    const cameraRaycaster = new THREE.Raycaster();
-	    const textureLoader = new THREE.TextureLoader();
+	    const climbing = createClimbing();
+	    const OFFLINE_TEAM = new URLSearchParams(window.location.search).get("team");
+	    let cameraBoom = 1; // how far along the boom the camera sits (pulled in by obstructions)
+	    let cameraLookY = null;
+	    const tempCameraBoom = new THREE.Vector3();
 	    const tempCollisionBox = new THREE.Box3();
     const tempCollisionMatrix = new THREE.Matrix4();
     const tempCollisionNormalMatrix = new THREE.Matrix3();
@@ -1566,7 +1582,7 @@
     const maulaTrailMat = new THREE.MeshBasicMaterial({
       color: 0x8aaa88, transparent: true, opacity: 0.22, depthWrite: false,
     });
-    const rockMaterial = createRockMaterial();
+    const rockMaterial = createSandstoneMaterial({ seed: MAP_SEED, drift: 0.25 });
     const worm = {
       position: new THREE.Vector3(),
       velocity: new THREE.Vector3(),
@@ -1634,14 +1650,14 @@
     });
     // Worm riding. Online the server owns the ride; offline the page runs the same rules.
     const WORM_MOUNT_RANGE = 34;
-    const WORM_MOUNT_BODY_RANGE = 26;
+    const WORM_MOUNT_BODY_RANGE = 32;
     const WORM_RIDE_SECONDS = 50;
     const WORM_RIDE_SPEED = 62;
     // How the worm comes up this time: "rise" (straight up), "lunge" (bursts out at an
     // angle along its path and arcs over) or "gulp" (a wide mouth that barely clears the sand).
     const BREACH_STYLES = ["rise", "rise", "lunge", "lunge", "gulp"];
     const breachStyle = { kind: "rise", dirX: 1, dirZ: 0, lean: 0 };
-    const wormRide = { active: false, left: 0, steerTimer: 0, canMount: false, eLatch: false, jumpLatch: true, cam: 0, riderId: null, note: "", noteTimer: 0 };
+    const wormRide = { active: false, left: 0, steerTimer: 0, canMount: false, mountBuffer: 0, retryIn: 0, leapQueued: false, seated: 0, cam: 0, riderId: null, note: "", noteTimer: 0 };
     const tempRidePoint = new THREE.Vector3();
     const wormNetTarget = { x: 0, z: 0, glide: false };
     const tempWakePoint = new THREE.Vector3();
@@ -1678,7 +1694,8 @@
     let windDustTimer = 0;
 
     dustFX.setViewport(window.innerHeight, CAMERA_BASE_FOV);
-    if (!IS_MOBILE && queryParams.get("post") !== "0") {
+    if (!IS_MOBILE && queryParams.get("post") !== "0"
+        && (renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float"))) {
       try {
         // High-density screens need less multisampling for the same edge quality.
         postFX = createPostFX(renderer, { samples: window.devicePixelRatio > 1.5 ? 2 : 4 });
@@ -1700,14 +1717,14 @@
 	    const trainingDummy = createTrainingDummy();
     const extraTrainingDummies = [];
     const shieldedDummies = [
-      createTrainingDummy({ offsetX: 8.8, offsetZ: -6.2, hasShield: true }),
-      createTrainingDummy({ offsetX: 25, offsetZ: 0, hasShield: true }),
-      createTrainingDummy({ offsetX: 50, offsetZ: 0, hasShield: true }),
-      createTrainingDummy({ offsetX: 80, offsetZ: 0, hasShield: true }),
-      createTrainingDummy({ offsetX: 110, offsetZ: 0, hasShield: true }),
-      createTrainingDummy({ offsetX: 150, offsetZ: 0, hasShield: true }),
-      createTrainingDummy({ offsetX: 200, offsetZ: 0, hasShield: true }),
-      createTrainingDummy({ offsetX: 250, offsetZ: 0, hasShield: true }),
+      createTrainingDummy({ offsetX: -16, offsetZ: 3, hasShield: true }),
+      createTrainingDummy({ offsetX: -25, offsetZ: 0, hasShield: true }),
+      createTrainingDummy({ offsetX: -50, offsetZ: 0, hasShield: true }),
+      createTrainingDummy({ offsetX: -80, offsetZ: 0, hasShield: true }),
+      createTrainingDummy({ offsetX: -110, offsetZ: 0, hasShield: true }),
+      createTrainingDummy({ offsetX: -150, offsetZ: 0, hasShield: true }),
+      createTrainingDummy({ offsetX: -200, offsetZ: 0, hasShield: true }),
+      createTrainingDummy({ offsetX: -250, offsetZ: 0, hasShield: true }),
     ];
 
     function createMesaWeaponSign() {
@@ -1784,6 +1801,7 @@
     updateDayNight(0);
     refreshHud();
     renderer.render(scene, camera);
+    frameTimer.reset();
     animate();
     initMultiplayer();
 
@@ -1844,70 +1862,6 @@
       return Math.atan2(Math.sin(a - b), Math.cos(a - b));
     }
 
-	    function createRockMaterial() {
-	      const diffuseMap = textureLoader.load("assets/textures/rock_01/rock_01_diff_1k.jpg");
-	      const normalMap = textureLoader.load("assets/textures/rock_01/rock_01_nor_gl_1k.jpg");
-	      const roughnessMap = textureLoader.load("assets/textures/rock_01/rock_01_rough_1k.jpg");
-	      diffuseMap.colorSpace = THREE.SRGBColorSpace;
-
-	      for (const texture of [diffuseMap, normalMap, roughnessMap]) {
-	        texture.wrapS = THREE.RepeatWrapping;
-	        texture.wrapT = THREE.RepeatWrapping;
-	        texture.repeat.set(1.2, 1.8);
-	        texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
-	      }
-
-	      return new THREE.MeshStandardMaterial({
-	        color: 0xc8b296,
-          emissive: 0x6d5b46,
-          emissiveIntensity: 0,
-	        map: diffuseMap,
-	        emissiveMap: diffuseMap,
-	        normalMap,
-	        normalScale: new THREE.Vector2(1.05, 1.05),
-	        roughnessMap,
-	        roughness: 1,
-	        metalness: 0.02,
-	        polygonOffset: true,
-	        polygonOffsetFactor: -2,
-	        polygonOffsetUnits: -2,
-	      });
-	    }
-
-	    function createRockGeometry(seed = 1, family = 0) {
-	      const rockRng = mulberry32(((seed >>> 0) ^ ((family + 1) * 0x9e3779b9)) >>> 0);
-	      const radialSegments = family === 2 ? 9 : 7;
-	      const heightSegments = family === 1 ? 2 : 3;
-	      const geometry = new THREE.CylinderGeometry(0.98, 1.46, 1, radialSegments, heightSegments, false);
-	      const positions = geometry.attributes.position;
-	      const phaseA = rockRng() * Math.PI * 2;
-	      const phaseB = rockRng() * Math.PI * 2;
-	      const ridgeA = randomRange(2.2, 4.1, rockRng);
-	      const ridgeB = randomRange(4.4, 6.8, rockRng);
-	      const squatness = family === 1 ? 0.76 : family === 2 ? 1.14 : 0.94;
-	      const bulge = family === 2 ? 1.18 : family === 1 ? 1.28 : 1.1;
-
-	      for (let i = 0; i < positions.count; i += 1) {
-	        const vx = positions.getX(i);
-	        const vy = positions.getY(i);
-	        const vz = positions.getZ(i);
-	        const angle = Math.atan2(vz, vx);
-	        const ringNoise = 1
-	          + (0.1 * Math.sin((angle * ridgeA) + (vy * 4.6) + phaseA))
-	          + (0.08 * Math.cos((angle * ridgeB) - (vy * 3.7) + phaseB));
-	        const capScale = Math.abs(vy) > 0.49 ? 1.08 : 1;
-	        const radialScale = ringNoise * capScale * bulge;
-	        const x = (vx * radialScale) + (0.035 * Math.sin((vy + angle) * 5.2));
-	        const y = (vy * squatness) + (0.045 * Math.sin((vx * 5.8) + (vz * 4.2) + phaseB));
-	        const z = (vz * radialScale) + (0.035 * Math.cos((vy - angle) * 4.8));
-	        positions.setXYZ(i, x, y, z);
-	      }
-
-	      positions.needsUpdate = true;
-	      geometry.computeVertexNormals();
-	      return geometry;
-	    }
-
     function getRockPatchBaseHeight(patch) {
       if (patch.baseHeight === undefined) {
         patch.baseHeight = sampleDuneHeight(patch.x, patch.z);
@@ -1942,15 +1896,8 @@
         const dz = worldZ - patch.z;
         const dist = Math.sqrt((dx * dx) + (dz * dz));
         if (dist > patch.radius) continue;
-        const topY = getRockPatchTopY(patch);
-        if (dist <= patch.plateauRadius) {
-          height = Math.max(height, topY);
-        } else {
-          // Terrain ramp from patch.radius (baseY) up to plateauRadius (topY).
-          // Lets players walk up to the plateau without a sheer cliff snap.
-          const t = 1 - (dist - patch.plateauRadius) / (patch.radius - patch.plateauRadius);
-          height = Math.max(height, getRockPatchBaseHeight(patch) + (topY - getRockPatchBaseHeight(patch)) * t);
-        }
+        height = Math.max(height, GameWorld.patchHeight(patch, dist, getRockPatchTopY(patch),
+          sampleDuneHeight(worldX, worldZ)));
       }
 
       return height;
@@ -2021,434 +1968,25 @@
     }
 
 	    function buildRockInstances() {
-	      ROCK_PLATFORMS.length = 0;
-	      ROCK_COLLIDERS.length = 0;
-
-	      const visualGroup = new THREE.Group();
-	      visualGroup.name = "RockVisualGroup";
-	      const collisionGeometries = [];
-	      const collisionTransform = new THREE.Object3D();
-	      const slabGeometry = new THREE.CylinderGeometry(1, 1.06, 1, 10, 1, false);
-	      const rockGeometry = createRockGeometry((MAP_SEED ^ 0x81f4cb37) >>> 0, 0);
-	      const slabInstances = [];
-	      const rockInstances = [];
-
-	      function addRockInstance(inst, options = {}) {
-	        const shape = options.shape ?? "rock";
-	        const geometry = shape === "slab" ? slabGeometry : rockGeometry;
-	        const targetList = shape === "slab" ? slabInstances : rockInstances;
-	        targetList.push({
-	          geometry,
-	          inst: { ...inst },
-	        });
-
-	        collisionTransform.position.set(inst.x, inst.y, inst.z);
-	        collisionTransform.rotation.set(inst.tiltX ?? 0, inst.rotY ?? 0, inst.tiltZ ?? 0);
-	        collisionTransform.scale.set(inst.sx, inst.sy, inst.sz);
-	        collisionTransform.updateMatrix();
-
-	        const collisionGeometry = geometry.index ? geometry.toNonIndexed() : geometry.clone();
-	        collisionGeometry.deleteAttribute("normal");
-	        if (collisionGeometry.getAttribute("uv")) collisionGeometry.deleteAttribute("uv");
-	        collisionGeometry.applyMatrix4(collisionTransform.matrix);
-	        collisionGeometries.push(collisionGeometry);
-	        registerRockVolume(inst, options);
-	      }
-
-	      function overlapsExistingRock(inst, padding = 1.6) {
-	        const reach = Math.max(inst.sx, inst.sz);
-	        for (const collider of ROCK_COLLIDERS) {
-	          const dx = inst.x - collider.x;
-	          const dz = inst.z - collider.z;
-	          const minDist = Math.max(collider.radiusX, collider.radiusZ) + (reach * 0.54) + padding;
-	          if ((dx * dx) + (dz * dz) < minDist * minDist) return true;
-	        }
-	        return false;
-	      }
-
-	      for (let patchIndex = 0; patchIndex < ROCK_PATCHES.length; patchIndex += 1) {
-	        const patch = ROCK_PATCHES[patchIndex];
-	        const patchRng = mulberry32((patch.seed ^ 0x4f1bbcdc) >>> 0);
-	        const isStartPatch = patchIndex === 0;
-	        const topY = getRockPatchTopY(patch);
-	        const baseY = getRockPatchBaseHeight(patch);
-	        const mesaHeight = Math.max(2.8, (topY - baseY) + (patch.major ? 3.2 : 1.9));
-	        const mesaInst = {
-	          x: patch.x,
-	          y: baseY + (mesaHeight * 0.5),
-	          z: patch.z,
-	          sx: patch.plateauRadius * (patch.major ? 1.04 : 0.98),
-	          sy: mesaHeight,
-	          sz: patch.plateauRadius * randomRange(0.86, 1.04, patchRng),
-	          rotY: patch.approachAngle + randomRange(-0.12, 0.12, patchRng),
-	          tiltX: randomRange(-0.03, 0.03, patchRng),
-	          tiltZ: randomRange(-0.03, 0.03, patchRng),
-	        };
-
-	        addRockInstance(mesaInst, {
-	          shape: "slab",
-	          registerCollider: true,
-	          walkable: true,
-	          radiusXOverride: mesaInst.sx * 0.9,
-	          radiusZOverride: mesaInst.sz * 0.9,
-	          platformRadiusXOverride: patch.plateauRadius * 0.94,
-	          platformRadiusZOverride: patch.plateauRadius * 0.88,
-	          topYOverride: topY + 0.12,
-	          bottomYOverride: baseY - 0.2,
-	        });
-
-	        if (isStartPatch) {
-	          // === SIETCH FORMATION ===
-	          // 1. Cliff-face arc: packed slabs hugging the back and sides of the mesa,
-	          //    creating a solid cliff wall the player sees from afar.
-	          const cliffBackAngle = patch.approachAngle + Math.PI;
-	          const cliffArcSpread = Math.PI * 1.1; // ~200 degrees arc on back half
-	          for (let ci = 0; ci < 5; ci += 1) {
-	            const cAngle = cliffBackAngle - cliffArcSpread * 0.5
-	              + (ci / 4) * cliffArcSpread
-	              + randomRange(-0.14, 0.14, patchRng);
-	            const cRadial = randomRange(patch.plateauRadius * 0.88, patch.plateauRadius * 1.18, patchRng);
-	            const cx = patch.x + Math.cos(cAngle) * cRadial;
-	            const cz = patch.z + Math.sin(cAngle) * cRadial;
-	            const cBase = sampleDuneHeight(cx, cz);
-	            const cTopFrac = randomRange(0.72, 1.05, patchRng);
-	            const cH = Math.max(5, topY * cTopFrac - cBase);
-	            const cliffInst = {
-	              x: cx, y: cBase + cH * 0.5, z: cz,
-	              sx: randomRange(6, 11, patchRng),
-	              sy: cH,
-	              sz: randomRange(5, 9, patchRng),
-	              rotY: cAngle + randomRange(-0.22, 0.22, patchRng),
-	              tiltX: randomRange(-0.05, 0.05, patchRng),
-	              tiltZ: randomRange(-0.05, 0.05, patchRng),
-	            };
-	            addRockInstance(cliffInst, { shape: "slab", registerCollider: true, walkable: false, colliderRadiusScale: 0.86 });
-	          }
-
-	          // 2. Two sentinel gateway pillars flanking the approach — taller than the mesa
-	          for (let ti = 0; ti < 2; ti += 1) {
-	            const side = ti === 0 ? -1 : 1;
-	            const tAngle = patch.approachAngle + side * 1.25;
-	            const tRadial = randomRange(patch.plateauRadius * 1.0, patch.plateauRadius * 1.28, patchRng);
-	            const tx = patch.x + Math.cos(tAngle) * tRadial;
-	            const tz = patch.z + Math.sin(tAngle) * tRadial;
-	            const tBase = sampleDuneHeight(tx, tz);
-	            const tH = (topY - tBase) + randomRange(4, 9, patchRng);
-	            const towerInst = {
-	              x: tx, y: tBase + tH * 0.5, z: tz,
-	              sx: randomRange(3.0, 5.2, patchRng),
-	              sy: tH,
-	              sz: randomRange(2.6, 4.2, patchRng),
-	              rotY: tAngle + randomRange(-0.18, 0.18, patchRng),
-	              tiltX: randomRange(-0.04, 0.04, patchRng),
-	              tiltZ: randomRange(-0.04, 0.04, patchRng),
-	            };
-	            if (overlapsExistingRock(towerInst, 0.85)) continue;
-	            addRockInstance(towerInst, { shape: "rock", registerCollider: true, walkable: false, colliderRadiusScale: 0.80 });
-	          }
-
-	          // 3. Approach debris field — rocks tumbling down from the cliff toward the player
-	          for (let di = 0; di < 12; di += 1) {
-	            const dSpread = patch.approachAngle + randomRange(-1.0, 1.0, patchRng);
-	            const dRadial = randomRange(patch.radius * 0.85, patch.radius * 1.8, patchRng);
-	            const dx = patch.x + Math.cos(dSpread) * dRadial;
-	            const dz = patch.z + Math.sin(dSpread) * dRadial;
-	            const dBase = sampleDuneHeight(dx, dz);
-	            // Taper size with distance — big near base, small far out
-	            const distFrac = Math.max(0, 1.0 - (dRadial - patch.radius * 0.85) / (patch.radius * 0.95));
-	            const dH = randomRange(0.5, 1.8 + 2.2 * distFrac, patchRng);
-	            const dInst = {
-	              x: dx, y: dBase + dH * 0.5, z: dz,
-	              sx: randomRange(0.7, 1.4 + 2.0 * distFrac, patchRng),
-	              sy: dH,
-	              sz: randomRange(0.6, 1.2 + 1.6 * distFrac, patchRng),
-	              rotY: randomRange(0, Math.PI * 2, patchRng),
-	              tiltX: randomRange(-0.28, 0.28, patchRng),
-	              tiltZ: randomRange(-0.28, 0.28, patchRng),
-	            };
-	            if (overlapsExistingRock(dInst, 0.5)) continue;
-	            addRockInstance(dInst, { shape: "rock", registerCollider: true, walkable: false, colliderRadiusScale: 0.78 });
-	          }
-
-	          // 4. Interior plateau rocks — cover and visual interest on top
-	          for (let ii = 0; ii < 8; ii += 1) {
-	            const iAngle = randomRange(0, Math.PI * 2, patchRng);
-	            const iRadial = randomRange(2, patch.plateauRadius * 0.80, patchRng);
-	            const ix = patch.x + Math.cos(iAngle) * iRadial;
-	            const iz = patch.z + Math.sin(iAngle) * iRadial;
-	            const iH = randomRange(1.2, 4.2, patchRng);
-	            const iInst = {
-	              x: ix, y: topY + iH * 0.44, z: iz,
-	              sx: randomRange(1.0, 4.0, patchRng),
-	              sy: iH,
-	              sz: randomRange(0.9, 3.2, patchRng),
-	              rotY: randomRange(0, Math.PI * 2, patchRng),
-	              tiltX: randomRange(-0.10, 0.10, patchRng),
-	              tiltZ: randomRange(-0.10, 0.10, patchRng),
-	            };
-	            if (overlapsExistingRock(iInst, 0.7)) continue;
-	            addRockInstance(iInst, { shape: "rock", registerCollider: true, walkable: false, colliderRadiusScale: 0.82 });
-	          }
-	        }
-
-
-	        const wallCount = patch.major ? (isStartPatch ? 7 : 6) : 3;
-	        for (let i = 0; i < wallCount; i += 1) {
-	          const angle = patch.approachAngle + ((i / wallCount) * Math.PI * 2) + randomRange(-0.35, 0.35, patchRng);
-	          if (isStartPatch) {
-	            const escapeDelta = Math.abs(shortestAngleDelta(angle, patch.approachAngle));
-	            const oppositeDelta = Math.abs(shortestAngleDelta(angle, patch.approachAngle + Math.PI));
-	            if (escapeDelta < 0.62 || oppositeDelta < 0.62) continue;
-	          }
-	          const radial = isStartPatch
-	            ? randomRange(patch.plateauRadius * 0.92, patch.plateauRadius * 1.22, patchRng)
-	            : randomRange(patch.plateauRadius * 1.08, patch.radius * 0.92, patchRng);
-	          const x = patch.x + (Math.cos(angle) * radial);
-	          const z = patch.z + (Math.sin(angle) * radial);
-	          if (isStartPatch && isInStartZone(x, z)) continue;
-
-	          const duneY = sampleDuneHeight(x, z);
-	          const topTarget = topY - randomRange(0.8, 2.8, patchRng);
-	          const height = isStartPatch
-	            ? Math.max(3.5, (topTarget - duneY) + randomRange(2.0, 5.0, patchRng))
-	            : Math.max(3, (topTarget - duneY) + randomRange(2.2, 4.8, patchRng));
-	          const inst = {
-	            x,
-	            y: duneY + (height * 0.5),
-	            z,
-	            sx: randomRange(isStartPatch ? 3.1 : 3.1, isStartPatch ? 5.5 : patch.major ? 5.9 : 4.4, patchRng),
-	            sy: height,
-	            sz: randomRange(isStartPatch ? 2.8 : 2.8, isStartPatch ? 4.8 : patch.major ? 5.2 : 4, patchRng),
-	            rotY: angle + randomRange(-0.25, 0.25, patchRng),
-	            tiltX: randomRange(-0.11, 0.11, patchRng),
-	            tiltZ: randomRange(-0.11, 0.11, patchRng),
-	          };
-	          if (overlapsExistingRock(inst, 1.1)) continue;
-	          addRockInstance(inst, {
-	            shape: "rock",
-	            registerCollider: true,
-	            walkable: false,
-	            colliderRadiusScale: 0.86,
-	          });
-	        }
-
-
-	        // Scattered small rocks at the base for visual grounding
-	        const baseRockCount = isStartPatch ? 14 : (patch.major ? 6 : 4);
-	        for (let bi = 0; bi < baseRockCount; bi += 1) {
-	          const bAngle = randomRange(0, Math.PI * 2, patchRng);
-	          const bDist = randomRange(patch.plateauRadius * 1.1, patch.radius * 1.25, patchRng);
-	          const bx = patch.x + (Math.cos(bAngle) * bDist);
-	          const bz = patch.z + (Math.sin(bAngle) * bDist);
-	          const bDuneY = sampleDuneHeight(bx, bz);
-	          const bH = randomRange(0.5, isStartPatch ? 2.2 : 1.6, patchRng);
-	          const bInst = {
-	            x: bx,
-	            y: bDuneY + (bH * 0.5),
-	            z: bz,
-	            sx: randomRange(0.8, isStartPatch ? 2.8 : 2.0, patchRng),
-	            sy: bH,
-	            sz: randomRange(0.7, isStartPatch ? 2.4 : 1.8, patchRng),
-	            rotY: randomRange(0, Math.PI * 2, patchRng),
-	            tiltX: randomRange(-0.22, 0.22, patchRng),
-	            tiltZ: randomRange(-0.22, 0.22, patchRng),
-	          };
-	          if (overlapsExistingRock(bInst, 0.6)) continue;
-	          addRockInstance(bInst, {
-	            shape: "rock",
-	            registerCollider: true,
-	            walkable: false,
-	            colliderRadiusScale: 0.78,
-	          });
-	        }
-
-	        const topPieces = patch.major ? 4 : 2;
-	        for (let i = 0; i < topPieces; i += 1) {
-	          const angle = randomRange(0, Math.PI * 2, patchRng);
-	          const radial = randomRange(0, patch.plateauRadius * 0.52, patchRng);
-	          const x = patch.x + (Math.cos(angle) * radial);
-	          const z = patch.z + (Math.sin(angle) * radial);
-	          const height = randomRange(1, patch.major ? 2.1 : 1.5, patchRng);
-	          const inst = {
-	            x,
-	            y: topY + (height * 0.44),
-	            z,
-	            sx: randomRange(patch.plateauRadius * 0.22, patch.plateauRadius * 0.42, patchRng),
-	            sy: height,
-	            sz: randomRange(patch.plateauRadius * 0.18, patch.plateauRadius * 0.34, patchRng),
-	            rotY: randomRange(0, Math.PI * 2, patchRng),
-	            tiltX: randomRange(-0.06, 0.06, patchRng),
-	            tiltZ: randomRange(-0.06, 0.06, patchRng),
-	          };
-	          addRockInstance(inst, {
-	            shape: "slab",
-	            registerCollider: true,
-	            walkable: true,
-	            platformRadiusScale: 0.84,
-	            colliderRadiusScale: 0.92,
-	          });
-	        }
-	      }
-
-	      const slopeRockRng = mulberry32((MAP_SEED ^ 0x7f4a7c15) >>> 0);
-	      const scatterHalfWorld = (CONFIG.worldSize * 0.5) - 30;
-	      const slopeThreshold = CONFIG.slopeSpeedAngleMax * 0.93;
-	      const slopeSpawnAttempts = 480;
-	      let slopeRockCount = 0;
-
-	      for (let attempt = 0; attempt < slopeSpawnAttempts; attempt += 1) {
-	        const x = randomRange(-scatterHalfWorld, scatterHalfWorld, slopeRockRng);
-	        const z = randomRange(-scatterHalfWorld, scatterHalfWorld, slopeRockRng);
-	        if (isInStartZone(x, z)) continue;
-	        if (sampleRockPatchHeight(x, z) > -Infinity) continue;
-
-	        const slopeAngle = sampleSlopeAngle(x, z);
-	        if (slopeAngle < slopeThreshold) continue;
-	        const steepness = THREE.MathUtils.clamp(
-	          (slopeAngle - slopeThreshold) / Math.max(0.001, 90 - slopeThreshold),
-	          0,
-	          1
-	        );
-	        const baseScale = THREE.MathUtils.lerp(1.9, 4.4, steepness);
-	        const inst = {
-	          x,
-	          y: sampleGroundHeight(x, z) + (baseScale * randomRange(0.5, 0.72, slopeRockRng)),
-	          z,
-	          sx: baseScale * randomRange(0.7, 1.14, slopeRockRng),
-	          sy: baseScale * randomRange(0.55, 0.95, slopeRockRng),
-	          sz: baseScale * randomRange(0.72, 1.1, slopeRockRng),
-	          rotY: randomRange(0, Math.PI * 2, slopeRockRng),
-	          tiltX: randomRange(-0.16, 0.16, slopeRockRng),
-	          tiltZ: randomRange(-0.16, 0.16, slopeRockRng),
-	        };
-	        if (overlapsExistingRock(inst, 1.4)) continue;
-
-	        addRockInstance(inst, {
-	          shape: "rock",
-	          registerCollider: true,
-	          walkable: false,
-	          colliderRadiusScale: 0.84,
-	        });
-	        slopeRockCount += 1;
-	        if (slopeRockCount >= 22) break;
-	      }
-
-	      // ── Arrakeen Ridge Pass ──────────────────────────────────────────────
-	      // Scattered tectonic fin-rocks in the open sand. Elongated, tilted,
-	      // partially buried. Not safe zones — just cover and visual texture.
-	      const ridgeRng = mulberry32((MAP_SEED ^ 0xd3a1b2c4) >>> 0);
-	      const ridgeHalfWorld = (CONFIG.worldSize * 0.5) - 40;
-	      const ridgeClusterCount = 110;
-
-	      for (let ci = 0; ci < ridgeClusterCount; ci += 1) {
-	        const hubX = randomRange(-ridgeHalfWorld, ridgeHalfWorld, ridgeRng);
-	        const hubZ = randomRange(-ridgeHalfWorld, ridgeHalfWorld, ridgeRng);
-
-	        // Skip if near start area or inside an existing rock patch
-	        if (isInStartZone(hubX, hubZ)) continue;
-	        let nearPatch = false;
-	        for (const p of ROCK_PATCHES) {
-	          const pdx = hubX - p.x, pdz = hubZ - p.z;
-	          if ((pdx * pdx) + (pdz * pdz) < (p.radius + 18) * (p.radius + 18)) { nearPatch = true; break; }
-	        }
-	        if (nearPatch) continue;
-
-	        // Shared ridge strike direction for this cluster
-	        const strikeAngle = randomRange(0, Math.PI, ridgeRng);
-	        const rockCount = 3 + Math.floor(ridgeRng() * 3); // 3-5 per cluster
-
-	        for (let ri = 0; ri < rockCount; ri += 1) {
-	          // Spread along the strike axis so the cluster looks like a continuous ridge
-	          const along = randomRange(-14, 14, ridgeRng);
-	          const across = randomRange(-4, 4, ridgeRng);
-	          const rx = hubX + Math.cos(strikeAngle) * along - Math.sin(strikeAngle) * across;
-	          const rz = hubZ + Math.sin(strikeAngle) * along + Math.cos(strikeAngle) * across;
-
-	          if (isInStartZone(rx, rz)) continue;
-
-	          const duneY = sampleDuneHeight(rx, rz);
-	          const sY = randomRange(1.6, 3.8, ridgeRng);
-	          const inst = {
-	            x: rx,
-	            y: duneY - sY * 0.18,   // center slightly below surface — 30% pokes up
-	            z: rz,
-	            sx: randomRange(2.8, 6.0, ridgeRng),
-	            sy: sY,
-	            sz: randomRange(7, 16, ridgeRng),  // long axis aligned to strike
-	            rotY: strikeAngle + randomRange(-0.22, 0.22, ridgeRng),
-	            tiltX: randomRange(-0.32, 0.32, ridgeRng),
-	            tiltZ: randomRange(-0.28, 0.28, ridgeRng),
-	          };
-	          if (overlapsExistingRock(inst, 0.55)) continue;
-	          addRockInstance(inst, {
-	            shape: "rock",
-	            registerCollider: true,
-	            walkable: false,
-	            colliderRadiusScale: 0.80,
-	          });
-	        }
-	      }
-	      // ── End Arrakeen Ridge Pass ──────────────────────────────────────────
-
-	      const instancedMeshes = [];
-	      function buildInstancedMesh(bucket, defaultGeometry) {
-	        if (bucket.length === 0) return null;
-	        const mesh = new THREE.InstancedMesh(defaultGeometry, rockMaterial, bucket.length);
-	        mesh.castShadow = CONFIG.shadowEnabled;
-	        mesh.receiveShadow = CONFIG.shadowEnabled;
-	        const obj = new THREE.Object3D();
-	        for (let i = 0; i < bucket.length; i += 1) {
-	          const { inst } = bucket[i];
-	          obj.position.set(inst.x, inst.y, inst.z);
-	          obj.rotation.set(inst.tiltX ?? 0, inst.rotY ?? 0, inst.tiltZ ?? 0);
-	          obj.scale.set(inst.sx, inst.sy, inst.sz);
-	          obj.updateMatrix();
-	          mesh.setMatrixAt(i, obj.matrix);
-	        }
-	        mesh.instanceMatrix.needsUpdate = true;
-	        mesh.frustumCulled = false;
-	        instancedMeshes.push(mesh);
-	        visualGroup.add(mesh);
-	        return mesh;
-	      }
-
-	      buildInstancedMesh(slabInstances, slabGeometry);
-	      buildInstancedMesh(rockInstances, rockGeometry);
-
-	      // Monuments: the far landmark patches carry a towering sandstone formation (spires or an
-	      // arch) built from the patch seed, so every client gets the same shape and collision.
-	      let monumentIndex = 0;
-	      for (let patchIndex = 2; patchIndex < ROCK_PATCHES.length; patchIndex += 1) {
-	        const patch = ROCK_PATCHES[patchIndex];
-	        if (!patch.major || patch.radius < 26) continue;
-	        const archetype = monumentIndex % 2 === 0 ? "spires" : "arch";
-	        monumentIndex += 1;
-	        const formation = buildRockPatch(patch, {
-	          groundHeight: sampleGroundHeight,
-	          archetype,
-	          heightScale: archetype === "arch" ? 1.5 : 1.25,
-	          material: createFormationMaterial({ seed: patch.seed }),
-	        });
-	        formation.mesh.matrixAutoUpdate = false;
-	        formation.mesh.updateMatrix();
-	        visualGroup.add(formation.mesh);
-	        collisionGeometries.push(formation.collisionGeometry);
-	      }
-	      for (const mesh of instancedMeshes) {
-	        mesh.matrixAutoUpdate = false;
-	      }
-
-	      const fallbackGeometry = new THREE.BoxGeometry(0.1, 0.1, 0.1);
-	      const mergedCollisionGeometry = collisionGeometries.length > 1
-	        ? (mergeGeometries(collisionGeometries, false) ?? collisionGeometries[0])
-	        : (collisionGeometries[0] ?? fallbackGeometry);
-	      const collisionMesh = new THREE.Mesh(
-	        mergedCollisionGeometry,
-	        new THREE.MeshBasicMaterial({ visible: false })
-	      );
-	      collisionMesh.name = "RockCollisionMesh";
-
-	      return { visualGroup, collisionMesh };
+	      return buildRockField({
+	        CONFIG,
+	        MAP_SEED,
+	        ROCK_PATCHES,
+	        ROCK_PLATFORMS,
+	        ROCK_COLLIDERS,
+	        rockMaterial,
+	        getRockPatchBaseHeight,
+	        getRockPatchTopY,
+	        isInStartZone,
+	        mulberry32,
+	        randomRange,
+	        registerRockVolume,
+	        sampleDuneHeight,
+	        sampleGroundHeight,
+	        sampleRockPatchHeight,
+	        sampleSlopeAngle,
+	        shortestAngleDelta,
+	      });
 	    }
 
     function generateCollisionBVH(mesh) {
@@ -2882,6 +2420,11 @@
       );
     }
 
+    function wormProximity(target = state.wormTarget) {
+      const d = Math.hypot(player.position.x - target.x, player.position.z - target.z);
+      return 1 - smoothstep((d - CONFIG.wormWarningRadius) / 160);
+    }
+
     function getWormThreatFactor(radius = CONFIG.wormWarningRadius) {
       if (state.surfaceType !== "sand") return 0;
       const dx = player.position.x - state.wormTarget.x;
@@ -3105,6 +2648,7 @@
 	    }
 
 	    function tryPrimaryAttack() {
+	      if (climbing.state.mode === "hands") return false; // both hands are on the rock
 	      if (state.equippedWeapon === "lasgun") {
 	        return tryLasgunAttack();
 	      }
@@ -5670,6 +5214,7 @@
 	        emitNoiseImpulse(0.12);
 	      }
 
+      state.canHarvest = canHarvest;
       state.interactHint = getSpicePrompt(canHarvest, nearDepot);
     }
 
@@ -5888,695 +5433,6 @@
       player.userData.collisionNormal.copy(tempCollisionAccumulatedNormal).normalize();
       return player.userData.collisionNormal;
     }
-
-	    function createPlayer() {
-	      const root = new THREE.Group();
-	      root.position.copy(CONFIG.playerStart);
-	      root.userData.velocity = new THREE.Vector3();
-	      root.userData.grounded = false;
-	      root.userData.jumpBuffer = 0;
-	      root.userData.coyoteTimer = 0;
-	      root.userData.crouchAmount = 0;
-	      root.userData.collisionNormal = new THREE.Vector3();
-
-	      const applyShadow = (mesh) => {
-	        mesh.castShadow = CONFIG.shadowEnabled;
-	        mesh.receiveShadow = CONFIG.shadowEnabled;
-	        return mesh;
-	      };
-	      const makeMesh = (geometry, material) => applyShadow(new THREE.Mesh(geometry, material));
-
-	      const underSuitMaterial = new THREE.MeshStandardMaterial({ color: 0x4d4034, roughness: 0.9 });
-	      const clothMaterial = new THREE.MeshStandardMaterial({ color: 0x8a7458, roughness: 0.95, side: THREE.DoubleSide });
-	      const armorMaterial = new THREE.MeshStandardMaterial({
-	        color: 0x998468,
-	        roughness: 0.72,
-	        metalness: 0.1,
-	        flatShading: true,
-	      });
-	      const trimMaterial = new THREE.MeshStandardMaterial({
-	        color: 0x5e4a36,
-	        roughness: 0.58,
-	        metalness: 0.2,
-	        flatShading: true,
-	      });
-	      const skinMaterial = new THREE.MeshLambertMaterial({ color: 0xe4b08f, flatShading: true });
-		      const visorMaterial = new THREE.MeshStandardMaterial({
-		        color: 0x9dd7e8,
-		        emissive: 0x2a4f5d,
-		        emissiveIntensity: 0.2,
-		        roughness: 0.18,
-		        metalness: 0.18,
-		        flatShading: true,
-		      });
-		      const eyeMaterial = new THREE.MeshStandardMaterial({
-		        color: 0x9ad6ff,
-		        emissive: 0x57b3ff,
-		        emissiveIntensity: 1.05,
-		        roughness: 0.08,
-		        metalness: 0.34,
-		        flatShading: true,
-		      });
-
-	      // Torso: broad at the shoulders, narrow at the waist, flattened front to back.
-	      const torso = makeMesh(new THREE.CylinderGeometry(0.8, 0.5, 1.7, 14, 3), underSuitMaterial);
-	      torso.position.y = 2.42;
-	      torso.scale.set(1, 1, 0.62);
-	      root.add(torso);
-
-	      const hips = makeMesh(new THREE.CylinderGeometry(0.5, 0.56, 0.62, 12), underSuitMaterial);
-	      hips.position.y = 1.36;
-	      hips.scale.set(1, 1, 0.72);
-	      root.add(hips);
-
-	      for (const side of [-1, 1]) {
-	        const shoulder = makeMesh(new THREE.SphereGeometry(0.34, 12, 10), armorMaterial);
-	        shoulder.position.set(side * 0.82, 3.2, 0.06);
-	        shoulder.scale.set(1.1, 0.8, 1);
-	        root.add(shoulder);
-	      }
-
-	      const chestPlate = makeMesh(
-	        new THREE.CylinderGeometry(0.74, 0.56, 1.12, 10, 1, false, -Math.PI * 0.42, Math.PI * 0.84),
-	        armorMaterial
-	      );
-	      chestPlate.position.set(0, 2.62, 0.06);
-	      chestPlate.scale.set(1, 1, 0.74);
-	      root.add(chestPlate);
-
-	      // Cloak: hangs from the shoulders down the back and flares toward the knees.
-	      const cloak = makeMesh(
-	        new THREE.CylinderGeometry(0.72, 1.22, 2.9, 14, 5, true, Math.PI * 0.58, Math.PI * 0.84),
-	        clothMaterial
-	      );
-	      cloak.position.set(0, 1.92, 0.1);
-	      cloak.rotation.x = -0.09;
-	      root.add(cloak);
-
-	      // Cowl over the shoulders.
-	      const cowl = makeMesh(new THREE.CylinderGeometry(0.42, 0.96, 0.62, 14, 1, true), clothMaterial);
-	      cowl.position.y = 3.34;
-	      cowl.scale.set(1, 1, 0.78);
-	      root.add(cowl);
-
-	      const chestHarness = makeMesh(
-	        new THREE.TorusGeometry(0.72, 0.08, 6, 18),
-	        trimMaterial
-	      );
-	      chestHarness.position.set(0, 2.56, 0.02);
-	      chestHarness.scale.set(1, 0.56, 0.84);
-	      chestHarness.rotation.x = Math.PI / 2;
-	      root.add(chestHarness);
-
-	      const utilityBelt = makeMesh(
-	        new THREE.TorusGeometry(0.66, 0.11, 6, 16),
-	        trimMaterial
-	      );
-	      utilityBelt.position.y = 1.38;
-	      utilityBelt.rotation.x = Math.PI / 2;
-	      utilityBelt.scale.set(1.05, 0.82, 0.92);
-	      root.add(utilityBelt);
-
-	      const pack = makeMesh(
-	        new THREE.BoxGeometry(0.66, 1.02, 0.34),
-	        armorMaterial
-	      );
-	      pack.position.set(0, 2.3, -0.42);
-	      root.add(pack);
-
-	      const packCap = makeMesh(
-	        new THREE.CylinderGeometry(0.23, 0.27, 0.56, 8),
-	        trimMaterial
-	      );
-	      packCap.position.set(0, 2.62, -0.5);
-	      packCap.rotation.x = Math.PI / 2;
-	      root.add(packCap);
-
-	      // Spice cargo indicator - only visible when carrying melange
-	      const spiceCargoMat = new THREE.MeshStandardMaterial({
-	        color: 0xffb12d,
-	        emissive: 0xffb12d,
-	        emissiveIntensity: 0,
-	        roughness: 0.22,
-	        metalness: 0.12,
-	        flatShading: true,
-	      });
-	      const spiceCargo = new THREE.Group();
-	      const cargoCellGeo = new THREE.BoxGeometry(0.2, 0.5, 0.13);
-	      for (const x of [-0.27, 0.27]) {
-	        const cell = makeMesh(cargoCellGeo, spiceCargoMat);
-	        cell.position.x = x;
-	        spiceCargo.add(cell);
-	      }
-	      const cargoTop = makeMesh(new THREE.BoxGeometry(0.6, 0.16, 0.13), spiceCargoMat);
-	      cargoTop.position.y = 0.32;
-	      spiceCargo.add(cargoTop);
-	      spiceCargo.position.set(0, 2.68, -0.86);
-	      spiceCargo.visible = false;
-	      root.add(spiceCargo);
-
-	      const spiceGlowMat = new THREE.MeshBasicMaterial({
-	        color: 0xffb12d,
-	        transparent: true,
-	        opacity: 0,
-	        depthWrite: false,
-	        side: THREE.DoubleSide,
-	        blending: THREE.AdditiveBlending,
-	      });
-	      const spiceGlow = new THREE.Mesh(new THREE.SphereGeometry(0.52, 8, 6), spiceGlowMat);
-	      spiceGlow.position.set(0, 2.72, -0.88);
-	      spiceGlow.scale.set(1.08, 0.9, 0.42);
-	      spiceGlow.visible = false;
-	      root.add(spiceGlow);
-
-	      root.userData.spiceCargoMesh = spiceCargo;
-	      root.userData.spiceCargoMat = spiceCargoMat;
-	      root.userData.spiceGlowMesh = spiceGlow;
-	      root.userData.spiceGlowMat = spiceGlowMat;
-
-	      const neckSeal = makeMesh(
-	        new THREE.CylinderGeometry(0.44, 0.5, 0.28, 10),
-	        clothMaterial
-	      );
-	      neckSeal.position.y = 3.5;
-	      root.add(neckSeal);
-
-	      const head = makeMesh(
-	        new THREE.SphereGeometry(0.46, 16, 14),
-	        skinMaterial
-	      );
-	      head.position.y = 4.02;
-	      root.add(head);
-
-	      const hood = makeMesh(
-	        new THREE.SphereGeometry(0.58, 16, 14),
-	        clothMaterial
-	      );
-	      hood.position.set(0, 4.1, -0.05);
-	      hood.scale.set(1.0, 1.1, 1.08);
-	      root.add(hood);
-
-	      const visor = makeMesh(
-	        new THREE.CylinderGeometry(0.28, 0.31, 0.16, 10),
-	        visorMaterial
-	      );
-	      visor.position.set(0, 4.04, 0.44);
-	      visor.rotation.x = Math.PI / 2;
-	      root.add(visor);
-
-	      const respirator = makeMesh(
-	        new THREE.BoxGeometry(0.46, 0.24, 0.2),
-	        trimMaterial
-	      );
-	      respirator.position.set(0, 3.8, 0.46);
-	      root.add(respirator);
-
-			      const leftLens = makeMesh(
-			        new THREE.SphereGeometry(0.1, 10, 10),
-			        eyeMaterial
-			      );
-			      leftLens.position.set(-0.17, 4.04, 0.54);
-			      root.add(leftLens);
-
-			      const rightLens = makeMesh(
-			        new THREE.SphereGeometry(0.1, 10, 10),
-			        eyeMaterial
-			      );
-			      rightLens.position.set(0.17, 4.04, 0.54);
-			      root.add(rightLens);
-		      root.userData.eyeMaterial = eyeMaterial;
-
-	      const headAnchor = new THREE.Object3D();
-	      headAnchor.position.y = 4.16;
-	      root.add(headAnchor);
-	      root.userData.headAnchor = headAnchor;
-
-	      root.userData.legs = [];
-	      const addLeg = (side) => {
-	        const legGroup = new THREE.Group();
-	        root.userData.legs.push(legGroup);
-	        legGroup.position.set(side * 0.34, 1.18, 0.02);
-	        root.add(legGroup);
-
-	        const thigh = makeMesh(
-	          new THREE.CapsuleGeometry(0.25, 0.76, 4, 8),
-	          clothMaterial
-	        );
-	        thigh.position.y = -0.12;
-	        legGroup.add(thigh);
-
-	        const shin = makeMesh(
-	          new THREE.CapsuleGeometry(0.2, 0.74, 4, 8),
-	          underSuitMaterial
-	        );
-	        shin.position.y = -1.04;
-	        legGroup.add(shin);
-
-	        const boot = makeMesh(
-	          new THREE.BoxGeometry(0.34, 0.24, 0.54),
-	          trimMaterial
-	        );
-	        boot.position.set(0, -1.62, 0.08);
-	        legGroup.add(boot);
-	      };
-	      addLeg(-1);
-	      addLeg(1);
-
-	      const leftArmPivot = new THREE.Group();
-	      leftArmPivot.position.set(0.88, 3.32, 0.26);
-	      leftArmPivot.rotation.set(0.04, -0.1, -0.28);
-	      root.add(leftArmPivot);
-
-	      const leftArm = makeMesh(
-	        new THREE.CapsuleGeometry(0.17, 1.86, 4, 8),
-	        clothMaterial
-	      );
-	      leftArm.position.set(0, -1.10, 0);
-	      leftArmPivot.add(leftArm);
-
-	      const rightArmPivot = new THREE.Group();
-	      rightArmPivot.position.set(-0.9, 3.36, 0.32);
-	      rightArmPivot.rotation.set(0.24, 0.12, 0.58);
-	      root.add(rightArmPivot);
-
-	      // Right arm reaches from shoulder pivot toward the weapon hand position.
-	      // Using the knife position as the canonical hand point — the maula and
-	      // lasgun sit slightly closer in but share the same general direction.
-	      const rightHandTarget = new THREE.Vector3(-0.9, -1.08, 0.46);
-	      const rightArmRadius = 0.18;
-	      const rightArmLen = rightHandTarget.length();
-	      const rightArm = makeMesh(
-	        new THREE.CapsuleGeometry(rightArmRadius, Math.max(0.05, rightArmLen - 2 * rightArmRadius), 4, 8),
-	        clothMaterial
-	      );
-	      const rightArmDir = rightHandTarget.clone().normalize();
-	      rightArm.position.copy(rightArmDir).multiplyScalar(rightArmLen / 2);
-	      rightArm.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), rightArmDir);
-	      rightArmPivot.add(rightArm);
-
-	      const knifeRoot = createCrysknife();
-	      knifeRoot.position.set(-0.9, -1.08, 0.46);
-	      knifeRoot.rotation.set(-0.04, -0.1, 0.12);
-	      rightArmPivot.add(knifeRoot);
-
-	      const maulaRoot = createMaulaPistol();
-	      maulaRoot.position.set(-0.72, -1.0, 0.34);
-	      maulaRoot.rotation.set(0.26, -0.02, 0.22);
-	      maulaRoot.visible = false;
-	      rightArmPivot.add(maulaRoot);
-
-	      const lasgunRoot = createLasgun();
-	      lasgunRoot.position.set(-0.58, -0.6, 0.18);
-	      lasgunRoot.rotation.set(1.38, -0.04, 0.14);
-	      lasgunRoot.visible = false;
-	      rightArmPivot.add(lasgunRoot);
-
-	      const shieldVisual = createShieldVisual();
-	      root.add(shieldVisual.group);
-
-	      root.userData.rightArmPivot = rightArmPivot;
-	      root.userData.leftArmPivot = leftArmPivot;
-	      root.userData.stride = 0;
-	      root.userData.knifeRoot = knifeRoot;
-	      root.userData.maulaRoot = maulaRoot;
-	      root.userData.maulaMuzzle = maulaRoot.userData.muzzle;
-      root.userData.maulaMuzzleLight = maulaRoot.userData.muzzleLight;
-	      root.userData.lasgunRoot = lasgunRoot;
-	      root.userData.lasgunMuzzle = lasgunRoot.userData.muzzle;
-	      root.userData.shieldVisual = shieldVisual;
-
-	      // Align visual baseline so boots define y=0 for grounded stance.
-	      const visualGroundLift = 0.56;
-	      for (const child of root.children) {
-	        child.position.y += visualGroundLift;
-	      }
-
-	      scene.add(root);
-	      return root;
-	    }
-
-    function createCrysknife() {
-      const group = new THREE.Group();
-      const setShadow = (mesh) => {
-        mesh.castShadow = CONFIG.shadowEnabled;
-        mesh.receiveShadow = CONFIG.shadowEnabled;
-        return mesh;
-      };
-
-      const bladeMaterial = new THREE.MeshStandardMaterial({
-        color: 0xf3ead4,
-        emissive: 0x6b572f,
-        emissiveIntensity: 0.15,
-        roughness: 0.3,
-        metalness: 0.06,
-        flatShading: true,
-      });
-      const ridgeMaterial = new THREE.MeshStandardMaterial({
-        color: 0xe4d7ba,
-        emissive: 0x5a4521,
-        emissiveIntensity: 0.14,
-        roughness: 0.24,
-        metalness: 0.1,
-        flatShading: true,
-      });
-      const gripMaterial = new THREE.MeshLambertMaterial({ color: 0x3d281b, flatShading: true });
-      const trimMaterial = new THREE.MeshLambertMaterial({ color: 0x8e7655, flatShading: true });
-
-      // Built along +Y with the grip centred on the origin, so the hand closes
-      // around the handle and the blade continues straight out of the fist.
-      const knife = new THREE.Group();
-      const bladeShape = new THREE.Shape();
-      bladeShape.moveTo(-0.12, 0);
-      bladeShape.bezierCurveTo(-0.17, 0.62, -0.1, 1.26, 0.2, 1.78); // spine sweeps to the tip
-      bladeShape.bezierCurveTo(0.17, 1.2, 0.17, 0.5, 0.12, 0);      // cutting edge
-      bladeShape.lineTo(-0.12, 0);
-      const bladeGeometry = new THREE.ExtrudeGeometry(bladeShape, {
-        depth: 0.035, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.02, bevelSegments: 1,
-      });
-      bladeGeometry.translate(0, 0, -0.0175);
-      bladeGeometry.scale(0.85, 0.46, 1);
-      const blade = setShadow(new THREE.Mesh(bladeGeometry, bladeMaterial));
-      blade.position.y = 0.36;
-      knife.add(blade);
-
-      const ridgeGeometry = new THREE.ExtrudeGeometry(bladeShape, { depth: 0.075, bevelEnabled: false });
-      ridgeGeometry.translate(0, 0, -0.0375);
-      ridgeGeometry.scale(0.34, 0.37, 1);
-      const ridge = setShadow(new THREE.Mesh(ridgeGeometry, ridgeMaterial));
-      ridge.position.set(-0.035, 0.38, 0);
-      knife.add(ridge);
-
-      const handle = setShadow(new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.42, 4, 8), gripMaterial));
-      knife.add(handle);
-      for (let i = 0; i < 3; i += 1) {
-        const wrap = setShadow(new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.012, 6, 12), trimMaterial));
-        wrap.rotation.x = Math.PI / 2;
-        wrap.position.y = -0.14 + (i * 0.13);
-        knife.add(wrap);
-      }
-      const guard = setShadow(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.12), trimMaterial));
-      guard.position.y = 0.32;
-      knife.add(guard);
-      const pommel = setShadow(new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), trimMaterial));
-      pommel.position.y = -0.31;
-      knife.add(pommel);
-      // A fist around the grip, so the knife reads as held rather than floating.
-      const fist = setShadow(new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), gripMaterial));
-      fist.scale.set(1, 0.85, 1.1);
-      knife.add(fist);
-
-      // Blade flat faces sideways and the point leads forward and a little up.
-      // The pose is set in the figure's frame, then the arm's resting rotation is undone.
-      const euler = new THREE.Euler();
-      knife.quaternion
-        .setFromEuler(euler.set(0.24, 0.12, 0.58)).invert()
-        .multiply(new THREE.Quaternion().setFromEuler(euler.set(0, -0.4, 0)))
-        .multiply(new THREE.Quaternion().setFromEuler(euler.set(1.1, Math.PI / 2, 0)));
-      group.add(knife);
-
-	      return group;
-	    }
-
-	    function createMaulaPistol() {
-	      const group = new THREE.Group();
-	      const setShadow = (mesh) => {
-	        mesh.castShadow = CONFIG.shadowEnabled;
-	        mesh.receiveShadow = CONFIG.shadowEnabled;
-	        return mesh;
-	      };
-
-	      const gripMaterial = new THREE.MeshLambertMaterial({ color: 0x4a3728, flatShading: true });
-	      const metalMaterial = new THREE.MeshStandardMaterial({
-	        color: 0x8f836f,
-	        roughness: 0.68,
-	        metalness: 0.2,
-	        flatShading: true,
-	      });
-	      const brassMaterial = new THREE.MeshStandardMaterial({
-	        color: 0xa99466,
-	        roughness: 0.58,
-	        metalness: 0.24,
-	        flatShading: true,
-	      });
-	      const dartMaterial = new THREE.MeshStandardMaterial({
-	        color: 0xc8d4cc,
-	        emissive: 0x25342c,
-	        emissiveIntensity: 0.12,
-	        roughness: 0.34,
-	        metalness: 0.14,
-	        flatShading: true,
-	      });
-
-	      const grip = setShadow(
-	        new THREE.Mesh(
-	          new THREE.CapsuleGeometry(0.14, 0.66, 4, 8),
-	          gripMaterial
-	        )
-	      );
-	      grip.position.set(-0.12, 0.3, 0);
-	      grip.rotation.z = -0.24;
-	      group.add(grip);
-
-	      const gripPlate = setShadow(
-	        new THREE.Mesh(
-	          new THREE.BoxGeometry(0.16, 0.78, 0.22),
-	          brassMaterial
-	        )
-	      );
-	      gripPlate.position.set(-0.17, 0.3, 0);
-	      gripPlate.rotation.z = -0.24;
-	      group.add(gripPlate);
-
-	      const frame = setShadow(
-	        new THREE.Mesh(
-	          new THREE.BoxGeometry(0.38, 1.16, 0.34),
-	          metalMaterial
-	        )
-	      );
-	      frame.position.set(0.02, 0.96, 0);
-	      group.add(frame);
-
-	      const slide = setShadow(
-	        new THREE.Mesh(
-	          new THREE.BoxGeometry(0.3, 0.76, 0.24),
-	          brassMaterial
-	        )
-	      );
-	      slide.position.set(0.03, 1.5, 0);
-	      group.add(slide);
-
-	      const barrel = setShadow(
-	        new THREE.Mesh(
-	          new THREE.CylinderGeometry(0.075, 0.082, 1.52, 10),
-	          metalMaterial
-	        )
-	      );
-	      barrel.position.set(0.04, 1.7, 0);
-	      group.add(barrel);
-
-	      const shroud = setShadow(
-	        new THREE.Mesh(
-	          new THREE.CylinderGeometry(0.11, 0.12, 0.84, 10),
-	          brassMaterial
-	        )
-	      );
-	      shroud.position.set(0.04, 2.02, 0);
-	      group.add(shroud);
-
-	      const chamber = setShadow(
-	        new THREE.Mesh(
-	          new THREE.CylinderGeometry(0.12, 0.12, 0.42, 8),
-	          metalMaterial
-	        )
-	      );
-	      chamber.position.set(0.19, 1.2, 0);
-	      chamber.rotation.z = Math.PI / 2;
-	      group.add(chamber);
-
-	      const triggerGuard = setShadow(
-	        new THREE.Mesh(
-	          new THREE.TorusGeometry(0.13, 0.024, 6, 14),
-	          brassMaterial
-	        )
-	      );
-	      triggerGuard.position.set(0.04, 0.7, 0);
-	      triggerGuard.rotation.x = Math.PI / 2;
-	      group.add(triggerGuard);
-
-	      for (let i = 0; i < 3; i += 1) {
-	        const coil = setShadow(
-	          new THREE.Mesh(
-	            new THREE.TorusGeometry(0.104, 0.013, 5, 12),
-	            gripMaterial
-	          )
-	        );
-	        coil.position.set(0.04, 1.92 + (i * 0.12), 0);
-	        coil.rotation.x = Math.PI / 2;
-	        group.add(coil);
-	      }
-
-	      const dart = setShadow(
-	        new THREE.Mesh(
-	          new THREE.CylinderGeometry(0.034, 0.045, 0.78, 7),
-	          dartMaterial
-	        )
-	      );
-	      dart.position.set(0.04, 1.72, 0);
-	      group.add(dart);
-
-	      const muzzle = new THREE.Object3D();
-	      muzzle.position.set(0.04, 2.24, 0);
-	      const muzzleLight = new THREE.PointLight(0xaaff44, 0, 5, 2);
-	      muzzle.add(muzzleLight);
-	      group.add(muzzle);
-	      group.userData.muzzle = muzzle;
-	      group.userData.muzzleLight = muzzleLight;
-
-	      group.scale.setScalar(0.92);
-	      return group;
-	    }
-
-    function createLasgun() {
-      const group = new THREE.Group();
-      const setShadow = (mesh) => {
-        mesh.castShadow = CONFIG.shadowEnabled;
-        mesh.receiveShadow = CONFIG.shadowEnabled;
-        return mesh;
-      };
-
-      const stockMaterial = new THREE.MeshLambertMaterial({ color: 0x4f3f30, flatShading: true });
-	      const metalMaterial = new THREE.MeshStandardMaterial({
-	        color: 0x8f8067,
-	        roughness: 0.48,
-	        metalness: 0.22,
-	        flatShading: true,
-	      });
-	      const accentMaterial = new THREE.MeshStandardMaterial({
-	        color: 0xb7a174,
-	        roughness: 0.42,
-	        metalness: 0.28,
-	        flatShading: true,
-	      });
-	      const lensMaterial = new THREE.MeshStandardMaterial({
-	        color: 0xbde8ff,
-	        emissive: 0x3876a0,
-	        emissiveIntensity: 0.28,
-	        roughness: 0.2,
-	        metalness: 0.14,
-	        flatShading: true,
-	      });
-
-	      const stock = setShadow(
-	        new THREE.Mesh(
-	          new THREE.BoxGeometry(0.3, 1.08, 0.38),
-	          stockMaterial
-	        )
-	      );
-	      stock.position.set(-0.08, 0.44, 0);
-	      stock.rotation.z = -0.24;
-	      group.add(stock);
-
-	      const buttPad = setShadow(
-	        new THREE.Mesh(
-	          new THREE.BoxGeometry(0.34, 0.28, 0.28),
-	          accentMaterial
-	        )
-	      );
-	      buttPad.position.set(-0.16, -0.02, 0);
-	      group.add(buttPad);
-
-	      const body = setShadow(
-	        new THREE.Mesh(
-	          new THREE.BoxGeometry(0.38, 1.8, 0.34),
-	          metalMaterial
-	        )
-	      );
-	      body.position.set(0.03, 1.08, 0);
-	      group.add(body);
-
-	      const ventSpine = setShadow(
-	        new THREE.Mesh(
-	          new THREE.BoxGeometry(0.16, 1.22, 0.14),
-	          accentMaterial
-	        )
-	      );
-	      ventSpine.position.set(0.16, 1.42, 0);
-	      group.add(ventSpine);
-
-	      const barrel = setShadow(
-	        new THREE.Mesh(
-	          new THREE.CylinderGeometry(0.08, 0.086, 2.22, 10),
-	          metalMaterial
-	        )
-	      );
-	      barrel.position.set(0.04, 2.08, 0);
-	      group.add(barrel);
-
-	      const shroud = setShadow(
-	        new THREE.Mesh(
-	          new THREE.CylinderGeometry(0.13, 0.14, 1.44, 10),
-	          accentMaterial
-	        )
-	      );
-	      shroud.position.set(0.04, 2.42, 0);
-	      group.add(shroud);
-
-	      for (let i = 0; i < 4; i += 1) {
-	        const ring = setShadow(
-	          new THREE.Mesh(
-	            new THREE.TorusGeometry(0.12, 0.012, 5, 14),
-	            stockMaterial
-	          )
-	        );
-	        ring.position.set(0.04, 1.92 + (i * 0.2), 0);
-	        ring.rotation.x = Math.PI / 2;
-	        group.add(ring);
-	      }
-
-	      const scopeTube = setShadow(
-	        new THREE.Mesh(
-	          new THREE.CylinderGeometry(0.06, 0.06, 0.88, 8),
-	          metalMaterial
-	        )
-	      );
-	      scopeTube.position.set(-0.08, 1.92, 0);
-	      group.add(scopeTube);
-
-	      const scopeLens = setShadow(
-	        new THREE.Mesh(
-	          new THREE.CylinderGeometry(0.076, 0.076, 0.08, 8),
-	          lensMaterial
-	        )
-	      );
-	      scopeLens.position.set(-0.08, 2.36, 0);
-	      group.add(scopeLens);
-
-	      const sideCell = setShadow(
-	        new THREE.Mesh(
-	          new THREE.BoxGeometry(0.19, 0.74, 0.2),
-	          lensMaterial
-	        )
-	      );
-	      sideCell.position.set(0.24, 1.02, 0);
-	      group.add(sideCell);
-
-	      const muzzleCowl = setShadow(
-	        new THREE.Mesh(
-	          new THREE.CylinderGeometry(0.14, 0.15, 0.3, 10),
-	          metalMaterial
-	        )
-	      );
-	      muzzleCowl.position.set(0.04, 3.1, 0);
-	      group.add(muzzleCowl);
-
-	      const muzzle = new THREE.Object3D();
-	      muzzle.position.set(0.04, 3.28, 0);
-	      group.add(muzzle);
-	      group.userData.muzzle = muzzle;
-
-	      group.scale.setScalar(0.9);
-	      return group;
-	    }
 
 	    function createHoltzmanExplosion() {
 	      const group = new THREE.Group();
@@ -7001,6 +5857,7 @@
         uniform vec3 uSunColor;
         uniform float uSunIntensity;
         varying vec3 vDir;
+        ${ATMOSPHERE_COLOR_GLSL}
         void main() {
           vec3 dir = normalize(vDir);
           float h = dir.y;
@@ -7008,17 +5865,17 @@
           // Dusty air: the haze colour holds for a wide band above the horizon, then
           // gives way to the zenith colour.
           float rise = clamp(h, 0.0, 1.0);
-          vec3 sky = mix(uHorizonColor, uTopColor, smoothstep(0.03, 0.8, pow(rise, 0.6)));
-
-          // Below the horizon the dome matches the fog so distant dunes dissolve into it.
-          if (h < 0.0) sky = uHorizonColor;
+          // The horizon uses the same haze colour as the fog, so distant dunes dissolve
+          // into it from every direction, including toward the sun.
+          vec3 haze = atmoColor(dir, uHorizonColor);
+          vec3 sky = mix(haze, uTopColor, smoothstep(0.03, 0.8, pow(rise, 0.6)));
 
           vec3 sunDir = normalize(uSunDir);
           float sunDot = max(dot(dir, sunDir), 0.0);
           float day = clamp(uSunIntensity, 0.0, 1.5);
           // Wide forward-scatter glow through the dust, tighter corona, then the disc.
           float lowSun = 1.0 - smoothstep(0.0, 0.5, sunDir.y);
-          float scatter = pow(sunDot, 4.0) * (0.2 + 0.3 * lowSun) * (1.0 - smoothstep(0.0, 0.7, rise) * 0.6);
+          float scatter = pow(sunDot, 4.0) * (0.2 + 0.3 * lowSun) * (1.0 - smoothstep(0.0, 0.7, rise) * 0.6) * smoothstep(0.0, 0.3, rise) * 0.5;
           float corona = pow(sunDot, 48.0) * 0.55;
           float disc = smoothstep(0.9992, 0.99975, sunDot) * 3.0;
           sky += uSunColor * (scatter + corona + disc) * day;
@@ -7036,6 +5893,7 @@
           uSunDir:        { value: new THREE.Vector3(0.6, 0.8, 0.2) },
           uSunColor:      { value: new THREE.Color(0xfff0d2) },
           uSunIntensity:  { value: 1.4 },
+          ...atmosphere.uniforms,
         },
         side: THREE.BackSide,
         depthWrite: false,
@@ -8469,7 +7327,7 @@
 
       function makeNode(type, id, active) {
         const meshes = buildNodeMeshes();
-        const tutorial = id === CONFIG.spiceTutorialNodeId;
+        const tutorial = id === 0 || id === 1;
         const totalYield = rollNodeYield(type, id, 0, tutorial);
         const tutorialLabel = tutorial
           ? createHintLabel(
@@ -9429,7 +8287,7 @@
       worm.velocity.set(0, 0, 0);
       state.wormPhase = "warning";
       state.wormTimer = CONFIG.wormWarningDuration;
-      sfx.wormWarning.play({ volumeMultiplier: 1 });
+      sfx.wormWarning.play({ volumeMultiplier: wormProximity() });
       state.signLevel = Math.max(
         state.signLevel,
         CONFIG.wormWarningSignFloor * getWormThreatFactor(CONFIG.wormWarningRadius)
@@ -9713,19 +8571,6 @@
     }
 
     // Leg and off-arm swing from ground speed. Works for any figure built by createPlayer.
-    function animateStride(figure, groundSpeed, grounded, delta) {
-      const data = figure.userData;
-      if (!data.legs) return;
-      const moving = grounded ? THREE.MathUtils.clamp(groundSpeed / 12, 0, 1.4) : 0.25;
-      data.stride += delta * (2.5 + (groundSpeed * 0.42)) * Math.min(1, moving * 4);
-      data.strideAmount = THREE.MathUtils.damp(data.strideAmount ?? 0, moving, 10, delta);
-      const swing = Math.sin(data.stride) * 0.62 * data.strideAmount;
-      data.legs[0].rotation.x = swing;
-      data.legs[1].rotation.x = -swing;
-      data.leftArmPivot.rotation.x = 0.04 + (swing * 0.7);
-    }
-
-    // Whoever is on the worm stands braced with a hand on the reins.
     function updateRidePose(delta) {
       const remoteRider = !wormRide.active && mp.connected && wormRide.riderId ? remotePlayers.get(wormRide.riderId) : null;
       const figure = wormRide.active ? player : (remoteRider ? remoteRider.mesh : null);
@@ -9783,7 +8628,11 @@
     function startLocalRide(seconds) {
       wormRide.active = true;
       wormRide.left = Number.isFinite(seconds) ? seconds : WORM_RIDE_SECONDS;
-      wormRide.jumpLatch = true;
+      wormRide.mountBuffer = 0;
+      wormRide.leapQueued = false;
+      wormRide.seated = 0;
+      player.userData.jumpBuffer = 0;
+      if (IS_MOBILE) document.querySelector(".mc-jump").textContent = "Leap";
       wormRide.steerTimer = 0;
       cancelHarvest(false);
     }
@@ -9791,6 +8640,7 @@
     function stopLocalRide(x, z, reason) {
       if (!wormRide.active) return;
       wormRide.active = false;
+      if (IS_MOBILE) document.querySelector(".mc-jump").textContent = "Jump";
       if (Number.isFinite(x) && Number.isFinite(z)) {
         player.position.set(x, sampleGroundHeight(x, z), z);
       }
@@ -9826,8 +8676,12 @@
         wormRide.canMount = travelling && state.playerHealth > 0 && !(mp.connected && wormRide.riderId)
           && (wormDistance <= WORM_MOUNT_RANGE
             || wormBody.distanceTo(player.position.x, player.position.z) <= WORM_MOUNT_BODY_RANGE);
-        if (wormRide.canMount && keyState.KeyE && !state.paused && !wormRide.eLatch) {
+        wormRide.retryIn = Math.max(0, wormRide.retryIn - delta);
+        if (wormRide.canMount && wormRide.mountBuffer > 0 && !state.paused && !wormRide.retryIn) {
           if (mp.connected) {
+            sendMoveUpdate();
+            mpSendTimer = 0;
+            wormRide.retryIn = 0.12;
             mp.emit("wormMount");
           } else {
             worm.state = "ridden";
@@ -9836,7 +8690,7 @@
             startLocalRide(WORM_RIDE_SECONDS);
           }
         }
-        wormRide.eLatch = keyState.KeyE;
+        wormRide.mountBuffer = Math.max(0, wormRide.mountBuffer - delta);
         if (!wormRide.active) return false;
       }
 
@@ -9844,9 +8698,10 @@
       wormRide.chase = 0;
       wormRide.left = Math.max(0, wormRide.left - delta);
       const yaw = wormRideYaw();
-      const jump = keyState.Space;
-      const wantsOff = jump && !wormRide.jumpLatch;
-      wormRide.jumpLatch = jump;
+      // A tap may finish between frames. Keep it through the server's seating delay.
+      wormRide.seated += delta;
+      const wantsOff = wormRide.leapQueued && (!mp.connected || wormRide.seated >= 0.7);
+      if (wantsOff) wormRide.leapQueued = false;
       if (mp.connected) {
         wormRide.steerTimer -= delta;
         if (wormRide.steerTimer <= 0) {
@@ -10105,7 +8960,7 @@
             player.userData.velocity.set(0, 0, 0);
             player.userData.grounded = false;
           }
-          state.wormShake = THREE.MathUtils.damp(state.wormShake, CONFIG.wormShakeBreach * 1.15, 11, delta);
+          state.wormShake = THREE.MathUtils.damp(state.wormShake, wormProximity() * CONFIG.wormShakeBreach * 1.15, 11, delta);
 
           wormHazard.warningShadow.material.opacity = 0.12 * (1 - sink);
           wormHazard.warningShadow.scale.setScalar(CONFIG.wormKillRadius * (1.1 + (sink * 0.35)));
@@ -10179,7 +9034,7 @@
           breachStyle.lean = 0;
           wormHazard.mouthRoot.scale.setScalar(1.18 + (progress * 0.16));
           updateWormMawPose(delta, 1.16 + (progress * 0.12), 0.82, 0.04);
-          state.wormShake = THREE.MathUtils.damp(state.wormShake, CONFIG.wormShakeBreach * 0.48, 6, delta);
+          state.wormShake = THREE.MathUtils.damp(state.wormShake, wormProximity() * CONFIG.wormShakeBreach * 0.48, 6, delta);
           return;
         }
 
@@ -10229,7 +9084,7 @@
           wormHazard.dust.position.y = 16.5 + (holeOpen * 3.6) + (pulse * 1.2);
           wormHazard.mouthRoot.visible = false;
 
-          state.wormShake = THREE.MathUtils.damp(state.wormShake, CONFIG.wormShakeWarning, 5, delta);
+          state.wormShake = THREE.MathUtils.damp(state.wormShake, wormProximity() * CONFIG.wormShakeWarning, 5, delta);
           return;
         }
 
@@ -10287,7 +9142,7 @@
           THREE.MathUtils.lerp(0.08, 0.4, smoothstep(THREE.MathUtils.clamp((breachProgress - 0.14) / 0.36, 0, 1)))
         );
 
-        state.wormShake = THREE.MathUtils.damp(state.wormShake, CONFIG.wormShakeBreach, 9, delta);
+        state.wormShake = THREE.MathUtils.damp(state.wormShake, wormProximity() * CONFIG.wormShakeBreach, 9, delta);
 
         if (strikeActive) {
           if (thumper.active) {
@@ -10482,7 +9337,7 @@
         if (state.wormTimer === 0) {
           state.wormPhase = "breach";
           state.wormTimer = CONFIG.wormBreachDuration;
-          sfx.wormBreach.play({ volumeMultiplier: 1 });
+          sfx.wormBreach.play({ volumeMultiplier: wormProximity() });
           emitNoiseImpulse(0.32);
         }
         return;
@@ -11017,7 +9872,11 @@
       state.surfaceType = getPlayerSurfaceType(player.position.y, 0);
       player.rotation.x = 0;
       state.pvpDeathPose = 0;
-      camera.rotation.set(CONFIG.cameraPitchDown, 0, 0);
+      const starter = spiceObjective.nodes[mp.team === "harkonnen" ? 1 : 0];
+      const dx = starter.x - spawnX, dz = starter.z - spawnZ;
+      const pitch = Math.atan2(starter.group.position.y - player.position.y - 3, Math.hypot(dx, dz));
+      player.rotation.y = Math.atan2(dx, dz);
+      camera.rotation.set(THREE.MathUtils.clamp(pitch - 0.08, -0.55, 0.14), Math.atan2(-dx, -dz), 0, "YXZ");
       syncMobileLookFromCamera();
       updateCameraRig(1);
       if (applyMaulaLoadout) {
@@ -11079,8 +9938,16 @@
       camera.rotation.x = mobileInput.lookPitch;
     }
 
+    function setJumpHeld(held) {
+      keyState.Space = held;
+    }
+
     function queueJump() {
       if (state.paused || !controls.isLocked) return;
+      if (wormRide.active) {
+        wormRide.leapQueued = true;
+        return;
+      }
       player.userData.jumpBuffer = CONFIG.playerJumpBuffer;
     }
 
@@ -11096,6 +9963,7 @@
     }
 
     function setInteractPressed(pressed) {
+      if (pressed && !wormRide.active) wormRide.mountBuffer = 0.35;
       keyState.KeyE = Boolean(pressed);
     }
 
@@ -11108,6 +9976,7 @@
         onMove: setMobileMoveInput,
         onLookDelta: applyMobileLookDelta,
         onJump: queueJump,
+        onJumpHold: setJumpHeld,
         onPrimaryStart: startPrimaryAttack,
         onPrimaryEnd: endPrimaryAttack,
         onInteractChange: setInteractPressed,
@@ -11136,11 +10005,10 @@
 
         if (event.code === "Space") {
           event.preventDefault();
-          if (!event.repeat) {
-            player.userData.jumpBuffer = CONFIG.playerJumpBuffer;
-          }
+          if (!event.repeat) queueJump();
         }
 
+        if (event.code === "KeyE" && !event.repeat) setInteractPressed(true);
         if (event.code in keyState) {
           keyState[event.code] = true;
         }
@@ -11240,6 +10108,8 @@
 	    }
 
     function clearMovementInput() {
+      wormRide.mountBuffer = 0;
+      wormRide.leapQueued = false;
       for (const code of Object.keys(keyState)) {
         keyState[code] = false;
       }
@@ -11268,6 +10138,12 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
       postFX?.setSize();
       dustFX.setViewport(window.innerHeight, CAMERA_BASE_FOV);
+    }
+
+    // Harkonnen ride a lift belt; everyone else (and offline play) climbs by hand.
+    // Offline, ?team=harkonnen tries the belt.
+    function getClimbStyle() {
+      return (mp.team || OFFLINE_TEAM) === "harkonnen" ? "belt" : "hands";
     }
 
     function updateMovement(delta) {
@@ -11321,7 +10197,21 @@
         return;
       }
 
-      if (!player.userData.grounded) {
+      // Climbing: hold jump against rock (by hand) or in the air (lift belt). See climbing.js.
+      const climb = climbing.step(delta, {
+        style: getClimbStyle(),
+        held: keyState.Space,
+        grounded: player.userData.grounded,
+        enabled: controls.isLocked && !state.paused && !wormRide.active,
+        normal: player.userData.collisionNormal,
+        strafe: (keyState.KeyD ? 1 : 0) - (keyState.KeyA ? 1 : 0) + (IS_MOBILE && mobileInput.active ? mobileInput.moveX : 0),
+        cameraYaw: camera.rotation.y,
+        velocity,
+      });
+      if (climb.active) player.userData.grounded = false;
+      if (climb.noise > 0) emitNoiseImpulse(climb.noise);
+
+      if (!player.userData.grounded && !climb.active) {
         // Asymmetric gravity — heavier on the way down for snappier falls
         const gravMult = velocity.y < 0 ? CONFIG.playerFallGravityMultiplier : 1;
         velocity.y -= CONFIG.playerGravity * gravMult * delta;
@@ -11390,8 +10280,16 @@
         }
       }
 
-      velocity.x = THREE.MathUtils.damp(velocity.x, targetVelocityX, horizontalResponse, delta);
-      velocity.z = THREE.MathUtils.damp(velocity.z, targetVelocityZ, horizontalResponse, delta);
+      if (climb.steer) {
+        // On the rock face the climb decides sideways motion, and the figure faces the wall.
+        targetVelocityX = climb.moveX;
+        targetVelocityZ = climb.moveZ;
+        const faceDiff = ((climb.faceYaw - player.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        player.rotation.y += faceDiff * (1 - Math.exp(-10 * delta));
+      }
+      const steerResponse = climb.steer ? 14 : horizontalResponse;
+      velocity.x = THREE.MathUtils.damp(velocity.x, targetVelocityX, steerResponse, delta);
+      velocity.z = THREE.MathUtils.damp(velocity.z, targetVelocityZ, steerResponse, delta);
 
       player.position.addScaledVector(velocity, delta);
       const horizSpeed = Math.hypot(velocity.x, velocity.z);
@@ -11435,6 +10333,7 @@
       }
 
       state.surfaceType = getPlayerSurfaceType(player.position.y, velocity.y);
+      if (climb.steer) state.surfaceType = "rock"; // hanging on a rock face counts as rock
 
       if (!wasGrounded && player.userData.grounded && impactSpeed > 1.0) {
         const landingSurface = state.surfaceType;
@@ -11460,11 +10359,6 @@
     }
 
 	    function resolveCameraObstruction(origin, target, out = target) {
-	      if (!rockMesh) {
-	        out.copy(target);
-	        return out;
-	      }
-
 	      tempCameraDir.subVectors(target, origin);
 	      const distance = tempCameraDir.length();
 	      if (distance <= 0.001) {
@@ -11473,11 +10367,8 @@
 	      }
 
 	      tempCameraDir.divideScalar(distance);
-	      cameraRaycaster.set(origin, tempCameraDir);
-	      cameraRaycaster.far = distance;
-
-	      const hit = cameraRaycaster.intersectObject(rockMesh, true)
-	        .find((intersection) => intersection.distance > 0.24);
+	      // Reuse the collision BVH instead of scanning the complete visual rock field.
+	      const hit = raycastWorldCollision(origin, tempCameraDir, distance, 0.24);
 
 	      if (!hit) {
 	        out.copy(target);
@@ -11559,25 +10450,43 @@
       wormRide.cam = THREE.MathUtils.damp(wormRide.cam, wormRide.active ? 1 : 0, 2.5, delta);
       const cameraHeight = THREE.MathUtils.lerp(CONFIG.cameraHeight, CONFIG.crouchCameraHeight, crouchAmount) + (wormRide.cam * 8);
       const cameraDistance = THREE.MathUtils.lerp(CONFIG.cameraDistance, CONFIG.crouchCameraDistance, crouchAmount) + (wormRide.cam * 26);
+      // The camera tracks the player exactly on the ground plane. A lagging follow drifts by a
+      // different amount each frame when frame times vary, which shows up as judder.
+      if (cameraLookY === null || Math.abs(cameraLookY - player.position.y) > 12) cameraLookY = player.position.y;
+      cameraLookY = THREE.MathUtils.damp(cameraLookY, player.position.y, 16, delta);
       tempCameraLook.copy(player.position);
-      tempCameraLook.y += cameraHeight;
+      tempCameraLook.y = cameraLookY + cameraHeight;
       tempCameraPos.copy(tempCameraLook);
       tempCameraPos.addScaledVector(tempForward, -cameraDistance);
-	      // Over-the-shoulder offset for ranged weapons
-	      const shoulderTarget = (
-	        state.equippedWeapon === "lasgun" ||
-	        state.equippedWeapon === "maula"
-	      ) ? 1.8 : 0;
+	      // Keep the forward sightline clear of the cloak, including on touch screens.
+      const shoulderTarget = 1.8 * (1 - wormRide.cam);
       cameraShoulderAmount = THREE.MathUtils.lerp(cameraShoulderAmount, shoulderTarget, 1 - Math.exp(-7 * delta));
       if (Math.abs(cameraShoulderAmount) > 0.001) {
         tempRight.crossVectors(tempForward, tempUp).normalize();
         tempCameraPos.addScaledVector(tempRight, cameraShoulderAmount);
       }
+      // Only the boom length is smoothed: it shortens at once when something blocks the
+      // view and eases back out afterwards.
+      const boomLength = tempCameraPos.distanceTo(tempCameraLook);
+      tempCameraBoom.subVectors(tempCameraPos, tempCameraLook);
       resolveCameraObstruction(tempCameraLook, tempCameraPos, tempCameraPos);
-
-      const followAlpha = 1 - Math.exp(-CONFIG.cameraFollowSharpness * delta);
-      camera.position.lerp(tempCameraPos, followAlpha);
-      resolveCameraObstruction(tempCameraLook, camera.position, camera.position);
+      let clearFraction = boomLength > 0.001 ? Math.min(1, tempCameraPos.distanceTo(tempCameraLook) / boomLength) : 1;
+      // A dune or the worm's back in the way also shortens the boom. Lifting the camera over
+      // it would leave the view pointing at the sky with the player off the bottom edge.
+      for (let step = 0; step < 9 && clearFraction > 0.3; step += 1) {
+        tempCameraPos.copy(tempCameraLook).addScaledVector(tempCameraBoom, clearFraction);
+        const floor = Math.max(
+          sampleGroundHeight(tempCameraPos.x, tempCameraPos.z) + 1.5,
+          wormBody.topAt(tempCameraPos.x, tempCameraPos.z) + 3
+        );
+        if (tempCameraPos.y >= floor) break;
+        clearFraction -= 0.08;
+      }
+      clearFraction = Math.max(clearFraction, 0.3);
+      cameraBoom = clearFraction < cameraBoom
+        ? clearFraction
+        : THREE.MathUtils.damp(cameraBoom, clearFraction, 5, delta);
+      camera.position.copy(tempCameraLook).addScaledVector(tempCameraBoom, cameraBoom);
 
       const camGroundY = sampleGroundHeight(camera.position.x, camera.position.z);
       camera.position.y = Math.max(camera.position.y, camGroundY + 1.5);
@@ -11665,10 +10574,9 @@
       copyLerpedColor(sun.color, current.a.sunColor, current.b.sunColor, amount);
       sun.intensity = THREE.MathUtils.lerp(current.a.sunIntensity, current.b.sunIntensity, amount);
       const nightFactor = THREE.MathUtils.clamp((0.86 - sun.intensity) / 0.66, 0, 1);
-      hemiLight.intensity = THREE.MathUtils.lerp(0.85, 0.24, nightFactor);
+      hemiLight.intensity = THREE.MathUtils.lerp(0.68, 0.24, nightFactor);
       fillLight.intensity = THREE.MathUtils.lerp(0.08, 0.1, nightFactor);
       renderer.toneMappingExposure = THREE.MathUtils.lerp(1.05, 0.72, nightFactor);
-	      rockMaterial.emissiveIntensity = THREE.MathUtils.lerp(0.08, 0.035, nightFactor);
 	      const eyeGlow = THREE.MathUtils.lerp(0.9, 2.2, nightFactor);
 	      if (player.userData.eyeMaterial) {
 	        player.userData.eyeMaterial.emissiveIntensity = eyeGlow;
@@ -11686,7 +10594,7 @@
       tempSunTarget.copy(player.position);
       sun.position.set(
         tempSunTarget.x + Math.cos(sunAngle) * sunRadius,
-        tempSunTarget.y + Math.sin(sunAngle) * 125,
+        tempSunTarget.y + Math.sin(sunAngle) * 92, // kept low so light rakes across the dunes
         tempSunTarget.z + Math.sin(sunAngle * 0.7) * 90
       );
       sun.target.position.copy(tempSunTarget);
@@ -11701,6 +10609,13 @@
         * THREE.MathUtils.clamp((sun.position.y - tempSunTarget.y) / 60, 0, 1);
       skyDome.mat.uniforms.uSunDir.value
         .subVectors(sun.position, tempSunTarget).normalize();
+      atmosphere.update({
+        sunDir: skyDome.mat.uniforms.uSunDir.value,
+        sunColor: sun.color,
+        sunIntensity: sun.intensity,
+        fogColor: scene.fog.color,
+        skyColor: scene.background,
+      });
 
       // Moons: phase-locked to cycle and generally opposite the sun.
       const px = player.position.x;
@@ -11829,9 +10744,10 @@
         ? THREE.MathUtils.lerp(CONFIG.thumperAmbientStrength, CONFIG.thumperPulseStrength, thumper.signal)
         : 0;
       const wormPhase = getDisplayedWormPhase();
-	      const wormMeter = wormPhase !== "idle"
-	        ? 1
-	        : Math.max(worm.noisePressure, thumperStrength, shieldMeter);
+	      const strikeDistance = Math.hypot(player.position.x - state.wormTarget.x, player.position.z - state.wormTarget.z);
+      const wormMeter = wormPhase !== "idle"
+        ? wormProximity()
+        : Math.max(state.signLevel, worm.noisePressure * wormProximity(worm.targetHotspot || worm.position), thumperStrength, shieldMeter);
 	      const harvestProgress = state.harvestNode
 	        ? Math.round(THREE.MathUtils.clamp(state.harvestTimer / CONFIG.spiceHarvestDuration, 0, 1) * 100)
 	        : 0;
@@ -11895,6 +10811,13 @@
 	        ui.hudContextValue.textContent = `${harvestProgress}%`;
 	        ui.hudContextFill.style.width = `${harvestProgress}%`;
 	        ui.hudContextFill.style.backgroundColor = "#f0c860";
+	      } else if (climbing.state.energy < 0.995) {
+	        const climbPct = Math.round(climbing.state.energy * 100);
+	        ui.hudContextMeter.style.display = "";
+	        ui.hudContextLabel.textContent = getClimbStyle() === "belt" ? "Lift" : "Grip";
+	        ui.hudContextValue.textContent = `${climbPct}%`;
+	        ui.hudContextFill.style.width = `${climbPct}%`;
+	        ui.hudContextFill.style.backgroundColor = climbPct < 25 ? "#e0683c" : "#8fc7a0";
 	      } else if (state.equippedWeapon === "lasgun") {
 	        const lasgunPct = Math.round(state.lasgunCharge * 100);
 	        const lasHue = Math.round(state.lasgunCharge * 190);
@@ -11911,15 +10834,15 @@
       ui.wormFill.style.width = `${(wormMeter * 100).toFixed(1)}%`;
       ui.wormFill.style.backgroundColor = `hsl(${wormHue}, 92%, 52%)`;
 	      if (wormRide.active) {
-	        ui.hudStatus.textContent = `Riding · ${Math.ceil(wormRide.left)}s · look to steer · ${IS_MOBILE ? "Jump" : "Space"} to leap off`;
+	        ui.hudStatus.textContent = `Riding · ${Math.ceil(wormRide.left)}s · look to steer · ${IS_MOBILE ? "Leap" : "Space"} to leap off`;
 	      } else if (wormRide.canMount) {
 	        ui.hudStatus.textContent = "Press E to ride the worm";
 	      } else if (wormRide.chase > 0) {
 	        ui.hudStatus.textContent = `The worm is leaving · run to it and press E to ride · ${wormRide.chase}m`;
 	      } else if (wormRide.noteTimer > 0) {
 	        ui.hudStatus.textContent = wormRide.note;
-	      } else if (wormPhase === "warning" || wormPhase === "breach" || wormPhase === "devour") {
-	        ui.hudStatus.textContent = "Worm incoming";
+	      } else if (["warning", "breach", "devour"].includes(wormPhase) && strikeDistance <= CONFIG.wormWarningRadius && state.surfaceType === "sand") {
+        ui.hudStatus.textContent = strikeDistance <= CONFIG.wormKillRadius ? "Worm strike · run!" : "Worm nearby · stay clear";
       } else if (state.spawnProtectionTimer > 0) {
         ui.hudStatus.textContent = `Spawn shield ${state.spawnProtectionTimer.toFixed(1)}s`;
       } else if (state.harvestNode) {
@@ -11934,7 +10857,7 @@
         ui.hudStatus.textContent = "Shield draws worms";
       } else if (state.interactHint.includes("Press E to enter")) {
         ui.hudStatus.textContent = state.interactHint;
-      } else if (state.interactHint.includes("Hold E")) {
+      } else if (state.canHarvest) {
         ui.hudStatus.textContent = "Hold E to harvest";
       } else {
         ui.hudStatus.textContent = state.surfaceType === "rock" ? "Rock is safe" : "Open sand";
@@ -11977,7 +10900,8 @@
 
 	    function animate() {
 	      requestAnimationFrame(animate);
-	      const delta = Math.min(clock.getDelta(), 0.05);
+	      frameTimer.update();
+	      const delta = Math.min(frameTimer.getDelta(), 0.05);
 	      // Offline pause (Esc/alt-tab after starting) freezes the world; the shared online world never pauses.
 	      if (state.paused && state.hasPlayed && !mp.connected) {
 	        updateCameraRig(delta);
@@ -12504,12 +11428,12 @@
       } else {
         worm.targetHotspot = null;
       }
-      if (mp.connected && prevNetPhase !== state.wormNetPhase) {
+      if (mp.connected && prevNetPhase !== state.wormNetPhase && wormProximity() > 0) {
         if (state.wormNetPhase === "warning") {
-          sfx.wormWarning.play({ volumeMultiplier: 1 });
+          sfx.wormWarning.play({ volumeMultiplier: wormProximity() });
         } else if (state.wormNetPhase === "breach") {
-          sfx.wormBreach.play({ volumeMultiplier: 1 });
-          emitNoiseImpulse(0.32);
+          sfx.wormBreach.play({ volumeMultiplier: wormProximity() });
+          emitNoiseImpulse(0.32 * wormProximity());
         }
       }
       if (mp.connected && prevNetState !== state.wormNetState) {

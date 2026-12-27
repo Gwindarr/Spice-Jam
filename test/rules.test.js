@@ -25,6 +25,25 @@ test('map generation gives distinct, reachable sand patches across seeds', () =>
   }
 });
 
+test('height limit allows climbing rock formations and lift belts but not flying over open sand', () => {
+  const patch = terrain.rockPatches[2];
+  const at = (team, x, z, up) => {
+    const p = player(); p.team = team; p.x = x; p.z = z; p.y = World.groundHeight(terrain, x, z);
+    return Rules.move(p, { ...p, y: p.y + up, harvestActive: false }, terrain, 1100);
+  };
+  let open = null;
+  for (let x = -1900; x < 1900 && !open; x += 40) {
+    if (terrain.rockPatches.every(r => Math.hypot(x - r.x, 300 - r.z) > r.radius + 200)) open = { x, z: 300 };
+  }
+  assert.ok(open, 'need a spot far from every rock patch');
+  assert.equal(at('fremen', patch.x, patch.z, 150), true, 'on a formation');
+  assert.equal(at('fremen', patch.x, patch.z, 300), false, 'above any formation');
+  assert.equal(at('fremen', open.x, open.z, 20), true, 'a jump over sand');
+  assert.equal(at('fremen', open.x, open.z, 60), false, 'no belt over sand');
+  assert.equal(at('harkonnen', open.x, open.z, 60), true, 'belt over sand');
+  assert.equal(at('harkonnen', open.x, open.z, 120), false, 'past belt range');
+});
+
 test('movement accepts running but rejects teleporting, nonfinite input, and packet-rate speedups', () => {
   const p = player();
   const input = { ...p, x: p.x+2, y: p.y, harvestActive: false };

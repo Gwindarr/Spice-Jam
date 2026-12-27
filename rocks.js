@@ -442,7 +442,8 @@ mix(mix(rHash(i+vec3(0,0,1)),rHash(i+vec3(1,0,1)),f.x),mix(rHash(i+vec3(0,1,1)),
   c = mix(c, vec3(0.22,0.085,0.055), step(0.9,thin)*0.6);
   c *= 0.9+0.2*thin;
   c *= 1.0-0.42*smoothstep(0.55,0.85,rNoise(vec3(vRockW.x*0.42,vRockW.y*0.028,vRockW.z*0.42)+3.0))*(1.0-abs(gn.y));
-  c *= mix(0.55,1.0,smoothstep(0.0,0.045,abs(rNoise(vec3(vRockW.x*0.9,vRockW.y*0.09,vRockW.z*0.9))-0.5)));
+  // Vertical joints belong on walls; on flat tops they read as scribbles, so fade them out there.
+  c *= mix(mix(0.55,1.0,smoothstep(0.0,0.045,abs(rNoise(vec3(vRockW.x*0.9,vRockW.y*0.09,vRockW.z*0.9))-0.5))), 1.0, smoothstep(0.45,0.85,abs(gn.y)));
   c *= 0.86+0.28*rNoise(vRockW*1.7);
   float ledge = smoothstep(0.72,0.95,gn.y+(rNoise(vRockW*0.35)-0.5)*0.35)*(0.35+0.65*uRockDrift);
   float base = 1.0-smoothstep(0.0,0.6+uRockDrift*3.4, vRockData.y+(rNoise(vRockW*0.23)-0.5)*2.6+(rNoise(vRockW*1.3)-0.5)*0.5);
@@ -451,7 +452,7 @@ mix(mix(rHash(i+vec3(0,0,1)),rHash(i+vec3(1,0,1)),f.x),mix(rHash(i+vec3(0,1,1)),
   diffuseColor.rgb *= mix(c*ao, uRockSand*(0.9+0.16*rNoise(vRockW*0.6)), sand);
 }`);
   };
-  material.customProgramCacheKey = () => "spice-rock-v1";
+  material.customProgramCacheKey = () => "spice-rock-v2";
   return material;
 }
 

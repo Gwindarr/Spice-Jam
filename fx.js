@@ -2,6 +2,109 @@
 // final colour pass. Rendering only: nothing here touches game rules or network state.
 import * as THREE from "three";
 
+// ── Atmosphere ────────────────────────────────────────────────────────────────
+
+// One haze model for everything in the scene. It replaces the renderer's stock fog, so
+// sand, rock, worm, players and buildings all sit in the same air: dust is thickest in
+// the dune valleys and thins with height, glows warm toward the sun and cools away
+// from it. Lit surfaces also pick up a rim of sunlight when seen against the sun.
+const ATMOSPHERE_UNIFORMS = {
+  atmoSunDir: { value: new THREE.Vector3(0.6, 0.5, 0.2).normalize() },
+  atmoSunHaze: { value: new THREE.Color(0xf0d2a0) },
+  atmoShade: { value: new THREE.Color(0xc8bca8) },
+  atmoRimColor: { value: new THREE.Color(0xfff0d2) },
+  // x: dust density at ground level, y: falloff with height, z: sun glow, w: rim light
+  atmoParams: { value: new THREE.Vector4(0.0026, 0.008, 0.5, 0.4) },
+};
+
+// Haze colour for a world-space view direction. `base` is the plain horizon colour.
+export const ATMOSPHERE_COLOR_GLSL = `
+  uniform vec3 atmoSunDir;
+  uniform vec3 atmoSunHaze;
+  uniform vec3 atmoShade;
+  uniform vec4 atmoParams;
+  vec3 atmoColor(vec3 dir, vec3 base) {
+    float facing = dot(dir, atmoSunDir);
+    float toward = pow(max(facing, 0.0), 4.0);
+    float away = smoothstep(0.1, 1.0, -facing);
+    vec3 c = mix(base, atmoShade, away * 0.75);
+    return mix(c, atmoSunHaze, toward * atmoParams.z);
+  }`;
+
+export function bindAtmosphere(shader) {
+  Object.assign(shader.uniforms, ATMOSPHERE_UNIFORMS);
+}
+
+export function installAtmosphere() {
+  THREE.ShaderChunk.fog_pars_vertex = `
+    #ifdef USE_FOG
+      varying vec3 vAtmoView;
+    #endif`;
+  THREE.ShaderChunk.fog_vertex = `
+    #ifdef USE_FOG
+      vAtmoView = mvPosition.xyz;
+    #endif`;
+  THREE.ShaderChunk.fog_pars_fragment = `
+    #ifdef USE_FOG
+      uniform vec3 fogColor;
+      uniform float fogNear;
+      uniform float fogFar;
+      varying vec3 vAtmoView;
+      ${ATMOSPHERE_COLOR_GLSL}
+    #endif`;
+  THREE.ShaderChunk.fog_fragment = `
+    #ifdef USE_FOG
+      float atmoDist = length(vAtmoView);
+      vec3 atmoDir = (vec4(vAtmoView, 0.0) * viewMatrix).xyz / max(atmoDist, 0.0001);
+      // Dust density falls off exponentially with height; integrate it along the ray.
+      float atmoSlope = atmoParams.y * atmoDir.y * atmoDist;
+      float atmoPath = abs(atmoSlope) > 0.001 ? (1.0 - exp(-atmoSlope)) / atmoSlope : 1.0;
+      float atmoDepth = atmoParams.x * exp(-atmoParams.y * max(cameraPosition.y, -40.0)) * atmoDist * atmoPath;
+      float fogFactor = 1.0 - exp(-atmoDepth);
+      // Everything is gone by the far distance, so nothing pops at the draw limit.
+      fogFactor = max(fogFactor, smoothstep(fogFar * 0.7, fogFar, atmoDist));
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, atmoColor(atmoDir, fogColor), clamp(fogFactor, 0.0, 1.0));
+    #endif`;
+
+  const rim = `
+      {
+        vec3 atmoV = normalize(vViewPosition);
+        vec3 atmoSunV = normalize((viewMatrix * vec4(atmoSunDir, 0.0)).xyz);
+        float atmoFres = pow(1.0 - clamp(dot(normal, atmoV), 0.0, 1.0), 2.0);
+        float atmoBack = clamp(-dot(atmoV, atmoSunV), 0.0, 1.0);
+        float atmoFace = clamp(dot(normal, atmoSunV) * 0.5 + 0.5, 0.0, 1.0);
+        outgoingLight += atmoRimColor * (diffuseColor.rgb * 0.6 + 0.4)
+          * (atmoParams.w * atmoFres * (0.12 + 0.88 * atmoBack * atmoBack) * atmoFace);
+      }
+      #include <opaque_fragment>`;
+  const LIT = new Set(["MeshStandardMaterial", "MeshPhysicalMaterial", "MeshLambertMaterial", "MeshPhongMaterial"]);
+  // Runs for every material that does not define its own hook; those call bindAtmosphere.
+  THREE.Material.prototype.onBeforeCompile = function (shader) {
+    bindAtmosphere(shader);
+    // shaderName is the optional user label. Match the material class for unnamed meshes too.
+    if (!LIT.has(this.type) || !shader.fragmentShader.includes("#include <opaque_fragment>")) return;
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform vec3 atmoRimColor;\n#ifndef USE_FOG\nuniform vec3 atmoSunDir;\nuniform vec4 atmoParams;\n#endif")
+      .replace("#include <opaque_fragment>", rim);
+  };
+
+  const day = new THREE.Color();
+  function update({ sunDir, sunColor, sunIntensity, fogColor, skyColor }) {
+    const u = ATMOSPHERE_UNIFORMS;
+    u.atmoSunDir.value.copy(sunDir).normalize();
+    const daylight = THREE.MathUtils.clamp((sunIntensity - 0.2) / 0.7, 0, 1)
+      * THREE.MathUtils.smoothstep(u.atmoSunDir.value.y, -0.08, 0.1);
+    const lowSun = 1 - THREE.MathUtils.smoothstep(u.atmoSunDir.value.y, 0.05, 0.6);
+    day.copy(sunColor).multiplyScalar(0.55 + 0.5 * lowSun);
+    u.atmoSunHaze.value.copy(fogColor).lerp(day, 0.5).multiplyScalar(1.1 + 0.3 * lowSun);
+    u.atmoShade.value.copy(fogColor).lerp(skyColor, 0.4).multiplyScalar(0.9);
+    u.atmoParams.value.z = (0.45 + 0.4 * lowSun) * daylight;
+    u.atmoParams.value.w = (0.6 + 1.0 * lowSun) * daylight;
+    u.atmoRimColor.value.copy(sunColor).multiplyScalar(sunIntensity);
+  }
+  return { uniforms: ATMOSPHERE_UNIFORMS, update };
+}
+
 // ── Sand ──────────────────────────────────────────────────────────────────────
 
 // Wind ripples are computed per pixel from world position, so they stay sharp underfoot
@@ -26,6 +129,7 @@ export function createSandMaterial({ detail = 1 } = {}) {
   material.defines = { SAND_DETAIL: detail };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
+    bindAtmosphere(shader);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>
         attribute float aRock;
@@ -872,7 +976,7 @@ export function createPostFX(renderer, { samples = 4 } = {}) {
         c += texture2D(tGlow, vUv).rgb * uGlow;
         // Sun-bleached grade: lift shadows toward umber, pull highlights toward cream.
         float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        vec3 graded = mix(vec3(luma), c, 0.9);
+        vec3 graded = mix(vec3(luma), c, 1.08);
         graded *= mix(vec3(1.0), vec3(1.05, 1.0, 0.92), uWarmth);
         graded += vec3(0.012, 0.007, 0.002) * uWarmth * (1.0 - smoothstep(0.0, 0.3, luma));
         vec2 v = vUv - 0.5;
