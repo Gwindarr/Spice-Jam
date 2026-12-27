@@ -13,8 +13,12 @@ const event = (s, name) => new Promise((resolve, reject) => {
   const timer=setTimeout(()=>reject(new Error(`Timed out waiting for ${name}`)),5000);
   s.once(name, data=>{clearTimeout(timer);resolve(data);});
 });
-async function fixture(t) {
-  const child=spawn(process.execPath,['server.js'], {cwd:path.resolve(__dirname,'..'),env:{...process.env,PORT:'0',MAP_SEED:'11259375'}});
+async function fixture(t, clock = false) {
+  const args = clock ? ['--require', './test/advance-clock.cjs', 'server.js'] : ['server.js'];
+  const child=spawn(process.execPath,args, {
+    cwd:path.resolve(__dirname,'..'),env:{...process.env,PORT:'0',MAP_SEED:'11259375'},
+    stdio: clock ? ['ignore','pipe','pipe','ipc'] : 'pipe',
+  });
   const sockets=[];let logs=''; child.stderr.on('data',d=>{logs+=d;});
   t.after(()=>{sockets.forEach(s=>s.disconnect());child.kill();});
   const port=await new Promise((resolve,reject)=>{
@@ -37,8 +41,8 @@ function request(port,url) {
 
 test('public routes work; dotfiles, source, raw/encoded traversal and symlink escape do not', async t=>{
   const f=await fixture(t);
-  for(const url of ['/','/world.js','/fx.js','/rocks.js','/scenery.js','/climbing.js','/player-model.js','/admin.js','/flight.js','/assets/raptor-scout.js','/mobile-controls.js','/vendor/socket.io.min.js']) assert.equal((await request(f.port,url)).status,200,url);
-  for(const url of ['/.git/HEAD','/.env','/server.js','/package.json','/review/server-checks.json','/missing.js','/../server.js','/%2e%2e/server.js','/assets/%2e%2e/server.js','/assets/..%5cserver.js']) {
+  for(const url of ['/','/world.js','/fx.js','/rocks.js','/scenery.js','/climbing.js','/player-model.js','/admin.js','/flight.js','/assets/raptor-scout.js','/mobile-controls.js','/race-hud.js','/vendor/socket.io.min.js','/vendor/three/three.core.js','/vendor/three/three.module.js','/vendor/three-mesh-bvh/index.module.js']) assert.equal((await request(f.port,url)).status,200,url);
+  for(const url of ['/.git/HEAD','/.env','/server.js','/race.js','/vehicles.js','/game-rules.js','/package.json','/review/server-checks.json','/missing.js','/../server.js','/%2e%2e/server.js','/assets/%2e%2e/server.js','/assets/..%5cserver.js']) {
     assert.equal((await request(f.port,url)).status,404,url);
   }
   assert.equal((await request(f.port,'/%ZZ')).status,400);
@@ -152,7 +156,10 @@ test('a player cannot detonate their own shield, and leaving while in danger for
   }
   a.s.emit('move',{...apos,equipped:'knife',shieldActive:false});await delay(150);
   const hit=event(b.s,'playerDamaged');a.s.emit('hitPlayer',{targetId:b.w.id,attackType:'knife'});
-  assert.equal((await hit).health,75);
+  const confirmed = await hit;
+  assert.equal(confirmed.health,75);
+  assert.equal(confirmed.damage,25);
+  assert.equal(confirmed.attackType,'knife');
   b.s.disconnect();await delay(200);const back=await f.connect({playerToken:'danger-test-token'});
   assert.equal(back.w.snapshot.players.find(p=>p.id===back.w.id).health,100,'fresh spawn, not a restore');
 });
@@ -167,6 +174,90 @@ test('other players see darts and beams but not internal anti-cheat state', {tim
   const beam=new Promise(r=>b.s.on('playerMoved',m=>{if(m.beamEnd)r(m);}));
   a.s.emit('move',{...a.w.spawn,y,rotY:0,equipped:'lasgun',beamEnd:{x:a.w.spawn.x,y,z:a.w.spawn.z+40}});
   assert.equal((await beam).beamEnd.z,a.w.spawn.z+40);
+});
+
+test('the server reserves, opens and refills the same plume for both teams, then resets for a rematch', async t=>{
+  const f = await fixture(t, true);
+  const a = await f.connect(), b = await f.connect();
+  const site = a.w.snapshot.spiceNodes.at(-1);
+  assert.ok(site.reserved && !site.active);
+  assert.deepEqual(a.w.snapshot.race, b.w.snapshot.race);
+  const advance = async seconds => {
+    const updates = [event(a.s,'raceSync'),event(b.s,'raceSync')];
+    f.child.send(seconds);
+    const [first, second] = await Promise.all(updates);
+    assert.deepEqual(first, second);
+    return first;
+  };
+  const eruption = event(b.s, 'spiceNodeSync');
+  assert.equal((await advance(76)).wave, 1);
+  const open = await eruption;
+  assert.equal(open.id, site.id);
+  assert.ok(open.active && open.remaining >= 16);
+  const late = await f.connect();
+  assert.deepEqual(late.w.snapshot.spiceNodes.at(-1), open);
+  assert.equal(late.w.snapshot.race.wave, 1);
+  const refill = event(a.s, 'spiceNodeSync');
+  assert.equal((await advance(105)).wave, 2);
+  assert.equal((await refill).id, site.id);
+  assert.equal((await advance(120)).phase, 'lastCall');
+  assert.equal((await advance(20)).phase, 'results');
+  const reset = event(a.s, 'spiceSync'), respawn = event(a.s, 'playerRespawned');
+  const next = await advance(10);
+  assert.equal(next.number, 2);
+  assert.equal(next.wave, 0);
+  assert.equal((await reset).at(-1).active, false);
+  assert.equal((await respawn).spiceCarry, 0);
+});
+
+test('a plume runner can deliver during last call, and the bonus decides the result', async t => {
+  const f = await fixture(t, true);
+  const runner = await f.connect(), observer = await f.connect();
+  const errors = [];
+  runner.s.on('positionCorrection', correction => errors.push(correction));
+  const advance = async seconds => {
+    const tick = event(f.child, 'message');
+    f.child.send(seconds);
+    await tick;
+  };
+  let pos = runner.w.spawn;
+  async function walk(target, harvestActive = false) {
+    // Await the relayed movement so clock jumps never overtake a move request.
+    while (Math.hypot(pos.x - target.x, pos.z - target.z) > 0.1) {
+      await advance(0.6);
+      const fraction = Math.min(1, 9 / Math.hypot(pos.x - target.x, pos.z - target.z));
+      const x = pos.x + fraction * (target.x - pos.x);
+      const z = pos.z + fraction * (target.z - pos.z);
+      const move = event(observer.s, 'playerMoved');
+      runner.s.emit('move', {x,z,y:World.groundHeight(terrain,x,z),rotY:0,equipped:'knife',harvestActive});
+      pos = await move;
+    }
+  }
+  const eruption = event(runner.s, 'spiceNodeSync');
+  await advance(76);
+  const plume = await eruption;
+  await walk(plume);
+  runner.s.emit('beginHarvest', { id:plume.id });
+  await walk({x:plume.x+0.2,z:plume.z}, true);
+  await advance(5);
+  const pack = event(runner.s, 'playerCarryUpdated'), relay = event(observer.s, 'playerMoved');
+  runner.s.emit('harvestNode', { id:plume.id });
+  assert.equal((await pack).spiceCarry,10);
+  await relay;
+  const base = World.CONFIG.bases[runner.w.team];
+  await walk({x:base.x, z:base.z-10});
+  const lastCall = event(runner.s,'raceSync');
+  await advance(95);
+  assert.equal((await lastCall).phase, 'lastCall');
+  const bank = event(runner.s, 'spiceDepositAccepted');
+  runner.s.emit('spiceDeposited');
+  const receipt = await bank;
+  assert.equal(receipt.bonus, 5);
+  assert.equal(receipt.scores[runner.w.team], 15);
+  const result = event(runner.s, 'raceSync');
+  await advance(20);
+  assert.equal((await result).winner, runner.w.team);
+  assert.deepEqual(errors, []);
 });
 
 test('each team spawns at its own base and can only bank there', {timeout:15000}, async t=>{
@@ -257,4 +348,26 @@ test('a Raptor Scout is boarded and left through the server, and a pilot cannot 
   const home=new Promise(r=>b.s.on('raptorState',list=>{const c=list.find(c=>c.id===pad.id);if(!c.occupant)r(c);}));
   a.s.disconnect();
   const craft=await home;assert.deepEqual([craft.x,craft.z,craft.y],[pad.x,pad.z,null]);
+});
+
+test('a new race round takes pilots out of their craft and returns every craft to its pad', {timeout:20000}, async t=>{
+  const f=await fixture(t,true);const a=await f.connect();
+  const jump=async seconds=>{const done=new Promise(r=>f.child.once('message',r));f.child.send(seconds);await done;};
+  const pad=World.RAPTOR_PADS.find(p=>p.id===a.w.team);
+  const ground=(x,z)=>World.groundHeight(terrain,x,z);
+  let {x,z}=a.w.spawn;
+  for(let d=Math.hypot(pad.x-x,pad.z-z);d>4;d=Math.hypot(pad.x-x,pad.z-z)){
+    x+=(pad.x-x)/d*3;z+=(pad.z-z)/d*3;
+    a.s.emit('move',{x,z,y:ground(x,z),rotY:0,equipped:'knife'});await delay(140);
+  }
+  const boarded=event(a.s,'raptorBoarded');a.s.emit('boardRaptor',{id:pad.id});await boarded;
+  // Run, last call and results each need their own clock step.
+  const respawned=new Promise(r=>a.s.on('playerRespawned',d=>{if(d.id===a.s.id&&d.newRound)r(d);}));
+  let crafts=null;a.s.on('raptorState',list=>{crafts=list;});
+  for(const seconds of [301,21,11]){const sync=event(a.s,'raceSync');await jump(seconds);await sync;}
+  const {spawn}=await respawned;
+  assert.ok(crafts.every(c=>c.occupant===null&&c.y===null),'all craft are empty and on their pads');
+  // Back on foot: flying height is refused again.
+  const corrected=event(a.s,'positionCorrection');
+  a.s.emit('move',{x:spawn.x,z:spawn.z,y:ground(spawn.x,spawn.z)+260,rotY:0,equipped:'knife',vehicleMode:'jet'});await corrected;
 });

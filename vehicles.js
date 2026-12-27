@@ -60,6 +60,13 @@ function createVehicles({ terrain, broadcast, now = Date.now }) {
     return true;
   }
 
+  // A new race round: everyone is out and every craft is back on its pad.
+  function reset(pilots) {
+    for (const player of pilots) release(player, { home: true });
+    crafts.forEach(toPad);
+    announce();
+  }
+
   // Called after an accepted move: the craft goes where its pilot goes.
   function onMove(player, data) {
     const craft = craftOf(player);
@@ -84,7 +91,7 @@ function createVehicles({ terrain, broadcast, now = Date.now }) {
     return changed;
   }
 
-  return { crafts, state, board, exit, release, onMove, tick };
+  return { crafts, state, board, exit, release, reset, onMove, tick };
 }
 
 module.exports = { createVehicles, BOARD_RANGE, RETURN_AFTER_MS };

@@ -18,6 +18,13 @@ for (const [target, source] of Object.entries(files)) {
   const output = path.join(root, 'vendor', target);
   const contents = fs.readFileSync(path.join(root, 'node_modules', source), 'utf8')
     .replace(/^\/\/# sourceMappingURL=.*\n?$/m, '');
+  if (process.argv.includes('--check')) {
+    if (!fs.existsSync(output) || fs.readFileSync(output, 'utf8') !== contents) {
+      console.error(`vendor/${target} is out of sync. Run npm run vendor:three.`);
+      process.exitCode = 1;
+    }
+    continue;
+  }
   fs.mkdirSync(path.dirname(output), { recursive: true });
   fs.writeFileSync(output, contents);
 }

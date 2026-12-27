@@ -297,6 +297,8 @@ export function createDustSystem(scene, { capacity = 1400 } = {}) {
         float lump = 0.82 + 0.18 * sin((c.x * 5.0) + (vSeed * 40.0)) * sin((c.y * 4.0) - (vSeed * 23.0));
         vec3 color = mix(uShade, uColor, clamp(0.55 - (c.y * 0.5), 0.0, 1.0));
         gl_FragColor = vec4(color, soft * lump * vAlpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
         #include <fog_fragment>
       }`,
     transparent: true,
@@ -716,6 +718,8 @@ export function createWormBody(scene, { materials, groundHeight, shadows = true,
   scene.add(group);
 
   const plates = new THREE.InstancedMesh(createPlateGeometry(28), materials.plate, segments);
+  const plateTint = new THREE.Color();
+  for (let i = 0; i < segments; i++) plates.setColorAt(i, plateTint);
   plates.castShadow = shadows;
   plates.receiveShadow = shadows;
   plates.frustumCulled = false;
@@ -775,7 +779,7 @@ export function createWormBody(scene, { materials, groundHeight, shadows = true,
   }
 
   // target: {x, z} of the worm, velocity: {x, z}; show: whether it should be at the surface.
-  function update(delta, target, velocity, show) {
+  function update(delta, target, velocity, show, mountable = false) {
     time += delta;
     surfaced = THREE.MathUtils.damp(surfaced, show ? 1 : 0, show ? 3.2 : 2.4, delta);
     surfacePoints.length = 0;
@@ -853,6 +857,10 @@ export function createWormBody(scene, { materials, groundHeight, shadows = true,
         surfacePoints.push({ x: centre.x, y: ground, z: centre.z, girth, exposure: Math.min(1, (top - ground) / girth) });
       }
     }
+    // Highlight the crown a rider can grab without another mesh or draw call.
+    const glint = mountable ? 0.75 + 0.25 * Math.sin(time * 7) : 0;
+    plates.setColorAt(1, plateTint.setRGB(1 + 3 * glint, 1 + 1.6 * glint, 1));
+    plates.instanceColor.needsUpdate = true;
     plates.instanceMatrix.needsUpdate = true;
     core.instanceMatrix.needsUpdate = true;
     return surfacePoints;
