@@ -37,7 +37,7 @@ function request(port,url) {
 
 test('public routes work; dotfiles, source, raw/encoded traversal and symlink escape do not', async t=>{
   const f=await fixture(t);
-  for(const url of ['/','/world.js','/mobile-controls.js','/vendor/socket.io.min.js']) assert.equal((await request(f.port,url)).status,200,url);
+  for(const url of ['/','/world.js','/mobile-controls.js','/assets/raptor-scout.js','/vendor/socket.io.min.js']) assert.equal((await request(f.port,url)).status,200,url);
   for(const url of ['/.git/HEAD','/.env','/server.js','/package.json','/review/server-checks.json','/missing.js','/../server.js','/%2e%2e/server.js','/assets/%2e%2e/server.js','/assets/..%5cserver.js']) {
     assert.equal((await request(f.port,url)).status,404,url);
   }
@@ -166,4 +166,31 @@ test('other players see darts and beams but not internal anti-cheat state', {tim
   const beam=new Promise(r=>b.s.on('playerMoved',m=>{if(m.beamEnd)r(m);}));
   a.s.emit('move',{...a.w.spawn,y,rotY:0,equipped:'lasgun',beamEnd:{x:a.w.spawn.x,y,z:a.w.spawn.z+40}});
   assert.equal((await beam).beamEnd.z,a.w.spawn.z+40);
+});
+
+test('flight limits need a server-granted Raptor Scout boarding, one pilot at a time', {timeout:20000}, async t=>{
+  const f=await fixture(t),a=await f.connect(),b=await f.connect();
+  const corrections=[];a.s.on('positionCorrection',p=>corrections.push(p));
+  let pos={...a.w.spawn};
+  const send=(height,extra={})=>a.s.emit('move',{...pos,y:World.groundHeight(terrain,pos.x,pos.z)+height,rotY:0,equipped:'knife',...extra});
+  await delay(1100);
+  send(80,{vehicle:'raptor',vehicleMode:'jet'});await delay(300);
+  assert.equal(corrections.length,1,'spoofed flight rejected');
+  const park=World.RAPTOR_PARK;
+  while(Math.hypot(pos.x-park.x,pos.z-park.z)>6){
+    await delay(100);const d=Math.hypot(pos.x-park.x,pos.z-park.z),step=Math.min(2.3,d);
+    pos={x:pos.x+(park.x-pos.x)*step/d,z:pos.z+(park.z-pos.z)*step/d};send(0);
+  }
+  await delay(150);
+  const boarded=event(a.s,'raptorBoarded');a.s.emit('boardRaptor');assert.equal((await boarded).occupant,a.w.id);
+  const rejected=event(b.s,'raptorRejected');b.s.emit('boardRaptor');assert.equal((await rejected).occupant,a.w.id);
+  await delay(300);const seen=event(b.s,'playerMoved');send(80,{vehicleMode:'hover'});
+  const moved=await seen;assert.equal(moved.vehicle,'raptor');assert.equal(moved.vehicleMode,'hover');
+  assert.equal(corrections.length,1,'boarded flight accepted');
+  let exited=false;a.s.once('raptorExited',()=>{exited=true;});
+  a.s.emit('exitRaptor');await delay(200);assert.equal(exited,false,'no mid-air exit');
+  await delay(1500);send(0,{vehicleMode:'landed'});await delay(150);
+  const out=event(a.s,'raptorExited');a.s.emit('exitRaptor');assert.equal((await out).occupant,null);
+  await delay(300);send(80);await delay(300);
+  assert.equal(corrections.length,2,'flight limits end on exit');
 });

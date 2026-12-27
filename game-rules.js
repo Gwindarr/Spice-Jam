@@ -1,5 +1,9 @@
 const World = require('./world');
 const WEAPONS = new Set(['knife', 'maula', 'lasgun']);
+// Raptor Scout flight envelope: jet boost tops out near 50 m/s, ceiling ~120 m above ground.
+const RAPTOR_MAX_SPEED = 60, RAPTOR_MAX_ALTITUDE = 150;
+const FOOT_MAX_SPEED = 16.5 * 1.65, FOOT_MAX_ALTITUDE = 28;
+const RAPTOR_MODES = new Set(['landed', 'glide', 'hover', 'jet']);
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -61,9 +65,13 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0) {
       || !WEAPONS.has(data.equipped) || player.health <= 0
       || Math.abs(data.x) > 740 || Math.abs(data.z) > 740) return false;
   const ground = World.groundHeight(terrain, data.x, data.z);
-  if (data.y < ground - 5 || data.y > ground + 28) return false;
+  // Flight limits apply only while the server itself has the player boarded in the Raptor Scout
+  // (player.vehicle is set by the boardRaptor handler, never by the move payload).
+  const flying = player.vehicle === 'raptor';
+  const maxAltitude = flying ? RAPTOR_MAX_ALTITUDE : FOOT_MAX_ALTITUDE;
+  if (data.y < ground - 5 || data.y > ground + maxAltitude) return false;
   const dt = Math.max(0, (now - player.lastMoveAt) / 1000);
-  const speed = 16.5 * 1.65 + pullSpeed;
+  const speed = (flying ? RAPTOR_MAX_SPEED : FOOT_MAX_SPEED) + pullSpeed;
   const available = Math.min(3 + speed * 0.35, player.moveBudget + dt * speed);
   const travelled = distance(player, data);
   player.lastMoveAt = now;
@@ -133,4 +141,4 @@ function hit(player, target, type, terrain, now = Date.now()) {
   return 50 * duration;
 }
 
-module.exports = { record, finite, WEAPONS, distance, reset, move, visible, fireDart, hit, shield, noiseFloor };
+module.exports = { record, finite, WEAPONS, RAPTOR_MODES, FOOT_MAX_ALTITUDE, distance, reset, move, visible, fireDart, hit, shield, noiseFloor };

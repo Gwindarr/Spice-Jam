@@ -5,6 +5,10 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
   const CONFIG = { worldSize: 1500, playerStart: { x: -380, z: -380 } };
+  // Parked Raptor Scout ornithopter on the north side of the starting plateau (shared by client and server).
+  const RAPTOR_PARK = { x: CONFIG.playerStart.x - 2, z: CONFIG.playerStart.z + 14 };
+  // Above this height over the ground a piloted Raptor Scout is off the sand (no worm strikes).
+  const RAPTOR_AIRBORNE_HEIGHT = 8;
   function mulberry32(seed) {
     return () => {
       seed = (seed + 0x6D2B79F5) | 0;
@@ -185,5 +189,5 @@ function createRockPatches() {
     }
     return nodes;
   }
-  return {mulberry32, createTerrain, duneHeight, groundHeight, spicePosition, initialNodes};
+  return {mulberry32, createTerrain, duneHeight, groundHeight, spicePosition, initialNodes, RAPTOR_PARK, RAPTOR_AIRBORNE_HEIGHT};
 });

@@ -9,6 +9,32 @@ function player(id = 'a', x = -380, z = -380) {
   return p;
 }
 
+test('on-foot moves are held to foot limits even if the payload claims a vehicle', () => {
+  const p = player();
+  const move = (dx, height, extra = {}) => Rules.move({ ...p }, {
+    x: p.x + dx, z: p.z, y: World.groundHeight(terrain, p.x + dx, p.z) + height, rotY: 0, equipped: 'knife', ...extra,
+  }, terrain, 1100);
+  assert.equal(move(3, 0), true);
+  assert.equal(move(0, 28), true);
+  assert.equal(move(0, 29), false);
+  assert.equal(move(10, 0), false);
+  const spoof = { vehicle: 'raptor', vehicleMode: 'jet' };
+  assert.equal(move(0, 60, spoof), false);
+  assert.equal(move(10, 0, spoof), false);
+});
+
+test('server-boarded Raptor Scout gets flight speed and altitude, still bounded', () => {
+  const p = { ...player(), vehicle: 'raptor' };
+  const move = (dx, height, now = 1100) => Rules.move({ ...p }, {
+    x: p.x + dx, z: p.z, y: World.groundHeight(terrain, p.x + dx, p.z) + height, rotY: 0, equipped: 'knife',
+  }, terrain, now);
+  assert.equal(move(8, 60), true);
+  assert.equal(move(0, 150), true);
+  assert.equal(move(0, 151), false);
+  assert.equal(move(20, 0), false);
+  assert.equal(move(100, 0, 5000), false, 'no teleporting while flying');
+});
+
 test('map generation gives eight distinct, reachable sand patches across seeds', () => {
   for (const seed of [0, 1, 0xabcdef, 0xffffff, 0x758d98]) {
     const t = World.createTerrain(seed), nodes = World.initialNodes(seed, t);

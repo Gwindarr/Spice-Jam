@@ -274,6 +274,7 @@ function getWorldSnapshot() {
     spiceDrops: [...spiceDrops.values()],
     scores,
     seed: MAP_SEED,
+    raptor: raptorState(),
     worm: {
       position: { ...worm.position },
       velocity: { ...worm.velocity },
@@ -349,8 +350,28 @@ function publicPlayer(player) {
 }
 
 // What other clients see of a player's movement and visible actions.
+// ── Raptor Scout ornithopter (one shared vehicle) ──
+// occupant is the socket id of the pilot, or null while parked. Position is the parked spot,
+// or follows the pilot while boarded.
+const raptor = { x: World.RAPTOR_PARK.x, z: World.RAPTOR_PARK.z, occupant: null, mode: "landed" };
+const RAPTOR_BOARD_RANGE = 11;
+function raptorState() {
+  return { x: raptor.x, z: raptor.z, occupant: raptor.occupant, mode: raptor.occupant ? raptor.mode : "landed" };
+}
+function releaseRaptor(player) {
+  if (!player || raptor.occupant !== player.id) return;
+  raptor.x = player.x;
+  raptor.z = player.z;
+  raptor.occupant = null;
+  raptor.mode = "landed";
+  player.vehicle = null;
+  io.emit("raptorState", raptorState());
+}
+
 function movedPayload(player) {
   return {
+    vehicle: player.vehicle || null,
+    vehicleMode: player.vehicle ? (player.vehicleMode || "glide") : null,
     id: player.id,
     x: player.x,
     y: player.y,
@@ -800,6 +821,7 @@ function sampleStrongestWormHotspot() {
 function killPlayerByWorm(target) {
   if (!target || target.health <= 0 || isSpawnProtected(target)) return;
 	  target.health = 0;
+	  releaseRaptor(target);
 	  dropPlayerCarriedSpice(target);
 	  clearPlayerTransientState(target, { clearCarry: true });
 	  emitPlayerCarry(target);
@@ -1106,6 +1128,7 @@ setInterval(() => {
     p.health = Math.max(0, p.health - dmg);
     io.emit("playerDamaged", { id: p.id, health: p.health, attackerId: p.poisonAttackerId });
 	    if (p.health <= 0) {
+			      releaseRaptor(p);
 			      dropPlayerCarriedSpice(p);
 	      clearPlayerTransientState(p, { clearCarry: true });
 	      emitPlayerCarry(p);
@@ -1189,10 +1212,12 @@ io.on("connection", (socket) => {
   players.set(socket.id, player);
   // Drop malformed and excessive events before any handler dereferences input.
   const objectEvents = new Set(["move", "noiseHotspot", "holtzmanDetonation", "harvestNode", "beginHarvest", "hitPlayer", "weaponFired", "equipWeapon"]);
+  const optionalPayloadEvents = new Set(["boardRaptor", "exitRaptor"]);
   const limits = new Map();
   socket.use(([event, data], next) => {
     if (objectEvents.has(event) && !Rules.record(data)) return;
-    if (![...objectEvents, "spiceDeposited", "pickupSpiceDrop", "cancelHarvest"].includes(event)) return;
+    if (optionalPayloadEvents.has(event) && data !== undefined && !Rules.record(data)) return;
+    if (![...objectEvents, ...optionalPayloadEvents, "spiceDeposited", "pickupSpiceDrop", "cancelHarvest"].includes(event)) return;
     const now = Date.now();
     let limit = limits.get(event);
     if (!limit || now - limit.at >= 1000) { limit = { at: now, count: 0 }; limits.set(event, limit); }
@@ -1249,6 +1274,7 @@ io.on("connection", (socket) => {
     target.lastDamagedAt = Date.now();
     io.emit("playerDamaged", { id: targetId, health: target.health, attackerId });
 	    if (target.health <= 0) {
+	      releaseRaptor(target);
 			      dropPlayerCarriedSpice(target);
 	      clearPlayerTransientState(target, { clearCarry: true });
 	      emitPlayerCarry(target);
@@ -1258,6 +1284,32 @@ io.on("connection", (socket) => {
     }
     return true;
   }
+
+  // ── Raptor Scout boarding ──
+  socket.on("boardRaptor", () => {
+    const p = players.get(socket.id);
+    if (!p || p.health <= 0 || p.vehicle === "raptor") return;
+    if ((raptor.occupant && raptor.occupant !== p.id) || Math.hypot(p.x - raptor.x, p.z - raptor.z) > RAPTOR_BOARD_RANGE) {
+      socket.emit("raptorRejected", raptorState());
+      return;
+    }
+    raptor.occupant = p.id;
+    raptor.mode = "landed";
+    p.vehicle = "raptor";
+    p.vehicleMode = "landed";
+    p.moveBudget = Math.max(p.moveBudget, 3);
+    socket.emit("raptorBoarded", raptorState());
+    io.emit("raptorState", raptorState());
+  });
+  socket.on("exitRaptor", () => {
+    const p = players.get(socket.id);
+    if (!p || p.vehicle !== "raptor") return;
+    // Leave only from a height that is also legal on foot. This stays lenient on purpose: the client can
+    // land on rock formations that sit above groundHeight(), and refusing there would desync the pilot.
+    if (p.y > World.groundHeight(terrain, p.x, p.z) + Rules.FOOT_MAX_ALTITUDE) return;
+    releaseRaptor(p);
+    socket.emit("raptorExited", raptorState());
+  });
 
   // ── Position updates (high frequency) ──
   socket.on("move", (data) => {
@@ -1288,7 +1340,13 @@ io.on("connection", (socket) => {
 	    p.z = z;
 	    p.rotY = data.rotY;
 	    p.equipped = data.equipped;
-    p.surfaceType = surfaceAt(x, z);
+    if (p.vehicle === "raptor") {
+      raptor.x = x;
+      raptor.z = z;
+      if (Rules.RAPTOR_MODES.has(data.vehicleMode)) p.vehicleMode = raptor.mode = data.vehicleMode;
+    }
+    const airborne = p.vehicle === "raptor" && p.y > World.groundHeight(terrain, x, z) + World.RAPTOR_AIRBORNE_HEIGHT;
+    p.surfaceType = airborne ? "air" : surfaceAt(x, z);
     p.shieldActive = Rules.shield(p, Boolean(data.shieldActive));
     p.harvestActive = Boolean(p.harvest);
     // Client values can only raise the server's own estimate, never hide a player from the worm.
@@ -1557,6 +1615,7 @@ io.on("connection", (socket) => {
     const sessionTokenOnDisconnect = socketSessionTokens.get(socket.id);
     socketSessionTokens.delete(socket.id);
     const leftPlayer = players.get(socket.id);
+    releaseRaptor(leftPlayer);
     if (sessionTokenOnDisconnect) {
       const sessionState = playerSessions.get(sessionTokenOnDisconnect);
       if (sessionState && sessionState.socketId === socket.id) {
