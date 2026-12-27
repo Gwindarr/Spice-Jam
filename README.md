@@ -30,6 +30,14 @@ patches and rock outposts are set once in `CONFIG` at the top of `world.js`; the
 and the page both read it. Each team spawns and banks at its own base. The page builds
 terrain in tiles around the camera, so the map can grow without a longer load.
 
+## Worm riding
+
+When the worm leaves a breach it moves off slowly for a few seconds. Run to within 34
+units and press E to climb on. Look where you want to go to steer; Space leaps off.
+A ride lasts up to 50 seconds, the worm will not cross rock, and it dives when the ride
+ends. One rider at a time. The server owns the ride (`wormMount`, `wormSteer`,
+`wormDismount`); offline play runs the same rules in the page.
+
 ## Visuals
 
 Sand ripples, dust, the worm model and the final colour pass live in `fx.js`. They are

@@ -84,23 +84,24 @@ export function createSandMaterial({ detail = 1 } = {}) {
         float warpBroad = sandNoise(sp * 0.045);
         float warpFine = sandNoise(sp * 0.4 + 17.3);
         float region = smoothstep(0.3, 0.7, sandNoise(sp * 0.011 + 5.1));
-        float warp = (warpBroad * 7.0) + (warpFine * 2.6);
+        float warp = (warpBroad * 9.0) + (warpFine * 3.4) + (sandNoise(sp * 1.3 + 4.0) * 0.9);
+        // Ripples only form in patches; elsewhere the sand lies nearly smooth.
+        float ripplePatch = mix(0.18, 1.0, smoothstep(0.38, 0.72, sandNoise(sp * 0.027 + 11.0)));
         // Two ripple fields with different headings, blended by region so the lines turn.
         float rippleA = sandWave(dot(sp, vec2(4.85, 1.25)) + warp);
         float rippleB = sandWave(dot(sp, vec2(2.1, 4.4)) - warp * 1.1);
-        float ripple = mix(rippleA, rippleB, region);
-        // Long swells that still read at mid distance.
-        float swell = sandWave(dot(sp, vec2(0.42, 0.17)) + (warpBroad * 5.0)
-          + (sandNoise(sp * 0.02 + 3.7) * 6.0));
-        float sandHeight = (ripple * 0.085) + (swell * 0.55);
+        float ripple = mix(rippleA, rippleB, region) * ripplePatch;
+        // Soft uneven lumps instead of regular bands, so mid-distance sand has no stripes.
+        float swell = (sandNoise(sp * 0.06 + 3.7) * 0.65) + (sandNoise(sp * 0.17 + 8.2) * 0.35);
+        float sandHeight = (ripple * 0.05) + (swell * 0.3);
         #if SAND_DETAIL > 0
           float fineRipple = sandWave(dot(sp, vec2(11.5, 6.5)) + warp * 2.0);
-          sandHeight += fineRipple * 0.018 * (0.4 + ripple);
+          sandHeight += fineRipple * 0.01 * (0.2 + ripple);
         #endif
         sandHeight *= sandMask;
         float mottle = sandNoise(sp * 0.028) * 0.6 + sandNoise(sp * 0.13) * 0.4;
-        diffuseColor.rgb *= mix(1.0, 0.8 + (ripple * 0.3), sandMask);
-        diffuseColor.rgb *= mix(1.0, 0.9 + (swell * 0.16), sandMask);
+        diffuseColor.rgb *= mix(1.0, 0.94 + (ripple * 0.1), sandMask);
+        diffuseColor.rgb *= mix(1.0, 0.96 + (swell * 0.07), sandMask);
         diffuseColor.rgb *= 0.92 + (mottle * 0.16);
         // Loose sand skimming the surface: pale veils that slide downwind in long streaks,
         // thickening and thinning with the gusts.
@@ -109,11 +110,11 @@ export function createSandMaterial({ detail = 1 } = {}) {
         float across = dot(sp, windSide);
         float veil = sandNoise(vec2(along * 0.035 - uTime * 0.5, across * 0.06))
           * sandNoise(vec2(along * 0.09 - uTime * 1.1, across * 0.19 + 9.0));
-        float streak = sandNoise(vec2(along * 0.11 - uTime * 2.4, across * 1.3));
+        float streak = sandNoise(vec2(along * 0.11 - uTime * 2.4, across * 0.55));
         float blowing = smoothstep(0.16, 0.5, veil) * (0.35 + (streak * 0.65)) * sandMask * uGust;
-        diffuseColor.rgb = mix(diffuseColor.rgb, (diffuseColor.rgb * 1.16) + 0.035, blowing * 0.75);`)
+        diffuseColor.rgb = mix(diffuseColor.rgb, (diffuseColor.rgb * 1.16) + 0.035, blowing * 0.5);`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, 0.74, ripple * sandMask * 0.6);`)
+        roughnessFactor = mix(roughnessFactor, 0.74, ripple * sandMask * 0.35);`)
       .replace("#include <normal_fragment_maps>", `
         normal = sandPerturb(-vViewPosition, normal, vec2(dFdx(sandHeight), dFdy(sandHeight)));`)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
@@ -617,6 +618,17 @@ export function createWormBody(scene, { materials, groundHeight, shadows = true,
   plates.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   group.add(plates);
 
+  // Solid dark flesh inside the plates, so a gap between plates on a tight turn (or a
+  // camera that dips inside) shows a body rather than an empty shell.
+  const core = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(1, 16, 10),
+    new THREE.MeshStandardMaterial({ color: 0x24170f, roughness: 1, metalness: 0 }),
+    segments
+  );
+  core.frustumCulled = false;
+  core.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  group.add(core);
+
   // Blunt snout that closes the front plate.
   const snoutGeometry = new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5);
   const snout = new THREE.Mesh(snoutGeometry, materials.lip);
@@ -661,7 +673,7 @@ export function createWormBody(scene, { materials, groundHeight, shadows = true,
   // target: {x, z} of the worm, velocity: {x, z}; show: whether it should be at the surface.
   function update(delta, target, velocity, show) {
     time += delta;
-    surfaced = THREE.MathUtils.damp(surfaced, show ? 1 : 0, show ? 1.6 : 2.4, delta);
+    surfaced = THREE.MathUtils.damp(surfaced, show ? 1 : 0, show ? 3.2 : 2.4, delta);
     surfacePoints.length = 0;
     if (!show && surfaced < 0.02) {
       group.visible = false;
@@ -724,6 +736,8 @@ export function createWormBody(scene, { materials, groundHeight, shadows = true,
       scale.set(girth, SPACING * 1.13, girth);
       centre.copy(a).lerp(b, 0.5);
       plates.setMatrixAt(i, matrix.compose(centre, rotation, scale));
+      scale.set(girth * 0.86, SPACING * 0.95, girth * 0.86);
+      core.setMatrixAt(i, matrix.compose(centre, rotation, scale));
       if (i === 0) {
         snout.position.copy(a).addScaledVector(tangent, SPACING * 0.14);
         snout.quaternion.copy(rotation);
@@ -736,10 +750,40 @@ export function createWormBody(scene, { materials, groundHeight, shadows = true,
       }
     }
     plates.instanceMatrix.needsUpdate = true;
+    core.instanceMatrix.needsUpdate = true;
     return surfacePoints;
   }
 
-  return { group, update, heading, get surfaced() { return surfaced; } };
+  // Where a rider stands: on the crown of the body just behind the head.
+  function riderPoint(out) {
+    const p = points[1];
+    return out.set(p.x, p.y + (RADIUS * 0.97), p.z);
+  }
+
+  // Height of the body's upper surface over (x, z), or -Infinity where the worm is not.
+  function topAt(x, z) {
+    if (!group.visible) return -Infinity;
+    let top = -Infinity;
+    const reach = RADIUS * 1.25;
+    for (let i = 0; i <= segments; i += 1) {
+      const p = points[i];
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d < reach) top = Math.max(top, p.y + RADIUS);
+    }
+    return top;
+  }
+
+  // Flat distance from (x, z) to the nearest part of the body, or Infinity when it is under the sand.
+  function distanceTo(x, z) {
+    if (!group.visible || surfaced < 0.3) return Infinity;
+    let best = Infinity;
+    for (let i = 0; i <= segments; i += 1) {
+      best = Math.min(best, Math.hypot(points[i].x - x, points[i].z - z));
+    }
+    return best;
+  }
+
+  return { group, update, heading, riderPoint, topAt, distanceTo, get surfaced() { return surfaced; } };
 }
 
 // ── Final colour pass ─────────────────────────────────────────────────────────

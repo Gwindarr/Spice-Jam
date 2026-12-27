@@ -37,7 +37,7 @@ function request(port,url) {
 
 test('public routes work; dotfiles, source, raw/encoded traversal and symlink escape do not', async t=>{
   const f=await fixture(t);
-  for(const url of ['/','/world.js','/fx.js','/mobile-controls.js','/vendor/socket.io.min.js']) assert.equal((await request(f.port,url)).status,200,url);
+  for(const url of ['/','/world.js','/fx.js','/rocks.js','/mobile-controls.js','/vendor/socket.io.min.js']) assert.equal((await request(f.port,url)).status,200,url);
   for(const url of ['/.git/HEAD','/.env','/server.js','/package.json','/review/server-checks.json','/missing.js','/../server.js','/%2e%2e/server.js','/assets/%2e%2e/server.js','/assets/..%5cserver.js']) {
     assert.equal((await request(f.port,url)).status,404,url);
   }
@@ -175,4 +175,51 @@ test('each team spawns at its own base and can only bank there', {timeout:15000}
   for(const p of [a,b]){const base=World.CONFIG.bases[p.w.team];assert.ok(Math.hypot(p.w.spawn.x-base.x,p.w.spawn.z-base.z)<=19,p.w.team+' spawns at its base');}
   const A=World.CONFIG.bases[a.w.team],B=World.CONFIG.bases[b.w.team];
   assert.ok(Math.hypot(A.x-B.x,A.z-B.z)>1500,'bases are far apart');
+});
+
+test('a player can mount the worm as it leaves a breach, steer it, and leap off', {timeout:50000}, async t=>{
+  const f=await fixture(t),a=await f.connect();let pos={...a.w.spawn};
+  const node=a.w.snapshot.spiceNodes[0];let worm=null;const rides=[];
+  a.s.on('wormSync',w=>{worm=w;});a.s.on('wormRide',r=>rides.push(r));
+  const step=async(destination,extra={})=>{
+    await delay(100);const d=Math.hypot(pos.x-destination.x,pos.z-destination.z);if(d<.05)return;const s=Math.min(2.3,d);
+    pos={x:pos.x+(destination.x-pos.x)*s/d,z:pos.z+(destination.z-pos.z)*s/d};
+    a.s.emit('move',{...pos,y:World.groundHeight(terrain,pos.x,pos.z),rotY:0,equipped:'knife',...extra});
+  };
+  const travel=async(destination,extra)=>{while(Math.hypot(pos.x-destination.x,pos.z-destination.z)>.1)await step(destination,extra);};
+  await delay(1100);
+  a.s.emit('wormMount');a.s.emit('wormSteer',{yaw:1});a.s.emit('wormDismount');await delay(300);
+  assert.deepEqual(rides,[],'no ride while the worm is away');
+  await travel(node);await delay(150);
+  let consumed=false;a.s.once('wormConsumedThumper',()=>{consumed=true;});
+  a.s.emit('noiseHotspot',{kind:'thumper',x:node.x,z:node.z,strength:1});
+  // Wait just outside the warning ring, back toward base.
+  const base=World.CONFIG.playerStart,bd=Math.hypot(base.x-node.x,base.z-node.z);
+  await travel({x:node.x+(base.x-node.x)*48/bd,z:node.z+(base.z-node.z)*48/bd},{thumperActive:true});
+  let deadline=Date.now()+25000;
+  while(!(consumed&&worm&&worm.state==='retreat'&&worm.phase==='idle')&&Date.now()<deadline)await delay(50);
+  assert.equal(consumed,true);assert.equal(worm.state,'retreat');
+  // Run it down and climb on.
+  deadline=Date.now()+7000;
+  while(!rides.length&&Date.now()<deadline){
+    await step(worm.position);
+    if(Math.hypot(pos.x-worm.position.x,pos.z-worm.position.z)<33)a.s.emit('wormMount');
+  }
+  assert.equal(rides[0]?.riderId,a.w.id,'mounted');
+  // Steer along +x (yaw -PI/2 in camera terms) and check the worm goes that way with its rider.
+  const moved=[];a.s.on('playerMoved',m=>{if(m.id===a.w.id)moved.push(m);});
+  a.s.emit('wormSteer',{yaw:-Math.PI/2});await delay(600);const from={...worm.position};
+  await delay(2500);
+  assert.equal(worm.state,'ridden');assert.equal(worm.riderId,a.w.id);
+  assert.ok(worm.position.x-from.x>60,'worm travelled the way it was steered');
+  a.s.emit('move',{x:base.x,y:0,z:base.z,rotY:0,equipped:'knife'});await delay(150);
+  const observer=await f.connect();const seen=observer.w.snapshot.players.find(p=>p.id===a.w.id);
+  assert.ok(Math.hypot(seen.x-worm.position.x,seen.z-worm.position.z)<30,'rider is carried, own moves ignored');
+  a.s.emit('wormDismount');await delay(400);
+  const end=rides.at(-1);assert.equal(end.riderId,null);assert.equal(end.lastRiderId,a.w.id);assert.equal(end.reason,'jump');
+  assert.equal(worm.state,'off_map');
+  // Walking on from where the worm set them down is accepted.
+  const corrections=[];a.s.on('positionCorrection',c=>corrections.push(c));pos={x:end.x,z:end.z};
+  await step({x:end.x+10,z:end.z});await step({x:end.x+10,z:end.z});await delay(200);
+  assert.deepEqual(corrections,[]);
 });

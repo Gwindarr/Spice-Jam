@@ -67,9 +67,9 @@ test('maula hits require a fired dart, plausible travel, aim, ammo, and one use 
 
 test('laser damage is limited by server time, range, facing and available charge', () => {
   const a=player(),b=player('b',BASE.x,BASE.z+8);a.equipped='lasgun';
-  assert.equal(Rules.hit(a,b,'lasgun',terrain,2000),5);
+  assert.equal(Rules.hit(a,b,'lasgun',terrain,2000),9);
   assert.equal(Rules.hit(a,b,'lasgun',terrain,2000),0);
-  assert.ok(Rules.hit(a,b,'lasgun',terrain,2050)<=2.5);
+  assert.ok(Rules.hit(a,b,'lasgun',terrain,2050)<=4.5);
   a.laserCharge=0;
   assert.equal(Rules.hit(a,b,'lasgun',terrain,2051),0);
 });

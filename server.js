@@ -114,6 +114,12 @@ const WORM_CFG = {
   retreatSteering: 2.2,
   attackTriggerDistance: 36,
   offMapTravelDistance: 1900,
+  // Riding: a player who reaches the travelling worm can mount and steer it.
+  mountRange: 34, mountBodyRange: 32,
+  retreatSlowSeconds: 10, // the worm leaves a breach slowly: the window to run in and mount
+  rideSpeed: 62,
+  rideSteering: 1.5,
+  rideMaxSeconds: 50,
   retreatMinSeconds: 5,
   retreatMaxSeconds: 18,
   retreatClearDistance: 420,
@@ -126,12 +132,13 @@ const WORM_CFG = {
   recoverDuration: 2.0,
   cooldownDuration: 14,
   killRadius: 28,
+  mawRadius: 15, // the mouth itself stays deadly for the whole breach
   attackMinSign: 0.32,
   warningSignFloor: 0.72,
   warningRadius: 42,
   leadDistance: 18,
   targetTrackSharpness: 4.6,
-  targetLockProgress: 0.72,
+  targetLockProgress: 0.45, // after this share of the warning the circle stops moving
   pullRadius: 18.5,
   pullWarningStrength: 10,
   pullBreachStrength: 22,
@@ -560,7 +567,101 @@ function steerWormTowards(target, speed, steering, dt) {
   }
   worm.position.x += worm.velocity.x * dt;
   worm.position.z += worm.velocity.z * dt;
+  recordWormTrail();
   return distance;
+}
+
+// Where the body lies behind the head: a point every 8 units, about 150 units back.
+const wormTrail = [];
+function recordWormTrail() {
+  const lead = wormTrail[0];
+  const gap = lead ? Math.hypot(worm.position.x - lead.x, worm.position.z - lead.z) : Infinity;
+  if (gap > 60) wormTrail.length = 0; // the worm went under and came up elsewhere
+  if (gap < 8) return;
+  wormTrail.unshift({ x: worm.position.x, z: worm.position.z });
+  if (wormTrail.length > 19) wormTrail.pop();
+}
+
+// A player can mount from beside the head or from anywhere along the body.
+function isPlayerInMountReach(player) {
+  if (Rules.distance(player, worm.position) <= WORM_CFG.mountRange) return true;
+  return wormTrail.some(point => Rules.distance(player, point) <= WORM_CFG.mountBodyRange);
+}
+
+function isWormMountable() {
+  return worm.phase === "idle" && !worm.riderId
+    && ["inbound", "hunting", "retreat"].includes(worm.state);
+}
+
+function beginWormRide(player) {
+  worm.state = "ridden";
+  worm.riderId = player.id;
+  worm.rideTime = 0;
+  const speed = Math.hypot(worm.velocity.x, worm.velocity.z);
+  // Yaw uses the camera convention: forward is (-sin, -cos).
+  worm.rideYaw = speed > 0.5 ? Math.atan2(-worm.velocity.x, -worm.velocity.z) : (player.rotY || 0);
+  player.harvest = null;
+  io.emit("wormRide", { riderId: player.id, maxSeconds: WORM_CFG.rideMaxSeconds });
+}
+
+// Ends a ride: the rider is set down beside the worm, which then dives away.
+function endWormRide(reason) {
+  const rider = players.get(worm.riderId);
+  worm.riderId = null;
+  if (rider) {
+    const speed = Math.hypot(worm.velocity.x, worm.velocity.z) || 1;
+    const sideX = -worm.velocity.z / speed;
+    const sideZ = worm.velocity.x / speed;
+    rider.x = clampToPlayableBounds(worm.position.x + (sideX * 14));
+    rider.z = clampToPlayableBounds(worm.position.z + (sideZ * 14));
+    rider.y = World.groundHeight(terrain, rider.x, rider.z);
+    rider.vx = 0;
+    rider.vz = 0;
+    rider.surfaceType = surfaceAt(rider.x, rider.z);
+    rider.moveBudget = 3;
+    rider.lastMoveAt = Date.now();
+    io.emit("wormRide", { riderId: null, lastRiderId: rider.id, reason, x: rider.x, y: rider.y, z: rider.z });
+    io.emit("playerMoved", movedPayload(rider));
+  } else {
+    io.emit("wormRide", { riderId: null, reason });
+  }
+  // The worm dives where it stands, and stays down a while.
+  worm.state = "off_map";
+  worm.velocity.x = 0;
+  worm.velocity.z = 0;
+  setWormTargetHotspot(null);
+  worm.cooldown = Math.max(worm.cooldown, 8);
+}
+
+function tickRiddenWorm(dt) {
+  const rider = players.get(worm.riderId);
+  if (!rider || rider.health <= 0) { endWormRide("lost"); return; }
+  worm.rideTime += dt;
+  if (worm.rideTime >= WORM_CFG.rideMaxSeconds) { endWormRide("spent"); return; }
+  const before = { x: worm.position.x, z: worm.position.z };
+  steerWormTowards(
+    { x: worm.position.x - (Math.sin(worm.rideYaw) * 120), z: worm.position.z - (Math.cos(worm.rideYaw) * 120) },
+    WORM_CFG.rideSpeed, WORM_CFG.rideSteering, dt
+  );
+  worm.position.x = clampToPlayableBounds(worm.position.x);
+  worm.position.z = clampToPlayableBounds(worm.position.z);
+  // Worms cannot cross rock: reaching it throws the rider.
+  if (surfaceAt(worm.position.x, worm.position.z) === "rock") {
+    worm.position.x = before.x;
+    worm.position.z = before.z;
+    endWormRide("rock");
+    return;
+  }
+  rider.x = worm.position.x;
+  rider.z = worm.position.z;
+  rider.y = World.groundHeight(terrain, rider.x, rider.z) + 8.5;
+  rider.vx = worm.velocity.x;
+  rider.vz = worm.velocity.z;
+  rider.rotY = worm.rideYaw + Math.PI;
+  rider.surfaceType = "rock"; // carried: makes no noise of their own
+  rider.serverSign = 0;
+  rider.moveTime = getWorldTimeSeconds();
+  io.emit("playerMoved", movedPayload(rider));
 }
 
 function startWormRetreat() {
@@ -584,7 +685,16 @@ function startWormRetreat() {
   worm.noisePressure = Math.min(worm.noisePressure, 0.32);
 }
 
+// How the worm comes up. Looks only: the kill zone is the same circle for every style.
+const BREACH_STYLES = ["rise", "rise", "lunge", "lunge", "gulp"];
 function beginWormWarning() {
+  const speed = Math.hypot(worm.velocity.x, worm.velocity.z);
+  const angle = Math.random() * Math.PI * 2;
+  worm.breach = {
+    style: BREACH_STYLES[Math.floor(Math.random() * BREACH_STYLES.length)],
+    dirX: speed > 0.5 ? worm.velocity.x / speed : Math.cos(angle),
+    dirZ: speed > 0.5 ? worm.velocity.z / speed : Math.sin(angle),
+  };
   worm.target.x = worm.position.x;
   worm.target.z = worm.position.z;
   worm.velocity.x = 0;
@@ -842,6 +952,11 @@ function tickWorm(dt) {
     : WORM_CFG.noisePressureDecay;
   worm.noisePressure = damp(worm.noisePressure, hotspotStrength, response, dt);
 
+  if (worm.phase === "idle" && worm.state === "ridden") {
+    tickRiddenWorm(dt);
+    return;
+  }
+
   if (worm.phase === "idle") {
     const worldTime = getWorldTimeSeconds();
     if (worm.state === "off_map") {
@@ -913,7 +1028,7 @@ function tickWorm(dt) {
       }
       steerWormTowards(
         worm.targetHotspot,
-        WORM_CFG.retreatSpeed,
+        WORM_CFG.retreatSpeed * Math.min(1, 0.12 + ((worm.retreatTime || 0) / WORM_CFG.retreatSlowSeconds)),
         WORM_CFG.retreatSteering,
         dt
       );
@@ -938,8 +1053,10 @@ function tickWorm(dt) {
     if (hotspot && warningProgress < WORM_CFG.targetLockProgress) {
       trackWormTargetHotspot(hotspot, dt);
       if (worm.targetHotspot) {
-        worm.target.x = damp(worm.target.x, worm.targetHotspot.x, WORM_CFG.targetTrackSharpness, dt);
-        worm.target.z = damp(worm.target.z, worm.targetHotspot.z, WORM_CFG.targetTrackSharpness, dt);
+        // Follow less and less as the lock nears, so the circle settles instead of chasing.
+        const follow = WORM_CFG.targetTrackSharpness * (1 - (warningProgress / WORM_CFG.targetLockProgress));
+        worm.target.x = damp(worm.target.x, worm.targetHotspot.x, follow, dt);
+        worm.target.z = damp(worm.target.z, worm.targetHotspot.z, follow, dt);
       }
     }
   }
@@ -948,12 +1065,14 @@ function tickWorm(dt) {
     const breachElapsed = WORM_CFG.breachDuration - worm.timer;
 	    const strikeActive = breachElapsed >= WORM_CFG.strikeDelay
 	      && breachElapsed <= (WORM_CFG.strikeDelay + WORM_CFG.strikeWindow);
-	    if (strikeActive) {
-	      emitWormStrikeEvent();
+	    const mawActive = breachElapsed > (WORM_CFG.strikeDelay + WORM_CFG.strikeWindow);
+	    if (strikeActive || mawActive) {
+	      if (strikeActive) emitWormStrikeEvent();
 	      const victims = [];
-      const killR2 = WORM_CFG.killRadius * WORM_CFG.killRadius;
+      const killRadius = strikeActive ? WORM_CFG.killRadius : WORM_CFG.mawRadius;
+      const killR2 = killRadius * killRadius;
       for (const p of players.values()) {
-        if (p.thumperActive && dist2(p.thumperX ?? p.x, p.thumperZ ?? p.z, worm.target.x, worm.target.z) <= killR2) {
+        if (strikeActive && p.thumperActive && dist2(p.thumperX ?? p.x, p.thumperZ ?? p.z, worm.target.x, worm.target.z) <= killR2) {
           consumePlayerThumper(p);
         }
         if (p.health <= 0 || p.surfaceType !== "sand") continue;
@@ -1102,6 +1221,9 @@ setInterval(() => {
     noisePressure: worm.noisePressure,
     target: { x: worm.target.x, z: worm.target.z },
     targetHotspot: worm.targetHotspot ? { ...worm.targetHotspot } : null,
+    breach: worm.breach || null,
+    riderId: worm.riderId || null,
+    rideLeft: worm.riderId ? Math.max(0, WORM_CFG.rideMaxSeconds - worm.rideTime) : 0,
     worldTime: getWorldTimeSeconds(),
   });
 }, WORM_TICK_MS);
@@ -1202,17 +1324,28 @@ io.on("connection", (socket) => {
   if (saved) player.darts = saved.darts;
   players.set(socket.id, player);
   // Drop malformed and excessive events before any handler dereferences input.
-  const objectEvents = new Set(["move", "noiseHotspot", "holtzmanDetonation", "harvestNode", "beginHarvest", "hitPlayer", "weaponFired", "equipWeapon"]);
+  const objectEvents = new Set(["move", "wormSteer", "noiseHotspot", "holtzmanDetonation", "harvestNode", "beginHarvest", "hitPlayer", "weaponFired", "equipWeapon"]);
   const limits = new Map();
   socket.use(([event, data], next) => {
     if (objectEvents.has(event) && !Rules.record(data)) return;
-    if (![...objectEvents, "spiceDeposited", "pickupSpiceDrop", "cancelHarvest"].includes(event)) return;
+    if (![...objectEvents, "spiceDeposited", "pickupSpiceDrop", "cancelHarvest", "wormMount", "wormDismount"].includes(event)) return;
     const now = Date.now();
     let limit = limits.get(event);
     if (!limit || now - limit.at >= 1000) { limit = { at: now, count: 0 }; limits.set(event, limit); }
     const cap = event === "move" || event === "hitPlayer" ? 100 : 15;
     if (++limit.count > cap) return;
     next();
+  });
+  socket.on("wormMount", () => {
+    if (player.health <= 0 || !isWormMountable()) return;
+    if (!isPlayerInMountReach(player)) return;
+    beginWormRide(player);
+  });
+  socket.on("wormSteer", ({ yaw }) => {
+    if (worm.riderId === socket.id && Rules.finite(yaw)) worm.rideYaw = yaw;
+  });
+  socket.on("wormDismount", () => {
+    if (worm.riderId === socket.id && worm.rideTime > 0.6) endWormRide("jump");
   });
   socket.on("equipWeapon", ({ weapon }) => {
     if (player.health > 0 && Rules.WEAPONS.has(weapon)) player.equipped = weapon;
@@ -1277,6 +1410,7 @@ io.on("connection", (socket) => {
   socket.on("move", (data) => {
     const p = players.get(socket.id);
     if (!p || p.health <= 0) return;
+    if (worm.riderId === socket.id) return; // the worm carries its rider; their own moves wait
     const pullSpeed = ["warning", "breach"].includes(worm.phase) && Rules.distance(p, worm.target) < WORM_CFG.pullRadius ? 22 : 0;
     if (!Rules.move(p, data, terrain, Date.now(), pullSpeed)) {
       if (!p.lastCorrectionAt || Date.now() - p.lastCorrectionAt > 200) {
@@ -1568,6 +1702,7 @@ io.on("connection", (socket) => {
 
   // ── Disconnect ──
   socket.on("disconnect", (reason) => {
+    if (worm.riderId === socket.id) endWormRide("lost");
     const sessionTokenOnDisconnect = socketSessionTokens.get(socket.id);
     socketSessionTokens.delete(socket.id);
     const leftPlayer = players.get(socket.id);

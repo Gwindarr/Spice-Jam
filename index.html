@@ -867,6 +867,7 @@
       createFootprints,
       createPostFX,
     } from "./fx.js";
+    import { buildRockPatch, createRockMaterial as createFormationMaterial } from "./rocks.js";
     import {
       MeshBVH,
       StaticGeometryGenerator,
@@ -1034,7 +1035,7 @@
 	      holtzmanExplosionLethalRadius: 35,
 	      holtzmanExplosionDamageRadius: 70,
 	      holtzmanExplosionDamage: 80,
-	      lasgunDPS: 50,
+	      lasgunDPS: 90,
 	      lasgunDrainRate: 0.24,
 	      lasgunRechargeRate: 0.10,
 	      lasgunImpactDamage: 34,
@@ -1083,7 +1084,7 @@
       wormWarningRadius: 42,
       wormLeadDistance: 18,
       wormTargetTrackStrength: 5.6,
-      wormTargetLockProgress: 0.72,
+      wormTargetLockProgress: 0.45,
       wormPullRadius: 18.5,
       wormPullWarningStrength: 10,
       wormPullBreachStrength: 22,
@@ -1624,13 +1625,46 @@
       const worldCollisionMesh = generateCollisionBVH(rockCollisionMesh);
     const wormMaterials = createWormMaterials();
 	    const wormHazard = createWormHazard();
-    const dustFX = createDustSystem(scene, { capacity: IS_MOBILE ? 700 : 1600 });
+    const dustFX = createDustSystem(scene, { capacity: IS_MOBILE ? 900 : 2600 });
     const wormBody = createWormBody(scene, {
       materials: wormMaterials,
       groundHeight: sampleGroundHeight,
       shadows: CONFIG.shadowEnabled,
       segments: IS_MOBILE ? 14 : 20,
     });
+    // Worm riding. Online the server owns the ride; offline the page runs the same rules.
+    const WORM_MOUNT_RANGE = 34;
+    const WORM_MOUNT_BODY_RANGE = 26;
+    const WORM_RIDE_SECONDS = 50;
+    const WORM_RIDE_SPEED = 62;
+    // How the worm comes up this time: "rise" (straight up), "lunge" (bursts out at an
+    // angle along its path and arcs over) or "gulp" (a wide mouth that barely clears the sand).
+    const BREACH_STYLES = ["rise", "rise", "lunge", "lunge", "gulp"];
+    const breachStyle = { kind: "rise", dirX: 1, dirZ: 0, lean: 0 };
+    const wormRide = { active: false, left: 0, steerTimer: 0, canMount: false, eLatch: false, jumpLatch: true, cam: 0, riderId: null, note: "", noteTimer: 0 };
+    const tempRidePoint = new THREE.Vector3();
+    const wormNetTarget = { x: 0, z: 0, glide: false };
+    const tempWakePoint = new THREE.Vector3();
+    // Reins: two ropes from the rider's hand to hooks set in the worm ahead of them.
+    const rideReins = (() => {
+      const ropeMaterial = new THREE.MeshStandardMaterial({ color: 0x3a2c1e, roughness: 0.95 });
+      const hookMaterial = new THREE.MeshStandardMaterial({ color: 0x8d8674, roughness: 0.45, metalness: 0.7 });
+      const ropeGeometry = new THREE.CylinderGeometry(0.07, 0.07, 1, 6);
+      const hookGeometry = new THREE.ConeGeometry(0.22, 0.9, 6);
+      const ropes = [];
+      const hooks = [];
+      for (let i = 0; i < 2; i += 1) {
+        const rope = new THREE.Mesh(ropeGeometry, ropeMaterial);
+        const hook = new THREE.Mesh(hookGeometry, hookMaterial);
+        rope.visible = false;
+        hook.visible = false;
+        rope.frustumCulled = false;
+        scene.add(rope, hook);
+        ropes.push(rope);
+        hooks.push(hook);
+      }
+      return { ropes, hooks, hand: new THREE.Vector3(), anchor: new THREE.Vector3(), span: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), figure: null, pose: 0 };
+    })();
     const footprints = createFootprints(scene, { capacity: IS_MOBILE ? 90 : 180 });
     // Prevailing wind: sand veils, crest spray and dust all move this way.
     const WIND = new THREE.Vector2(0.92, 0.39).normalize();
@@ -2380,6 +2414,26 @@
 
 	      buildInstancedMesh(slabInstances, slabGeometry);
 	      buildInstancedMesh(rockInstances, rockGeometry);
+
+	      // Monuments: the far landmark patches carry a towering sandstone formation (spires or an
+	      // arch) built from the patch seed, so every client gets the same shape and collision.
+	      let monumentIndex = 0;
+	      for (let patchIndex = 2; patchIndex < ROCK_PATCHES.length; patchIndex += 1) {
+	        const patch = ROCK_PATCHES[patchIndex];
+	        if (!patch.major || patch.radius < 26) continue;
+	        const archetype = monumentIndex % 2 === 0 ? "spires" : "arch";
+	        monumentIndex += 1;
+	        const formation = buildRockPatch(patch, {
+	          groundHeight: sampleGroundHeight,
+	          archetype,
+	          heightScale: archetype === "arch" ? 1.5 : 1.25,
+	          material: createFormationMaterial({ seed: patch.seed }),
+	        });
+	        formation.mesh.matrixAutoUpdate = false;
+	        formation.mesh.updateMatrix();
+	        visualGroup.add(formation.mesh);
+	        collisionGeometries.push(formation.collisionGeometry);
+	      }
 	      for (const mesh of instancedMeshes) {
 	        mesh.matrixAutoUpdate = false;
 	      }
@@ -4204,7 +4258,7 @@
           const tB = tempKnifeOffset.subVectors(tempProjectileCenter, camera.position).dot(tempForward);
           if (tB >= 0.5 && tB < lasgunAimDist) {
             tempKnifeDir.copy(camera.position).addScaledVector(tempForward, tB);
-            if (tempKnifeDir.distanceTo(tempProjectileCenter) < 1.4 + 0.6) {
+            if (tempKnifeDir.distanceTo(tempProjectileCenter) < 1.4 + 1.2) {
               lasgunAimDist = tB; aimPoint.copy(tempProjectileCenter);
             }
           }
@@ -4212,7 +4266,7 @@
           const tH = tempKnifeOffset.subVectors(tempProjectileCenter, camera.position).dot(tempForward);
           if (tH >= 0.5 && tH < lasgunAimDist) {
             tempKnifeDir.copy(camera.position).addScaledVector(tempForward, tH);
-            if (tempKnifeDir.distanceTo(tempProjectileCenter) < 0.55 + 0.6) {
+            if (tempKnifeDir.distanceTo(tempProjectileCenter) < 0.55 + 1.0) {
               lasgunAimDist = tH; aimPoint.copy(tempProjectileCenter);
             }
           }
@@ -4311,12 +4365,12 @@
           continue;
         }
         tempProjectileCenter.set(rp.mesh.position.x, rp.mesh.position.y + 2.56, rp.mesh.position.z);
-        if (segmentHitsSphere(origin, tempLasgunEnd, tempProjectileCenter, 1.4 + 0.25)) {
+        if (segmentHitsSphere(origin, tempLasgunEnd, tempProjectileCenter, 1.4 + 0.9)) {
           const d = origin.distanceTo(tempProjectileCenter);
           if (d < bestDistance) { bestDistance = d; bestType = "remote"; bestHeadshot = false; bestRemoteId = rp.data.id; }
         }
         tempProjectileCenter.set(rp.mesh.position.x, rp.mesh.position.y + 4.66, rp.mesh.position.z);
-        if (segmentHitsSphere(origin, tempLasgunEnd, tempProjectileCenter, 0.55 + 0.25)) {
+        if (segmentHitsSphere(origin, tempLasgunEnd, tempProjectileCenter, 0.55 + 0.7)) {
           const d = origin.distanceTo(tempProjectileCenter);
           if (d < bestDistance) { bestDistance = d; bestType = "remote"; bestHeadshot = true; bestRemoteId = rp.data.id; }
         }
@@ -5551,7 +5605,7 @@
 
       const canHarvest = Boolean(nearbyHarvestNode) && state.spiceCarry < CONFIG.spiceMaxCarry;
 
-      const harvestHeld = keyState.KeyE && !state.paused && controls.isLocked && state.wormPhase === "idle";
+      const harvestHeld = keyState.KeyE && !wormRide.canMount && !wormRide.active && !state.paused && controls.isLocked && state.wormPhase === "idle";
       if (state.harvestNode) {
         const activeNode = state.harvestNode.active ? state.harvestNode : null;
         if (!activeNode) {
@@ -6188,94 +6242,58 @@
       const gripMaterial = new THREE.MeshLambertMaterial({ color: 0x3d281b, flatShading: true });
       const trimMaterial = new THREE.MeshLambertMaterial({ color: 0x8e7655, flatShading: true });
 
+      // Built along +Y with the grip centred on the origin, so the hand closes
+      // around the handle and the blade continues straight out of the fist.
+      const knife = new THREE.Group();
       const bladeShape = new THREE.Shape();
-      bladeShape.moveTo(0.02, 0);
-      bladeShape.bezierCurveTo(0.3, 0.82, 0.76, 2.5, 0.7, 3.52);
-      bladeShape.bezierCurveTo(0.98, 2.96, 1.04, 1.3, 0.34, 0.08);
-      bladeShape.lineTo(0.02, 0);
-
+      bladeShape.moveTo(-0.12, 0);
+      bladeShape.bezierCurveTo(-0.17, 0.62, -0.1, 1.26, 0.2, 1.78); // spine sweeps to the tip
+      bladeShape.bezierCurveTo(0.17, 1.2, 0.17, 0.5, 0.12, 0);      // cutting edge
+      bladeShape.lineTo(-0.12, 0);
       const bladeGeometry = new THREE.ExtrudeGeometry(bladeShape, {
-        depth: 0.11,
-        bevelEnabled: true,
-        bevelThickness: 0.02,
-        bevelSize: 0.03,
-        bevelSegments: 1,
+        depth: 0.035, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.02, bevelSegments: 1,
       });
-      bladeGeometry.center();
-      bladeGeometry.rotateX(Math.PI / 2);
-      bladeGeometry.rotateZ(0.14);
-
+      bladeGeometry.translate(0, 0, -0.0175);
+      bladeGeometry.scale(0.85, 0.46, 1);
       const blade = setShadow(new THREE.Mesh(bladeGeometry, bladeMaterial));
-      blade.position.set(0.03, 1.02, 0);
-      group.add(blade);
+      blade.position.y = 0.36;
+      knife.add(blade);
 
-      const ridgeShape = new THREE.Shape();
-      ridgeShape.moveTo(0.02, 0);
-      ridgeShape.bezierCurveTo(0.22, 0.72, 0.48, 1.98, 0.42, 2.96);
-      ridgeShape.bezierCurveTo(0.58, 2.32, 0.55, 1.08, 0.2, 0.1);
-      ridgeShape.lineTo(0.02, 0);
-      const ridgeGeometry = new THREE.ExtrudeGeometry(ridgeShape, {
-        depth: 0.03,
-        bevelEnabled: false,
-      });
-      ridgeGeometry.center();
-      ridgeGeometry.rotateX(Math.PI / 2);
-      ridgeGeometry.rotateZ(0.14);
+      const ridgeGeometry = new THREE.ExtrudeGeometry(bladeShape, { depth: 0.075, bevelEnabled: false });
+      ridgeGeometry.translate(0, 0, -0.0375);
+      ridgeGeometry.scale(0.34, 0.37, 1);
       const ridge = setShadow(new THREE.Mesh(ridgeGeometry, ridgeMaterial));
-      ridge.position.set(0.06, 1.13, 0);
-      group.add(ridge);
+      ridge.position.set(-0.035, 0.38, 0);
+      knife.add(ridge);
 
-      const handle = setShadow(
-        new THREE.Mesh(
-          new THREE.CapsuleGeometry(0.12, 0.62, 4, 7),
-          gripMaterial
-        )
-      );
-      handle.rotation.z = Math.PI / 2;
-      handle.position.set(-0.22, -0.05, 0);
-      group.add(handle);
-
-      const guard = setShadow(
-        new THREE.Mesh(
-          new THREE.BoxGeometry(0.18, 0.36, 0.2),
-          trimMaterial
-        )
-      );
-      guard.position.set(0.1, 0.14, 0);
-      group.add(guard);
-
-      const wingGeometry = new THREE.BoxGeometry(0.08, 0.22, 0.12);
-      for (let i = 0; i < 2; i += 1) {
-        const wing = setShadow(new THREE.Mesh(wingGeometry, trimMaterial));
-        const side = i === 0 ? -1 : 1;
-        wing.position.set(0.13, 0.2, side * 0.12);
-        wing.rotation.y = side * 0.35;
-        group.add(wing);
-      }
-
+      const handle = setShadow(new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.42, 4, 8), gripMaterial));
+      knife.add(handle);
       for (let i = 0; i < 3; i += 1) {
-        const wrap = setShadow(
-          new THREE.Mesh(
-            new THREE.TorusGeometry(0.13, 0.018, 6, 12),
-            trimMaterial
-          )
-        );
-        wrap.position.set(-0.24 - (i * 0.16), -0.06, 0);
-        wrap.rotation.y = Math.PI / 2;
-        group.add(wrap);
+        const wrap = setShadow(new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.012, 6, 12), trimMaterial));
+        wrap.rotation.x = Math.PI / 2;
+        wrap.position.y = -0.14 + (i * 0.13);
+        knife.add(wrap);
       }
+      const guard = setShadow(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.12), trimMaterial));
+      guard.position.y = 0.32;
+      knife.add(guard);
+      const pommel = setShadow(new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), trimMaterial));
+      pommel.position.y = -0.31;
+      knife.add(pommel);
+      // A fist around the grip, so the knife reads as held rather than floating.
+      const fist = setShadow(new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), gripMaterial));
+      fist.scale.set(1, 0.85, 1.1);
+      knife.add(fist);
 
-      const pommel = setShadow(
-        new THREE.Mesh(
-          new THREE.ConeGeometry(0.1, 0.22, 6),
-          trimMaterial
-        )
-      );
-      pommel.position.set(-0.72, -0.06, 0);
-      pommel.rotation.z = -Math.PI / 2;
-      group.add(pommel);
+      // Blade flat faces sideways and the point leads forward and a little up.
+      // The pose is set in the figure's frame, then the arm's resting rotation is undone.
+      const euler = new THREE.Euler();
+      knife.quaternion
+        .setFromEuler(euler.set(0.24, 0.12, 0.58)).invert()
+        .multiply(new THREE.Quaternion().setFromEuler(euler.set(0, -0.4, 0)))
+        .multiply(new THREE.Quaternion().setFromEuler(euler.set(1.1, Math.PI / 2, 0)));
+      group.add(knife);
 
-	      group.scale.setScalar(0.64);
 	      return group;
 	    }
 
@@ -9383,7 +9401,30 @@
       worm.noisePressure = Math.min(worm.noisePressure, 0.32);
     }
 
+    function poseBreachMouth(emerge, progress) {
+      const root = wormHazard.mouthRoot;
+      let rise = 58;
+      let scale = 1.01 + (emerge * 0.06);
+      let slide = 0;
+      breachStyle.lean = 0;
+      if (breachStyle.kind === "lunge") {
+        rise = 46;
+        breachStyle.lean = 0.3 + (progress * 0.8);
+        slide = -16 + (progress * 36);
+      } else if (breachStyle.kind === "gulp") {
+        rise = 37;
+        scale *= 1.28;
+      }
+      root.position.set(breachStyle.dirX * slide, -34 + (emerge * rise), breachStyle.dirZ * slide);
+      root.scale.setScalar(scale);
+    }
+
     function beginWormWarning() {
+      const breachSpeed = Math.hypot(worm.velocity.x, worm.velocity.z);
+      const breachAngle = Math.random() * Math.PI * 2;
+      breachStyle.kind = BREACH_STYLES[Math.floor(Math.random() * BREACH_STYLES.length)];
+      breachStyle.dirX = breachSpeed > 0.5 ? worm.velocity.x / breachSpeed : Math.cos(breachAngle);
+      breachStyle.dirZ = breachSpeed > 0.5 ? worm.velocity.z / breachSpeed : Math.sin(breachAngle);
       state.wormTarget.copy(worm.position);
       worm.velocity.set(0, 0, 0);
       state.wormPhase = "warning";
@@ -9439,8 +9480,8 @@
       const dirX = dx / distance;
       const dirZ = dz / distance;
 
-      const targetTiltX = -dirZ * tiltStrength;
-      const targetTiltZ = dirX * tiltStrength;
+      const targetTiltX = (-dirZ * tiltStrength) + (breachStyle.dirZ * breachStyle.lean);
+      const targetTiltZ = (dirX * tiltStrength) - (breachStyle.dirX * breachStyle.lean);
       wormHazard.mouthRoot.rotation.x = THREE.MathUtils.damp(
         wormHazard.mouthRoot.rotation.x,
         targetTiltX,
@@ -9481,6 +9522,7 @@
 	      if (state.wormCooldown > 0) {
 	        state.wormCooldown = Math.max(0, state.wormCooldown - delta);
 	      }
+	      if (worm.state === "ridden") return; // steered by its rider in updateWormRide
 
 	      const hotspot = sampleStrongestNoiseHotspot();
       const hotspotStrength = hotspot ? hotspot.strength : 0;
@@ -9579,9 +9621,10 @@
           startWormRetreat();
         }
 
+        // It leaves a breach slowly at first: the window to run in and mount.
         steerWormTowards(
           worm.targetHotspot,
-          CONFIG.wormRetreatSpeed,
+          CONFIG.wormRetreatSpeed * Math.min(1, 0.12 + ((worm.retreatTime || 0) / 10)),
           CONFIG.wormRetreatSteering,
           delta
         );
@@ -9682,7 +9725,166 @@
       data.leftArmPivot.rotation.x = 0.04 + (swing * 0.7);
     }
 
+    // Whoever is on the worm stands braced with a hand on the reins.
+    function updateRidePose(delta) {
+      const remoteRider = !wormRide.active && mp.connected && wormRide.riderId ? remotePlayers.get(wormRide.riderId) : null;
+      const figure = wormRide.active ? player : (remoteRider ? remoteRider.mesh : null);
+      const reins = rideReins;
+      if (reins.figure && reins.figure !== figure && reins.figure !== player && reins.figure.userData.legs) {
+        // A remote rider who got off: stand them straight again.
+        reins.figure.userData.legs[0].rotation.x = 0;
+        reins.figure.userData.legs[1].rotation.x = 0;
+        reins.figure.userData.leftArmPivot.rotation.x = 0.04;
+      }
+      reins.figure = figure;
+      reins.pose = THREE.MathUtils.damp(reins.pose, figure ? 1 : 0, 7, delta);
+      const show = !!figure && !!figure.userData.legs && wormBody.group.visible;
+      for (let i = 0; i < 2; i += 1) {
+        reins.ropes[i].visible = show;
+        reins.hooks[i].visible = show;
+      }
+      if (!show) return;
+
+      const data = figure.userData;
+      const amount = figure === player ? reins.pose : 1;
+      const sway = Math.sin(state.elapsed * 2.3) * 0.06;
+      const base = figure === player ? data.legs[0].rotation.x : 0;
+      data.legs[0].rotation.x = base + ((0.46 + sway) * amount);
+      data.legs[1].rotation.x = -base - ((0.38 - sway) * amount);
+      data.leftArmPivot.rotation.x = THREE.MathUtils.lerp(data.leftArmPivot.rotation.x, -1.12 + (sway * 2), amount);
+
+      figure.updateWorldMatrix(true, true);
+      data.leftArmPivot.localToWorld(reins.hand.set(0, -2.05, 0));
+      const hx = wormBody.heading.x;
+      const hz = wormBody.heading.z;
+      for (let i = 0; i < 2; i += 1) {
+        const side = i === 0 ? -1 : 1;
+        const ax = figure.position.x + (hx * 7.5) + (-hz * side * 2.6);
+        const az = figure.position.z + (hz * 7.5) + (hx * side * 2.6);
+        reins.anchor.set(ax, figure.position.y - 1.9, az);
+        reins.span.subVectors(reins.anchor, reins.hand);
+        const length = reins.span.length();
+        const rope = reins.ropes[i];
+        rope.position.copy(reins.hand).addScaledVector(reins.span, 0.5);
+        rope.quaternion.setFromUnitVectors(reins.up, reins.span.multiplyScalar(1 / Math.max(0.001, length)));
+        rope.scale.set(1, length, 1);
+        const hook = reins.hooks[i];
+        hook.position.copy(reins.anchor);
+        hook.quaternion.copy(rope.quaternion);
+      }
+    }
+
     // Dust and the travelling worm body. Rendering only: reads worm and player state.
+    function wormRideYaw() {
+      camera.getWorldDirection(tempForward);
+      return Math.atan2(-tempForward.x, -tempForward.z);
+    }
+
+    function startLocalRide(seconds) {
+      wormRide.active = true;
+      wormRide.left = Number.isFinite(seconds) ? seconds : WORM_RIDE_SECONDS;
+      wormRide.jumpLatch = true;
+      wormRide.steerTimer = 0;
+      cancelHarvest(false);
+    }
+
+    function stopLocalRide(x, z, reason) {
+      if (!wormRide.active) return;
+      wormRide.active = false;
+      if (Number.isFinite(x) && Number.isFinite(z)) {
+        player.position.set(x, sampleGroundHeight(x, z), z);
+      }
+      player.userData.velocity.set(0, 0, 0);
+      wormRide.note = reason === "rock" ? "The worm will not cross rock"
+        : reason === "spent" ? "The worm tires and dives"
+        : reason === "jump" ? "You leap clear" : "";
+      wormRide.noteTimer = wormRide.note ? 3 : 0;
+    }
+
+    // Offline only: the worm dives where it is and sets the rider down beside it.
+    function endOfflineRide(reason) {
+      const speed = Math.hypot(worm.velocity.x, worm.velocity.z) || 1;
+      const x = worm.position.x - ((worm.velocity.z / speed) * 14);
+      const z = worm.position.z + ((worm.velocity.x / speed) * 14);
+      worm.state = "off_map";
+      worm.velocity.set(0, 0, 0);
+      setWormTargetHotspot(null);
+      state.wormCooldown = Math.max(state.wormCooldown, 8);
+      stopLocalRide(x, z, reason);
+    }
+
+    // Returns true while the player is being carried, so normal movement is skipped.
+    function updateWormRide(delta) {
+      wormRide.noteTimer = Math.max(0, wormRide.noteTimer - delta);
+      if (!wormRide.active) {
+        const wormState = getDisplayedWormState();
+        const travelling = getDisplayedWormPhase() === "idle"
+          && (wormState === "inbound" || wormState === "hunting" || wormState === "retreat");
+        const wormDistance = Math.hypot(player.position.x - worm.position.x, player.position.z - worm.position.z);
+        wormRide.chase = travelling && wormState === "retreat" && wormDistance <= 160 && !(mp.connected && wormRide.riderId)
+          ? Math.round(wormDistance - WORM_MOUNT_RANGE) : 0;
+        wormRide.canMount = travelling && state.playerHealth > 0 && !(mp.connected && wormRide.riderId)
+          && (wormDistance <= WORM_MOUNT_RANGE
+            || wormBody.distanceTo(player.position.x, player.position.z) <= WORM_MOUNT_BODY_RANGE);
+        if (wormRide.canMount && keyState.KeyE && !state.paused && !wormRide.eLatch) {
+          if (mp.connected) {
+            mp.emit("wormMount");
+          } else {
+            worm.state = "ridden";
+            worm.rideTime = 0;
+            setWormTargetHotspot(null);
+            startLocalRide(WORM_RIDE_SECONDS);
+          }
+        }
+        wormRide.eLatch = keyState.KeyE;
+        if (!wormRide.active) return false;
+      }
+
+      wormRide.canMount = false;
+      wormRide.chase = 0;
+      wormRide.left = Math.max(0, wormRide.left - delta);
+      const yaw = wormRideYaw();
+      const jump = keyState.Space;
+      const wantsOff = jump && !wormRide.jumpLatch;
+      wormRide.jumpLatch = jump;
+      if (mp.connected) {
+        wormRide.steerTimer -= delta;
+        if (wormRide.steerTimer <= 0) {
+          wormRide.steerTimer = 0.08;
+          mp.emit("wormSteer", { yaw });
+        }
+        if (wantsOff) mp.emit("wormDismount");
+      } else {
+        worm.rideTime += delta;
+        const beforeX = worm.position.x;
+        const beforeZ = worm.position.z;
+        tempWormTarget.set(beforeX - (Math.sin(yaw) * 120), 0, beforeZ - (Math.cos(yaw) * 120));
+        steerWormTowards(tempWormTarget, WORM_RIDE_SPEED, 1.5, delta);
+        const edge = (CONFIG.worldSize * 0.5) - 10;
+        worm.position.x = THREE.MathUtils.clamp(worm.position.x, -edge, edge);
+        worm.position.z = THREE.MathUtils.clamp(worm.position.z, -edge, edge);
+        if (getSurfaceType(worm.position.x, worm.position.z) === "rock") {
+          worm.position.x = beforeX;
+          worm.position.z = beforeZ;
+          endOfflineRide("rock");
+          return false;
+        }
+        if (wantsOff || worm.rideTime >= WORM_RIDE_SECONDS) {
+          endOfflineRide(wantsOff ? "jump" : "spent");
+          return false;
+        }
+      }
+
+      // Stand on the crown of the worm, facing the way it travels.
+      wormBody.riderPoint(tempRidePoint);
+      if (wormBody.group.visible) player.position.copy(tempRidePoint);
+      player.userData.velocity.set(0, 0, 0);
+      player.userData.grounded = true;
+      player.rotation.y = Math.atan2(wormBody.heading.x, wormBody.heading.z);
+      state.surfaceType = "rock";
+      return true;
+    }
+
     function updateDesertFX(delta) {
       // Dust takes its brightness from the sun so clouds dim at dusk and go dark at night.
       const lightLevel = THREE.MathUtils.clamp(0.1 + (sun.intensity * 0.62), 0.1, 1);
@@ -9694,7 +9896,7 @@
       const wormState = getDisplayedWormState();
       const wormPhase = mp.connected ? getDisplayedWormPhase() : state.wormPhase;
       const travelling = wormPhase === "idle"
-        && (wormState === "inbound" || wormState === "hunting" || wormState === "retreat");
+        && (wormState === "inbound" || wormState === "hunting" || wormState === "retreat" || wormState === "ridden");
       const cuts = wormBody.update(delta, worm.position, worm.velocity, travelling);
       const wormSpeed = Math.hypot(worm.velocity.x, worm.velocity.z);
       for (const cut of cuts) {
@@ -9710,6 +9912,30 @@
           (sideZ * (5 + (Math.random() * 9))) + (worm.velocity.z * 0.25),
           { size: 7 + (Math.random() * 6), grow: 22 + (Math.random() * 16), life: 2.6 + (Math.random() * 1.8), alpha: 0.34, drag: 0.9, gravity: 1.2 }
         );
+      }
+
+      // Bow wave: at speed the head ploughs a sheet of sand off both flanks, heavier with a rider driving it.
+      if (travelling && wormBody.surfaced > 0.5 && wormSpeed > 8) {
+        const drive = wormState === "ridden" ? 1.5 : 1;
+        const count = Math.min(10, Math.floor((wormSpeed * 0.8 * drive * delta) + Math.random()));
+        wormBody.riderPoint(tempWakePoint);
+        const hx = wormBody.heading.x;
+        const hz = wormBody.heading.z;
+        for (let i = 0; i < count; i += 1) {
+          const side = Math.random() < 0.5 ? -1 : 1;
+          const sx = -hz * side;
+          const sz = hx * side;
+          const along = -6 + (Math.random() * 16);
+          const out = 9 + (Math.random() * 4);
+          const x = tempWakePoint.x + (hx * along) + (sx * out);
+          const z = tempWakePoint.z + (hz * along) + (sz * out);
+          const push = 10 + (Math.random() * 14);
+          dustFX.emit(
+            x, sampleGroundHeight(x, z) + 0.4 + (Math.random() * 2), z,
+            (sx * push) + (worm.velocity.x * 0.32), 9 + (Math.random() * 13), (sz * push) + (worm.velocity.z * 0.32),
+            { size: 9 + (Math.random() * 7), grow: 34 + (Math.random() * 22), life: 2.8 + (Math.random() * 1.8), alpha: 0.4, drag: 1.0, gravity: 3.2 }
+          );
+        }
       }
 
       // Breach: sand thrown up around the hole, driven by the same value the old dust cone used.
@@ -9734,6 +9960,7 @@
       const velocity = player.userData.velocity;
       const groundSpeed = Math.hypot(velocity.x, velocity.z);
       animateStride(player, groundSpeed, player.userData.grounded, delta);
+      updateRidePose(delta);
       footDustTimer -= delta * groundSpeed;
       if (footDustTimer <= 0 && player.userData.grounded && state.surfaceType === "sand" && groundSpeed > 2) {
         footDustTimer = 3.2;
@@ -9851,6 +10078,11 @@
 	          return;
 	        }
 	        wormHazard.group.visible = true;
+	        if (mp.connected && wormNetTarget.glide) {
+	          state.wormTarget.x = THREE.MathUtils.damp(state.wormTarget.x, wormNetTarget.x, 12, delta);
+	          state.wormTarget.z = THREE.MathUtils.damp(state.wormTarget.z, wormNetTarget.z, 12, delta);
+	          state.wormTarget.y = sampleGroundHeight(state.wormTarget.x, state.wormTarget.z);
+	        }
 	        wormHazard.group.position.copy(state.wormTarget);
 
         if (wormPhase === "devour") {
@@ -9899,6 +10131,9 @@
           wormHazard.dust.position.y = 20 + (sink * 10.5);
           wormHazard.mouthRoot.visible = true;
           wormHazard.mouthRoot.position.y = -10 + (breachRise * 26) + (reveal * 18);
+          wormHazard.mouthRoot.position.x *= 0.88;
+          wormHazard.mouthRoot.position.z *= 0.88;
+          breachStyle.lean = 0;
           wormHazard.mouthRoot.scale.setScalar(0.98 + (breachRise * 0.16) + (reveal * 0.1));
           updateWormMawPose(
             delta,
@@ -9939,6 +10174,9 @@
           wormHazard.dust.position.y = 26 + (progress * 16);
           wormHazard.mouthRoot.visible = true;
           wormHazard.mouthRoot.position.y = 26 + (progress * 24);
+          wormHazard.mouthRoot.position.x *= 0.88;
+          wormHazard.mouthRoot.position.z *= 0.88;
+          breachStyle.lean = 0;
           wormHazard.mouthRoot.scale.setScalar(1.18 + (progress * 0.16));
           updateWormMawPose(delta, 1.16 + (progress * 0.12), 0.82, 0.04);
           state.wormShake = THREE.MathUtils.damp(state.wormShake, CONFIG.wormShakeBreach * 0.48, 6, delta);
@@ -10041,8 +10279,7 @@
         wormHazard.dust.scale.setScalar(0.82 + (breachProgress * 0.58));
         wormHazard.dust.position.y = 19 + (breachProgress * 8.5);
         wormHazard.mouthRoot.visible = true;
-        wormHazard.mouthRoot.position.y = -34 + (emerge * 58);
-        wormHazard.mouthRoot.scale.setScalar(1.01 + (emerge * 0.06));
+        poseBreachMouth(emerge, breachProgress);
         updateWormMawPose(
           delta,
           0.34 + (emerge * 0.92),
@@ -10134,6 +10371,9 @@
         wormHazard.dust.position.y = 20 + (sink * 10.5);
         wormHazard.mouthRoot.visible = true;
         wormHazard.mouthRoot.position.y = -10 + (breachRise * 26) + (reveal * 18);
+        wormHazard.mouthRoot.position.x *= 0.88;
+        wormHazard.mouthRoot.position.z *= 0.88;
+        breachStyle.lean = 0;
         wormHazard.mouthRoot.scale.setScalar(0.98 + (breachRise * 0.16) + (reveal * 0.1));
         updateWormMawPose(
           delta,
@@ -10175,6 +10415,9 @@
         wormHazard.dust.position.y = 26 + (progress * 16);
         wormHazard.mouthRoot.visible = true;
         wormHazard.mouthRoot.position.y = 26 + (progress * 24);
+        wormHazard.mouthRoot.position.x *= 0.88;
+        wormHazard.mouthRoot.position.z *= 0.88;
+        breachStyle.lean = 0;
         wormHazard.mouthRoot.scale.setScalar(1.18 + (progress * 0.16));
         updateWormMawPose(delta, 1.16 + (progress * 0.12), 0.82, 0.04);
         state.wormShake = THREE.MathUtils.damp(state.wormShake, CONFIG.wormShakeBreach * 0.48, 6, delta);
@@ -10291,8 +10534,7 @@
       wormHazard.dust.scale.setScalar(0.82 + (breachProgress * 0.58));
       wormHazard.dust.position.y = 19 + (breachProgress * 8.5);
       wormHazard.mouthRoot.visible = true;
-      wormHazard.mouthRoot.position.y = -34 + (emerge * 58);
-      wormHazard.mouthRoot.scale.setScalar(1.01 + (emerge * 0.06));
+      poseBreachMouth(emerge, breachProgress);
       updateWormMawPose(
         delta,
         0.34 + (emerge * 0.92),
@@ -10321,6 +10563,11 @@
           return;
         }
         killTargetsInRadius(state.wormTarget, CONFIG.wormKillRadius, "worm");
+      } else if (breachElapsed > CONFIG.wormStrikeDelay + CONFIG.wormStrikeWindow && state.surfaceType === "sand"
+          && Math.hypot(player.position.x - state.wormTarget.x, player.position.z - state.wormTarget.z) <= 15) {
+        // The mouth itself stays deadly for the whole breach.
+        beginDevour();
+        return;
       }
 
       state.wormTimer = Math.max(0, state.wormTimer - delta);
@@ -11308,8 +11555,10 @@
       tempForward.normalize();
 
       const crouchAmount = player.userData.crouchAmount;
-      const cameraHeight = THREE.MathUtils.lerp(CONFIG.cameraHeight, CONFIG.crouchCameraHeight, crouchAmount);
-      const cameraDistance = THREE.MathUtils.lerp(CONFIG.cameraDistance, CONFIG.crouchCameraDistance, crouchAmount);
+      // Pull back and up while riding so the whole worm is in view.
+      wormRide.cam = THREE.MathUtils.damp(wormRide.cam, wormRide.active ? 1 : 0, 2.5, delta);
+      const cameraHeight = THREE.MathUtils.lerp(CONFIG.cameraHeight, CONFIG.crouchCameraHeight, crouchAmount) + (wormRide.cam * 8);
+      const cameraDistance = THREE.MathUtils.lerp(CONFIG.cameraDistance, CONFIG.crouchCameraDistance, crouchAmount) + (wormRide.cam * 26);
       tempCameraLook.copy(player.position);
       tempCameraLook.y += cameraHeight;
       tempCameraPos.copy(tempCameraLook);
@@ -11332,11 +11581,22 @@
 
       const camGroundY = sampleGroundHeight(camera.position.x, camera.position.z);
       camera.position.y = Math.max(camera.position.y, camGroundY + 1.5);
+      // Never let the view dip inside the travelling worm.
+      camera.position.y = Math.max(camera.position.y, wormBody.topAt(camera.position.x, camera.position.z) + 3);
 
       if (state.wormShake > 0.001) {
         camera.position.x += Math.sin(state.elapsed * 57) * state.wormShake * 0.38;
         camera.position.y += Math.sin((state.elapsed * 79) + 0.6) * state.wormShake * 0.18;
         camera.position.z += Math.cos((state.elapsed * 63) + 1.4) * state.wormShake * 0.38;
+      }
+
+      // Riding: the view shudders with the worm's speed and heaves with its body.
+      if (wormRide.cam > 0.01) {
+        const k = wormRide.cam * Math.min(1, Math.hypot(worm.velocity.x, worm.velocity.z) / 55);
+        const e = state.elapsed;
+        camera.position.x += (Math.sin(e * 31) + (Math.sin((e * 47.3) + 1.2) * 0.6)) * 0.07 * k;
+        camera.position.y += ((Math.sin((e * 38) + 0.4) * 0.08) + (Math.sin(e * 1.9) * 0.5)) * k;
+        camera.position.z += (Math.cos(e * 29) + (Math.cos((e * 43.1) + 0.7) * 0.6)) * 0.07 * k;
       }
 
       // Lasgun firing — sub-pixel camera vibration so the held beam feels weighty
@@ -11650,7 +11910,15 @@
       ui.signFill.style.backgroundColor = `hsl(${signHue}, 88%, 48%)`;
       ui.wormFill.style.width = `${(wormMeter * 100).toFixed(1)}%`;
       ui.wormFill.style.backgroundColor = `hsl(${wormHue}, 92%, 52%)`;
-	      if (wormPhase === "warning" || wormPhase === "breach" || wormPhase === "devour") {
+	      if (wormRide.active) {
+	        ui.hudStatus.textContent = `Riding · ${Math.ceil(wormRide.left)}s · look to steer · ${IS_MOBILE ? "Jump" : "Space"} to leap off`;
+	      } else if (wormRide.canMount) {
+	        ui.hudStatus.textContent = "Press E to ride the worm";
+	      } else if (wormRide.chase > 0) {
+	        ui.hudStatus.textContent = `The worm is leaving · run to it and press E to ride · ${wormRide.chase}m`;
+	      } else if (wormRide.noteTimer > 0) {
+	        ui.hudStatus.textContent = wormRide.note;
+	      } else if (wormPhase === "warning" || wormPhase === "breach" || wormPhase === "devour") {
 	        ui.hudStatus.textContent = "Worm incoming";
       } else if (state.spawnProtectionTimer > 0) {
         ui.hudStatus.textContent = `Spawn shield ${state.spawnProtectionTimer.toFixed(1)}s`;
@@ -11720,7 +11988,7 @@
 		      updateDayNight(delta);
       updateWormUiTimers(delta);
 		      updateShieldSystem(delta);
-		      updateMovement(delta);
+		      if (!updateWormRide(delta)) updateMovement(delta);
 	      updateKnifeCombat(delta);
 	      updateMaulaCombat(delta);
 	      updateMaulaProjectiles(delta);
@@ -12171,8 +12439,23 @@
       const prevNetState = state.wormNetState;
       state.wormNetVisualsEnabled = true;
       state.wormNetState = data.state ?? state.wormNetState;
+      // Keep the ride in step with the server even if a ride event was missed.
+      wormRide.riderId = data.riderId || null;
+      const selfId = mp.socket?.id;
+      if (selfId && data.riderId === selfId) {
+        if (wormRide.active) wormRide.left = data.rideLeft ?? wormRide.left;
+        else startLocalRide(data.rideLeft);
+      } else if (wormRide.active && mp.connected) {
+        stopLocalRide(NaN, NaN, "lost");
+      }
       state.wormNetPhase = data.phase ?? state.wormNetPhase;
       state.wormNetTimer = typeof data.timer === "number" ? data.timer : state.wormNetTimer;
+      if (data.breach && BREACH_STYLES.includes(data.breach.style)
+          && Number.isFinite(data.breach.dirX) && Number.isFinite(data.breach.dirZ)) {
+        breachStyle.kind = data.breach.style;
+        breachStyle.dirX = data.breach.dirX;
+        breachStyle.dirZ = data.breach.dirZ;
+      }
       state.wormNetCooldown = typeof data.cooldown === "number" ? data.cooldown : state.wormNetCooldown;
       if (isLocalWormDeathPhase() && (data.phase === "devour" || data.phase === "recover")) {
         state.wormPhase = data.phase;
@@ -12180,12 +12463,17 @@
         state.wormCooldown = typeof data.cooldown === "number" ? data.cooldown : state.wormCooldown;
       }
 	      if (data.target) {
-	        state.wormTarget.set(
-	          data.target.x ?? state.wormTarget.x,
-	          state.wormTarget.y,
-	          data.target.z ?? state.wormTarget.z
-	        );
-        state.wormTarget.y = sampleGroundHeight(state.wormTarget.x, state.wormTarget.z);
+	        const targetX = data.target.x ?? state.wormTarget.x;
+	        const targetZ = data.target.z ?? state.wormTarget.z;
+	        wormNetTarget.x = targetX;
+	        wormNetTarget.z = targetZ;
+	        // During the warning the circle glides to each update; any other time it snaps.
+	        wormNetTarget.glide = data.phase === "warning"
+	          && Math.hypot(targetX - state.wormTarget.x, targetZ - state.wormTarget.z) < 40;
+	        if (!wormNetTarget.glide) {
+	          state.wormTarget.set(targetX, state.wormTarget.y, targetZ);
+	          state.wormTarget.y = sampleGroundHeight(targetX, targetZ);
+	        }
 	      }
 	      if (typeof data.noisePressure === "number") {
 	        worm.noisePressure = data.noisePressure;
@@ -12352,6 +12640,8 @@
       });
 
       socket.on("disconnect", (reason, details) => {
+        wormRide.riderId = null;
+        stopLocalRide(NaN, NaN, "lost");
         if (reason === "io server disconnect" && !mp.sessionReplaced) {
           setTimeout(() => { if (!socket.connected) socket.connect(); }, mp.serverFull ? 15000 : 3000);
         }
@@ -12530,6 +12820,13 @@
 
 	      socket.on("wormSync", (wormState) => {
 	        applyNetworkWormState(wormState);
+	      });
+
+	      socket.on("wormRide", (data) => {
+	        if (!data) return;
+	        wormRide.riderId = data.riderId || null;
+	        if (data.riderId && data.riderId === socket.id) startLocalRide(data.maxSeconds);
+	        else if (!data.riderId && data.lastRiderId === socket.id) stopLocalRide(data.x, data.z, data.reason);
 	      });
 
 	      socket.on("wormStrike", applyNetworkWormStrike);

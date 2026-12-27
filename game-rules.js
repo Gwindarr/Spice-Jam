@@ -131,7 +131,7 @@ function hit(player, target, type, terrain, now = Date.now()) {
   player.lastLaserAt = now;
   const duration = Math.min(elapsed, player.laserCharge / .24);
   player.laserCharge = Math.max(0, player.laserCharge - duration * .24);
-  return 50 * duration;
+  return 90 * duration; // keep in step with lasgunDPS on the page
 }
 
 module.exports = { record, finite, WEAPONS, distance, reset, move, visible, fireDart, hit, shield, noiseFloor };
