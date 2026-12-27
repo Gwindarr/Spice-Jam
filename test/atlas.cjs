@@ -201,7 +201,24 @@ async function checkGlider(page) {
       await page.waitForSelector('#atlas[open]');
       return page;
     }
+    async function checkAtlasLocation(page) {
+      const marker = await page.evaluate(async () => {
+        const { player } = await import('/client/main.js');
+        const chart = document.querySelector('#atlas .chart').getBoundingClientRect();
+        const dot = document.querySelector('#atlas .here').getBoundingClientRect();
+        return {
+          dx: dot.x + dot.width / 2 - chart.x - chart.width * (0.5 + player.position.x / GameWorld.Atlas.SIZE),
+          dz: dot.y + dot.height / 2 - chart.y - chart.height * (0.5 + player.position.z / GameWorld.Atlas.SIZE),
+          atlas: document.querySelector('#atlasToggle').getBoundingClientRect().top,
+          admin: document.querySelector('#adminToggle').getBoundingClientRect().top,
+        };
+      });
+      assert.ok(Math.abs(marker.dx) < 1 && Math.abs(marker.dz) < 1, JSON.stringify(marker));
+      assert.equal(marker.atlas, 64);
+      assert.ok(marker.admin > marker.atlas);
+    }
     const page = await open({ viewport: { width: 1280, height: 800 } });
+    await checkAtlasLocation(page);
     // The first survey pin should have room for the third-person camera.
     await page.click('[data-region="2"]');
     await page.click('.land');
@@ -307,6 +324,7 @@ async function checkGlider(page) {
     await phone.waitForSelector('#overlay.hidden', { state: 'attached' });
     await phone.locator('#atlasToggle').tap();
     await phone.waitForSelector('#atlas[open]');
+    await checkAtlasLocation(phone);
     await phone.locator('[data-region="2"]').tap();
     await phone.locator('.land').tap();
     const pilot = await phone.evaluateHandle(async () => ({
