@@ -1,16 +1,18 @@
 // Shared deterministic terrain and spice placement. No rendering or client state.
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory();
-  else root.GameWorld = factory();
-})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./client/atlas.js"));
+  else root.GameWorld = factory(root.GameAtlas);
+})(typeof globalThis !== "undefined" ? globalThis : this, function (Atlas) {
   "use strict";
   // One place for the map's size and layout; the server and the page both read it.
   const CONFIG = {
-    worldSize: 4000,
+    worldSize: Atlas.SIZE,
+    raceSize: Atlas.CORE,
     // Each team spawns and banks at its own base, about 2,000 units apart.
     bases: { fremen: { x: -700, z: -700 }, harkonnen: { x: 700, z: 700 } },
     playerStart: { x: -700, z: -700 },
-    spiceNodeCount: 24,
+    spiceNodeCount: 32,
+    frontierStart: 23,
     landmarkCount: 8,
     outpostCount: 34,
   };
@@ -34,12 +36,12 @@
   }
   function randomRange(min, max, rng) { return min + (max - min) * rng(); }
   function isInStartZone(x, z) { return BASES.some(b => Math.hypot(x - b.x, z - b.z) <= 12); }
-  function createTerrain(seed, rng = mulberry32(seed)) {
+  function createTerrain(seed, rng = mulberry32(seed), chart = "") {
     // Keep the same twelve random draws before placing rocks and spice.
     const phases = Array.from({ length: 12 }, () => rng() * Math.PI * 2);
 function createRockPatches() {
 	      const patches = [];
-	      const halfWorld = (CONFIG.worldSize * 0.5) - 90;
+	      const halfWorld = (CONFIG.raceSize * 0.5) - 90;
 
 	      function canPlacePatch(x, z, radius, gap = 12) {
 	        if (Math.abs(x) > halfWorld || Math.abs(z) > halfWorld) return false;
@@ -159,7 +161,7 @@ function createRockPatches() {
 	      return patches;
 	    }
     const baseSand = BASES.map(b => duneField(phases, b.x, b.z));
-    return { phases, baseSand, rockPatches: createRockPatches() };
+    return { atlas: Atlas.create(seed, chart), phases, baseSand, rockPatches: createRockPatches() };
   }
   // A long windward ramp folds into a shorter slip face. Both sides ease out
   // at the foot, but the change of slope at the crest stays sharp.
@@ -169,7 +171,12 @@ function createRockPatches() {
     return r * r * (2 - r);
   }
 
-  function duneHeight(terrain, x, z) {
+  const region = {};
+  function duneHeight(terrain, x, z, surface = region) {
+    Atlas.sample(terrain.atlas, x, z, surface);
+    if (Math.max(Math.abs(x), Math.abs(z)) > CONFIG.raceSize / 2) {
+      return Atlas.height(surface, terrain.phases, x, z, duneField);
+    }
     const height = duneField(terrain.phases, x, z);
     // Keep both mesa tops clear on every seed. Ease the slope back in
     // across the approach, without a hard transition at the ramp.
@@ -207,6 +214,10 @@ function createRockPatches() {
     const overlap = Math.max(0, 5 - Math.abs(high - low));
     return 14 + basin + Math.max(high, low) + overlap * overlap / 20;
   }
+  function isBedrock(terrain, x, z) {
+    return Atlas.isRock(Atlas.sample(terrain.atlas, x, z, region));
+  }
+
   // The foot of the ramp must meet the sand under the player, even on a steep dune.
   function patchHeight(p, distance, top, sand) {
     if (distance <= p.plateauRadius) return top;
@@ -249,9 +260,19 @@ function createRockPatches() {
       }
     }
     const rng = mulberry32((seed ^ Math.imul(id+1,0x9e3779b9) ^ Math.imul(cycle,0x517cc1b7)) >>> 0);
-    const edge = (CONFIG.worldSize * 0.5) - 70;
+    // The original field IDs stay near the race. Extra fields favour open
+    // sand outside the basin. Keep their placement deterministic on respawn.
+    const frontier = type === "small" && id >= CONFIG.frontierStart;
     for (let i=0;i<10000;i++) {
+      // A custom solo chart can paint over every outer sand field.
+      const outer = frontier && i < 500;
+      const edge = (outer ? CONFIG.worldSize : CONFIG.raceSize) * 0.5 - 70;
       const x=randomRange(-edge,edge,rng),z=randomRange(-edge,edge,rng);
+      if (outer) {
+        if (Math.max(Math.abs(x), Math.abs(z)) < CONFIG.raceSize / 2 + 100) continue;
+        const s = Atlas.sample(terrain.atlas, x, z, region);
+        if (s.erg + s.bled < 0.94 || s.stone > 0.01) continue;
+      }
       if (valid(x,z)) return {x,z};
     }
     throw new Error('Cannot place spice node');
@@ -264,5 +285,5 @@ function createRockPatches() {
     }
     return nodes;
   }
-  return {CONFIG, RAPTOR_PADS, RAPTOR_AIRBORNE_HEIGHT, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
+  return {Atlas, CONFIG, isBedrock, RAPTOR_PADS, RAPTOR_AIRBORNE_HEIGHT, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
 });

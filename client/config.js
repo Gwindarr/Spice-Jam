@@ -7,7 +7,7 @@ export const CONFIG = {
   ...GameTuning, // numbers shared with the server: tuning.js
   worldSize: GameWorld.CONFIG.worldSize,
   terrainTileSegments: 24,  // even, for stitching the perimeter to the next grid
-  terrainSteps: [0.5, 1, 2, 4, 8, 16],
+  terrainSteps: [0.5, 1, 2, 4, 8, 16, 32],
 
   starCount: 400,
   starRadius: 500,

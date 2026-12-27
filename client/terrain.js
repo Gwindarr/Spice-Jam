@@ -14,6 +14,10 @@ const terrainPalette = {
   crest: new THREE.Color(0xffce8b),  // sun-bleached crest
   rock: new THREE.Color(0x8d7355),
   sand: new THREE.Color(),
+  bled: new THREE.Color(0xdda268),
+  erg: new THREE.Color(0xe78646),
+  wall: new THREE.Color(0x91543c),
+  salt: new THREE.Color(0xfaf2de),
 };
 const tileIndices = new Map();
 let focusX, focusZ, pending;
@@ -81,10 +85,19 @@ function buildTerrainTile(x0, z0, step) {
   // Broad phase for the entire tile including its normal samples.
   const patches = ROCK_PATCHES.filter(p => p.x + p.radius >= x0 - step && p.x - p.radius <= x0 + size + step
     && p.z + p.radius >= z0 - step && p.z - p.radius <= z0 + size + step);
-  const ground = (x, z) => Math.max(sampleDuneHeight(x, z), sampleRockPatchHeight(x, z, patches));
+  const layers = new Float32Array(side * side * 4);
+  const surface = {};
+  const ground = (x, z) => Math.max(GameWorld.duneHeight(terrain, x, z, surface), sampleRockPatchHeight(x, z, patches));
   for (let j = 0; j < ring; j += 1) {
     for (let i = 0; i < ring; i += 1) {
       heights[(j * ring) + i] = ground(x0 + ((i - 1) * step), z0 + ((j - 1) * step));
+      if (i && j && i <= side && j <= side) {
+        const k = 4 * ((j - 1) * side + i - 1);
+        layers[k] = surface.stone;
+        layers[k + 1] = surface.salt;
+        layers[k + 2] = surface.bled;
+        layers[k + 3] = surface.erg;
+      }
     }
   }
 
@@ -120,6 +133,11 @@ function buildTerrainTile(x0, z0, step) {
       const heightFactor = THREE.MathUtils.clamp(y / CREST_HEIGHT, 0, 1);
       sand.lerpColors(valley, crest, Math.pow(heightFactor, 0.7));
       sand.offsetHSL(0, 0, Math.sin(x * 0.008) * Math.sin(z * 0.01) * 0.025);
+      const k = 4 * v;
+      sand.lerp(terrainPalette.bled, layers[k + 2] * 0.75)
+        .lerp(terrainPalette.erg, layers[k + 3] * 0.53)
+        .lerp(terrainPalette.wall, layers[k])
+        .lerp(terrainPalette.salt, layers[k + 1]);
       const blend = sampleRockPatchBlend(x, z, patches);
       rockData[v] = blend;
       tempRockColor.copy(sand).lerp(rock, blend * 0.9);
@@ -133,6 +151,7 @@ function buildTerrainTile(x0, z0, step) {
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
   geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  geometry.setAttribute("aRegion", new THREE.BufferAttribute(layers, 4));
   geometry.setAttribute("aRock", new THREE.BufferAttribute(rockData, 1));
   geometry.computeBoundingSphere();
   geometry.computeBoundingBox();
@@ -198,6 +217,15 @@ export function updateTerrainTiles(x, z, budget = 4) {
   pending = null;
 }
 
+export function invalidateTerrainTiles() {
+  for (const mesh of terrainTiles.values()) {
+    scene.remove(mesh);
+    mesh.geometry.dispose();
+  }
+  terrainTiles.clear();
+  focusX = focusZ = pending = undefined;
+}
+
 export function createTerrain() {
   updateTerrainTiles(CONFIG.playerStart.x, CONFIG.playerStart.z, Infinity);
 }
@@ -237,7 +265,7 @@ export function sampleSlopeFactor(worldX, worldZ) {
 }
 
 export function getSurfaceType(worldX, worldZ) {
-  if (sampleRockPatchHeight(worldX, worldZ) > -Infinity) return "rock";
+  if (GameWorld.isBedrock(terrain, worldX, worldZ) || sampleRockPatchHeight(worldX, worldZ) > -Infinity) return "rock";
   return getRockPlatformSupport(worldX, worldZ) ? "rock" : "sand";
 }
 

@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { CONFIG, randomRange } from "./config.js";
 import {
-  MAP_SEED, ROCK_PATCHES, camera, controls, flight, homeDepot, player, rng, scene, sfx, spiceDepots,
+  MAP_SEED, ROCK_PATCHES, terrain, camera, controls, flight, homeDepot, player, rng, scene, sfx, spiceDepots,
   spiceObjective,
 } from "./main.js";
 import { refillMaulaToFull } from "./maula.js";
@@ -397,7 +397,7 @@ export function updateSpiceObjective(delta) {
 
 export function createSpiceObjective() {
   const nodes = [];
-  const halfWorld = (CONFIG.worldSize * 0.5) - CONFIG.spiceNodeEdgePadding;
+  const halfWorld = (GameWorld.CONFIG.raceSize * 0.5) - CONFIG.spiceNodeEdgePadding;
   const minSpacingSq = CONFIG.spiceNodeMinSpacing * CONFIG.spiceNodeMinSpacing;
   let reservedInitialPlumeSpawn = null;
 
@@ -782,7 +782,7 @@ export function createSpiceObjective() {
   }
 
   let pendingInitialPlumeNode = null;
-  for (const initial of GameWorld.initialNodes(MAP_SEED)) {
+  for (const initial of GameWorld.initialNodes(MAP_SEED, terrain)) {
     const node = makeNode(initial.type, initial.id);
     placeSpiceNode(node, initial.x, initial.z);
     node.active = true;
@@ -810,6 +810,11 @@ export function createSpiceObjective() {
     relocateNodeSeeded(node, respawnCount) {
       if (node.tutorial) {
         placeSpiceNode(node, node.x, node.z);
+        return true;
+      }
+      if (node.id >= GameWorld.CONFIG.frontierStart && node.type === "small") {
+        const spawn = GameWorld.spicePosition(MAP_SEED, node.id, respawnCount, node.type, nodes, terrain);
+        placeSpiceNode(node, spawn.x, spawn.z);
         return true;
       }
       const seed = ((MAP_SEED ^ (node.id * 0x9e3779b9) ^ (respawnCount * 0x517cc1b7)) >>> 0);

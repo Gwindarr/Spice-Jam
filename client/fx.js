@@ -135,12 +135,15 @@ export function createSandMaterial({ detail = 1 } = {}) {
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>
         attribute float aRock;
+        attribute vec4 aRegion;
         varying vec3 vSandPos;
         varying vec3 vSandNormal;
+        varying vec4 vRegion;
         varying float vSandRock;`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
         vSandPos = transformed;
         vSandNormal = normal;
+        vRegion = aRegion;
         vSandRock = aRock;`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
@@ -156,7 +159,27 @@ export function createSandMaterial({ detail = 1 } = {}) {
         #endif
         varying vec3 vSandPos;
         varying vec3 vSandNormal;
+        varying vec4 vRegion;
         varying float vSandRock;
+
+        // The rims of irregular evaporite polygons on the salt pan.
+        float saltCrust(vec2 point) {
+          vec2 cell = floor(point);
+          vec2 f = fract(point);
+          float nearest = 8.0, second = 8.0;
+          for (int j = -1; j <= 1; j++) {
+            for (int i = -1; i <= 1; i++) {
+              vec2 offset = vec2(float(i), float(j));
+              vec2 key = (cell + offset + 0.5) / 128.0;
+              vec2 jitter = vec2(textureLod(uNoise, key, 0.0).r, textureLod(uNoise, key + 0.25, 0.0).r);
+              vec2 delta = offset + 0.2 + jitter * 0.6 - f;
+              float d = dot(delta, delta);
+              second = min(second, max(nearest, d));
+              nearest = min(nearest, d);
+            }
+          }
+          return 1.0 - smoothstep(0.004, 0.069, second - nearest);
+        }
 
         // Fade the last portion of the sun's local shadow projection. Otherwise
         // a distant dune's shadow ends abruptly at the edge of the map in flight.
@@ -175,7 +198,8 @@ export function createSandMaterial({ detail = 1 } = {}) {
         vec2 windSide = vec2(-uWind.y, uWind.x);
         vec2 windPos = vec2(dot(sp, uWind), dot(sp, windSide));
         vec3 bedNormal = normalize(vSandNormal);
-        float sandMask = 1.0 - smoothstep(0.04, 0.45, vSandRock);
+        float sandMask = (1.0 - smoothstep(0.04, 0.45, vSandRock))
+          * (1.0 - smoothstep(0.08, 0.85, vRegion.x + vRegion.y));
         // Slipping sand leaves a smoother sheet on the sheltered face.
         float lee = smoothstep(0.16, 0.51, dot(bedNormal.xz, uWind));
         float drift = sandNoise(windPos * vec2(0.046, 0.092));
@@ -200,6 +224,7 @@ export function createSandMaterial({ detail = 1 } = {}) {
           float grit = texture2D(uRippleMap, uv * 6.8).a;
           grain = 0.58 * grain + 0.62 * (fine.a - 0.5) + 0.9 * (grit - 0.5);
         #endif
+        relief *= 1.0 - 0.48 * vRegion.z;
         slope *= relief;
         float stain = sandNoise(windPos * vec2(0.022, 0.061) + 4.7);
         float flecks = sandNoise(windPos * vec2(0.23, 0.54) + 9.0);
@@ -207,6 +232,17 @@ export function createSandMaterial({ detail = 1 } = {}) {
         tone += ((stain - 0.5) * 0.2 + (flecks - 0.5) * 0.08) * sandMask;
         diffuseColor.rgb *= 1.0 + tone;
         diffuseColor.rgb *= mix(vec3(1.0), vec3(1.0, 0.86, 0.74), lee * sandMask);
+
+        // Stratified sandstone on the escarpment. Bedding follows elevation
+        // and varies across the rock, independently of the dune wind.
+        float strata = vSandPos.y * 1.4 + flecks * 0.8 + drift * 1.8;
+        float bands = 0.87 + sin(strata) * 0.14 + sin(strata * 3.85) * 0.065;
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(bands, bands * 0.93, bands * 0.91), vRegion.x);
+        float nearCrust = vRegion.y * (1.0 - smoothstep(32.0, 88.0, length(vViewPosition)));
+        if (nearCrust > 0.001) {
+          float crack = saltCrust(sp * 0.61 + sandNoise(sp * 3.8) * 0.046);
+          diffuseColor.rgb *= 1.0 - vec3(0.36, 0.43, 0.48) * crack * nearCrust;
+        }
 
         // Preserve the existing surface gusts without moving the ripple bed.
         float veil = sandNoise(windPos * vec2(0.035, 0.06) - vec2(uTime * 0.5, 0.0))

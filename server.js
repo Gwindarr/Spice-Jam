@@ -205,6 +205,7 @@ function getWorldTimeSeconds() {
 }
 
 function surfaceAt(x, z) {
+  if (World.isBedrock(terrain, x, z)) return "rock";
   return terrain.rockPatches.some(patch => Math.hypot(x - patch.x, z - patch.z) <= patch.radius) ? "rock" : "sand";
 }
 
@@ -1523,7 +1524,7 @@ io.on("connection", (socket) => {
       const existing = p.thumperActive && Date.now() < p.thumperUntil;
       if (existing && Math.hypot(p.thumperX-x,p.thumperZ-z) > 1) return;
       if (!existing) {
-        if (Date.now() < p.thumperUntil || Math.hypot(p.x-x,p.z-z) > 15 || terrain.rockPatches.some(patch => Math.hypot(x-patch.x,z-patch.z) <= patch.radius)) return;
+        if (Date.now() < p.thumperUntil || Math.hypot(p.x-x,p.z-z) > 15 || surfaceAt(x, z) === "rock") return;
         p.thumperUntil = Date.now() + 24000;
       }
 

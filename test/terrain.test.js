@@ -24,7 +24,7 @@ test('every interior grid edge has a matching neighbour across detail levels', a
   const source = readFileSync(require.resolve('../client/dune-grid.js'));
   const { duneTiles, duneIndices } = await import('data:text/javascript;base64,' + source.toString('base64'));
   const segments = 4;
-  const steps = [0.5, 1, 2, 4, 8, 16];
+  const steps = [0.5, 1, 2, 4, 8, 16, 32];
   for (const [x, z] of [[0, 0], [-0.1, -0.1], [73, -21], [-700, 700]]) {
     const boundary = new Set();
     let area = 0;

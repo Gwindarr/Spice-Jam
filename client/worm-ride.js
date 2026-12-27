@@ -1,7 +1,7 @@
 // Mounting, steering and leaving the worm.
 import * as THREE from "three";
 import { CONFIG, IS_MOBILE } from "./config.js";
-import { ROCK_PATCHES, camera, player, rideReins, wormBody } from "./main.js";
+import { terrain, ROCK_PATCHES, camera, player, rideReins, wormBody } from "./main.js";
 import { sendMoveUpdate } from "./multiplayer.js";
 import { tempForward, tempWormTarget } from "./scratch.js";
 import { cancelHarvest } from "./spice.js";
@@ -191,6 +191,9 @@ export function ridingTowardRock() {
   const dx = worm.velocity.x, dz = worm.velocity.z;
   const speedSq = dx * dx + dz * dz;
   if (speedSq < 1) return false;
+  for (let t = 0.25; t <= 1.5; t += 0.25) {
+    if (GameWorld.isBedrock(terrain, worm.position.x + dx * t, worm.position.z + dz * t)) return true;
+  }
   // Closest approach along the next 1.5 seconds of the current heading.
   return ROCK_PATCHES.some(p => {
     const x = p.x - worm.position.x, z = p.z - worm.position.z;

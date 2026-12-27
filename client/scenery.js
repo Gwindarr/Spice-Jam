@@ -124,6 +124,7 @@ export function buildRockField({
   CONFIG,
   MAP_SEED,
   ROCK_PATCHES,
+  terrain,
   ROCK_PLATFORMS,
   ROCK_COLLIDERS,
   rockMaterial,
@@ -153,7 +154,7 @@ export function buildRockField({
 
   // Clear a tapering path from each spawn area to its actual starter field.
   // Filter after rolling each instance so the rest of the seeded map stays put.
-  const approaches = GameWorld.initialNodes(MAP_SEED, { rockPatches: ROCK_PATCHES })
+  const approaches = GameWorld.initialNodes(MAP_SEED, terrain)
     .slice(0, 2).map((node, i) => {
       const base = ROCK_PATCHES[i];
       const dx = node.x - base.x, dz = node.z - base.z;
@@ -434,7 +435,7 @@ export function buildRockField({
   }
 
   const slopeRockRng = mulberry32((MAP_SEED ^ 0x7f4a7c15) >>> 0);
-  const scatterHalfWorld = (CONFIG.worldSize * 0.5) - 30;
+  const scatterHalfWorld = (GameWorld.CONFIG.raceSize * 0.5) - 30;
   const slopeThreshold = CONFIG.slopeSpeedAngleMax * 0.93;
   const slopeSpawnAttempts = 480;
   let slopeRockCount = 0;
@@ -480,7 +481,7 @@ export function buildRockField({
   // Scattered tectonic fin-rocks in the open sand. Elongated, tilted,
   // partially buried. Not safe zones — just cover and visual texture.
   const ridgeRng = mulberry32((MAP_SEED ^ 0xd3a1b2c4) >>> 0);
-  const ridgeHalfWorld = (CONFIG.worldSize * 0.5) - 40;
+  const ridgeHalfWorld = (GameWorld.CONFIG.raceSize * 0.5) - 40;
   const ridgeClusterCount = 110;
 
   for (let ci = 0; ci < ridgeClusterCount; ci += 1) {

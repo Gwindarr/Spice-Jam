@@ -40,7 +40,7 @@ live in `client/race-hud.js`.
 ## Code layout
 
 - `server.js` runs the multiplayer game. `game-rules.js`, `race.js` and `vehicles.js` hold its rules.
-- `world.js` is the map and `tuning.js` the gameplay numbers: the server and the page both load them.
+- The page and server share the geography in `world.js` and `client/atlas.js` and the gameplay values in `tuning.js`.
 - `client/` is everything the browser runs. `main.js` builds the world in order and runs the
   frame loop; each other file is one subject (`worm.js`, `lasgun.js`, `spice.js`, `hud.js`, ...).
   Shared live data is in `state.js`, and tunable numbers are in `config.js`.
@@ -48,12 +48,42 @@ live in `client/race-hud.js`.
 - Modules other than `config.js`, `state.js` and `scratch.js` import each other in circles, so they
   must not use another module's values while loading, only inside functions.
 
-## Map
+## Regional atlas
 
-The desert is 4,000 units across. Its size, the two team bases, and the number of spice
-patches and rock outposts are set once in `CONFIG` at the top of `world.js`; the server
-and the page both read it. Each team spawns and banks at its own base. The page builds
-terrain in tiles around the camera, so the map can grow without a longer load.
+For a solo tour, open [the atlas](http://127.0.0.1:3001/?solo&atlas&seed=abcdef)
+on the default local server. Press **M** or tap **Atlas** to reopen it. Pick a
+numbered survey point or click the relief map, then choose **Explore here**.
+After boarding a craft or riding a worm, dismount to move to another point.
+
+Under **Paint regions**, choose a terrain type and drag on the map outside the
+dashed square. **Undo stroke** reverts a stroke. **Apply & explore** rebuilds
+the terrain and saves the painted chart and seed in the address bar. Bookmark
+that URL to revisit the geography. **Restore original** followed by **Apply &
+explore** restores the default chart. Closing without applying discards edits.
+The chart does not save player progress. Online play ignores custom charts.
+
+The 8 × 8 km sector is an original layout inspired by Frank Herbert’s
+[cartographic notes in Dune](https://cdn4.libris.ro/userdocspdf/1356/Dune%20-%20Frank%20Herbert.pdf#page=4).
+We compressed the distances and kept the original 4 × 4 km race in the centre.
+
+| Region | How it plays |
+| --- | --- |
+| Inner basin | Two starting mesas, the original spice fields and the contested plume |
+| Shield Wall | A high rock arc split by a northbound pass |
+| Great Bled | Low open sand with scattered rocky refuges |
+| Great Flat | A pale salt pan with a fractured surface |
+| Habbanya Erg | Long, high dunes with steep sheltered faces |
+
+The new terrain types affect gameplay. For this prototype, exposed rock and
+the salt crust use the existing solid-ground rules for noise, thumpers and worm
+rides. Eight extra spice fields favour open sand outside the basin.
+
+The 33 × 33 control points in `client/atlas.js` sit 250 m apart. The terrain
+sampler blends neighbouring rules at world coordinates. A bounded cache holds
+seeded outcrop descriptions. The client builds and releases meshes around the
+camera through `client/terrain.js`, while the server uses the same functions
+for ground and surface checks. The inner rock formations and spice nodes still
+load at startup. The prototype keeps the single shared worm and race clock.
 
 ## Worm riding
 
@@ -84,6 +114,7 @@ npm run vendor:three -- --check
 npm test
 npx playwright install chromium
 npm run test:browser
+npm run test:atlas
 npm run test:play
 ```
 
@@ -92,6 +123,9 @@ reach the starter field, harvest and return to the bank. It also checks renderin
 movement after reconnection and mobile startup. On macOS it uses installed Google
 Chrome. Elsewhere it uses Playwright Chromium. Set `CHROME_PATH` to override the browser
 executable. Set `REVIEW_OUTPUT` to save screenshots and a JSON result.
+
+The atlas check crosses a region boundary at jet speed, compares browser and
+server heights, and tests painting, undo, link reload, reset and touch controls.
 
 The play check covers climbing, holstering, weapon switching, worm riding and flight in solo
 play, then connects two players and checks what one sees of the other. It prints the frame
