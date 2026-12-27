@@ -1,26 +1,34 @@
 // Server side of the Raptor Scout ornithopters: which craft exist, who is aboard each one and
 // where it rests. One craft waits on a pad at each team's base. A craft stays where its pilot
-// leaves it; it goes home when its pilot dies or leaves the game, and at the start of a round. The page only asks; every
-// decision about boarding and leaving is made here.
+// leaves it; it goes home when its pilot dies or leaves the game, and at the start of a round.
+// A craft has health: weapons, flying into rock and touching another craft in the air wear it
+// down. At zero it is destroyed with its pilot and is back on its pad after a while. The page
+// only asks; every decision is made here.
 const World = require('./world');
 const Rules = require('./game-rules');
+const Tuning = require('./tuning');
 
 const BOARD_RANGE = 19;          // units from the craft a player may board from
 
-function createVehicles({ terrain, broadcast }) {
+// onDestroyed({ craft, pilotId, attackerId, cause }) is told when a craft is destroyed, so the
+// server can kill its pilot. later(fn, ms) is setTimeout unless a test replaces it.
+function createVehicles({ terrain, broadcast, onDestroyed = () => {}, later = (fn, ms) => { setTimeout(fn, ms).unref(); } }) {
   const crafts = World.RAPTOR_PADS.map(pad => ({ pad, id: pad.id, occupant: null, mode: 'landed' }));
-  const toPad = craft => Object.assign(craft, { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, mode: 'landed' });
+  const toPad = craft => Object.assign(craft, { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, mode: 'landed',
+    health: Tuning.raptorHealth, down: null });
   crafts.forEach(toPad);
 
   // y is null while a craft sits on its pad: each page seats it on its own copy of the rock.
-  const state = () => crafts.map(c => ({ id: c.id, x: c.x, y: c.y, z: c.z, yaw: c.yaw, occupant: c.occupant, mode: c.occupant ? c.mode : 'landed' }));
+  const state = () => crafts.map(c => ({ id: c.id, x: c.x, y: c.y, z: c.z, yaw: c.yaw, occupant: c.occupant, mode: c.occupant ? c.mode : 'landed',
+    health: Math.max(0, Math.round(c.health)), down: Boolean(c.down) }));
   const announce = () => broadcast('raptorState', state());
   const craftOf = player => (player ? crafts.find(c => c.occupant === player.id) : null);
 
-  // Returns null on success, otherwise why not: "dead", "taken" or "far".
+  // Returns null on success, otherwise why not: "dead", "down", "taken" or "far".
   function board(player, id) {
     const craft = crafts.find(c => c.id === id);
     if (!player || !craft || player.health <= 0 || player.vehicle) return 'dead';
+    if (craft.down) return 'down';
     if (craft.occupant) return 'taken';
     if (Math.hypot(player.x - craft.x, player.z - craft.z) > BOARD_RANGE) return 'far';
     craft.occupant = player.id;
@@ -72,11 +80,65 @@ function createVehicles({ terrain, broadcast }) {
     if (Rules.RAPTOR_MODES.has(data.vehicleMode)) craft.mode = data.vehicleMode;
     player.vehicleMode = craft.mode;
     player.flying = craft.mode !== 'landed';
+    // Two craft that touch while either is flying destroy each other.
+    for (const other of crafts) {
+      if (other === craft || other.down) continue;
+      if (craft.mode === 'landed' && !(other.occupant && other.mode !== 'landed')) continue;
+      const otherY = other.y ?? World.groundHeight(terrain, other.x, other.z);
+      if (Math.hypot(craft.x - other.x, craft.z - other.z) > Tuning.raptorRamRange || Math.abs(craft.y - otherY) > Tuning.raptorRamHeight) continue;
+      const otherPilot = other.occupant;
+      destroy(other, player.id, 'ram');
+      destroy(craft, otherPilot || player.id, 'ram');
+      return false;
+    }
     const ground = World.groundHeight(terrain, player.x, player.z);
     return player.y > ground + World.RAPTOR_AIRBORNE_HEIGHT; // high enough to be out of the worm's reach
   }
 
-  return { crafts, state, board, exit, release, reset, onMove };
+  const heightOf = craft => craft.y ?? World.groundHeight(terrain, craft.x, craft.z);
+
+  // Checks an attack on a craft with the same rules as an attack on a player, aimed at the part
+  // of the hull nearest the attacker or anywhere along its length. Returns the damage, or 0.
+  function strike(attacker, craft, type, now = Date.now()) {
+    if (!attacker || !craft || craft.down || attacker.health <= 0 || attacker.vehicle) return 0;
+    const sin = Math.sin(craft.yaw), cos = Math.cos(craft.yaw), y = heightOf(craft);
+    const dx = attacker.x - craft.x, dz = attacker.z - craft.z;
+    const clamp = (v, limit) => Math.max(-limit, Math.min(limit, v));
+    const along = clamp(dx * sin + dz * cos, Tuning.raptorHullHalfLength);
+    const across = clamp(dx * cos - dz * sin, Tuning.raptorHullHalfWidth);
+    const points = [[along, across], [0, 0], [-10, 0], [-5, 0], [5, 0], [10, 0]];
+    for (const [a, c] of points) {
+      const target = { id: `raptor:${craft.id}`, health: 1, x: craft.x + sin * a + cos * c, y, z: craft.z + cos * a - sin * c };
+      const damage = Rules.hit(attacker, target, type, terrain, now);
+      if (damage > 0) return damage;
+    }
+    return 0;
+  }
+
+  function damage(craft, amount, attackerId, cause) {
+    if (!craft || craft.down || !(amount > 0)) return false;
+    craft.health -= amount;
+    if (craft.health <= 0) destroy(craft, attackerId, cause);
+    else announce();
+    return true;
+  }
+
+  // The craft blows up where it is, its pilot with it, and comes back on its pad later.
+  function destroy(craft, attackerId, cause) {
+    if (!craft || craft.down) return;
+    const pilotId = craft.occupant;
+    const down = craft.down = {};
+    Object.assign(craft, { occupant: null, mode: 'landed', health: 0, y: heightOf(craft) });
+    announce();
+    later(() => {
+      if (craft.down !== down) return; // already reset by a new round
+      toPad(craft);
+      announce();
+    }, Tuning.raptorRespawnSeconds * 1000);
+    onDestroyed({ craft, pilotId, attackerId, cause });
+  }
+
+  return { crafts, state, board, exit, release, reset, onMove, craftOf, strike, damage, destroy };
 }
 
 module.exports = { createVehicles, BOARD_RANGE };

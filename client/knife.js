@@ -183,6 +183,17 @@ function performKnifeHit() {
     }
   }
 
+  // A Raptor Scout's hull
+  if (!hit) {
+    const craft = flight.nearestHull(player.position, tempProjectileCenter);
+    if (craft && testKnifeHitTarget(tempProjectileCenter, 1.4)) {
+      player.rotation.y = Math.atan2(strikeDir.x, strikeDir.z);
+      flight.strike(craft, "knife", CONFIG.knifeDamage);
+      triggerKnifeImpact(tempProjectileCenter, strikeDir);
+      hit = true;
+    }
+  }
+
   if (!hit) {
     for (const [, rp] of remotePlayers) {
       tempProjectileCenter.set(rp.mesh.position.x, rp.mesh.position.y + 2.06, rp.mesh.position.z);

@@ -5,8 +5,8 @@ import { CONFIG, randomRange } from "./config.js";
 import { resolveImpactDamage, segmentHitsSphere } from "./knife.js";
 import { getLasgunAimPoint } from "./lasgun.js";
 import {
-  camera, controls, maulaDustFX, player, scene, sfx, shieldedDummies, thumper, trainingDummy,
-  worldCollisionMesh,
+  camera, controls, flight, maulaDustFX, player, scene, sfx, shieldedDummies, thumper,
+  trainingDummy, worldCollisionMesh,
 } from "./main.js";
 import { emitNoiseImpulse } from "./noise.js";
 import { npcs } from "./npcs.js";
@@ -346,6 +346,15 @@ export function updateMaulaProjectiles(delta) {
       setThumperActive(false);
       broadcastWormRadio("Maula dart wrecked the thumper.");
       sfx.hitSoft.play({ volumeMultiplier: 0.86, playbackRate: 0.92 });
+      emitNoiseImpulse(CONFIG.maulaImpactNoiseImpulse);
+      hit = true;
+    }
+
+    // A Raptor Scout's hull, which also covers its pilot
+    const craftHit = hit ? null : flight.hitTest(tempProjectileStart, tempProjectileEnd, CONFIG.maulaProjectileRadius);
+    if (craftHit) {
+      flight.strike(craftHit.craft, "maula", CONFIG.maulaImpactDamage);
+      sfx.hitSoft.play({ volumeMultiplier: 0.86, playbackRate: 0.7 });
       emitNoiseImpulse(CONFIG.maulaImpactNoiseImpulse);
       hit = true;
     }

@@ -199,3 +199,73 @@ test('craft: boarding rules, exit only where a player could stand, and it stays 
   v.release(q, { home: true });
   assert.equal(v.state().find(c => c.id === 'fremen').x, pad.x, 'a dead pilot\'s craft goes home');
 });
+
+test('craft: weapons, crashes and mid-air collisions destroy it, and it comes back on its pad', () => {
+  const { createVehicles } = require('../vehicles');
+  const Tuning = require('../tuning');
+  const destroyed = [], timers = [];
+  const v = createVehicles({ terrain, broadcast() {}, onDestroyed: e => destroyed.push(e), later: (fn, ms) => timers.push({ fn, ms }) });
+  const [padA, padB] = World.RAPTOR_PADS;
+  const craft = v.crafts.find(c => c.id === padA.id);
+  const state = () => v.state().find(c => c.id === padA.id);
+
+  // A knife reaches the hull from beside it, but not from far away or while flying.
+  const beside = Math.cos(craft.yaw) * (Tuning.raptorHullHalfWidth + 3), besideZ = -Math.sin(craft.yaw) * (Tuning.raptorHullHalfWidth + 3);
+  const knifer = { ...player('k', padA.x + beside, padA.z + besideZ), rotY: Math.atan2(-beside, -besideZ) };
+  assert.equal(v.strike({ ...knifer, x: padA.x + 60 }, craft, 'knife', 5000), 0, 'out of reach');
+  assert.equal(v.strike({ ...knifer, vehicle: 'raptor' }, craft, 'knife', 5000), 0, 'not from a cockpit');
+  assert.equal(v.strike(knifer, craft, 'knife', 5000), Tuning.knifeDamage);
+  assert.equal(v.strike(knifer, craft, 'knife', 5100), 0, 'the knife has its usual pause between cuts');
+
+  assert.equal(v.damage(craft, 40, 'k', 'knife'), true);
+  assert.equal(state().health, Tuning.raptorHealth - 40);
+  assert.equal(destroyed.length, 0);
+
+  // Crash damage: nothing below the safe speed, fatal at jet speed.
+  assert.equal(Rules.crashDamage(Tuning.raptorCrashSafeSpeed), 0);
+  assert.ok(Rules.crashDamage(48) > 0 && Rules.crashDamage(48) < Tuning.raptorHealth / 2);
+  assert.ok(Rules.crashDamage(95) >= Tuning.raptorHealth);
+
+  // Shot down with its pilot aboard.
+  const pilot = { ...player('p', padA.x + 3, padA.z), team: 'fremen' };
+  assert.equal(v.board(pilot, padA.id), null);
+  v.damage(craft, Tuning.raptorHealth, 'k', 'lasgun');
+  assert.deepEqual([destroyed.length, destroyed[0].pilotId, destroyed[0].attackerId, destroyed[0].cause], [1, 'p', 'k', 'lasgun']);
+  assert.deepEqual([state().down, state().occupant, state().health], [true, null, 0]);
+  assert.equal(v.board({ ...pilot, vehicle: null }, padA.id), 'down', 'a wreck cannot be boarded');
+  assert.equal(v.damage(craft, 10, 'k', 'knife'), false, 'a wreck takes no more damage');
+  assert.equal(timers[0].ms, Tuning.raptorRespawnSeconds * 1000);
+  timers[0].fn();
+  assert.deepEqual([state().down, state().health, state().x, state().z], [false, Tuning.raptorHealth, padA.x, padA.z]);
+
+  // Two craft touching in the air: both are destroyed, each pilot credited to the other.
+  const a = { ...player('a', padA.x + 3, padA.z), team: 'fremen' };
+  const b = { ...player('b', padB.x + 3, padB.z), team: 'harkonnen' };
+  assert.equal(v.board(a, padA.id), null);
+  assert.equal(v.board(b, padB.id), null);
+  const sky = World.groundHeight(terrain, 0, 0) + 80;
+  Object.assign(a, { x: 0, y: sky, z: 0 });
+  assert.equal(v.onMove(a, { vehicleMode: 'glide' }), true);
+  Object.assign(b, { x: 40, y: sky, z: 0 });
+  v.onMove(b, { vehicleMode: 'glide' });
+  assert.equal(destroyed.length, 1, 'passing 40 units apart is safe');
+  Object.assign(b, { x: 5, y: sky + 3, z: 0 });
+  v.onMove(b, { vehicleMode: 'glide' });
+  assert.deepEqual(destroyed.slice(1).map(e => [e.pilotId, e.attackerId, e.cause]).sort(), [['a', 'b', 'ram'], ['b', 'a', 'ram']]);
+  assert.ok(v.state().every(c => c.down));
+
+  // A new round puts both back at once, and the old timers then do nothing.
+  v.reset([a, b]);
+  assert.ok(v.state().every(c => !c.down && c.health === Tuning.raptorHealth));
+  v.board({ ...player('c', padA.x + 3, padA.z) }, padA.id);
+  timers.forEach(t => t.fn());
+  assert.equal(state().occupant, 'c', 'a stale timer does not take a craft from its new pilot');
+
+  // A landed craft beside a parked one is fine.
+  const w = createVehicles({ terrain, broadcast() {}, onDestroyed: e => destroyed.push(e), later() {} });
+  const lander = { ...player('l', padB.x + 3, padB.z) };
+  w.board(lander, padB.id);
+  Object.assign(lander, { x: padA.x + 6, y: World.groundHeight(terrain, padA.x + 6, padA.z), z: padA.z });
+  w.onMove(lander, { vehicleMode: 'landed' });
+  assert.ok(w.state().every(c => !c.down));
+});

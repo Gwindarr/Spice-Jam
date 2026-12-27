@@ -99,5 +99,15 @@
     wormMountBodyRange: 32,
     wormRideSpeed: 62,
     wormRideDuration: 50,
+    // Raptor Scout
+    raptorHealth: 150,            // weapons do the same damage to a craft as to a player
+    raptorRespawnSeconds: 30,     // a destroyed craft is back on its pad after this long
+    raptorCrashSafeSpeed: 30,     // hitting rock slower than this does nothing
+    raptorCrashDamagePerSpeed: 2.4, // cruise speed head-on costs about a third; jet speed destroys it
+    raptorRamRange: 9,            // two craft this close, with one of them flying, destroy each other
+    raptorRamHeight: 6,
+    raptorHullHalfWidth: 5.5,
+    raptorHullHalfLength: 11.5,
+    raptorHullHeight: 7.5,
   });
 });

@@ -59,6 +59,13 @@ animate();
       t.state.spawnProtectionTimer = 0;
       t.state.playerHealth = 100;
     }, [x, z, yaw]);
+    // Points the camera at the middle of a craft's hull. which: its index, or "team" for the player's own.
+    const aimAtCraft = (page, which) => page.evaluate(which => {
+      const t = window.__t, c = which === 'team' ? t.flight.crafts.find(c => c.id === t.mp.team) : t.flight.crafts[which];
+      const g = c.model.group.position, p = t.player.position; // the camera trails the player, so aim from their head
+      const dx = g.x - p.x, dy = g.y - (p.y + 4.6), dz = g.z - p.z;
+      t.camera.rotation.set(Math.atan2(dy, Math.hypot(dx, dz)), Math.atan2(-dx, -dz), 0);
+    }, which);
     const tap = async (page, key, ms = 160) => { await page.keyboard.down(key); await page.waitForTimeout(ms); await page.keyboard.up(key); };
     const until = async (page, what, test, timeout = 15000) => {
       const end = Date.now() + timeout;
@@ -172,6 +179,34 @@ animate();
     await solo.keyboard.up('ShiftLeft'); await solo.keyboard.up('KeyW');
     const deepest = await solo.evaluate(() => window.__t.deepest);
     assert.ok(deepest < 1.5, `the hull went ${deepest.toFixed(1)} units into rock`);
+
+    // Straight into the same rock at jet speed: the craft is destroyed and its pilot with it.
+    const craftNow = (page, i) => page.evaluate(i => { const c = window.__t.flight.crafts[i]; return { down: c.down, shown: c.model.group.visible, health: c.health }; }, i);
+    assert.ok((await read(solo)).piloting && !(await craftNow(solo, 0)).down, 'a scrape does not destroy it');
+    await solo.evaluate(([x, z]) => {
+      const t = window.__t, c = t.flight.crafts[0];
+      t.player.position.set(x, t.sampleGroundHeight(x, z - 150) + 12, z - 150);
+      c.yaw = 0; c.mode = 'hover';
+      t.camera.rotation.set(0, Math.PI, 0);
+    }, [spire.x, spire.z]);
+    await solo.keyboard.down('KeyW'); await solo.keyboard.down('ShiftLeft');
+    await until(solo, 'a head-on crash kills the pilot', s => !s.piloting && s.hp === 0);
+    await solo.keyboard.up('ShiftLeft'); await solo.keyboard.up('KeyW');
+    assert.deepEqual(await craftNow(solo, 0), { down: true, shown: false, health: (await craftNow(solo, 0)).health });
+    await until(solo, 'respawns after the crash', s => s.hp === 100);
+
+    // A lasgun destroys a parked craft.
+    const other = await solo.evaluate(() => { const g = window.__t.flight.crafts[1].model.group.position; return { x: g.x, z: g.z }; });
+    await place(solo, other.x + 14, other.z, Math.PI / 2);
+    await aimAtCraft(solo, 1);
+    await tap(solo, 'Digit3');
+    await solo.mouse.down();
+    for (const end = Date.now() + 15000; !(await craftNow(solo, 1)).down;) {
+      assert.ok(Date.now() < end, 'lasgun destroys a parked craft: ' + JSON.stringify(await craftNow(solo, 1)));
+      await solo.waitForTimeout(100);
+    }
+    await solo.mouse.up();
+    assert.ok((await read(solo)).hp > 0, 'shooting a parked craft does not hurt the shooter');
     await solo.context().close();
 
     // ── Two connected players ──
@@ -197,17 +232,20 @@ animate();
     await tap(a, 'KeyH');
     await untilSeen('B sees A holster', s => s.holstered && s.stowed);
     await tap(a, 'KeyH');
-    // Walk A to its own craft in steps the server accepts.
-    for (;;) {
-      const left = await a.evaluate(() => {
-        const t = window.__t, c = t.flight.crafts.find(c => c.id === t.mp.team).model.group.position, p = t.player.position;
-        const dx = c.x + 9 - p.x, dz = c.z - p.z, d = Math.hypot(dx, dz);
-        if (d > 1) { const s = Math.min(d, 1.6); p.x += dx / d * s; p.z += dz / d * s; p.y = t.samplePlayerGroundHeight(p.x, p.z); }
-        return d;
-      });
-      if (left <= 1) break;
-      await a.waitForTimeout(100);
-    }
+    // Walks a player to their own team's craft in steps the server accepts.
+    const walkToCraft = async page => {
+      for (;;) {
+        const left = await page.evaluate(() => {
+          const t = window.__t, c = t.flight.crafts.find(c => c.id === t.mp.team).model.group.position, p = t.player.position;
+          const dx = c.x + 9 - p.x, dz = c.z - p.z, d = Math.hypot(dx, dz);
+          if (d > 1) { const s = Math.min(d, 1.6); p.x += dx / d * s; p.z += dz / d * s; p.y = t.samplePlayerGroundHeight(p.x, p.z); }
+          return d;
+        });
+        if (left <= 1) break;
+        await page.waitForTimeout(100);
+      }
+    };
+    await walkToCraft(a);
     await a.waitForTimeout(500);
     const flying = flyAndLand(a);
     const inAir = await untilSeen('B sees A\'s craft fly', s => s.occupied && !s.visible && s.craft.y > 60, 15000);
@@ -222,6 +260,33 @@ animate();
       assert.ok(craft.some(c => c.shown && Math.hypot(c.x - out.x, c.z - out.z) < 15), 'craft stays where it landed: ' + JSON.stringify({ craft, out, landed }));
       assert.equal(await page.evaluate(() => window.__corrections), 0, 'the server accepted every move');
     }
+
+    // B shoots their own parked craft with the lasgun: both players see it destroyed.
+    const teamCraft = (page, team) => page.evaluate(team => { const c = window.__t.flight.crafts.find(c => c.id === team); return { down: c.down, shown: c.model.group.visible }; }, team);
+    const [teamA, teamB] = [await a.evaluate(() => window.__t.mp.team), await b.evaluate(() => window.__t.mp.team)];
+    await walkToCraft(b);
+    await aimAtCraft(b, 'team');
+    await tap(b, 'Digit3');
+    await b.mouse.down();
+    for (const end = Date.now() + 15000; !(await teamCraft(a, teamB)).down || !(await teamCraft(b, teamB)).down;) {
+      assert.ok(Date.now() < end, 'both players see the shot craft destroyed');
+      await b.waitForTimeout(100);
+    }
+    await b.mouse.up();
+    assert.ok((await read(b)).hp > 0);
+
+    // A hard landing hurts online too.
+    await a.evaluate(() => window.__t.mp.socket.emit('fallDamage', { speed: 70 }));
+    await until(a, 'fall damage is applied online', s => s.hp < 100 && s.hp > 0);
+
+    // A crashes their craft: it is destroyed, A dies and respawns, and B sees the wreck gone.
+    await walkToCraft(a);
+    await tap(a, 'KeyE');
+    await until(a, 'A boards again', s => s.piloting);
+    await a.evaluate(() => window.__t.mp.socket.emit('raptorCrash', { speed: 95 }));
+    await until(a, 'the crash kills A', s => !s.piloting && s.hp === 0);
+    assert.deepEqual([await teamCraft(a, teamA), await teamCraft(b, teamA)], [{ down: true, shown: false }, { down: true, shown: false }]);
+    await until(a, 'A respawns', s => s.hp === 100 && !s.piloting);
     assert.deepEqual(errors, [], 'no browser errors');
     console.log(JSON.stringify({ solo: 'ok', twoPlayers: 'ok', fps, errors }, null, 2));
   } catch (e) {

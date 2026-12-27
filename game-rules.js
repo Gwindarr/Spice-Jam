@@ -112,6 +112,12 @@ function visible(terrain, a, b) {
 }
 
 // Damage for hitting the ground at `speed`. The page (client/climbing.js) works it out the same way.
+// Damage to a craft that flies into rock at this closing speed.
+function crashDamage(speed) {
+  if (!finite(speed) || speed <= Tuning.raptorCrashSafeSpeed) return 0;
+  return (Math.min(speed, 140) - Tuning.raptorCrashSafeSpeed) * Tuning.raptorCrashDamagePerSpeed;
+}
+
 function fallDamage(speed, onSand = false) {
   if (!finite(speed) || speed <= Tuning.safeFallSpeed) return 0;
   return Math.min(100, (speed - Tuning.safeFallSpeed) * Tuning.fallDamagePerSpeed * (onSand ? Tuning.fallSandCushion : 1));
@@ -163,4 +169,4 @@ function hit(player, target, type, terrain, now = Date.now()) {
   return Tuning.lasgunDPS * duration;
 }
 
-module.exports = { footCeiling, RAPTOR_MODES, fallDamage, record, finite, WEAPONS, distance, reset, move, visible, fireDart, hit, shield, noiseFloor };
+module.exports = { footCeiling, RAPTOR_MODES, fallDamage, crashDamage, record, finite, WEAPONS, distance, reset, move, visible, fireDart, hit, shield, noiseFloor };

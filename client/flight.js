@@ -12,9 +12,9 @@ export const FLIGHT = {
   jetSpeed: 95,
   climbSpeed: 22,
   sinkSpeed: 18,
-  hullHalfWidth: 5.5,   // solid footprint of a parked craft, for walking into it
-  hullHalfLength: 11.5,
-  hullHeight: 7.5,
+  hullHalfWidth: GameTuning.raptorHullHalfWidth,   // the hull as a box: solid to walk into, and what weapons hit
+  hullHalfLength: GameTuning.raptorHullHalfLength,
+  hullHeight: GameTuning.raptorHullHeight,
   openCeiling: 150,     // units above the dunes in open desert
   rockClearance: 60,    // units above a rock top the craft may climb
   hardCeiling: 270,     // never higher than this above the dunes (the server allows 290)
@@ -34,6 +34,8 @@ export function createFlight(deps) {
     pushOut,           // (delta, velocity) -> moves the player out of rock they overlap
     worldHalf, airborneHeight,
     online, localId, emit, sendMove, remotePlayers,
+    normalOf,          // (raycast hit, out) -> the rock face's normal
+    onDestroyed,       // (position, craft, wasOurs) -> a craft blew up; wasOurs: the player was flying it
     blocked,           // () -> true when the player cannot board or fly (dead, riding, climbing)
     onBoard, onExit,
   } = deps;
@@ -61,7 +63,8 @@ export function createFlight(deps) {
     const model = createRaptorScout(THREE, { mode: "landed", shadows: deps.shadows !== false });
     model.group.scale.setScalar(FLIGHT.scale);
     scene.add(model.group);
-    return { pad, id: pad.id, model, x: pad.x, y: null, z: pad.z, yaw: pad.yaw, occupant: null, mode: "landed", bank: 0, pitch: 0 };
+    return { pad, id: pad.id, model, x: pad.x, y: null, z: pad.z, yaw: pad.yaw, occupant: null, mode: "landed", bank: 0, pitch: 0,
+      health: GameTuning.raptorHealth, down: false, downFor: 0 };
   });
 
   let pilot = null;        // the craft the local player is flying
@@ -72,6 +75,9 @@ export function createFlight(deps) {
   let interactWasDown = false;
   let notice = "";
   let noticeTime = 0;
+  let crashWait = 0;       // seconds before another crash can count
+  let lastStrikeAt = 0;
+  const blast = createBlast();
   const api = {
     crafts,
     cam: 0, // 0..1, eases the camera out to a chase view
@@ -97,6 +103,7 @@ export function createFlight(deps) {
 
   // A craft is solid: walking into its hull slides the player around it.
   function blockPlayer(craft) {
+    if (craft.down) return;
     const g = craft.model.group.position;
     const pos = player.position;
     if (pos.y > g.y - FLIGHT.skidOffset + FLIGHT.hullHeight) return;
@@ -129,7 +136,7 @@ export function createFlight(deps) {
     let best = null;
     let bestDistance = FLIGHT.boardRange;
     for (const craft of crafts) {
-      if (craft.occupant) continue;
+      if (craft.occupant || craft.down) continue;
       const g = craft.model.group.position;
       const d = Math.hypot(player.position.x - g.x, player.position.z - g.z);
       if (d <= bestDistance && Math.abs(player.position.y - (g.y - FLIGHT.skidOffset)) < 7) {
@@ -294,15 +301,25 @@ export function createFlight(deps) {
       }
       if (step > 0) {
         let clear = Infinity;
+        let closing = 0;
         for (const across of [-(half - 0.5), 0, half - 0.5]) {
           for (const up of [2.5, 4, 6.5]) {
             origin.copy(pos).addScaledVector(side, across);
             origin.y += up;
             const hit = raycast(origin, heading, FLIGHT.noseReach + step);
-            if (hit) clear = Math.min(clear, hit.distance);
+            if (hit && hit.distance < clear) {
+              clear = hit.distance;
+              // Closing speed: a glancing touch counts for less than a head-on one.
+              closing = speed * Math.min(1, Math.max(0, -heading.dot(normalOf(hit, probe))) + 0.15);
+            }
           }
         }
         if (clear < Infinity) {
+          if (crashWait <= 0 && crashDamage(closing) > 0) {
+            crashWait = 0.6;
+            if (online()) emit("raptorCrash", { speed: closing });
+            else damageLocal(craft, crashDamage(closing));
+          }
           step = Math.max(0, Math.min(step, clear - FLIGHT.noseReach));
           speed = THREE.MathUtils.damp(speed, 0, 6, delta);
         }
@@ -366,6 +383,8 @@ export function createFlight(deps) {
     const pressed = input.interact && !interactWasDown;
     interactWasDown = input.interact;
     exitLock = Math.max(0, exitLock - delta);
+    crashWait = Math.max(0, crashWait - delta);
+    blast.update(delta);
     noticeTime = Math.max(0, noticeTime - delta);
     api.cam = THREE.MathUtils.damp(api.cam, pilot ? 1 : 0, 2.5, delta);
 
@@ -376,6 +395,7 @@ export function createFlight(deps) {
       prompt = pilot.mode === "landed"
         ? "Raptor Scout · Space or W take off · E get out"
         : `Raptor Scout · ${Math.abs(speed).toFixed(0)} m/s · W speed · S slow, then descend · Space climb · Shift jet`;
+      if (pilot.health < GameTuning.raptorHealth) prompt += ` · Hull ${Math.max(1, Math.round((pilot.health / GameTuning.raptorHealth) * 100))}%`;
     } else if (!wasPiloting && !pending && !blocked()) {
       const craft = nearestFree();
       if (craft) {
@@ -389,7 +409,12 @@ export function createFlight(deps) {
       if (!rp.data.vehicle) rp.mesh.visible = true;
     }
     for (const craft of crafts) {
-      if (craft === pilot) continue;
+      // Solo play: a destroyed craft comes back on its pad by itself.
+      if (craft.down && !online() && (craft.downFor -= delta) <= 0) {
+        Object.assign(craft, { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, health: GameTuning.raptorHealth });
+        setDown(craft, false);
+      }
+      if (craft === pilot || craft.down) continue;
       if (!pilot) blockPlayer(craft);
       const rp = craft.occupant ? remotePlayers.get(craft.occupant) : null;
       if (rp) {
@@ -407,7 +432,7 @@ export function createFlight(deps) {
 
     for (const craft of crafts) {
       const g = craft.model.group.position;
-      if (!craft.occupant && camera.position.distanceToSquared(g) > 700 * 700) continue;
+      if (craft.down || (!craft.occupant && camera.position.distanceToSquared(g) > 700 * 700)) continue;
       const floor = craft.occupant ? floorAt(g.x, g.y, g.z) : g.y - FLIGHT.skidOffset;
       craft.model.update(delta, {
         mode: craft.mode,
@@ -429,6 +454,15 @@ export function createFlight(deps) {
       const craft = crafts.find((c) => c.id === data?.id);
       if (!craft || !Number.isFinite(data.x) || !Number.isFinite(data.z)) continue;
       const occupant = typeof data.occupant === "string" ? data.occupant : null;
+      if (Number.isFinite(data.health)) craft.health = data.health;
+      if (data.down && !craft.down) {
+        const ours = craft === pilot;
+        if (ours) leaveSeat();
+        craft.occupant = null;
+        setDown(craft, true, ours);
+        continue;
+      }
+      if (craft.down && data.down) continue;
       if (craft === pilot) {
         if (occupant === me) continue;
         leaveSeat({ home: occupant === null && data.y === null }); // the server took us out
@@ -439,12 +473,161 @@ export function createFlight(deps) {
         if (typeof data.mode === "string") craft.mode = data.mode;
       } else {
         Object.assign(craft, { x: data.x, y: Number.isFinite(data.y) ? data.y : null, z: data.z, yaw: Number(data.yaw) || 0 });
+        if (craft.down) setDown(craft, false);
         seat(craft);
       }
     }
   }
 
+  // ── Damage ──
+  function crashDamage(closing) {
+    if (!(closing > GameTuning.raptorCrashSafeSpeed)) return 0;
+    return (Math.min(closing, 140) - GameTuning.raptorCrashSafeSpeed) * GameTuning.raptorCrashDamagePerSpeed;
+  }
+
+  // Shows or hides a craft as destroyed. A craft that has just gone down blows up where it is.
+  function setDown(craft, down, ours = false) {
+    if (down && !craft.down) {
+      blast.at(craft.model.group.position);
+      onDestroyed?.(craft.model.group.position, craft, ours);
+    }
+    craft.down = down;
+    craft.downFor = down ? GameTuning.raptorRespawnSeconds : 0;
+    craft.model.group.visible = !down;
+    if (!down) seat(craft);
+  }
+
+  // Solo play has no server, so the page keeps the craft's health itself.
+  function damageLocal(craft, amount) {
+    if (craft.down || !(amount > 0)) return;
+    craft.health -= amount;
+    if (craft.health > 0) return;
+    const ours = craft === pilot;
+    if (ours) leaveSeat();
+    setDown(craft, true, ours);
+  }
+
+  // Where the segment from start to end enters a craft's hull box (grown by pad), nearest first.
+  function hitTest(start, end, pad = 0) {
+    let best = null;
+    for (const craft of crafts) {
+      if (craft.down || craft === pilot) continue;
+      const g = craft.model.group.position;
+      const yaw = craft.model.group.rotation.y;
+      const sin = Math.sin(yaw), cos = Math.cos(yaw);
+      const half = [FLIGHT.hullHalfWidth + pad, FLIGHT.hullHeight / 2 + pad, FLIGHT.hullHalfLength + pad];
+      const centreY = g.y - FLIGHT.skidOffset + FLIGHT.hullHeight / 2;
+      // Both ends in the hull's own axes: across, up, along.
+      const local = (p) => [(p.x - g.x) * cos - (p.z - g.z) * sin, p.y - centreY, (p.x - g.x) * sin + (p.z - g.z) * cos];
+      const a = local(start), b = local(end);
+      let enter = 0, leave = 1;
+      for (let i = 0; i < 3 && enter <= leave; i += 1) {
+        const d = b[i] - a[i];
+        if (Math.abs(d) < 1e-9) {
+          if (Math.abs(a[i]) > half[i]) enter = 2;
+          continue;
+        }
+        const t1 = (-half[i] - a[i]) / d, t2 = (half[i] - a[i]) / d;
+        enter = Math.max(enter, Math.min(t1, t2));
+        leave = Math.min(leave, Math.max(t1, t2));
+      }
+      if (enter > leave) continue;
+      const distance = enter * start.distanceTo(end);
+      if (!best || distance < best.distance) best = { craft, distance };
+    }
+    return best;
+  }
+
+  // The point on a craft's hull nearest to from (at chest height), for the knife. Writes it to out.
+  function nearestHull(from, out) {
+    let best = null, bestDistance = Infinity;
+    for (const craft of crafts) {
+      if (craft.down || craft === pilot) continue;
+      const g = craft.model.group.position;
+      const yaw = craft.model.group.rotation.y;
+      const sin = Math.sin(yaw), cos = Math.cos(yaw);
+      const across = THREE.MathUtils.clamp((from.x - g.x) * cos - (from.z - g.z) * sin, -FLIGHT.hullHalfWidth, FLIGHT.hullHalfWidth);
+      const along = THREE.MathUtils.clamp((from.x - g.x) * sin + (from.z - g.z) * cos, -FLIGHT.hullHalfLength, FLIGHT.hullHalfLength);
+      const floor = g.y - FLIGHT.skidOffset;
+      probe.set(g.x + cos * across + sin * along, THREE.MathUtils.clamp(from.y + 2, floor, floor + FLIGHT.hullHeight), g.z - sin * across + cos * along);
+      const d = probe.distanceTo(from);
+      if (d < bestDistance) { best = craft; bestDistance = d; out.copy(probe); }
+    }
+    return best;
+  }
+
+  // A weapon hit a craft. Online the server decides the damage; solo, soloDamage is applied here.
+  function strike(craft, attackType, soloDamage) {
+    if (!online()) { damageLocal(craft, soloDamage); return; }
+    const now = performance.now();
+    if (attackType === "lasgun" && now - lastStrikeAt < 50) return; // the beam reports 20 times a second
+    lastStrikeAt = now;
+    sendMove(); // the server checks where we are and which way we face
+    emit("hitRaptor", { id: craft.id, attackType });
+  }
+
+  // A fireball, dark smoke that rises, a flash of light and flying debris, reused for every explosion.
+  function createBlast() {
+    const group = new THREE.Group();
+    const glow = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false, toneMapped: false });
+    const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), glow(0xff6a14, 1));
+    const core = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), glow(0xfff0b0, 1));
+    const puffGeometry = new THREE.IcosahedronGeometry(1, 2);
+    const puffs = Array.from({ length: 7 }, (_, i) => {
+      const mesh = new THREE.Mesh(puffGeometry, new THREE.MeshBasicMaterial({ color: 0x1d1712, transparent: true, depthWrite: false }));
+      const angle = (i / 7) * Math.PI * 2;
+      return { mesh, x: Math.cos(angle) * (i ? 5 : 0), z: Math.sin(angle) * (i ? 5 : 0), rise: 9 + (i % 3) * 5, size: 5 + (i % 4) * 1.6 };
+    });
+    const light = new THREE.PointLight(0xff9040, 0, 260, 1.6);
+    const count = 90;
+    const positions = new Float32Array(count * 3), speeds = new Float32Array(count * 3);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    const debris = new THREE.Points(geometry, new THREE.PointsMaterial({ color: 0xffb050, size: 1.6, transparent: true, depthWrite: false, toneMapped: false }));
+    debris.frustumCulled = false;
+    group.add(...puffs.map((p) => p.mesh), ball, core, light, debris);
+    group.visible = false;
+    scene.add(group);
+    let age = Infinity;
+    return {
+      at(position) {
+        group.position.copy(position);
+        for (let i = 0; i < count; i += 1) {
+          const a = Math.random() * Math.PI * 2, up = 0.2 + Math.random() * 0.9, v = 25 + Math.random() * 55;
+          positions.set([0, 0, 0], i * 3);
+          speeds.set([Math.cos(a) * v * (1 - up * 0.5), up * v, Math.sin(a) * v * (1 - up * 0.5)], i * 3);
+        }
+        age = 0;
+        group.visible = true;
+      },
+      update(delta) {
+        if (age === Infinity) return;
+        age += delta;
+        const t = age / 3.2;
+        if (t >= 1) { age = Infinity; group.visible = false; return; }
+        const burst = 1 - Math.pow(1 - Math.min(1, age / 0.35), 3); // fast out, then it hangs
+        ball.scale.setScalar(2 + 13 * burst);
+        ball.material.opacity = Math.max(0, 1 - age / 0.9);
+        core.scale.setScalar(1 + 8 * burst);
+        core.material.opacity = Math.max(0, 1 - age / 0.45);
+        for (const puff of puffs) {
+          puff.mesh.position.set(puff.x * (1 + t * 1.5), 2 + puff.rise * Math.sqrt(t) * 2.2, puff.z * (1 + t * 1.5));
+          puff.mesh.scale.setScalar(puff.size * (0.4 + 1.5 * Math.sqrt(t)));
+          puff.mesh.material.opacity = 0.85 * Math.min(1, age / 0.25) * (1 - t) ** 1.5;
+        }
+        light.intensity = 1200 * Math.max(0, 1 - age / 0.7);
+        for (let i = 0; i < count; i += 1) {
+          speeds[i * 3 + 1] -= 60 * delta;
+          for (let k = 0; k < 3; k += 1) positions[i * 3 + k] += speeds[i * 3 + k] * delta;
+        }
+        geometry.attributes.position.needsUpdate = true;
+        debris.material.opacity = Math.max(0, 1 - age / 1.6);
+      },
+    };
+  }
+
   const REFUSALS = {
+    down: "It is destroyed",
     taken: "Someone else is flying it",
     far: "Too far from the craft",
   };
@@ -453,6 +636,9 @@ export function createFlight(deps) {
     fly,
     update,
     applyState,
+    hitTest,
+    nearestHull,
+    strike,
     // Dying, or anything else that ends the flight at once. The craft goes back to its pad.
     forceExit() { if (pilot) leaveSeat({ home: true }); },
     boarded(id) {

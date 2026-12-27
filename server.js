@@ -306,6 +306,10 @@ function emitDeathEvent(victimId, killerId, cause = "combat", respawnSeconds = 3
     ? `${victimName} was devoured by the worm`
     : cause === "fall"
       ? `${victimName} fell to their death`
+    : cause === "crash"
+      ? `${victimName} went down with their Raptor Scout`
+    : cause === "ram"
+      ? `${victimName} died in a mid-air collision`
       : `${victimName} was killed by ${killerName}`;
   console.log(`[death] ${message} (${cause})`);
   io.emit("deathEvent", {
@@ -1287,7 +1291,22 @@ const io = new Server(httpServer, {
 });
 
 // Raptor Scout ornithopters (vehicles.js): one per base pad.
-const vehicles = createVehicles({ terrain, broadcast: (event, data) => io.emit(event, data) });
+const vehicles = createVehicles({ terrain, broadcast: (event, data) => io.emit(event, data), onDestroyed: killRaptorPilot });
+
+// A destroyed craft takes its pilot with it.
+function killRaptorPilot({ pilotId, attackerId, cause }) {
+  const pilot = players.get(pilotId);
+  if (!pilot || pilot.health <= 0) return;
+  Object.assign(pilot, { vehicle: null, vehicleMode: null, flying: false, health: 0 });
+  const killerId = players.has(attackerId) ? attackerId : pilotId;
+  dropPlayerCarriedSpice(pilot);
+  clearPlayerTransientState(pilot, { clearCarry: true });
+  emitPlayerCarry(pilot);
+  io.emit("playerDamaged", { id: pilotId, health: 0, attackerId: killerId, attackType: cause });
+  io.emit("playerKilled", { id: pilotId, killerId });
+  emitDeathEvent(pilotId, killerId, cause === "ram" ? "ram" : killerId === pilotId ? "crash" : cause);
+  schedulePlayerRespawn(pilotId, 3000);
+}
 
 io.on("connection", (socket) => {
   const clientSeed = parseMapSeed(socket.handshake.auth?.seed);
@@ -1352,7 +1371,7 @@ io.on("connection", (socket) => {
   if (!race) race = Race.start(getWorldTimeSeconds());
   players.set(socket.id, player);
   // Drop malformed and excessive events before any handler dereferences input.
-  const objectEvents = new Set(["move", "wormSteer", "noiseHotspot", "holtzmanDetonation", "harvestNode", "beginHarvest", "hitPlayer", "weaponFired", "equipWeapon", "boardRaptor"]);
+  const objectEvents = new Set(["move", "wormSteer", "noiseHotspot", "holtzmanDetonation", "harvestNode", "beginHarvest", "hitPlayer", "weaponFired", "equipWeapon", "boardRaptor", "hitRaptor", "raptorCrash", "fallDamage"]);
   const limits = new Map();
   socket.use(([event, data], next) => {
     if (objectEvents.has(event) && !Rules.record(data)) return;
@@ -1360,7 +1379,7 @@ io.on("connection", (socket) => {
     const now = Date.now();
     let limit = limits.get(event);
     if (!limit || now - limit.at >= 1000) { limit = { at: now, count: 0 }; limits.set(event, limit); }
-    const cap = event === "move" || event === "hitPlayer" ? 100 : 15;
+    const cap = ["move", "hitPlayer", "hitRaptor"].includes(event) ? 100 : 15;
     if (++limit.count > cap) return;
     next();
   });
@@ -1749,6 +1768,10 @@ io.on("connection", (socket) => {
     if (attacker?.vehicle) return;
     const damage = Rules.hit(attacker, target, attackType, terrain);
     if (!damage) return;
+    if (target.vehicle) { // the hull takes it, not the pilot
+      vehicles.damage(vehicles.craftOf(target), damage, socket.id, attackType);
+      return;
+    }
     if (attackType === "lasgun" && target.shieldActive) {
       socket.emit("shieldBlocked", { targetId, attackType });
       return;
@@ -1761,6 +1784,21 @@ io.on("connection", (socket) => {
     }
   }
   socket.on("hitPlayer", handleHit);
+
+  // ── Raptor Scout damage ──
+  socket.on("hitRaptor", ({ id, attackType } = {}) => {
+    const craft = vehicles.crafts.find(c => c.id === id);
+    const damage = vehicles.strike(players.get(socket.id), craft, attackType);
+    if (damage > 0) vehicles.damage(craft, damage, socket.id, attackType);
+  });
+  socket.on("raptorCrash", (data) => {
+    const p = players.get(socket.id);
+    const craft = vehicles.craftOf(p);
+    const now = Date.now();
+    if (!craft || now - (p.lastCrashAt || 0) < 500) return;
+    p.lastCrashAt = now;
+    vehicles.damage(craft, Rules.crashDamage(Number(data?.speed)), socket.id, "crash");
+  });
 
   // ── Disconnect ──
   socket.on("disconnect", (reason) => {

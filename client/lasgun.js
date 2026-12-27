@@ -4,7 +4,8 @@ import { getWorldCollisionHitNormal, raycastWorldCollision } from "./collision.j
 import { CONFIG, randomRange } from "./config.js";
 import { segmentHitsSphere } from "./knife.js";
 import {
-  audioState, camera, controls, lasgunBeam, lasgunRockFX, player, scene, sfx, shieldedDummies, thumper,
+  audioState, camera, controls, flight, lasgunBeam, lasgunRockFX, player, scene, sfx,
+  shieldedDummies, thumper,
 } from "./main.js";
 import { getAllTrainingDummies } from "./maula.js";
 import { sendMoveUpdate } from "./multiplayer.js";
@@ -372,6 +373,7 @@ export function updateLasgunBeam(delta) {
   let bestShieldedNpc = null;
   let bestShieldedRemote = null;
   let bestRemoteId = null;
+  let bestCraft = null;
   for (const sd of shieldedDummies) {
     if (!sd || sd.dead) continue;
     sd.headDot.getWorldPosition(tempProjectileCenter);
@@ -438,6 +440,14 @@ export function updateLasgunBeam(delta) {
     }
   }
 
+  // A Raptor Scout's hull
+  const craftHit = flight.hitTest(origin, tempLasgunEnd, 0.3);
+  if (craftHit && craftHit.distance < bestDistance) {
+    bestDistance = craftHit.distance;
+    bestType = "raptor";
+    bestCraft = craftHit.craft;
+  }
+
   const impactPoint = bestType
     ? tempLasgunImpact.copy(origin).addScaledVector(strikeDir, bestDistance)
     : tempLasgunEnd;
@@ -450,6 +460,8 @@ export function updateLasgunBeam(delta) {
   } else if (bestType && bestType.startsWith("npc:")) {
     const ni = parseInt(bestType.slice(4));
     hitTarget(npcs[ni], 0.4, CONFIG.lasgunDPS * delta, { continuous: true });
+  } else if (bestType === "raptor") {
+    flight.strike(bestCraft, "lasgun", CONFIG.lasgunDPS * delta);
   } else if (bestType === "remote" && bestRemoteId) {
       // Server damage is time-based, so ~20 Hz loses nothing and stays under its rate limit.
       const nowMs = performance.now();

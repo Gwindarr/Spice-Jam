@@ -7,7 +7,7 @@ import { createSfxBank } from "./audio.js";
 import { updateCameraRig } from "./camera.js";
 import { createClimbing } from "./climbing.js";
 import {
-  buildRockInstances, generateCollisionBVH, getPlayerSurfaceType, raycastWorldCollision,
+  buildRockInstances, generateCollisionBVH, getPlayerSurfaceType, getWorldCollisionHitNormal, raycastWorldCollision,
   resolveRockCollisions,
 } from "./collision.js";
 import { CONFIG, DAY_NIGHT_KEYS, IS_MOBILE, MOON_RENDER_LAYER, PAGE_PARAMS } from "./config.js";
@@ -227,6 +227,14 @@ export const flight = createFlight({
   localId: () => mp.socket?.id,
   emit: (event, data) => mp.emit(event, data),
   sendMove: () => sendMoveUpdate(),
+  normalOf: (hit, out) => getWorldCollisionHitNormal(hit, out),
+  onDestroyed: (position, craft, wasOurs) => {
+    sfx.spiceBlow.play({ volumeMultiplier: THREE.MathUtils.clamp(260 / (60 + camera.position.distanceTo(position)), 0.12, 1), playbackRate: 1.5 });
+    if (wasOurs && !mp.connected) { // solo: the pilot goes down with the craft
+      state.playerHealth = 0;
+      state.holtzmanDeathTimer = 2.0;
+    }
+  },
   remotePlayers,
   blocked: () => isPlayerDown() || wormRide.active || climbing.state.mode !== "none",
   onBoard: () => { cancelHarvest(); state.shieldActive = false; climbing.reset(); },
