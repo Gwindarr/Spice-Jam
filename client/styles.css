@@ -709,19 +709,37 @@ body.spice-mobile-ui #playerHud {
     var(--panel);
 }
 
+#mobile-controls-root :is(.mc-dive, .mc-cancel-glide) {
+  display: none;
+  width: 76px;
+  height: 76px;
+}
+
 #mobile-controls-root .mc-dive {
   right: 0;
   bottom: 12px;
-  width: 76px;
-  height: 76px;
-  display: none;
 }
 
-body.gliding #mobile-controls-root .mc-dive {
+/* Keep Cancel clear of both Jump and the worm's Glide button. */
+#mobile-controls-root .mc-cancel-glide {
+  right: 110px;
+  bottom: 124px;
+  font-size: 12px;
+}
+
+@media (max-width: 420px) {
+  /* Clear the movement stick on narrow phones. */
+  #mobile-controls-root .mc-cancel-glide {
+    right: 12px;
+    bottom: 216px;
+  }
+}
+
+body.gliding #mobile-controls-root :is(.mc-dive, .mc-cancel-glide) {
   display: flex;
 }
 
-body.gliding #mobile-controls-root :is(.mc-attack, .mc-interact, .mc-thumper, .mc-shield, .mc-weapon-bar, .mc-weapon-label) {
+body.gliding #mobile-controls-root :is(.mc-attack, .mc-jump, .mc-interact, .mc-thumper, .mc-shield, .mc-weapon-bar, .mc-weapon-label) {
   display: none;
 }
 

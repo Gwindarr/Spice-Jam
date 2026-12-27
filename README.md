@@ -95,10 +95,10 @@ load at startup. The prototype keeps the single shared worm and race clock.
 ## Fabric glider (solo)
 
 Start at **Shield Wall 01** in the [solo atlas](http://127.0.0.1:3001/?solo&atlas&seed=abcdef).
-Face the gap and hold **Space** (touch **Jump**) through takeoff. Release
-when the wing opens. You can also tap Jump again in midair. If you use a
-lift belt, use the second tap so holding Jump can still power the belt.
-**G** remains a shortcut at a drop.
+Face the gap and jump. Press **Space** (touch **Jump**) again in midair to
+open the wing. Pressing Jump during flight leaves the wing open.
+At a drop you can also hold Jump through takeoff or use **G**. With a
+lift belt, holding Jump powers the belt, so use the second tap to glide.
 
 For a direct route down the pass, coast for three seconds and hold **D**
 for about a second and a half to bank right. **A** banks left. With no
@@ -115,7 +115,8 @@ Lift fades above the ridge, near the ground and over the open desert.
 - **S** trades speed for lift. Hold it near the ground to flare for landing.
 - On touch, steer with the stick, hold **Dive** to descend quickly and pull
   the stick back to flare.
-- **Space** or **Fold** closes the open wing. Tap Jump again to reopen.
+- **Right-click** (touch **Cancel**) to close the wing. Press **Space**
+  or tap **Jump** in midair to reopen it.
   Allow room for the cloth to fill. A late opening can still hurt.
 
 The AGL meter shows height above the ground. The wing packs itself on

@@ -87,12 +87,12 @@ function deployWing(tapped = false) {
   return true;
 }
 
+function cancelGlide() {
+  if (glider.active && controls.isLocked && !state.paused) foldGlider(true);
+}
+
 function queueJump() {
-  if (state.paused || !controls.isLocked) return;
-  if (glider.active) {
-    if (glider.spread === 1) foldGlider(true);
-    return;
-  }
+  if (state.paused || !controls.isLocked || glider.active) return;
   if (glider.enabled) glider.hold = 0;
   if (wormRide.active) {
     if (!jumpFromWorm()) wormRide.leapQueued = true;
@@ -134,6 +134,7 @@ export async function initMobileControlScheme() {
     onLookDelta: applyMobileLookDelta,
     onJump: queueJump,
     onJumpHold: setJumpHeld,
+    onCancelGlide: cancelGlide,
     onDive: held => { glider.touchDive = held; },
     onPrimaryStart: startPrimaryAttack,
     onPrimaryEnd: endPrimaryAttack,
@@ -208,8 +209,12 @@ export function bindEvents() {
   if (!IS_MOBILE) {
     document.addEventListener("pointerdown", (event) => {
       enableAudio();
-      if (event.button !== 0) return;
-      tryPrimaryAttack();
+      if (event.button === 2) cancelGlide();
+      else if (event.button === 0) tryPrimaryAttack();
+    });
+
+    document.addEventListener("contextmenu", (event) => {
+      if (glider.enabled && controls.isLocked && !state.paused) event.preventDefault();
     });
 
     document.addEventListener("pointerup", (event) => {

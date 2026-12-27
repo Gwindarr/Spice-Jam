@@ -52,10 +52,7 @@ export function openGlider(tapped = false) {
   const data = player.userData;
   const v = data.velocity;
   glider.active = true;
-  if (IS_MOBILE) {
-    document.body.classList.add("gliding");
-    document.querySelector(".mc-jump").textContent = "Opening";
-  }
+  if (IS_MOBILE) document.body.classList.add("gliding");
   glider.age = glider.spread = glider.bank = glider.pitch = glider.brake = glider.dive = 0;
   const speed = Math.hypot(v.x, v.z);
   glider.yaw = speed > 5 ? Math.atan2(-v.x, -v.z) : camera.rotation.y;
@@ -83,10 +80,7 @@ export function openGlider(tapped = false) {
 export function foldGlider(manual = false) {
   glider.wormLeap = false;
   if (!glider.active) return;
-  if (IS_MOBILE) {
-    document.body.classList.remove("gliding");
-    document.querySelector(".mc-jump").textContent = "Jump";
-  }
+  if (IS_MOBILE) document.body.classList.remove("gliding");
   // Reuse the cliff leap's brief air-drag exemption for a voluntary fold.
   if (manual) climbing.state.glide = 0.9;
   else {
@@ -106,10 +100,7 @@ export function flyGlider(dt) {
   const turn = clamp(Number(keyState.KeyD) - Number(keyState.KeyA) + (stick ? mobileInput.moveX : 0), -1, 1);
   const forward = clamp(Number(keyState.KeyW) - Number(keyState.KeyS) + (stick ? mobileInput.moveY : 0), -1, 1);
   glider.age += dt;
-  if (glider.spread < 1) {
-    glider.spread = smoothstep(glider.age, 0, 0.38);
-    if (IS_MOBILE && glider.spread === 1) document.querySelector(".mc-jump").textContent = "Fold";
-  }
+  if (glider.spread < 1) glider.spread = smoothstep(glider.age, 0, 0.38);
   glider.height = clearance();
   glider.brake = damp(glider.brake, Math.max(0, -forward), 5, dt);
   glider.dive = damp(glider.dive, (keyState.KeyC || glider.touchDive) && forward >= 0 ? 1 : 0, 4, dt);

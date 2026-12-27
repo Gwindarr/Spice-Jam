@@ -6,6 +6,7 @@ export function initMobileControls(options = {}) {
     onJump,
     onJumpHold,
     onDive,
+    onCancelGlide,
     onPrimaryStart,
     onPrimaryEnd,
     onInteractChange,
@@ -239,7 +240,12 @@ export function initMobileControls(options = {}) {
   diveBtn.type = "button";
   diveBtn.className = "mc-button mc-dive";
   diveBtn.textContent = "Dive";
-  buttons.append(attackBtn, jumpBtn, interactBtn, shieldBtn, thumperBtn, diveBtn);
+
+  const cancelGlideBtn = document.createElement("button");
+  cancelGlideBtn.type = "button";
+  cancelGlideBtn.className = "mc-button mc-cancel-glide";
+  cancelGlideBtn.textContent = "Cancel";
+  buttons.append(attackBtn, jumpBtn, interactBtn, shieldBtn, thumperBtn, diveBtn, cancelGlideBtn);
 
   const weaponLabel = document.createElement("div");
   weaponLabel.className = "mc-weapon-label";
@@ -480,6 +486,12 @@ export function initMobileControls(options = {}) {
     onInteractChange?.(true);
   });
 
+  cancelGlideBtn.addEventListener("pointerdown", (event) => {
+    if (!controls.isLocked) return;
+    stop(event);
+    onCancelGlide?.();
+  });
+
   diveBtn.addEventListener("pointerdown", (event) => {
     if (!controls.isLocked) return;
     stop(event);
@@ -505,6 +517,7 @@ export function initMobileControls(options = {}) {
   };
   jumpBtn.addEventListener("pointerup", releaseJump);
   jumpBtn.addEventListener("pointercancel", releaseJump);
+  jumpBtn.addEventListener("lostpointercapture", releaseJump);
 
   shieldBtn.addEventListener("pointerdown", (event) => {
     if (!controls.isLocked) return;

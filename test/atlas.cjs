@@ -88,6 +88,7 @@ async function checkGlider(page) {
     const results = [];
     const key = (code, down) => document.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }));
     const tap = code => { key(code, true); key(code, false); };
+    const rightClick = () => document.dispatchEvent(new PointerEvent('pointerdown', { button: 2 }));
     const { uWind, uGust } = sandMaterial.userData.uniforms;
     const wind = uWind.value, gust = uGust.value;
     const face = { x: -175, y: 180, z: -3010 };
@@ -119,6 +120,8 @@ async function checkGlider(page) {
         key('Space', false);
       }
       const launched = glider.active && !userData.grounded && isHolstered() && !tryPrimaryAttack();
+      tap('Space');
+      if (!glider.active) throw Error('Jump interrupted deployment');
       camera.rotation.y += 0.8;
       // The early turn takes the middle of the pass. The later turn
       // follows the windward wall at the same airspeed.
@@ -126,9 +129,14 @@ async function checkGlider(page) {
       const straight = glider.spread === 1 && Math.abs(glider.yaw - yaw) < 0.01 &&
         position.x > start.x + 80 && Math.abs(position.z - start.z) < 10 && userData.velocity.y > -5;
       camera.rotation.y = yaw;
+      tap('Space');
+      if (!glider.active) throw Error('Jump closed the wing');
+      key('Space', true);
       key('KeyD', true);
       for (let i = 0; i < Math.round(fps * (ridge ? 1.5 : 1.6)); i++) step();
       key('KeyD', false);
+      key('Space', false);
+      if (!glider.active || glider.spread !== 1) throw Error('Holding Jump interrupted flight');
       const turned = glider.bank > 0.5 && userData.velocity.z > 25;
       let flared = false, braking = false, liftSeconds = 0;
       for (let i = 0; glider.active && i < fps * 95; i++) {
@@ -182,13 +190,13 @@ async function checkGlider(page) {
     advance(48);
     key('KeyS', false);
     if (glider.speed > 40 || userData.velocity.y < 0) throw Error('Pull-up did not trade speed for lift');
-    tap('Space');
+    rightClick();
     advance(12);
-    if (glider.active || userData.grounded) throw Error('Fold failed');
+    if (glider.active || userData.grounded) throw Error('Right-click failed to cancel glide');
     tap('Space');
     advance(36);
     if (!glider.active || glider.spread !== 1) throw Error('Redeploy failed');
-    tap('Space');
+    rightClick();
 
     // A very late opening still hits the ground hard.
     position.copy(floor);
@@ -316,17 +324,27 @@ async function checkGlider(page) {
       player: (await import('/client/main.js')).player,
       glider: (await import('/client/state.js')).glider,
     }));
-    await phone.locator('.mc-jump').tap();
+    const jump = phone.locator('.mc-jump');
+    const cancel = phone.locator('.mc-cancel-glide');
+    assert.equal(await cancel.isVisible(), false);
+    await jump.tap();
     await phone.waitForFunction(({ player }) => !player.userData.grounded, pilot);
-    await phone.locator('.mc-jump').tap();
+    const box = await jump.boundingBox();
+    await jump.tap();
     await phone.waitForFunction(({ glider, player }) =>
       glider.active && glider.spread === 1 && player.getObjectByName('Fabric glider')?.visible, pilot);
     assert.equal(await phone.locator('.mc-attack').isVisible(), false);
     assert.equal(await phone.locator('.mc-dive').isVisible(), true);
-    assert.equal(await phone.locator('.mc-jump').textContent(), 'Fold');
-    await phone.locator('.mc-jump').tap();
+    assert.equal(await jump.isVisible(), false);
+    await phone.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    assert.equal(await pilot.evaluate(({ glider }) => glider.active), true, 'tapping Jump again must be safe');
+    await cancel.tap();
+    assert.equal(await pilot.evaluate(({ glider }) => glider.active), false);
+    assert.equal(await cancel.isVisible(), false);
     assert.equal(await phone.locator('.mc-dive').isVisible(), false);
-    assert.equal(await phone.locator('.mc-jump').textContent(), 'Jump');
+    assert.equal(await jump.textContent(), 'Jump');
+    await jump.tap();
+    await phone.waitForFunction(({ glider }) => glider.active && glider.spread === 1, pilot);
     assert.deepEqual(errors, []);
     console.log('Atlas painting, undo, link reload, restore and touch navigation passed');
   } finally {
