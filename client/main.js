@@ -41,6 +41,7 @@ import {
   createHoltzmanWarningSign, createMesaWeaponSign, createSpiceCarrySign, createWormWarningSign,
 } from "./signs.js";
 import { createSkyDome, createStarField, updateDayNight } from "./sky.js";
+import { createSpaceSystem } from "./space.js";
 import { placePlayerOnGround } from "./spawn.js";
 import {
   cancelHarvest, createSpiceDepot, createSpiceObjective, updateDroppedSpice, updatePlumeEvent,
@@ -49,7 +50,7 @@ import {
 import { keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";
 import { createTrainingDummy, updateShieldedDummy, updateTrainingDummy } from "./targets.js";
 import {
-  createTerrain, sampleGroundHeight, samplePlayerGroundHeight, updateTerrainTiles,
+  createTerrain, sampleGroundHeight, samplePlayerGroundHeight, setTerrainVisible, updateTerrainTiles,
 } from "./terrain.js";
 import { createThumper, updateThumper } from "./thumper.js";
 import { createWormHazard, updateWormBreach } from "./worm-breach.js";
@@ -288,6 +289,18 @@ if (!IS_MOBILE && queryParams.get("post") !== "0"
     console.warn("Post-processing unavailable:", error);
   }
 }
+export const spaceSystem = createSpaceSystem({
+  scene,
+  camera,
+  player,
+  skyDome,
+  stars,
+  atmosphere,
+  setTerrainVisible,
+  surfaceGroup: StaticCollisionGroup,
+  blowingSand,
+  heighlinerConfig: GameWorld.HEIGHLINER,
+});
 export const thumper = createThumper();
 export const spiceObjective = createSpiceObjective();
 export const updateRaceHud = createRaceHud(scene);
@@ -400,6 +413,12 @@ function animate() {
     return;
   }
   updateDayNight(delta);
+  spaceSystem.update(delta, {
+    piloting: flight.piloting,
+    isLighter: flight.isLighter,
+    interact: keyState.KeyE && !state.paused && controls.isLocked,
+    locked: controls.isLocked,
+  });
   updateWormUiTimers(delta);
   updateShieldSystem(delta);
   if (flight.piloting) updateFlight(delta);

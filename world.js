@@ -14,14 +14,60 @@
     landmarkCount: 8,
     outpostCount: 34,
   };
-  // Each team's base mesa has two ornithopters parked side-by-side on the sand: the classic
-  // Raptor Scout and the newer-model 4-wing Dragonfly Thopter.
+  // Each team's base mesa has three craft parked on the sand: the classic Raptor Scout,
+  // the newer-model 4-wing Dragonfly Thopter, and an orbital-capable Guild Lighter shuttle.
   const RAPTOR_PADS = [
     { id: "fremen", model: "raptor", x: CONFIG.bases.fremen.x - 2, z: CONFIG.bases.fremen.z + 52, yaw: Math.PI },
     { id: "fremen-dragonfly", model: "dragonfly", x: CONFIG.bases.fremen.x + 28, z: CONFIG.bases.fremen.z + 48, yaw: Math.PI },
+    { id: "fremen-lighter", model: "lighter", x: CONFIG.bases.fremen.x - 36, z: CONFIG.bases.fremen.z + 56, yaw: Math.PI },
     { id: "harkonnen", model: "raptor", x: CONFIG.bases.harkonnen.x + 2, z: CONFIG.bases.harkonnen.z - 52, yaw: 0 },
     { id: "harkonnen-dragonfly", model: "dragonfly", x: CONFIG.bases.harkonnen.x - 28, z: CONFIG.bases.harkonnen.z - 48, yaw: 0 },
+    { id: "harkonnen-lighter", model: "lighter", x: CONFIG.bases.harkonnen.x + 36, z: CONFIG.bases.harkonnen.z - 56, yaw: 0 },
   ];
+  // Colossal Spacing Guild Heighliner anchored in low Arrakis orbit.
+  const HEIGHLINER = {
+    x: 0,
+    y: 1450,
+    z: -320,
+    length: 440,
+    outerRadius: 68,
+    innerRadius: 54,
+    deckY: 1416,
+    deckHalfWidth: 38,
+    deckHalfLength: 192,
+    sanctumY: 1420,
+    sanctumHalfWidth: 20,
+    sanctumMinZ: -512,
+    sanctumMaxZ: -445,
+    rampMaxZ: -425,
+    navigatorPos: { x: 0, y: 1420, z: -486 },
+    orbitalCeiling: 2400,
+  };
+  // Height of the Heighliner's magnetic landing deck / Navigator sanctum ramp at (x, z), or -Infinity.
+  function heighlinerDeckHeight(x, z) {
+    const dx = Math.abs(x - HEIGHLINER.x);
+    if (dx > HEIGHLINER.deckHalfWidth) return -Infinity;
+    const minZ = HEIGHLINER.z - HEIGHLINER.deckHalfLength;
+    const maxZ = HEIGHLINER.z + HEIGHLINER.deckHalfLength;
+    if (z < minZ || z > maxZ) return -Infinity;
+    if (dx <= HEIGHLINER.sanctumHalfWidth && z >= HEIGHLINER.sanctumMinZ && z <= HEIGHLINER.rampMaxZ) {
+      if (z <= HEIGHLINER.sanctumMaxZ) return HEIGHLINER.sanctumY;
+      const t = (HEIGHLINER.rampMaxZ - z) / (HEIGHLINER.rampMaxZ - HEIGHLINER.sanctumMaxZ);
+      return HEIGHLINER.deckY + (HEIGHLINER.sanctumY - HEIGHLINER.deckY) * t;
+    }
+    return HEIGHLINER.deckY;
+  }
+  function isOnHeighlinerDeck(x, y, z) {
+    const floor = heighlinerDeckHeight(x, z);
+    if (floor === -Infinity) return false;
+    return y >= floor - 4 && y <= floor + 48;
+  }
+  function isInsideHeighliner(x, y, z) {
+    const halfLen = HEIGHLINER.length * 0.5;
+    if (Math.abs(z - HEIGHLINER.z) > halfLen + 4) return false;
+    const r = Math.hypot(x - HEIGHLINER.x, y - HEIGHLINER.y);
+    return r <= HEIGHLINER.outerRadius + 2;
+  }
   // A piloted craft this far above the ground is out of the worm's reach.
   const RAPTOR_AIRBORNE_HEIGHT = 8;
   const BASE = CONFIG.playerStart;
@@ -291,5 +337,5 @@ function createRockPatches() {
     }
     return nodes;
   }
-  return {CONFIG, RAPTOR_PADS, RAPTOR_AIRBORNE_HEIGHT, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
+  return {CONFIG, RAPTOR_PADS, RAPTOR_AIRBORNE_HEIGHT, HEIGHLINER, heighlinerDeckHeight, isOnHeighlinerDeck, isInsideHeighliner, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
 });

@@ -9,7 +9,7 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 // from a rock formation (within CLIMB_REACH of a rock patch's edge).
 const CEILING_OPEN = 28, CEILING_BELT = 95, CEILING_ROCK = 240, CLIMB_REACH = 90;
 // Raptor Scout flight: the jet tops out near 95 units/s and the craft can clear the tallest rock.
-const FOOT_SPEED = Tuning.playerSpeed * Tuning.playerRunMultiplier, RAPTOR_SPEED = 115, CEILING_RAPTOR = 290;
+const FOOT_SPEED = Tuning.playerSpeed * Tuning.playerRunMultiplier, RAPTOR_SPEED = 115, LIGHTER_SPEED = 175, CEILING_RAPTOR = 290, CEILING_LIGHTER = World.HEIGHLINER.orbitalCeiling;
 const RAPTOR_MODES = new Set(['landed', 'glide', 'hover', 'jet']);
 const nearRock = (terrain, at) => terrain.rockPatches.some(p => Math.hypot(at.x - p.x, at.z - p.z) < p.radius + CLIMB_REACH);
 // How far above the dunes a player on foot may be at this spot.
@@ -79,15 +79,21 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0) {
   // Height limit: players can climb tall rock formations, which the heightfield does not
   // include, and a lift belt carries Harkonnen through open air. Elsewhere stay near the dunes.
   const byRock = nearRock(terrain, data);
-  // Flight limits apply only while the server itself has the player aboard a Raptor Scout
+  // Flight limits apply only while the server itself has the player aboard a craft
   // (player.vehicle is set by boarding, never by the move payload).
-  const flying = player.vehicle === 'raptor';
-  const ceiling = flying ? CEILING_RAPTOR : footCeiling(player, data, terrain);
-  if (data.y < ground - 5 || data.y > ground + ceiling) return false;
+  const isLighter = player.vehicle === 'lighter';
+  const flying = player.vehicle === 'raptor' || isLighter;
+  const onDeck = !flying && World.isOnHeighlinerDeck(data.x, data.y, data.z);
+  const deckY = onDeck ? World.heighlinerDeckHeight(data.x, data.z) : -Infinity;
+  const maxY = isLighter
+    ? Math.max(ground + CEILING_RAPTOR, CEILING_LIGHTER)
+    : (onDeck ? deckY + CEILING_OPEN : ground + (flying ? CEILING_RAPTOR : footCeiling(player, data, terrain)));
+  const minY = onDeck ? deckY - 5 : ground - 5;
+  if (data.y < minY || data.y > maxY) return false;
   // High over open sand with no rock to stand on: only a lift belt does that, and it is loud.
-  player.lifting = !flying && player.team === 'harkonnen' && !byRock && data.y > ground + 7;
+  player.lifting = !flying && !onDeck && player.team === 'harkonnen' && !byRock && data.y > ground + 7;
   const dt = Math.max(0, (now - player.lastMoveAt) / 1000);
-  const speed = (flying ? RAPTOR_SPEED : FOOT_SPEED) + pullSpeed;
+  const speed = (isLighter ? LIGHTER_SPEED : (flying ? RAPTOR_SPEED : FOOT_SPEED)) + pullSpeed;
   const available = Math.min(3 + speed * 0.35, player.moveBudget + dt * speed);
   const travelled = distance(player, data);
   player.lastMoveAt = now;
@@ -118,6 +124,7 @@ function fallDamage(speed, onSand = false) {
 }
 
 function fireDart(player, data, now = Date.now()) {
+  if (World.isInsideHeighliner(player.x, player.y, player.z)) return false;
   if (player.health <= 0 || player.equipped !== 'maula' || !record(data.direction)
       || !['x', 'y', 'z'].every(k => finite(data.direction[k]))
       || player.darts <= 0 || now - player.lastDartAt < 2000) return false;
@@ -131,6 +138,7 @@ function fireDart(player, data, now = Date.now()) {
 
 function hit(player, target, type, terrain, now = Date.now()) {
   if (!player || !target || player.id === target.id || player.health <= 0 || target.health <= 0) return 0;
+  if (World.isInsideHeighliner(player.x, player.y, player.z) || World.isInsideHeighliner(target.x, target.y, target.z)) return 0;
   if (type === 'maula') {
     const shot = player.shot;
     if (!shot || now - shot.at > 2000) return 0;

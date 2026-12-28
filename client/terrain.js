@@ -177,7 +177,9 @@ export function updateTerrainTiles(x, z, buildBudget = 1) {
         if (Math.max(Math.abs(dx), Math.abs(dz)) !== ringIndex) continue;
         const key = `${cx + dx},${cz + dz}`;
         if (terrainTiles.has(key)) continue;
-        terrainTiles.set(key, { ix: cx + dx, iz: cz + dz, mesh: buildTerrainTile(cx + dx, cz + dz) });
+        const mesh = buildTerrainTile(cx + dx, cz + dz);
+        mesh.visible = terrainVisible;
+        terrainTiles.set(key, { ix: cx + dx, iz: cz + dz, mesh });
         built += 1;
       }
     }
@@ -189,6 +191,15 @@ export function updateTerrainTiles(x, z, buildBudget = 1) {
       tile.mesh.geometry.dispose();
       terrainTiles.delete(key);
     }
+  }
+}
+
+let terrainVisible = true;
+export function setTerrainVisible(visible) {
+  if (terrainVisible === visible) return;
+  terrainVisible = visible;
+  for (const tile of terrainTiles.values()) {
+    tile.mesh.visible = visible;
   }
 }
 
@@ -213,6 +224,12 @@ export function samplePlayerGroundHeight(worldX, worldZ, feetY = Infinity, veloc
   const worldSupportY = sampleWorldCollisionSupportHeight(worldX, worldZ, feetY, velocityY);
   if (worldSupportY > -Infinity) {
     height = Math.max(height, worldSupportY);
+  }
+  if (typeof GameWorld !== "undefined" && GameWorld.heighlinerDeckHeight) {
+    const deckY = GameWorld.heighlinerDeckHeight(worldX, worldZ);
+    if (deckY > -Infinity && Number.isFinite(feetY) && feetY >= deckY - 4) {
+      height = Math.max(height, deckY);
+    }
   }
 
   return height;

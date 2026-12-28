@@ -28,7 +28,7 @@ function createVehicles({ terrain, broadcast, now = Date.now }) {
     craft.occupant = player.id;
     craft.mode = 'landed';
     craft.leftAt = 0;
-    player.vehicle = 'raptor';
+    player.vehicle = craft.pad.model === 'lighter' ? 'lighter' : 'raptor';
     player.vehicleMode = 'landed';
     player.flying = false;
     player.harvest = null;
@@ -36,12 +36,15 @@ function createVehicles({ terrain, broadcast, now = Date.now }) {
     return null;
   }
 
-  // Stepping out needs a landed craft, somewhere the pilot could also be standing on foot.
+  // Stepping out needs a landed craft, somewhere the pilot could also be standing on foot
+  // (either on the Arrakis surface or on the Guild Heighliner's magnetic docking deck).
   function exit(player) {
     const craft = craftOf(player);
     if (!craft || craft.mode !== 'landed') return false;
+    const deckY = World.heighlinerDeckHeight(player.x, player.z);
+    const onDeck = deckY > -Infinity && Math.abs(player.y - deckY) <= 6;
     const ground = World.groundHeight(terrain, player.x, player.z);
-    if (player.y > ground + Rules.footCeiling(player, player, terrain)) return false;
+    if (!onDeck && player.y > ground + Rules.footCeiling(player, player, terrain)) return false;
     release(player);
     return true;
   }
@@ -76,7 +79,7 @@ function createVehicles({ terrain, broadcast, now = Date.now }) {
     player.vehicleMode = craft.mode;
     player.flying = craft.mode !== 'landed';
     const ground = World.groundHeight(terrain, player.x, player.z);
-    return player.y > ground + World.RAPTOR_AIRBORNE_HEIGHT; // high enough to be out of the worm's reach
+    return World.isOnHeighlinerDeck(player.x, player.y, player.z) || player.y > ground + World.RAPTOR_AIRBORNE_HEIGHT; // out of the worm's reach
   }
 
   // Brings home craft that were left out in the desert.

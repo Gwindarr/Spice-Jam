@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { createRaptorScout } from "../assets/raptor-scout.js";
 import { createDragonflyThopter } from "../assets/dragonfly-thopter.js";
+import { createGuildLighter } from "../assets/guild-lighter.js";
 
 export const FLIGHT = {
   scale: 2.5,           // the model is built at human size; players here are about 5 units tall
@@ -19,6 +20,12 @@ export const FLIGHT = {
   openCeiling: 150,     // units above the dunes in open desert
   rockClearance: 60,    // units above a rock top the craft may climb
   hardCeiling: 270,     // never higher than this above the dunes (the server allows 290)
+  lighterCruiseSpeed: 76,
+  lighterJetSpeed: 164,
+  lighterClimbSpeed: 68,
+  lighterOrbitalClimbSpeed: 112,
+  lighterSinkSpeed: 58,
+  lighterHardCeiling: 2380, // orbital ceiling (server allows 2400)
   noisePerSecond: 1.0,  // beating wings carry through the sand
   noseReach: 15,        // how far ahead of the cockpit the craft checks for rock
 };
@@ -58,8 +65,10 @@ export function createFlight(deps) {
   const velocity = player.userData.velocity;
 
   const crafts = pads.map((pad) => {
-    const modelType = pad.model === "dragonfly" ? "dragonfly" : "raptor";
-    const createModel = modelType === "dragonfly" ? createDragonflyThopter : createRaptorScout;
+    const modelType = pad.model === "lighter" ? "lighter" : (pad.model === "dragonfly" ? "dragonfly" : "raptor");
+    const createModel = modelType === "lighter"
+      ? createGuildLighter
+      : (modelType === "dragonfly" ? createDragonflyThopter : createRaptorScout);
     const model = createModel(THREE, { mode: "landed", shadows: deps.shadows !== false });
     model.group.scale.setScalar(FLIGHT.scale);
     scene.add(model.group);
@@ -67,7 +76,9 @@ export function createFlight(deps) {
       pad,
       id: pad.id,
       modelType,
-      label: modelType === "dragonfly" ? "Dragonfly Thopter" : "Raptor Scout",
+      label: modelType === "lighter"
+        ? "Guild Lighter"
+        : (modelType === "dragonfly" ? "Dragonfly Thopter" : "Raptor Scout"),
       model,
       x: pad.x,
       y: null,
@@ -77,6 +88,8 @@ export function createFlight(deps) {
       mode: "landed",
       bank: 0,
       pitch: 0,
+      climbInput: 0,
+      reentry: 0,
     };
   });
 
@@ -92,12 +105,18 @@ export function createFlight(deps) {
     crafts,
     cam: 0, // 0..1, eases the camera out to a chase view
     get piloting() { return Boolean(pilot); },
+    get isLighter() { return pilot?.modelType === "lighter"; },
+    get modelType() { return pilot ? pilot.modelType : null; },
     get mode() { return pilot ? pilot.mode : null; },
     get speed() { return speed; },
   };
 
-  // Highest ground or rock surface at or below y.
+  // Highest ground, rock, or Heighliner magnetic deck surface at or below y.
   function floorAt(x, y, z) {
+    const deck = typeof GameWorld !== "undefined" && GameWorld.heighlinerDeckHeight
+      ? GameWorld.heighlinerDeckHeight(x, z)
+      : -Infinity;
+    if (deck > -Infinity && Number.isFinite(y) && y >= deck - 6) return deck;
     const ground = groundAt(x, z);
     const from = Number.isFinite(y) ? y + 2.5 : ground + 400;
     origin.set(x, from, z);
@@ -121,8 +140,10 @@ export function createFlight(deps) {
     const dz = pos.z - g.z;
     const along = (dx * Math.sin(yaw)) + (dz * Math.cos(yaw));
     const across = (dx * Math.cos(yaw)) - (dz * Math.sin(yaw));
-    const overAlong = FLIGHT.hullHalfLength - Math.abs(along);
-    const overAcross = FLIGHT.hullHalfWidth - Math.abs(across);
+    const halfL = craft.modelType === "lighter" ? 14.5 : FLIGHT.hullHalfLength;
+    const halfW = craft.modelType === "lighter" ? 7.2 : FLIGHT.hullHalfWidth;
+    const overAlong = halfL - Math.abs(along);
+    const overAcross = halfW - Math.abs(across);
     if (overAlong <= 0 || overAcross <= 0) return;
     // Push out through the nearer side.
     if (overAcross < overAlong) {
@@ -247,9 +268,10 @@ export function createFlight(deps) {
     heading.normalize();
     const previousYaw = craft.yaw;
     const agile = craft.modelType === "dragonfly";
+    const lighter = craft.modelType === "lighter";
     if (active && !landed) {
-      craft.yaw += wrap(Math.atan2(heading.x, heading.z) - craft.yaw) * (1 - Math.exp(-(agile ? 4.4 : 3.2) * delta));
-      craft.yaw += input.turn * (agile ? 1.15 : 0.9) * delta;
+      craft.yaw += wrap(Math.atan2(heading.x, heading.z) - craft.yaw) * (1 - Math.exp(-(agile ? 4.4 : (lighter ? 2.6 : 3.2)) * delta));
+      craft.yaw += input.turn * (agile ? 1.15 : (lighter ? 0.78 : 0.9)) * delta;
     } else if (active) {
       craft.yaw += input.turn * (agile ? 1.0 : 0.8) * delta;
     }
@@ -258,33 +280,46 @@ export function createFlight(deps) {
     const jet = active && !landed && input.jet;
     const forward = active && input.forward > 0.2;
     const back = active && input.forward < -0.2;
+    const cruiseSpd = lighter ? FLIGHT.lighterCruiseSpeed : FLIGHT.cruiseSpeed;
+    const jetSpd = lighter ? FLIGHT.lighterJetSpeed : FLIGHT.jetSpeed;
     let targetSpeed = 0;
     if (!landed) {
-      if (jet) targetSpeed = back ? FLIGHT.cruiseSpeed : FLIGHT.jetSpeed;
-      else if (forward) targetSpeed = FLIGHT.cruiseSpeed * Math.min(1, input.forward);
+      if (jet) targetSpeed = back ? cruiseSpd : jetSpd;
+      else if (forward) targetSpeed = cruiseSpd * Math.min(1, input.forward);
     }
     speed = THREE.MathUtils.damp(speed, targetSpeed, back ? 3.2 : (jet ? 2.0 : 2.6), delta);
 
     // Up and down. Pulling back at a standstill also descends, so a touch stick can land.
     let climb = active ? input.climb : 0;
     if (back && !jet && Math.abs(speed) < 3) climb = Math.min(climb, -1);
+    craft.climbInput = climb;
     let floor = floorAt(pos.x, pos.y, pos.z);
     let altitude = pos.y - floor;
     if (landed) {
       if (active && (input.climb > 0 || forward)) {
         craft.mode = "hover";
-        vy = 9;
+        vy = lighter ? 18 : 9;
       } else {
         vy = 0;
         pos.y = floor;
       }
     }
     if (craft.mode !== "landed") {
-      const targetVy = climb > 0 ? FLIGHT.climbSpeed : climb < 0 ? -FLIGHT.sinkSpeed : (altitude < 6 && speed < 3 ? 0 : -0.6);
-      vy = THREE.MathUtils.damp(vy, targetVy, agile ? 4.6 : 3.5, delta);
+      const climbSpd = lighter
+        ? (jet ? FLIGHT.lighterOrbitalClimbSpeed : FLIGHT.lighterClimbSpeed)
+        : FLIGHT.climbSpeed;
+      const sinkSpd = lighter ? FLIGHT.lighterSinkSpeed : FLIGHT.sinkSpeed;
+      const inSpace = lighter && pos.y > 450;
+      const idleVy = inSpace ? 0 : (altitude < 6 && speed < 3 ? 0 : -0.6);
+      const targetVy = climb > 0 ? climbSpd : climb < 0 ? -sinkSpd : idleVy;
+      vy = THREE.MathUtils.damp(vy, targetVy, agile ? 4.6 : (lighter ? 2.8 : 3.5), delta);
       // A little lift while cruising low, so the craft rides over dune crests.
       if (climb === 0 && speed > 6 && altitude < 8) vy = Math.max(vy, 1.5);
     }
+    // Atmospheric re-entry glow when diving back into Arrakis atmosphere
+    craft.reentry = (lighter && vy < -16 && pos.y > 160 && pos.y < 760)
+      ? THREE.MathUtils.clamp((-vy - 16) / 36, 0, 1) * (1 - Math.abs(pos.y - 420) / 360)
+      : 0;
 
     // Forward: stop short of rock ahead of the nose.
     heading.set(Math.sin(craft.yaw), 0, Math.cos(craft.yaw));
@@ -312,7 +347,9 @@ export function createFlight(deps) {
 
       floor = floorAt(pos.x, pos.y, pos.z);
       const ground = groundAt(pos.x, pos.z);
-      const ceiling = Math.min(ground + FLIGHT.hardCeiling, Math.max(ground + FLIGHT.openCeiling, floor + FLIGHT.rockClearance));
+      const ceiling = lighter
+        ? FLIGHT.lighterHardCeiling
+        : Math.min(ground + FLIGHT.hardCeiling, Math.max(ground + FLIGHT.openCeiling, floor + FLIGHT.rockClearance));
       if (pos.y > ceiling) {
         pos.y = Math.max(ceiling, pos.y - 60 * delta);
         vy = Math.min(vy, 0);
@@ -362,9 +399,10 @@ export function createFlight(deps) {
     const wasPiloting = Boolean(pilot);
     if (pilot && pressed && exitLock <= 0 && !pending) requestExit();
     if (pilot) {
+      const orbitHint = pilot.modelType === "lighter" ? " · Space+Shift orbital burn" : " · Shift jet";
       prompt = pilot.mode === "landed"
         ? `${pilot.label} · Space or W take off · E get out`
-        : `${pilot.label} · ${Math.abs(speed).toFixed(0)} m/s · W speed · S slow, then descend · Space climb · Shift jet`;
+        : `${pilot.label} · ${Math.abs(speed).toFixed(0)} m/s · W speed · S slow/descend · Space climb${orbitHint}`;
     } else if (!wasPiloting && !pending && !blocked()) {
       const craft = nearestFree();
       if (craft) {
@@ -402,6 +440,8 @@ export function createFlight(deps) {
         mode: craft.mode,
         bank: craft === pilot ? craft.bank : 0,
         pitch: craft === pilot ? craft.pitch : 0,
+        climb: craft === pilot ? craft.climbInput : 0,
+        reentry: craft === pilot ? craft.reentry : 0,
         altitude: (Math.max(0, g.y - FLIGHT.skidOffset - floor) + FLIGHT.skidOffset) / FLIGHT.scale, // in the model's own units
       });
     }

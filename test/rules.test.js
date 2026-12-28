@@ -166,7 +166,8 @@ test('craft: boarding rules, exit only where a player could stand, return to pad
   const pad = World.RAPTOR_PADS[0];
   const pilot = { ...player('p', pad.x + 3, pad.z), team: 'fremen' };
   const other = { ...player('q', pad.x - 3, pad.z), team: 'fremen' };
-  assert.equal(World.RAPTOR_PADS.length, 4);
+  assert.equal(World.RAPTOR_PADS.length, 6);
+  assert.equal(World.RAPTOR_PADS.filter(p => p.model === 'lighter').length, 2);
   assert.equal(World.RAPTOR_PADS.filter(p => p.model === 'raptor').length, 2);
   assert.equal(World.RAPTOR_PADS.filter(p => p.model === 'dragonfly').length, 2);
   assert.equal(v.board({ ...pilot, x: pad.x + 40 }, 'fremen'), 'far');
@@ -244,4 +245,62 @@ test('dragonfly thopter pads: board, fly, exit, and return to pad cleanly alongs
   assert.equal(v.tick(), true);
   const home = v.state().find(c => c.id === dfPad.id);
   assert.deepEqual([home.x, home.z, home.y, home.model], [dfPad.x, dfPad.z, null, 'dragonfly']);
+});
+
+test('guild lighter pads: orbital ceiling, Heighliner deck exit, on-foot sanctum walk, and Guild Peace', () => {
+  const { createVehicles, RETURN_AFTER_MS } = require('../vehicles');
+  let clock = 8000;
+  const v = createVehicles({ terrain, broadcast: () => {}, now: () => clock });
+  const lighterPads = World.RAPTOR_PADS.filter(p => p.model === 'lighter');
+  assert.equal(lighterPads.length, 2, 'one Guild Lighter pad per base');
+
+  const pad = lighterPads[0];
+  for (const other of World.RAPTOR_PADS) {
+    if (other.id === pad.id) continue;
+    assert.ok(Math.hypot(pad.x - other.x, pad.z - other.z) >= 24, `safe clearance from ${other.id}`);
+  }
+
+  // Atmospheric Raptor remains capped well below orbit
+  const rPad = World.RAPTOR_PADS.find(p => p.model === 'raptor');
+  const rPilot = { ...player('rp1', rPad.x + 2, rPad.z), team: 'fremen' };
+  Rules.reset(rPilot, clock);
+  assert.equal(v.board(rPilot, rPad.id), null);
+  assert.equal(Rules.move(rPilot, { x: rPad.x + 2, y: 1450, z: rPad.z, rotY: 0, equipped: 'knife', vehicleMode: 'jet' }, terrain, clock + 1000), false, 'raptor cannot reach orbit');
+
+  // Guild Lighter is authorized to climb into low orbit and dock inside the Heighliner
+  const pilot = { ...player('gl1', pad.x + 2, pad.z), team: 'fremen' };
+  Rules.reset(pilot, clock);
+  assert.equal(v.board(pilot, pad.id), null);
+  assert.equal(pilot.vehicle, 'lighter');
+  assert.equal(Rules.move(pilot, { x: pad.x + 2, y: 1850, z: pad.z, rotY: 0, equipped: 'knife', vehicleMode: 'jet' }, terrain, clock + 1000), true, 'lighter authorized in orbit');
+  assert.equal(Rules.move(pilot, { x: pad.x + 2, y: World.HEIGHLINER.orbitalCeiling + 50, z: pad.z, rotY: 0, equipped: 'knife', vehicleMode: 'jet' }, terrain, clock + 2000), false, 'lighter respects orbital ceiling');
+
+  // Land on the Heighliner magnetic docking deck and step out on foot
+  const hl = World.HEIGHLINER;
+  Object.assign(pilot, { x: hl.x, y: hl.deckY, z: hl.z + 20 });
+  assert.equal(v.onMove(pilot, { vehicleMode: 'landed' }), true, 'docked inside Heighliner is out of worm reach');
+  assert.equal(v.exit(pilot), true, 'can step out on Heighliner magnetic deck');
+  assert.equal(pilot.vehicle, null);
+
+  // Walking on foot along the deck and up to the Navigator Sanctum is accepted by Rules.move
+  pilot.lastMoveAt = clock + 2000;
+  pilot.moveBudget = 3;
+  assert.equal(Rules.move(pilot, { x: hl.x, y: hl.deckY, z: hl.z + 18, rotY: 0, equipped: 'knife' }, terrain, clock + 2500), true, 'can walk on Heighliner deck');
+  Object.assign(pilot, { x: hl.navigatorPos.x, y: hl.navigatorPos.y, z: hl.navigatorPos.z + 6 });
+  pilot.lastMoveAt = clock + 3000;
+  pilot.moveBudget = 3;
+  assert.equal(Rules.move(pilot, { x: hl.navigatorPos.x, y: hl.navigatorPos.y, z: hl.navigatorPos.z + 4, rotY: 0, equipped: 'maula' }, terrain, clock + 3500), true, 'can walk in Navigator Sanctum');
+
+  // Guild Peace blocks combat inside the Heighliner
+  pilot.equipped = 'maula';
+  const bystander = { ...player('gl2', hl.x + 2, hl.z + 18), y: hl.deckY, team: 'harkonnen' };
+  assert.equal(Rules.fireDart(pilot, { direction: { x: 0, y: 0, z: 1 } }, clock + 4000), false, 'Guild Peace blocks firing darts');
+  pilot.equipped = 'knife';
+  assert.equal(Rules.hit(pilot, bystander, 'knife', terrain, clock + 4500), 0, 'Guild Peace blocks melee hits');
+
+  // Abandoned Lighter returns to its pad after RETURN_AFTER_MS
+  clock += RETURN_AFTER_MS + 1;
+  assert.equal(v.tick(), true);
+  const home = v.state().find(c => c.id === pad.id);
+  assert.deepEqual([home.x, home.z, home.y, home.model], [pad.x, pad.z, null, 'lighter']);
 });
