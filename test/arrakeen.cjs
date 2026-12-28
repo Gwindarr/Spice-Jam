@@ -1,0 +1,74 @@
+// Visits Arrakeen in a real browser: in through the gate, up a house wall, up the wall stairs,
+// and away in the Raptor Scout from the landing field. Run with npm run test:arrakeen.
+const { chromium } = require('playwright');
+const { spawn } = require('node:child_process');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+
+(async () => {
+  let child, browser;
+  const errors = [];
+  try {
+    child = spawn(process.execPath, ['server.js'], { cwd: path.resolve(__dirname, '..'), env: { ...process.env, PORT: '0', MAP_SEED: '11259375' } });
+    const base = await new Promise((resolve, reject) => {
+      child.stdout.on('data', d => { const m = String(d).match(/listening on :(\d+)/); if (m) resolve(`http://localhost:${m[1]}`); });
+      child.stderr.on('data', d => process.stderr.write(d));
+      child.on('error', reject);
+    });
+    const executablePath = process.env.CHROME_PATH || (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : undefined);
+    const args = process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [];
+    browser = await chromium.launch({ executablePath, headless: true, args });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.goto(`${base}/?solo&atlas&seed=abcdef`);
+    await page.waitForSelector('#atlas[open]');
+    await page.click('[data-region="Arrakeen"]');
+    await page.click('.land');
+    await page.waitForFunction(() => document.pointerLockElement);
+
+    // Positions are in metres from the city's centre, with y above the streets.
+    const where = () => page.evaluate(async () => {
+      const { player, climbing } = await import('/client/main.js'), c = GameWorld.CONFIG.arrakeen, p = player.position;
+      return { x: p.x - c.x, y: p.y - c.y, z: p.z - c.z, climbing: climbing.state.mode };
+    });
+    const put = (x, z, yaw) => page.evaluate(async ([x, z, yaw]) => {
+      const { player, camera, climbing } = await import('/client/main.js'), c = GameWorld.CONFIG.arrakeen;
+      const { samplePlayerGroundHeight } = await import('/client/terrain.js');
+      climbing.reset();
+      player.position.set(c.x + x, samplePlayerGroundHeight(c.x + x, c.z + z), c.z + z);
+      player.userData.velocity.set(0, 0, 0);
+      camera.rotation.set(-0.15, yaw, 0, 'YXZ');
+    }, [x, z, yaw]);
+    const holdUntil = async (keys, done, ms = 20000) => {
+      for (const key of keys) await page.keyboard.down(key);
+      const end = Date.now() + ms;
+      let at = await where();
+      while (!done(at) && Date.now() < end) { await page.waitForTimeout(100); at = await where(); }
+      for (const key of keys) await page.keyboard.up(key);
+      assert.ok(done(at), `${keys} ended at ${JSON.stringify(at)}`);
+    };
+
+    assert.ok((await where()).z > 200, 'the atlas lands you outside the gate');
+    await holdUntil(['KeyW', 'ShiftLeft'], p => p.z < -45, 30000); // gate, avenue and the Residency steps
+    assert.ok((await where()).y > 4, 'up the Residency steps');
+    await put(-48, 147, Math.PI / 2);
+    await holdUntil(['KeyW'], p => p.y > 29); // stairs to the top of the city wall
+    await put(-150, 30, Math.PI / 2);
+    await page.keyboard.press('Space');
+    await holdUntil(['KeyW'], p => p.y > 12); // hand over hand up a house
+    await put(120, -20, -Math.PI / 2);
+    await holdUntil(['KeyW', 'ShiftLeft'], p => p.x > 230); // out of the east gate
+    assert.ok(Math.abs((await where()).y - 4) < 0.5, 'standing on the landing field');
+    await put(253, 20, -1.2);
+    await page.waitForTimeout(500);
+    await page.keyboard.press('KeyE', { delay: 150 });
+    await page.waitForFunction(async () => (await import('/client/main.js')).flight.piloting);
+    await holdUntil(['Space'], p => p.y > 40);
+    assert.deepEqual(errors, []);
+    console.log('Arrakeen gate, Residency steps, wall stairs, house climb, landing field and take-off passed');
+  } finally {
+    await browser?.close();
+    child?.kill();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });

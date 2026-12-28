@@ -15,6 +15,9 @@
     frontierStart: 23,
     landmarkCount: 8,
     outpostCount: 34,
+    // Arrakeen stands on levelled rock at the southern foot of the Shield Wall. Only a terrain
+    // whose `city` is set to this has it; the page sets it in solo play.
+    arrakeen: { x: 1290, z: -2190, halfX: 430, halfZ: 165, y: 24, blend: 58 },
   };
   // One Raptor Scout ornithopter waits on the sand beside each team's base mesa: the craft is
   // too big for the mesa top.
@@ -170,7 +173,23 @@ function createRockPatches() {
   }
 
   const region = {};
+  // How much of the ground here belongs to the city's levelled rock: 1 inside, 0 past the blend.
+  function cityWeight(terrain, x, z) {
+    const c = terrain.city;
+    if (!c) return 0;
+    const dx = Math.max(0, Math.abs(x - c.x) - c.halfX), dz = Math.max(0, Math.abs(z - c.z) - c.halfZ);
+    const t = 1 - Math.hypot(dx, dz) / c.blend;
+    return t <= 0 ? 0 : t * t * (3 - 2 * t);
+  }
   function duneHeight(terrain, x, z, surface = region) {
+    const height = wildHeight(terrain, x, z, surface);
+    const w = surface.city = cityWeight(terrain, x, z);
+    if (w === 0) return height;
+    surface.stone = Math.max(surface.stone, w * 0.72);
+    surface.cliff *= 1 - w;
+    return height + (terrain.city.y - height) * w;
+  }
+  function wildHeight(terrain, x, z, surface) {
     Atlas.sample(terrain.atlas, x, z, surface);
     if (Math.max(Math.abs(x), Math.abs(z)) > CONFIG.raceSize / 2) {
       return Atlas.height(surface, terrain.phases, x, z, duneField);
@@ -213,6 +232,7 @@ function createRockPatches() {
     return 14 + basin + Math.max(high, low) + overlap * overlap / 20;
   }
   function isBedrock(terrain, x, z) {
+    if (cityWeight(terrain, x, z) >= 0.75) return true;
     return Atlas.isRock(Atlas.sample(terrain.atlas, x, z, region));
   }
 
@@ -269,7 +289,7 @@ function createRockPatches() {
       if (outer) {
         if (Math.max(Math.abs(x), Math.abs(z)) < CONFIG.raceSize / 2 + 100) continue;
         const s = Atlas.sample(terrain.atlas, x, z, region);
-        if (s.erg + s.bled < 0.94 || s.stone > 0.01) continue;
+        if (s.erg + s.bled < 0.94 || s.stone > 0.01 || cityWeight(terrain, x, z) > 0) continue;
       }
       if (valid(x,z)) return {x,z};
     }

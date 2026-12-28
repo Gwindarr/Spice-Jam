@@ -18,6 +18,7 @@ const terrainPalette = {
   erg: new THREE.Color(0xe78646),
   wall: new THREE.Color(0x91543c),
   salt: new THREE.Color(0xfaf2de),
+  city: new THREE.Color(0xc39a6c), // trodden dust over levelled rock
 };
 const tileIndices = new Map();
 let focusX, focusZ, pending;
@@ -87,6 +88,7 @@ function buildTerrainTile(x0, z0, step) {
     && p.z + p.radius >= z0 - step && p.z - p.radius <= z0 + size + step);
   const layers = new Float32Array(side * side * 4);
   const erg = new Float32Array(side * side); // Only used for vertex tint.
+  const city = new Float32Array(side * side);
   const surface = {};
   const ground = (x, z) => Math.max(GameWorld.duneHeight(terrain, x, z, surface), sampleRockPatchHeight(x, z, patches));
   for (let j = 0; j < ring; j += 1) {
@@ -99,6 +101,7 @@ function buildTerrainTile(x0, z0, step) {
         layers[k + 2] = surface.bled;
         layers[k + 3] = surface.cliff;
         erg[k / 4] = surface.erg;
+        city[k / 4] = surface.city;
       }
     }
   }
@@ -145,7 +148,8 @@ function buildTerrainTile(x0, z0, step) {
       sand.lerp(terrainPalette.bled, layers[k + 2] * 0.75)
         .lerp(terrainPalette.erg, erg[v] * 0.53)
         .lerp(terrainPalette.wall, layers[k])
-        .lerp(terrainPalette.salt, layers[k + 1]);
+        .lerp(terrainPalette.salt, layers[k + 1])
+        .lerp(terrainPalette.city, city[v]);
       const blend = sampleRockPatchBlend(x, z, patches);
       rockData[v] = blend;
       tempRockColor.copy(sand).lerp(rock, blend * 0.85);

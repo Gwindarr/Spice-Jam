@@ -19,6 +19,29 @@ test('dunes leave both starting platforms level and clear on different seeds', (
   }
 });
 
+test('Arrakeen is level rock clear of the spice, and only where a terrain asks for it', () => {
+  const c = World.CONFIG.arrakeen;
+  for (const seed of [0xabcdef, 0x758d98, ...Array.from({length: 40}, (_, i) => i)]) {
+    const wild = World.createTerrain(seed), terrain = World.createTerrain(seed);
+    terrain.city = c;
+    for (let i = -1; i <= 1; i += 0.25) for (let j = -1; j <= 1; j += 0.25) {
+      const x = c.x + i * c.halfX, z = c.z + j * c.halfZ;
+      assert.equal(World.groundHeight(terrain, x, z), c.y, 'seed ' + seed);
+      assert.ok(World.isBedrock(terrain, x, z));
+    }
+    // The southern approach stays low enough to walk up to the gate.
+    for (let d = 0; d < 60; d += 2) {
+      const at = World.duneHeight(terrain, c.x - 140, c.z + c.halfZ + d), next = World.duneHeight(terrain, c.x - 140, c.z + c.halfZ + d + 2);
+      assert.ok(Math.abs(next - at) < 2.4, `seed ${seed}: gate approach at ${d}`);
+    }
+    const far = [c.x, c.z + c.halfZ + c.blend + 1];
+    assert.equal(World.duneHeight(terrain, ...far), World.duneHeight(wild, ...far));
+    for (const n of World.initialNodes(seed, terrain)) {
+      assert.ok(Math.abs(n.x - c.x) > c.halfX || Math.abs(n.z - c.z) > c.halfZ, 'spice inside the city');
+    }
+  }
+});
+
 test('every interior grid edge has a matching neighbour across detail levels', async () => {
   // The browser modules are ES modules in a CommonJS package. This one is self-contained.
   const source = readFileSync(require.resolve('../client/dune-grid.js'));
