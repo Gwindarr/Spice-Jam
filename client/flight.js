@@ -301,9 +301,11 @@ export function createFlight(deps) {
     }
     const yawRate = wrap(craft.yaw - previousYaw) / Math.max(delta, 1e-4);
 
-    const jet = active && !landed && input.jet;
-    const forward = active && input.forward > 0.2;
-    const back = active && input.forward < -0.2;
+    // S brakes the Lighter even while W or boost is held. C controls descent.
+    const brake = active && lighter && input.brake;
+    const jet = active && !landed && input.jet && !brake;
+    const forward = active && input.forward > 0.2 && !brake;
+    const back = brake || (active && input.forward < -0.2);
     const cruiseSpd = lighter ? FLIGHT.lighterCruiseSpeed : FLIGHT.cruiseSpeed;
     const jetSpd = lighter ? FLIGHT.lighterJetSpeed : FLIGHT.jetSpeed;
     let targetSpeed = 0;
@@ -315,7 +317,7 @@ export function createFlight(deps) {
 
     // Up and down. Pulling back at a standstill also descends, so a touch stick can land.
     let climb = active ? input.climb : 0;
-    if (back && !jet && Math.abs(speed) < 3) climb = Math.min(climb, -1);
+    if (back && !brake && !jet && Math.abs(speed) < 3) climb = Math.min(climb, -1);
     craft.climbInput = climb;
     craft.power = jet ? 1 : forward ? 0.45 : 0;
     let floor = floorAt(pos.x, pos.y, pos.z);

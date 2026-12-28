@@ -118,7 +118,7 @@ async function fly(browser, base, query, online) {
     craft.model.group.traverse(o => {
       if (o.isMesh && o.geometry.type === 'ConeGeometry' && o.material.blending === __t.THREE.AdditiveBlending) flames.push(o.visible && o.parent.visible);
     });
-    return { y: __t.player.position.y, pitch: craft.pitch, rear: flames.slice(0, 4).some(Boolean), belly: flames.slice(4).some(Boolean), health: __t.state.playerHealth };
+    return { y: __t.player.position.y, speed: __t.flight.speed, pitch: craft.pitch, rear: flames.slice(0, 4).some(Boolean), belly: flames.slice(4).some(Boolean), health: __t.state.playerHealth };
   }, id);
 
   assert.equal((await read()).belly, false, 'no jets on the pad');
@@ -130,9 +130,25 @@ async function fly(browser, base, query, online) {
   await height('>', 1200);
   assert.ok(await page.evaluate(() => __t.flight.pilot.model.group.visible), 'the flying Lighter remains visible in orbit');
   await page.keyboard.up('Space');
+  await look(0);
+  await page.keyboard.down('KeyW');
+  await page.keyboard.down('KeyS');
+  await page.waitForFunction(() => __t.flight.speed < 1, null, { timeout: 6000 });
+  const braking = await read();
+  assert.equal(braking.rear, false, 'braking cuts thrust even with W and Shift held');
+  await page.keyboard.up('KeyS');
+  await page.keyboard.up('KeyW');
   await page.keyboard.up('ShiftLeft');
+  // The browser loses focus during a burn and never receives the release.
+  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { code: 'ShiftLeft', shiftKey: true })));
+  await page.waitForFunction(() => __t.flight.speed > 100);
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('blur'));
+    window.dispatchEvent(new Event('focus'));
+  });
   await page.waitForTimeout(3000);
   const rest = await read();
+  assert.ok(rest.speed < 1, 'no stuck throttle after switching away');
   assert.deepEqual([rest.rear, rest.belly], [false, false], 'no jets while coasting');
 
   await look(-1.1);
@@ -152,11 +168,20 @@ async function fly(browser, base, query, online) {
   await page.waitForTimeout(1500);
   await page.keyboard.up('KeyW');
   await page.waitForTimeout(2500);
+  assert.ok((await read()).speed < 1, 'throttle also cuts after reentry');
   await page.keyboard.down('KeyC');
   await page.waitForFunction(() => __t.flight.mode === 'landed', null, { timeout: 60000 });
   await page.keyboard.up('KeyC');
   assert.equal((await read()).health, 100);
   assert.equal(await page.evaluate(() => __t.scene.fog.far), 1320, 'ground haze is back');
+  if (!online) {
+    await page.keyboard.press('KeyE', { delay: 120 });
+    await page.waitForFunction(() => !__t.flight.piloting);
+    await page.keyboard.press('KeyE', { delay: 120 });
+    await page.waitForFunction(() => __t.flight.isLighter);
+    const reboarded = await read();
+    assert.deepEqual([reboarded.speed, reboarded.rear, reboarded.belly], [0, false, false]);
+  }
   assert.deepEqual(errors, []);
   await page.close();
 }

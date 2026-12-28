@@ -165,6 +165,11 @@ export async function initMobileControlScheme() {
 
 export function bindEvents() {
   window.addEventListener("resize", onWindowResize);
+  // A key released in another app or tab may never send us a keyup.
+  window.addEventListener("blur", clearMovementInput);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearMovementInput();
+  });
 
   document.addEventListener("keydown", (event) => {
     enableAudio();

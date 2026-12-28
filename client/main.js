@@ -292,6 +292,7 @@ function updateFlight(delta) {
     forward: THREE.MathUtils.clamp(key("KeyW") - key("KeyS") + (IS_MOBILE ? mobileInput.moveY : 0), -1, 1),
     turn: THREE.MathUtils.clamp(key("KeyA") - key("KeyD") - (IS_MOBILE ? mobileInput.moveX : 0), -1, 1),
     climb: key("Space") - ((keyState.Control || keyState.ControlLeft || keyState.ControlRight || keyState.KeyC) ? 1 : 0),
+    brake: keyState.KeyS,
     jet: Boolean(keyState.Shift || keyState.ShiftLeft || keyState.ShiftRight),
   });
   state.surfaceType = result.airborne ? "air" : getPlayerSurfaceType(player.position.y, 0);
