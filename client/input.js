@@ -9,6 +9,7 @@ import {
   spiceObjective,
 } from "./main.js";
 import { resetHoltzmanFuse, toggleShieldVisual } from "./shield.js";
+import { isNearDepot } from "./spice.js";
 import { glider, keyState, mp, state, ui, wormRide } from "./state.js";
 import { tryDeployThumper } from "./thumper.js";
 
@@ -124,7 +125,11 @@ function startPrimaryAttack() {
 }
 
 function setInteractPressed(pressed) {
-  if (pressed && !wormRide.active && !glider.active) wormRide.mountBuffer = 0.35;
+  if (pressed && !wormRide.active && !glider.active && !flight.piloting && !state.paused && controls.isLocked) {
+    // An E tap can begin and end between frames. Never queue a ride from either bank platform.
+    state.depositQueued = state.spiceCarry > 0 && isNearDepot();
+    wormRide.mountBuffer = GameWorld.isOnBasePlatform(player.position.x, player.position.z) ? 0 : 0.35;
+  }
   // E gets you off whatever you are riding. (The touch button launches the wing instead.)
   if (pressed && wormRide.active && !IS_MOBILE) wormRide.leapQueued = true;
   keyState.KeyE = Boolean(pressed);
@@ -165,6 +170,11 @@ export async function initMobileControlScheme() {
 
 export function bindEvents() {
   window.addEventListener("resize", onWindowResize);
+  // A key released in another app or tab may never send us a keyup.
+  window.addEventListener("blur", clearMovementInput);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearMovementInput();
+  });
 
   document.addEventListener("keydown", (event) => {
     enableAudio();
@@ -286,6 +296,7 @@ function clearMovementInput() {
   glider.touchDive = false;
   wormRide.mountBuffer = 0;
   wormRide.leapQueued = false;
+  state.depositQueued = false;
   for (const code of Object.keys(keyState)) {
     keyState[code] = false;
   }

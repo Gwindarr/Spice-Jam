@@ -9,7 +9,7 @@ import { refillMaulaToFull } from "./maula.js";
 import { emitNoiseHotspot, emitNoiseImpulse } from "./noise.js";
 import { mulberry32 } from "./seed.js";
 import { createBankLabel, createHintLabel } from "./signs.js";
-import { keyState, mp, state, ui, wormRide } from "./state.js";
+import { glider, keyState, mp, state, ui, wormRide } from "./state.js";
 import { getSurfaceType, sampleGroundHeight, samplePlayerGroundHeight } from "./terrain.js";
 import { broadcastWormRadio } from "./worm.js";
 
@@ -161,16 +161,20 @@ function getSpicePrompt(canHarvest, nearDepot = false) {
   return "Leave rock and find a spice patch in the open sand.";
 }
 
+export function isNearDepot(depot = homeDepot()) {
+  return Math.hypot(player.position.x - depot.worldPos.x, player.position.z - depot.worldPos.z) <= depot.depositRadius;
+}
+
 export function updateSpiceObjective(delta) {
   const pulseTime = state.elapsed * 1.8;
   const horizontalSpeed = Math.hypot(player.userData.velocity.x, player.userData.velocity.z);
   // Deposit spice at the sietch depot — E key while in range
   const depot = homeDepot();
-  const _dpDx = player.position.x - depot.worldPos.x;
-  const _dpDz = player.position.z - depot.worldPos.z;
-  const nearDepot = (_dpDx * _dpDx) + (_dpDz * _dpDz) <= depot.depositRadius * depot.depositRadius;
+  const nearDepot = isNearDepot(depot);
   state.nearDepot = nearDepot;
-  const ePressed = keyState.KeyE && !state.paused && controls.isLocked;
+  const ePressed = (keyState.KeyE || state.depositQueued) && !state.paused && controls.isLocked
+    && !wormRide.active && !glider.active && !flight.piloting;
+  state.depositQueued = false;
   if (nearDepot && state.spiceCarry > 0 && state.wormPhase !== "devour" && ePressed && !state.depositKeyConsumed) {
     state.depositKeyConsumed = true;
     if (mp.connected) {

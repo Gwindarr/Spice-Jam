@@ -9,6 +9,8 @@ import { terrain, ROCK_PATCHES, sandMaterial, scene } from "./main.js";
 
 const tempRockColor = new THREE.Color();
 const terrainTiles = new Map();
+// The stitched grid fills one rectangle. Keep its old extent until the whole new grid is ready.
+const terrainBounds = new THREE.Box3();
 const terrainPalette = {
   valley: new THREE.Color(0x9a562a), // deep warm sienna-amber trough
   crest: new THREE.Color(0xe8b97a),  // sunlit golden-ochre crest
@@ -206,6 +208,7 @@ export function updateTerrainTiles(x, z, budget = 4) {
   }
   if (missing.length) return;
 
+  terrainBounds.makeEmpty();
   for (const [key, mesh] of terrainTiles) {
     const tile = layout.get(key);
     if (!tile) {
@@ -214,6 +217,7 @@ export function updateTerrainTiles(x, z, budget = 4) {
       terrainTiles.delete(key);
       continue;
     }
+    terrainBounds.union(mesh.geometry.boundingBox);
     const { edges } = tile;
     if (mesh.userData.edges === edges) continue;
     if (!tileIndices.has(edges)) tileIndices.set(edges, duneIndices(terrainTileSegments, edges));
@@ -237,10 +241,17 @@ export function invalidateTerrainTiles() {
     mesh.geometry.dispose();
   }
   terrainTiles.clear();
+  terrainBounds.makeEmpty();
   focusX = focusZ = pending = undefined;
 }
 
 let terrainVisible = true;
+export function isTerrainVisibleAt(x, z, halfX = 0, halfZ = 0) {
+  const { min, max } = terrainBounds;
+  return terrainVisible && x - halfX >= min.x && x + halfX <= max.x &&
+    z - halfZ >= min.z && z + halfZ <= max.z;
+}
+
 export function setTerrainVisible(visible) {
   if (terrainVisible === visible) return;
   terrainVisible = visible;

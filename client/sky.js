@@ -26,16 +26,13 @@ export function createSkyDome() {
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `;
-  const fragShader = `
+  const skyColorGLSL = `
         uniform vec3 uTopColor;
         uniform vec3 uHorizonColor;
         uniform vec3 uSunDir;
         uniform vec3 uSunColor;
         uniform float uSunIntensity;
-        varying vec3 vDir;
-        ${ATMOSPHERE_COLOR_GLSL}
-        void main() {
-          vec3 dir = normalize(vDir);
+        vec3 skyColor(vec3 dir) {
           float h = dir.y;
 
           // Dusty air: the haze colour holds for a wide band above the horizon, then
@@ -56,7 +53,15 @@ export function createSkyDome() {
           float disc = smoothstep(0.9992, 0.99975, sunDot) * 3.0;
           sky += uSunColor * (scatter + corona + disc) * day;
 
-          gl_FragColor = vec4(sky, 1.0);
+          return sky;
+        }
+      `;
+  const fragShader = `
+        varying vec3 vDir;
+        ${ATMOSPHERE_COLOR_GLSL}
+        ${skyColorGLSL}
+        void main() {
+          gl_FragColor = vec4(skyColor(normalize(vDir)), 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }
@@ -281,7 +286,27 @@ export function createSkyDome() {
     craterRim: "rgba(228,238,255,0.42)",
   }, Math.PI * 0.49, -0.18, 1620, 53.5, false);
 
-  return { mesh, mat, moonA, moonB };
+  // Use the dome's exact colour along the view ray. Keep the hull opaque so
+  // the deck and lights inside can't shine through during the transition.
+  function fadeToSky(material, visibility) {
+    const compile = material.onBeforeCompile;
+    material.onBeforeCompile = function (shader, renderer) {
+      compile.call(this, shader, renderer);
+      Object.assign(shader.uniforms, mat.uniforms, { uSkyVisibility: visibility });
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <fog_pars_fragment>", `#include <fog_pars_fragment>
+          uniform float uSkyVisibility;
+          ${skyColorGLSL}`)
+        .replace("#include <tonemapping_fragment>", `
+          if (uSkyVisibility < 1.0) {
+            vec3 dir = normalize((vec4(vAtmoView, 0.0) * viewMatrix).xyz);
+            gl_FragColor.rgb = mix(skyColor(dir), gl_FragColor.rgb, uSkyVisibility);
+          }
+          #include <tonemapping_fragment>`);
+    };
+  }
+
+  return { mesh, mat, moonA, moonB, fadeToSky };
 }
 
 export function createStarField() {

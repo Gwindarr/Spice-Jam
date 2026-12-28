@@ -123,6 +123,7 @@ export const state = {
   wormDevourStart: new THREE.Vector3(),
   paused: true,
   depositKeyConsumed: false,
+  depositQueued: false,
   depositToastTimer: 0,
   damageFlashTimer: 0,
   directHitNoticeTimer: 0,

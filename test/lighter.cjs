@@ -5,7 +5,71 @@ const { spawn } = require('node:child_process');
 const { chromium } = require('playwright');
 
 const ROOT = path.join(__dirname, '..');
-const HOOK = '\nwindow.__t={THREE,state,player,camera,controls,flight,spaceSystem,scene,samplePlayerGroundHeight};\nanimate();\n';
+const HOOK = '\nwindow.__t={THREE,state,player,camera,controls,flight,spaceSystem,scene,renderer,updateDayNight,samplePlayerGroundHeight,updateTerrainTiles,updateSurfaceVisibility};\nanimate();\n';
+
+// Same broadside view as the reported gold rectangle. Compare against the
+// actual sky at each altitude, so lighting changes don't break the check.
+async function checkHeighliner(page) {
+  const contrast = await page.evaluate(() => {
+    const { camera, renderer, scene, state, spaceSystem, updateDayNight } = __t;
+    const ship = spaceSystem.heighliner.group;
+    const position = camera.position.clone(), rotation = camera.quaternion.clone();
+    const time = state.adminDayTime;
+    state.adminDayTime = 0.14;
+    const gl = renderer.getContext();
+    function sample() {
+      renderer.render(scene, camera);
+      const pixels = new Uint8Array(16 * 8 * 4);
+      gl.readPixels(gl.drawingBufferWidth / 2 - 8, gl.drawingBufferHeight / 2 - 4, 16, 8, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      return pixels;
+    }
+    function check(y, x = -1440) {
+      camera.position.set(x, y, -270);
+      camera.lookAt(ship.position);
+      updateDayNight(0);
+      spaceSystem.update(0);
+      const visible = ship.visible;
+      const actual = sample();
+      ship.visible = false;
+      const sky = sample();
+      ship.visible = visible;
+      return actual.reduce((sum, channel, i) => sum + Math.abs(channel - sky[i]), 0) / actual.length;
+    }
+    const results = [check(540), check(655), check(710), check(850), check(710, -4800), check(540)];
+    state.adminDayTime = time;
+    camera.position.copy(position);
+    camera.quaternion.copy(rotation);
+    updateDayNight(0);
+    spaceSystem.update(0);
+    return results;
+  });
+  const [low, faint, mid, clear, distant, descent] = contrast;
+  assert.deepEqual([low, distant, descent], [0, 0, 0], 'no hull painted in distant desert haze');
+  assert.ok(faint > 0 && faint < mid && mid < clear, 'hull fades into view on ascent: ' + contrast);
+}
+
+async function checkCity(page) {
+  const views = await page.evaluate(() => {
+    const { camera, scene, flight, updateDayNight, spaceSystem, updateTerrainTiles, updateSurfaceVisibility } = __t;
+    const city = scene.getObjectByName('Arrakeen');
+    const raptor = flight.crafts.find(c => c.id === 'arrakeen').model.group;
+    const start = camera.position.clone();
+    function at(x, y, z) {
+      camera.position.set(x, y, z);
+      updateDayNight(0);
+      spaceSystem.update(0);
+      updateTerrainTiles(x, z, Infinity);
+      updateSurfaceVisibility();
+      return [city.visible, raptor.visible];
+    }
+    const local = () => at(1160, 360, -1720);
+    const results = [local(), at(1160, 1500, -1720), at(-800, 780, 450), local()];
+    at(start.x, start.y, start.z);
+    return results;
+  });
+  assert.deepEqual(views, [[true, true], [false, false], [false, false], [true, true]],
+    'city and parked Raptor require visible terrain, including during reentry');
+}
 
 async function fly(browser, base, query, online) {
   const errors = [];
@@ -17,6 +81,10 @@ async function fly(browser, base, query, online) {
   });
   await page.goto(base + query);
   await page.waitForFunction(() => window.__t, null, { timeout: 30000 });
+  if (!online) {
+    await checkHeighliner(page);
+    await checkCity(page);
+  }
   await page.locator('#overlayCta').click();
   await page.waitForFunction(() => __t.controls.isLocked);
   const id = await page.evaluate(() => {
@@ -50,7 +118,7 @@ async function fly(browser, base, query, online) {
     craft.model.group.traverse(o => {
       if (o.isMesh && o.geometry.type === 'ConeGeometry' && o.material.blending === __t.THREE.AdditiveBlending) flames.push(o.visible && o.parent.visible);
     });
-    return { y: __t.player.position.y, pitch: craft.pitch, rear: flames.slice(0, 4).some(Boolean), belly: flames.slice(4).some(Boolean), health: __t.state.playerHealth };
+    return { y: __t.player.position.y, speed: __t.flight.speed, pitch: craft.pitch, rear: flames.slice(0, 4).some(Boolean), belly: flames.slice(4).some(Boolean), health: __t.state.playerHealth };
   }, id);
 
   assert.equal((await read()).belly, false, 'no jets on the pad');
@@ -60,10 +128,27 @@ async function fly(browser, base, query, online) {
   assert.equal((await read()).belly, true, 'belly jets lift it off');
   await page.keyboard.down('ShiftLeft');
   await height('>', 1200);
+  assert.ok(await page.evaluate(() => __t.flight.pilot.model.group.visible), 'the flying Lighter remains visible in orbit');
   await page.keyboard.up('Space');
+  await look(0);
+  await page.keyboard.down('KeyW');
+  await page.keyboard.down('KeyS');
+  await page.waitForFunction(() => __t.flight.speed < 1, null, { timeout: 6000 });
+  const braking = await read();
+  assert.equal(braking.rear, false, 'braking cuts thrust even with W and Shift held');
+  await page.keyboard.up('KeyS');
+  await page.keyboard.up('KeyW');
   await page.keyboard.up('ShiftLeft');
+  // The browser loses focus during a burn and never receives the release.
+  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { code: 'ShiftLeft', shiftKey: true })));
+  await page.waitForFunction(() => __t.flight.speed > 100);
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('blur'));
+    window.dispatchEvent(new Event('focus'));
+  });
   await page.waitForTimeout(3000);
   const rest = await read();
+  assert.ok(rest.speed < 1, 'no stuck throttle after switching away');
   assert.deepEqual([rest.rear, rest.belly], [false, false], 'no jets while coasting');
 
   await look(-1.1);
@@ -83,11 +168,20 @@ async function fly(browser, base, query, online) {
   await page.waitForTimeout(1500);
   await page.keyboard.up('KeyW');
   await page.waitForTimeout(2500);
+  assert.ok((await read()).speed < 1, 'throttle also cuts after reentry');
   await page.keyboard.down('KeyC');
   await page.waitForFunction(() => __t.flight.mode === 'landed', null, { timeout: 60000 });
   await page.keyboard.up('KeyC');
   assert.equal((await read()).health, 100);
   assert.equal(await page.evaluate(() => __t.scene.fog.far), 1320, 'ground haze is back');
+  if (!online) {
+    await page.keyboard.press('KeyE', { delay: 120 });
+    await page.waitForFunction(() => !__t.flight.piloting);
+    await page.keyboard.press('KeyE', { delay: 120 });
+    await page.waitForFunction(() => __t.flight.isLighter);
+    const reboarded = await read();
+    assert.deepEqual([reboarded.speed, reboarded.rear, reboarded.belly], [0, false, false]);
+  }
   assert.deepEqual(errors, []);
   await page.close();
 }

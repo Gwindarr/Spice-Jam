@@ -7,7 +7,7 @@ const path = require('node:path');
 
 const HOOK = `
 window.__t = { breachStyle, trainingDummy, lasgunBeam, THREE, ray: raycastWorldCollision, state, mp, player, camera, controls, worm, climbing, flight, glider, wormRide, remotePlayers, raptorWeapons, thumper, npcs,
-  monuments: rockMonuments, samplePlayerGroundHeight, sampleGroundHeight };
+  homeDepot, wormBody, rideReins, monuments: rockMonuments, samplePlayerGroundHeight, sampleGroundHeight };
 animate();
 `;
 
@@ -113,6 +113,65 @@ animate();
 
     // ── Solo ──
     const solo = await open('&solo');
+    // A passing worm is within mounting range while the player banks. Even a
+    // tap entirely between frames must deposit once and never queue a ride.
+    const bank = await solo.evaluate(() => __t.homeDepot().worldPos.toArray());
+    await place(solo, bank[0], bank[2], -Math.PI / 2);
+    const bankBefore = await solo.evaluate(() => {
+      const { player, state, worm } = __t, p = player.position;
+      state.spiceCarry = 5;
+      worm.state = 'retreat';
+      worm.retreatTime = 0;
+      worm.position.set(p.x + 46, 0, p.z);
+      worm.velocity.set(8, 0, 0);
+      worm.targetHotspot = p.clone().set(p.x + 650, 0, p.z);
+      return state.spiceScore;
+    });
+    await solo.waitForFunction(() => __t.state.nearDepot && __t.state.spiceCarry === 5);
+    await solo.evaluate(() => {
+      for (const type of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(type, { code: 'KeyE' }));
+    });
+    await solo.waitForTimeout(600);
+    const deposit = await solo.evaluate(() => {
+      const { state, wormRide, worm } = __t;
+      worm.state = 'off_map';
+      worm.velocity.set(0, 0, 0);
+      worm.targetHotspot = null;
+      return [state.spiceScore, state.spiceCarry, state.nearDepot, wormRide.active, wormRide.mountBuffer];
+    });
+    assert.deepEqual(deposit, [bankBefore + 5, 0, true, false, 0], 'banking never mounts a worm');
+
+    // The head turns first. Farther back the rider and both hooks should still
+    // point along the moving plate until the bend reaches them.
+    const turn = await solo.evaluate(async () => {
+      const { player, camera, worm, wormBody, rideReins, THREE } = __t;
+      const { startLocalRide, stopLocalRide, updateWormRide, updateRidePose } = await import('/client/worm-ride.js');
+      worm.state = 'ridden';
+      worm.rideTime = 0;
+      worm.position.set(-450, 0, -450);
+      worm.velocity.set(62, 0, 0);
+      camera.rotation.set(-0.15, -Math.PI / 2, 0, 'YXZ');
+      wormBody.update(2, worm.position, worm.velocity, true);
+      startLocalRide(50, GameTuning.wormBodySpacing * 11);
+      const motion = new THREE.Vector3();
+      for (let i = 0; i < 300; i++) {
+        if (i === 120) camera.rotation.y = Math.PI / 2;
+        motion.copy(player.position);
+        updateWormRide(1 / 60);
+        wormBody.update(1 / 60, worm.position, worm.velocity, true);
+      }
+      updateRidePose(1 / 60);
+      motion.sub(player.position).negate().setY(0).normalize();
+      const facing = player.getWorldDirection(new THREE.Vector3());
+      const [left, right] = rideReins.hooks;
+      const hooks = left.position.clone().lerp(right.position, 0.5).sub(player.position).setY(0).normalize();
+      const result = [worm.velocity.x < 0, motion.x > 0, facing.dot(motion) > 0.95, hooks.dot(motion) > 0.95];
+      stopLocalRide();
+      worm.state = 'off_map';
+      worm.velocity.set(0, 0, 0);
+      return result;
+    });
+    assert.deepEqual(turn, [true, true, true, true], 'rider and reins face along the local path');
     await place(solo, -690, -690, 0);
     await tap(solo, 'KeyH');
     await until(solo, 'holsters', s => s.stowed && !s.knifeInHand);

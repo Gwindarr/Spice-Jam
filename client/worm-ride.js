@@ -3,12 +3,12 @@ import * as THREE from "three";
 import { CONFIG, IS_MOBILE } from "./config.js";
 import { terrain, ROCK_PATCHES, camera, mobileInput, player, rideReins, wormBody } from "./main.js";
 import { sendMoveUpdate } from "./multiplayer.js";
-import { tempForward, tempWormTarget } from "./scratch.js";
+import { tempForward } from "./scratch.js";
 import { cancelHarvest } from "./spice.js";
 import { glider, keyState, mp, remotePlayers, state, worm, wormRide } from "./state.js";
 import { getSurfaceType, sampleGroundHeight } from "./terrain.js";
 import {
-  getDisplayedWormPhase, getDisplayedWormState, setWormTargetHotspot, steerWormTowards,
+  getDisplayedWormPhase, getDisplayedWormState, setWormTargetHotspot,
 } from "./worm.js";
 
 // Worm riding. Online the server owns the ride; offline the page runs the same rules.
@@ -46,8 +46,7 @@ export function updateRidePose(delta) {
 
   figure.updateWorldMatrix(true, true);
   data.armState.arms.left.hand.getWorldPosition(reins.hand);
-  const hx = wormBody.heading.x;
-  const hz = wormBody.heading.z;
+  const { x: hx, z: hz } = wormBody.riderDirection(tempForward, wormRide.seat);
   for (let i = 0; i < 2; i += 1) {
     const side = i === 0 ? -1 : 1;
     const ax = figure.position.x + (hx * 7.5) + (-hz * side * 2.6);
@@ -118,9 +117,9 @@ export function stopLocalRide(x, z, reason) {
 // Ordinary dismounts place the rider beside the worm. A glide leaves
 // the pilot at the current crown position as the plates sink away.
 function endOfflineRide(reason) {
-  const speed = Math.hypot(worm.velocity.x, worm.velocity.z) || 1;
-  const x = player.position.x - ((worm.velocity.z / speed) * CONFIG.wormDismountSide);
-  const z = player.position.z + ((worm.velocity.x / speed) * CONFIG.wormDismountSide);
+  const direction = wormBody.riderDirection(tempForward, wormRide.seat);
+  const x = player.position.x - direction.z * CONFIG.wormDismountSide;
+  const z = player.position.z + direction.x * CONFIG.wormDismountSide;
   worm.state = "off_map";
   worm.velocity.set(0, 0, 0);
   setWormTargetHotspot(null);
@@ -130,12 +129,13 @@ function endOfflineRide(reason) {
 
 export function releaseForGlide() {
   if (mp.connected || !wormRide.active || worm.state !== "ridden") return false;
-  const { x, z } = worm.velocity;
+  const speed = Math.hypot(worm.velocity.x, worm.velocity.z);
+  const { x, z } = wormBody.riderDirection(tempForward, wormRide.seat);
   endOfflineRide("glide");
   // A rolling plate can be just under the sand when the rider pushes off.
   const pos = player.position;
   pos.y = Math.max(pos.y, sampleGroundHeight(pos.x, pos.z));
-  player.userData.velocity.set(x, 0, z);
+  player.userData.velocity.set(x * speed, 0, z * speed);
   return true;
 }
 
@@ -144,7 +144,9 @@ export function updateWormRide(delta) {
   wormRide.noteTimer = Math.max(0, wormRide.noteTimer - delta);
   if (!wormRide.active) {
     const wormState = getDisplayedWormState();
-    const travelling = getDisplayedWormPhase() === "idle"
+    const onPlatform = GameWorld.isOnBasePlatform(player.position.x, player.position.z);
+    if (onPlatform) wormRide.mountBuffer = 0;
+    const travelling = !onPlatform && getDisplayedWormPhase() === "idle"
       && (wormState === "inbound" || wormState === "hunting" || wormState === "retreat");
     const wormDistance = Math.hypot(player.position.x - worm.position.x, player.position.z - worm.position.z);
     wormRide.chase = travelling && wormState === "retreat" && wormDistance <= 160 && !(mp.connected && wormRide.riderId)
@@ -189,11 +191,11 @@ export function updateWormRide(delta) {
     worm.rideTime += delta;
     const beforeX = worm.position.x;
     const beforeZ = worm.position.z;
-    tempWormTarget.set(beforeX - (Math.sin(yaw) * 120), 0, beforeZ - (Math.cos(yaw) * 120));
-    steerWormTowards(tempWormTarget, GameWorld.wormRideSpeed(rideThrottle(), CONFIG), 1.5, delta);
+    GameWorld.stepWormRide(worm, yaw, rideThrottle(), delta, CONFIG);
     const edge = (CONFIG.worldSize * 0.5) - 10;
     worm.position.x = THREE.MathUtils.clamp(worm.position.x, -edge, edge);
     worm.position.z = THREE.MathUtils.clamp(worm.position.z, -edge, edge);
+    worm.position.y = sampleGroundHeight(worm.position.x, worm.position.z);
     if (getSurfaceType(worm.position.x, worm.position.z) === "rock") {
       worm.position.x = beforeX;
       worm.position.z = beforeZ;
@@ -211,7 +213,8 @@ export function updateWormRide(delta) {
   if (wormBody.group.visible) player.position.copy(tempRidePoint);
   player.userData.velocity.set(0, 0, 0);
   player.userData.grounded = true;
-  player.rotation.y = Math.atan2(wormBody.heading.x, wormBody.heading.z);
+  const direction = wormBody.riderDirection(tempForward, wormRide.seat);
+  player.rotation.y = Math.atan2(direction.x, direction.z);
   state.surfaceType = "rock";
   return true;
 }

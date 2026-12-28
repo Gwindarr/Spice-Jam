@@ -956,6 +956,16 @@ export function createWormBody(scene, { materials, groundHeight, shadows = true,
     return out;
   }
 
+  // A bend takes time to travel down the body. Face the next point along
+  // the rider's own path, even when the head has already turned around.
+  function riderDirection(out, seat = SPACING) {
+    const f = THREE.MathUtils.clamp(seat / SPACING, 1, segments - 1);
+    const i = Math.floor(f);
+    out.subVectors(points[i - 1], points[i]).lerp(tangent.subVectors(points[i], points[i + 1]), f - i);
+    out.y = 0;
+    return out.lengthSq() > 0.0001 ? out.normalize() : out.copy(heading);
+  }
+
   // How far behind the head the body passes closest to (x, z): the seat a rider takes there.
   function seatAt(x, z) {
     let best = Infinity;
@@ -990,7 +1000,7 @@ export function createWormBody(scene, { materials, groundHeight, shadows = true,
     return best;
   }
 
-  return { group, update, heading, riderPoint, seatAt, topAt, distanceTo, get surfaced() { return surfaced; } };
+  return { group, update, heading, riderPoint, riderDirection, seatAt, topAt, distanceTo, get surfaced() { return surfaced; } };
 }
 
 // ── Final colour pass ─────────────────────────────────────────────────────────
