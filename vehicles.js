@@ -15,12 +15,12 @@ const BOARD_RANGE = 19;          // units from the craft a player may board from
 function createVehicles({ terrain, broadcast, onDestroyed = () => {}, later = (fn, ms) => { setTimeout(fn, ms).unref(); } }) {
   const crafts = World.RAPTOR_PADS.map(pad => ({ pad, id: pad.id, occupant: null, mode: 'landed' }));
   const toPad = craft => Object.assign(craft, { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, mode: 'landed',
-    health: Tuning.raptorHealth, down: null });
+    health: Tuning.raptorHealth, down: null, thumper: true, heat: 0, jammed: false, shots: [] });
   crafts.forEach(toPad);
 
   // y is null while a craft sits on its pad: each page seats it on its own copy of the rock.
   const state = () => crafts.map(c => ({ id: c.id, x: c.x, y: c.y, z: c.z, yaw: c.yaw, occupant: c.occupant, mode: c.occupant ? c.mode : 'landed',
-    health: Math.max(0, Math.round(c.health)), down: Boolean(c.down) }));
+    health: Math.max(0, Math.round(c.health)), down: Boolean(c.down), thumper: c.thumper }));
   const announce = () => broadcast('raptorState', state());
   const craftOf = player => (player ? crafts.find(c => c.occupant === player.id) : null);
 
@@ -72,6 +72,12 @@ function createVehicles({ terrain, broadcast, onDestroyed = () => {}, later = (f
     announce();
   }
 
+  // On their own team's pad, where a craft takes on a new thumper.
+  function atPad(player) {
+    const pad = World.RAPTOR_PADS.find(p => p.id === player.team);
+    return Boolean(pad) && Math.hypot(player.x - pad.x, player.z - pad.z) <= Tuning.raptorRearmRange;
+  }
+
   // Called after an accepted move: the craft goes where its pilot goes.
   function onMove(player, data) {
     const craft = craftOf(player);
@@ -80,6 +86,10 @@ function createVehicles({ terrain, broadcast, onDestroyed = () => {}, later = (f
     if (Rules.RAPTOR_MODES.has(data.vehicleMode)) craft.mode = data.vehicleMode;
     player.vehicleMode = craft.mode;
     player.flying = craft.mode !== 'landed';
+    if (!player.flying && !craft.thumper && atPad(player)) {
+      craft.thumper = true;
+      announce();
+    }
     // Two craft that touch while either is flying destroy each other.
     for (const other of crafts) {
       if (other === craft || other.down) continue;
@@ -149,7 +159,7 @@ function createVehicles({ terrain, broadcast, onDestroyed = () => {}, later = (f
     }
   }
 
-  return { crafts, state, board, exit, release, reset, onMove, craftOf, strike, damage, destroy, wormStrike };
+  return { crafts, state, announce, board, exit, release, reset, onMove, craftOf, strike, damage, destroy, wormStrike };
 }
 
 module.exports = { createVehicles, BOARD_RANGE };

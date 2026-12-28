@@ -1,6 +1,7 @@
 export function initMobileControls(options = {}) {
   const {
     controls,
+    isPiloting,
     onMove,
     onLookDelta,
     onJump,
@@ -456,13 +457,14 @@ export function initMobileControls(options = {}) {
   attackBtn.addEventListener("pointerdown", (event) => {
     if (!controls.isLocked) return;
     stop(event);
-    if (currentWeapon === "lasgun" || currentWeapon === "maula") {
+    const guns = isPiloting?.(); // a craft's guns fire while held, like the lasgun
+    if (guns || currentWeapon === "lasgun" || currentWeapon === "maula") {
       aimStickPointerId = event.pointerId;
-      aimStickWeapon = currentWeapon;
+      aimStickWeapon = guns ? "lasgun" : currentWeapon;
       aimStickLastX = event.clientX;
       aimStickLastY = event.clientY;
       attackBtn.classList.add("active");
-      if (currentWeapon === "lasgun") {
+      if (aimStickWeapon === "lasgun") {
         onPrimaryStart?.();
       }
     } else {

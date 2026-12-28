@@ -36,6 +36,7 @@ export function createFlight(deps) {
     onSand,            // (x, z) -> true where the ground is sand, not rock
     online, localId, emit, sendMove, remotePlayers,
     normalOf,          // (raycast hit, out) -> the rock face's normal
+    onDamaged,         // () -> the craft the player is flying was hit
     onDestroyed,       // (position, craft, wasOurs) -> a craft blew up; wasOurs: the player was flying it
     blocked,           // () -> true when the player cannot board or fly (dead, riding, climbing)
     onBoard, onExit,
@@ -48,7 +49,8 @@ export function createFlight(deps) {
       border: 1px solid rgba(255, 205, 120, 0.48); color: #ffe1a6; font-size: 13px; letter-spacing: 0.05em;
       text-transform: uppercase; pointer-events: none; opacity: 0; transition: opacity 120ms linear;
       white-space: nowrap; max-width: 94vw; overflow: hidden; text-overflow: ellipsis; }
-    #flightPrompt.show { opacity: 1; }`;
+    #flightPrompt.show { opacity: 1; }
+    body:not(.spice-mobile-ui) #flightPrompt.flying { bottom: 20px; } /* clear of the craft */`;
   document.head.appendChild(style);
   const promptEl = document.createElement("div");
   promptEl.id = "flightPrompt";
@@ -65,7 +67,7 @@ export function createFlight(deps) {
     model.group.scale.setScalar(FLIGHT.scale);
     scene.add(model.group);
     return { pad, id: pad.id, model, x: pad.x, y: null, z: pad.z, yaw: pad.yaw, occupant: null, mode: "landed", bank: 0, pitch: 0,
-      health: GameTuning.raptorHealth, down: false, downFor: 0 };
+      health: GameTuning.raptorHealth, down: false, downFor: 0, thumper: true };
   });
 
   let pilot = null;        // the craft the local player is flying
@@ -83,6 +85,7 @@ export function createFlight(deps) {
     crafts,
     cam: 0, // 0..1, eases the camera out to a chase view
     get piloting() { return Boolean(pilot); },
+    get pilot() { return pilot; },
     get mode() { return pilot ? pilot.mode : null; },
     get speed() { return speed; },
   };
@@ -180,7 +183,7 @@ export function createFlight(deps) {
     player.visible = true;
     const here = player.position;
     if (home) {
-      Object.assign(craft, { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw });
+      Object.assign(craft, { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, thumper: true });
     } else {
       Object.assign(craft, { x: here.x, y: here.y, z: here.z });
       // Step out beside a skid, on whichever side is level enough to stand on.
@@ -395,7 +398,7 @@ export function createFlight(deps) {
     if (pilot) {
       prompt = pilot.mode === "landed"
         ? "Raptor Scout · Space or W take off · E get out"
-        : `Raptor Scout · ${Math.abs(speed).toFixed(0)} m/s · W speed · S slow, then descend · Space climb · Shift jet`;
+        : `${Math.abs(speed).toFixed(0)} m/s · W speed · S slow, descend · Space climb · Shift jet · Click guns${pilot.thumper ? " · Q thumper" : ""}`;
       if (pilot.health < GameTuning.raptorHealth) prompt += ` · Hull ${Math.max(1, Math.round((pilot.health / GameTuning.raptorHealth) * 100))}%`;
     } else if (!wasPiloting && !pending && !blocked()) {
       const craft = nearestFree();
@@ -412,7 +415,7 @@ export function createFlight(deps) {
     for (const craft of crafts) {
       // Solo play: a destroyed craft comes back on its pad by itself.
       if (craft.down && !online() && (craft.downFor -= delta) <= 0) {
-        Object.assign(craft, { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, health: GameTuning.raptorHealth });
+        Object.assign(craft, { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, health: GameTuning.raptorHealth, thumper: true });
         setDown(craft, false);
       }
       if (craft === pilot || craft.down) continue;
@@ -445,6 +448,7 @@ export function createFlight(deps) {
 
     if (prompt) promptEl.textContent = prompt;
     promptEl.classList.toggle("show", Boolean(prompt));
+    promptEl.classList.toggle("flying", Boolean(pilot));
   }
 
   // The server's list of craft: where each one is and who is aboard.
@@ -455,7 +459,9 @@ export function createFlight(deps) {
       const craft = crafts.find((c) => c.id === data?.id);
       if (!craft || !Number.isFinite(data.x) || !Number.isFinite(data.z)) continue;
       const occupant = typeof data.occupant === "string" ? data.occupant : null;
+      if (craft === pilot && data.health < craft.health) onDamaged?.();
       if (Number.isFinite(data.health)) craft.health = data.health;
+      craft.thumper = data.thumper !== false;
       if (data.down && !craft.down) {
         const ours = craft === pilot;
         if (ours) leaveSeat();
@@ -640,6 +646,7 @@ export function createFlight(deps) {
     hitTest,
     nearestHull,
     strike,
+    say,
     // The worm took the pilot: the craft goes down its throat with them.
     swallowed() {
       const craft = pilot;

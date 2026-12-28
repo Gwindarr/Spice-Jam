@@ -4,7 +4,7 @@ import { raycastWorldCollision } from "./collision.js";
 import { CONFIG, randomRange } from "./config.js";
 import { tryLasgunAttack } from "./lasgun.js";
 import {
-  camera, climbing, controls, flight, knifeHitFX, player, scene, sfx, shieldedDummies, thumper,
+  camera, climbing, controls, flight, knifeHitFX, player, raptorWeapons, scene, sfx, shieldedDummies, thumper,
 } from "./main.js";
 import { getAllTrainingDummies, tryMaulaAttack } from "./maula.js";
 import { sendMoveUpdate } from "./multiplayer.js";
@@ -113,7 +113,8 @@ export function equipWeapon(weapon) {
 
 export function tryPrimaryAttack() {
   if (climbing.state.mode === "hands" || climbing.state.mode === "mantle") return false; // both hands are on the rock
-  if (flight.piloting || glider.active) return false; // both hands are on the controls
+  if (flight.piloting) return raptorWeapons.pull();
+  if (glider.active) return false; // both hands are on the controls
   if (state.holstered) { state.holstered = false; return false; } // the first click draws
   if (state.equippedWeapon === "lasgun") {
     return tryLasgunAttack();

@@ -51,7 +51,7 @@ function shield(player, wantOn, now = Date.now()) {
 
 // Lower bound on worm noise/sign from what the server observes itself (mirrors the client's
 // updateNoiseSystem with the quietest assumptions), so reporting zero doesn't hide a player.
-function noiseFloor(player, dt) {
+function noiseFloor(player, dt, now = Date.now()) {
   const sand = player.surfaceType === 'sand';
   const speed = Math.hypot(player.vx || 0, player.vz || 0);
   const running = speed > Tuning.playerSpeed * 1.08;
@@ -61,6 +61,7 @@ function noiseFloor(player, dt) {
     + (player.harvest ? Tuning.spiceHarvestNoiseBonus : 0)
     + (player.lifting ? 0.7 : 0)
     + (player.flying ? 0.5 : 0) // beating wings carry through the sand
+    + (now - (player.gunsAt || 0) < 700 ? Tuning.raptorGunOwnNoise : 0)
     + (player.shieldActive ? (sand ? Tuning.shieldNoiseBonusSand : Tuning.shieldNoiseBonusRock) : 0)) * 0.9;
   const exposure = Math.min(1, Math.max(0, (noise - Tuning.noiseSignThreshold) / (1 - Tuning.noiseSignThreshold)));
   const damp = (from, to, rate) => from + (to - from) * (1 - Math.exp(-rate * dt));

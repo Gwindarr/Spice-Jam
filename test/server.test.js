@@ -7,6 +7,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const { io } = require('socket.io-client');
 const World = require('../world');
+const Tuning = require('../tuning');
 const terrain = World.createTerrain(0xabcdef);
 const delay = ms => new Promise(r => setTimeout(r, ms));
 const event = (s, name) => new Promise((resolve, reject) => {
@@ -373,4 +374,58 @@ test('a new race round takes pilots out of their craft and returns every craft t
   // Back on foot: flying height is refused again.
   const corrected=event(a.s,'positionCorrection');
   a.s.emit('move',{x:spawn.x,z:spawn.z,y:ground(spawn.x,spawn.z)+260,rotY:0,equipped:'knife',vehicleMode:'jet'});await corrected;
+});
+
+test('a pilot shoots someone on foot through the server, shields stop the darts, and a dropped thumper works where it lands', {timeout:40000}, async t=>{
+  const f=await fixture(t);const a=await f.connect(),b=await f.connect(),c=await f.connect();
+  const mate=[b,c].find(p=>p.w.team===a.w.team);assert.ok(mate,'three players: two share a team');
+  const pad=World.RAPTOR_PADS.find(p=>p.id===a.w.team);
+  const y=(x,z)=>World.groundHeight(terrain,x,z);
+  let pos={x:a.w.spawn.x,z:a.w.spawn.z};
+  const go=async(x,z,{up=0,step=3,rotY=0,...extra}={})=>{
+    for(;;){const d=Math.hypot(x-pos.x,z-pos.z),s=Math.min(d,step);
+      if(d>0.01)pos={x:pos.x+(x-pos.x)/d*s,z:pos.z+(z-pos.z)/d*s};
+      a.s.emit('move',{x:pos.x,z:pos.z,y:y(pos.x,pos.z)+up,rotY,equipped:'knife',...extra});await delay(140);if(d<=step)break;}
+  };
+  await go(pad.x+3,pad.z);
+  const boarded=event(a.s,'raptorBoarded');a.s.emit('boardRaptor',{id:pad.id});await boarded;
+  // The other player stands where they appeared until their spawn protection is over.
+  const foot={x:mate.w.spawn.x,z:mate.w.spawn.z};foot.y=y(foot.x,foot.z);
+  const stand=shieldActive=>mate.s.emit('move',{...foot,rotY:0,equipped:'knife',shieldActive});
+  stand(false);
+  for(let up=20;up<=60;up+=20)await go(pad.x+3,pad.z,{up,vehicleMode:'hover'});
+  await delay(1200);
+  const face=Math.atan2(foot.x-pos.x,foot.z-pos.z);
+  await go(pos.x,pos.z,{up:60,rotY:face,vehicleMode:'hover'});
+  const muzzle={x:pos.x+Math.sin(face)*Tuning.raptorGunForward,y:y(pos.x,pos.z)+60+Tuning.raptorGunHeight,z:pos.z+Math.cos(face)*Tuning.raptorGunForward};
+  const d={x:foot.x-muzzle.x,y:foot.y+2.6-muzzle.y,z:foot.z-muzzle.z},l=Math.hypot(d.x,d.y,d.z);
+  assert.ok(l<Tuning.raptorGunRange,`in range (${l.toFixed(0)})`);
+  const direction={x:d.x/l,y:d.y/l,z:d.z/l};
+  const fire=async shot=>{a.s.emit('raptorFire',{shot,direction});await delay(l/Tuning.raptorGunSpeed*1000+60);a.s.emit('raptorHit',{shot,targetId:mate.s.id});};
+  let health=100;mate.s.on('playerDamaged',e=>{if(e.id===mate.s.id)health=e.health;});
+  a.s.emit('raptorHit',{shot:1,targetId:mate.s.id});await delay(150);assert.equal(health,100,'a hit without a dart does nothing');
+  const seen=event(mate.s,'raptorFired');await fire(1);
+  assert.equal((await seen).id,a.s.id);await delay(150);
+  assert.equal(health,100-Tuning.raptorGunFootDamage);
+  stand(true);await delay(150);
+  const blocked=event(a.s,'shieldBlocked');await fire(2);await blocked;
+  assert.equal(health,100-Tuning.raptorGunFootDamage,'the shield holds');
+
+  // Out over the sand, and drop.
+  const onRock=(x,z)=>World.isBedrock(terrain,x,z)||terrain.rockPatches.some(p=>Math.hypot(x-p.x,z-p.z)<=p.radius+30);
+  let out=null;
+  for(let r=60;r<900&&!out;r+=20)for(let k=0;k<16&&!out;k++){const x=pad.x+Math.cos(k*Math.PI/8)*r,z=pad.z+Math.sin(k*Math.PI/8)*r;if(!onRock(x,z))out={x,z};}
+  for(let up=80;up<=110;up+=15)await go(pos.x,pos.z,{up,vehicleMode:'glide'});
+  await go(out.x,out.z,{up:110,step:12,vehicleMode:'glide'});
+  const dropped=event(mate.s,'raptorThumperDropped'),landed=event(mate.s,'raptorThumperLanded');
+  const lured=new Promise(r=>mate.s.on('playerMoved',p=>{if(p.id===a.s.id&&p.thumper)r(p.thumper);}));
+  a.s.emit('raptorThumper',{x:out.x,z:out.z});
+  const fall=await dropped;assert.ok(fall.seconds>1);
+  const refused=event(a.s,'raptorThumperRefused');a.s.emit('raptorThumper',{x:out.x,z:out.z});assert.equal((await refused).reason,'empty');
+  const at=await landed;assert.equal(at.broken,false);
+  await go(pos.x,pos.z,{up:110,vehicleMode:'glide'}); // the page has not yet reported it as its own
+  const thumper=await lured;assert.deepEqual([thumper.x,thumper.z],[at.x,at.z]);
+  const worm=new Promise(r=>mate.s.on('wormSync',w=>{if(w.targetHotspot&&Math.hypot(w.targetHotspot.x-at.x,w.targetHotspot.z-at.z)<5)r(w);}));
+  const pulse=setInterval(()=>{a.s.emit('move',{x:pos.x,z:pos.z,y:y(pos.x,pos.z)+110,rotY:0,equipped:'knife',vehicleMode:'glide',thumperActive:true});a.s.emit('noiseHotspot',{kind:'thumper',x:at.x,z:at.z,strength:1});},500);
+  await worm;clearInterval(pulse);
 });

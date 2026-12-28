@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const World = require('../world');
+const Tuning = require('../tuning');
 const Rules = require('../game-rules');
 const terrain = World.createTerrain(0xabcdef);
 const BASE = World.CONFIG.playerStart, EDGE = World.CONFIG.worldSize / 2 - 70;
@@ -347,3 +348,124 @@ test('worm: a runner is usually lunged at, and a lunge aims ahead of them', () =
   assert.deepEqual(World.wormLeadPoint({ x: 10, z: 0 }, { x: 20, z: 0 }, 1, 45), { x: 30, z: 0 });
   assert.deepEqual(World.wormLeadPoint({ x: 10, z: 0 }, { x: 0, z: -100 }, 1, 45), { x: 10, z: -45 }, 'lead is capped');
 });
+
+test('raptor guns: only from the air, near the nose, at their rate, until they jam', () => {
+  const { v, w, pilot, craft, ground } = airborne();
+  const ahead = { x: 0, y: 0, z: 1 };
+  assert.equal(w.fire({ ...pilot, id: 'nobody' }, { shot: 1, direction: ahead }, 1000), null, 'not without a craft');
+  craft.mode = 'landed';
+  assert.equal(w.fire(pilot, { shot: 1, direction: ahead }, 1000), null, 'not on the ground');
+  craft.mode = 'glide';
+  assert.equal(w.fire(pilot, { shot: 1, direction: { x: 1, y: 0, z: 0 } }, 1000), null, 'not sideways');
+  assert.equal(w.fire(pilot, { shot: 1, direction: { x: 0, y: 1, z: 0 } }, 1000), null, 'not straight up');
+  assert.equal(w.fire(pilot, { shot: 1, direction: { x: 0, y: 0, z: 3 } }, 1000), null, 'direction must be a unit vector');
+  assert.equal(w.fire(pilot, { shot: 'a', direction: ahead }, 1000), null);
+
+  // Asked for far too often, the guns still keep their rate and then overheat.
+  let fired = 0, now = 10000;
+  for (; now < 11000; now += 10) if (w.fire(pilot, { shot: now, direction: ahead }, now)) fired += 1;
+  assert.ok(fired >= Tuning.raptorGunRate && fired <= Tuning.raptorGunRate + 5, `${fired} darts in a second`);
+  for (; now < 15000 && !craft.jammed; now += 10) w.fire(pilot, { shot: now, direction: ahead }, now);
+  assert.ok(craft.jammed && now < 14500, 'held down, they jam');
+  assert.equal(w.fire(pilot, { shot: 1, direction: ahead }, now + 500), null, 'and stay jammed while hot');
+  assert.ok(w.fire(pilot, { shot: 2, direction: ahead }, now + 4000), 'until they cool');
+  assert.ok(Rules.noiseFloor({ ...pilot, surfaceType: 'sand' }, 0.05, now + 4100).noise > Rules.noiseFloor({ ...pilot, surfaceType: 'sand' }, 0.05, now + 9000).noise, 'firing is loud');
+  assert.ok(v && ground !== undefined);
+});
+
+test('raptor guns: a hit must match a dart that was fired, and counts once', () => {
+  const { v, w, pilot, craft, ground } = airborne();
+  const down = Math.atan2(craft.y + Tuning.raptorGunHeight - (ground + 2.6), 150 - Tuning.raptorGunForward);
+  const direction = { x: 0, y: -Math.sin(down), z: Math.cos(down) };
+  const walker = { ...player('t', craft.x, craft.z + 150), y: ground };
+  walker.y = World.groundHeight(terrain, walker.x, walker.z);
+  const aim = at => { const y = walker.y + 2.6 - (craft.y + Tuning.raptorGunHeight), z = 150 - Tuning.raptorGunForward, l = Math.hypot(y, z); return w.fire(pilot, { shot: at, direction: { x: 0, y: y / l, z: z / l } }, at); };
+  assert.ok(direction && aim(1000));
+  assert.equal(w.hitPlayer(pilot, walker, 999, 1700), 0, 'no such dart');
+  assert.equal(w.hitPlayer(pilot, walker, 1000, 1050), 0, 'it cannot have arrived yet');
+  assert.equal(w.hitPlayer(pilot, { ...walker, x: walker.x + 20 }, 1000, 1700), 0, 'it went wide');
+  assert.equal(w.hitPlayer(pilot, { ...walker, vehicle: 'raptor' }, 1000, 1700), 0, 'a pilot is behind their hull');
+  assert.equal(w.hitPlayer(pilot, walker, 1000, 1700), Tuning.raptorGunFootDamage);
+  assert.equal(w.hitPlayer(pilot, walker, 1000, 1700), 0, 'one hit per dart');
+  assert.ok(aim(5000));
+  assert.equal(w.hitPlayer(pilot, walker, 5000, 9000), 0, 'too late');
+
+  const other = v.crafts.find(c => c !== craft);
+  Object.assign(other, { x: craft.x, y: craft.y, z: craft.z + 200, yaw: 1, mode: 'glide' });
+  assert.ok(w.fire(pilot, { shot: 7, direction: { x: 0, y: 0, z: 1 } }, 12000));
+  assert.equal(w.hitCraft(pilot, craft, 7, 12900), 0, 'not its own hull');
+  assert.equal(w.hitCraft(pilot, other, 7, 12900), Tuning.raptorGunHullDamage);
+  const seconds = Tuning.raptorHealth / Tuning.raptorGunHullDamage / Tuning.raptorGunRate;
+  assert.ok(seconds > 1.5 && seconds < 2.6, 'about two seconds of hits down a craft');
+  assert.ok(seconds * Tuning.raptorGunRate * Tuning.raptorGunHeat < 1, 'without jamming first');
+});
+
+test('raptor guns: sustained fire into sand builds one noise the worm can follow', () => {
+  const { w, pilot, craft } = airborne();
+  const spots = [], push = (kind, x, z, baseStrength) => { const s = { kind, x, z, baseStrength }; spots.push(s); return s; };
+  const shot = { x: craft.x, y: craft.y, z: craft.z, direction: { x: 0, y: -Math.SQRT1_2, z: Math.SQRT1_2 } };
+  assert.equal(w.groundHit(shot).sand, true);
+  w.noise(pilot, shot, spots, push);
+  const first = spots[0].baseStrength;
+  for (let i = 0; i < 40; i += 1) w.noise(pilot, shot, spots, push);
+  assert.equal(spots.length, 1);
+  assert.ok(first < 0.1 && spots[0].baseStrength > 0.9, 'a dart is quiet, a long burst is not');
+  w.noise(pilot, { ...shot, direction: { x: 0, y: 0.5, z: Math.sqrt(0.75) } }, [], () => assert.fail('darts into the sky make no noise'));
+});
+
+test('raptor thumper: one per trip, dropped from the air, less exact from higher up', () => {
+  const { v, w, pilot, craft, ground } = airborne();
+  const mark = { x: craft.x + 60, z: craft.z };
+  craft.mode = 'landed';
+  assert.equal(w.drop(pilot, mark, 1000).refused, 'landed');
+  craft.mode = 'glide';
+  assert.equal(w.drop({ ...pilot, thumperUntil: 5000 }, mark, 1000).refused, 'busy');
+  const spread = height => {
+    let worst = 0;
+    for (let i = 0; i < 200; i += 1) {
+      craft.thumper = true; craft.y = ground + height;
+      const { to } = w.drop(pilot, mark, 1000);
+      worst = Math.max(worst, Math.hypot(to.x - mark.x, to.z - mark.z));
+    }
+    return worst;
+  };
+  assert.ok(spread(30) < 7 && spread(250) > 25, 'height costs accuracy');
+  assert.equal(craft.thumper, false);
+  assert.equal(w.drop(pilot, mark, 1000).refused, 'empty');
+  craft.thumper = true; craft.y = ground + 100;
+  const far = w.drop(pilot, { x: craft.x + 1500, z: craft.z }, 1000, () => 0);
+  assert.ok(far.to.x - craft.x < 350, 'it cannot be thrown across the map');
+  assert.ok(far.seconds > 1 && far.seconds < 4);
+  // Setting down on the team's pad loads another; anywhere else does not.
+  Object.assign(pilot, { y: ground });
+  v.onMove(pilot, { vehicleMode: 'landed' });
+  assert.equal(craft.thumper, false);
+  const home = World.RAPTOR_PADS.find(p => p.id === pilot.team);
+  Object.assign(pilot, { x: home.x, z: home.z, y: World.groundHeight(terrain, home.x, home.z) });
+  v.onMove(pilot, { vehicleMode: 'landed' });
+  assert.equal(craft.thumper, true);
+  const patch = terrain.rockPatches[5];
+  Object.assign(pilot, { x: patch.x, z: patch.z, y: World.groundHeight(terrain, patch.x, patch.z) + 40 });
+  v.onMove(pilot, { vehicleMode: 'glide' });
+  assert.equal(w.drop(pilot, { x: patch.x, z: patch.z }, 1000, () => 0).broken, true, 'rock breaks it');
+});
+
+// A pilot gliding 100 units over open sand, facing +Z.
+function airborne() {
+  const { createVehicles } = require('../vehicles');
+  const { createRaptorWeapons } = require('../raptor-weapons');
+  const v = createVehicles({ terrain, broadcast() {}, later() {} });
+  const surfaceAt = (x, z) => (World.isBedrock(terrain, x, z) || terrain.rockPatches.some(p => Math.hypot(x - p.x, z - p.z) <= p.radius) ? 'rock' : 'sand');
+  const w = createRaptorWeapons({ terrain, vehicles: v, surfaceAt });
+  const pad = World.RAPTOR_PADS[0];
+  const pilot = { ...player('p', pad.x + 3, pad.z), team: pad.id, thumperUntil: 0 };
+  assert.equal(v.board(pilot, pad.id), null);
+  let open = null;
+  for (let x = -1500; x < 1500 && !open; x += 40) {
+    if (terrain.rockPatches.every(r => Math.hypot(x - r.x, 300 - r.z) > r.radius + 260)) open = { x, z: 300 };
+  }
+  const ground = World.groundHeight(terrain, open.x, open.z);
+  Object.assign(pilot, { ...open, y: ground + 100, rotY: 0 });
+  v.onMove(pilot, { vehicleMode: 'glide' });
+  return { v, w, pilot, craft: v.craftOf(pilot), ground };
+}

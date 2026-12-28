@@ -1,7 +1,7 @@
 // Thumpers: planting, pulsing and pick-up.
 import * as THREE from "three";
 import { CONFIG, randomRange } from "./config.js";
-import { camera, controls, player, rng, scene, sfx, thumper } from "./main.js";
+import { camera, controls, flight, player, raptorWeapons, rng, scene, sfx, thumper } from "./main.js";
 import { emitNoiseImpulse } from "./noise.js";
 import { glider, mp, state } from "./state.js";
 import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "./terrain.js";
@@ -21,6 +21,7 @@ export function getThumperHotspot() {
     position: thumper.group.position.clone(),
     signLevel: strength,
     strength,
+    dropped: thumper.dropped,
     source: "thumper",
   };
 }
@@ -91,7 +92,18 @@ function findThumperPlacement(out = tempThumperPlacement) {
   return null;
 }
 
+// Stands the thumper up at a point on the sand and starts it.
+export function plantThumper(position, { dropped = false } = {}) {
+  thumper.group.position.copy(position);
+  thumper.group.rotation.y = randomRange(0, Math.PI * 2, rng);
+  thumper.timer = CONFIG.thumperDuration;
+  thumper.dropped = dropped;
+  setThumperActive(true);
+  triggerThumperPulse();
+}
+
 export function tryDeployThumper() {
+  if (flight.piloting) return raptorWeapons.dropThumper(); // from the air it is dropped
   if (glider.active || state.paused || !controls.isLocked || state.wormPhase !== "idle") return false;
 
   const placement = findThumperPlacement();
@@ -104,11 +116,7 @@ export function tryDeployThumper() {
     return false;
   }
 
-  thumper.group.position.copy(placement);
-  thumper.group.rotation.y = randomRange(0, Math.PI * 2, rng);
-  thumper.timer = CONFIG.thumperDuration;
-  setThumperActive(true);
-  triggerThumperPulse();
+  plantThumper(placement);
   emitNoiseImpulse(0.06);
   return true;
 }

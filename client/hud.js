@@ -1,7 +1,7 @@
 // On-screen meters, prompts and death feedback.
 import * as THREE from "three";
 import { CONFIG, IS_MOBILE } from "./config.js";
-import { camera, climbing, homeDepot, player, spiceObjective, thumper, updateRaceHud } from "./main.js";
+import { camera, climbing, flight, homeDepot, player, raptorWeapons, spiceObjective, thumper, updateRaceHud } from "./main.js";
 import { canGlide } from "./glider.js";
 import { getClimbStyle } from "./movement.js";
 import { getSynchronizedWorldTimeSeconds } from "./multiplayer.js";
@@ -81,6 +81,8 @@ export function refreshHud() {
     : "Plume —";
   if (glider.active) {
     ui.hudWeapon.textContent = Math.round(glider.speed) + " m/s";
+  } else if (flight.piloting) {
+    ui.hudWeapon.textContent = flight.pilot.thumper ? "Guns + Thumper" : "Guns";
   } else if (state.equippedWeapon === "maula") {
     const maulaTotal = state.maulaReserveAmmo + (state.maulaLoaded ? 1 : 0);
     if (state.maulaReloadTimer > 0) {
@@ -126,6 +128,13 @@ export function refreshHud() {
     ui.hudContextValue.textContent = Math.round(glider.height) + "m";
     ui.hudContextFill.style.width = Math.min(100, glider.height / 2) + "%";
     ui.hudContextFill.style.backgroundColor = glider.height < 15 ? "#ffc777" : "#9edde2";
+  } else if (flight.piloting) {
+    const { heat, jammed } = raptorWeapons.status;
+    ui.hudContextMeter.style.display = "";
+    ui.hudContextLabel.textContent = jammed ? "Hot" : "Gun";
+    ui.hudContextValue.textContent = `${Math.round(heat * 100)}%`;
+    ui.hudContextFill.style.width = `${(heat * 100).toFixed(1)}%`;
+    ui.hudContextFill.style.backgroundColor = jammed ? "#e0483c" : `hsl(${Math.round(45 - (heat * 30))}, 85%, 52%)`;
   } else if (state.harvestNode) {
     ui.hudContextMeter.style.display = "";
     ui.hudContextLabel.textContent = "Spc";

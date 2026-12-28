@@ -5,7 +5,7 @@ import { CONFIG, DEFAULT_OVERLAY_COPY, IS_MOBILE } from "./config.js";
 import { foldGlider, jumpFromWorm, openGlider } from "./glider.js";
 import { equipWeapon, tryPrimaryAttack } from "./knife.js";
 import {
-  CAMERA_BASE_FOV, camera, controls, blowingSand, dustFX, mobileInput, player, portalSystem, postFX, renderer, sfx,
+  CAMERA_BASE_FOV, camera, controls, blowingSand, dustFX, flight, mobileInput, player, portalSystem, postFX, raptorWeapons, renderer, sfx,
   spiceObjective,
 } from "./main.js";
 import { resetHoltzmanFuse, toggleShieldVisual } from "./shield.js";
@@ -112,6 +112,7 @@ export function updateGlideInput(dt, belt) {
 }
 
 function endPrimaryAttack() {
+  raptorWeapons.release();
   state.lasgunFiring = false;
   sfx.lasgunHum.stop();
   resetHoltzmanFuse();
@@ -133,6 +134,7 @@ export async function initMobileControlScheme() {
   const { initMobileControls } = await import("./mobile-controls.js");
   initMobileControls({
     controls,
+    isPiloting: () => flight.piloting,
     onMove: setMobileMoveInput,
     onLookDelta: applyMobileLookDelta,
     onJump: queueJump,

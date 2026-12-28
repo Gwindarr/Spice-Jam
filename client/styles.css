@@ -598,6 +598,30 @@ body.spice-mobile-landing .panel .cta {
   height: 14px;
 }
 
+/* Where the Raptor Scout's guns point; the arc fills as they heat up */
+#raptorSight {
+  position: fixed;
+  z-index: 9;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  border-radius: 50%;
+  pointer-events: none;
+  display: none;
+  --heat: 0deg;
+  background: conic-gradient(from 180deg, #ffb347 var(--heat), rgba(255, 236, 200, 0.4) 0);
+  -webkit-mask: radial-gradient(closest-side, transparent 86%, #000 88%);
+  mask: radial-gradient(closest-side, transparent 86%, #000 88%);
+}
+
+#raptorSight.show {
+  display: block;
+}
+
+#raptorSight.jammed {
+  background: #ff4b3a;
+}
+
 /* Hit marker — bracket-corners that pulse red around the crosshair on confirmed hit */
 #hitMarker {
   position: fixed;

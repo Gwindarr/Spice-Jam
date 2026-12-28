@@ -223,7 +223,7 @@ export function updateCameraRig(delta) {
   const crouchAmount = player.userData.crouchAmount;
   // Pull back and up while riding so the whole worm is in view.
   wormRide.cam = THREE.MathUtils.damp(wormRide.cam, wormRide.active ? 1 : 0, 2.5, delta);
-  const cameraHeight = THREE.MathUtils.lerp(CONFIG.cameraHeight, CONFIG.crouchCameraHeight, crouchAmount) + (wormRide.cam * 18) + (flight.cam * 9);
+  const cameraHeight = THREE.MathUtils.lerp(CONFIG.cameraHeight, CONFIG.crouchCameraHeight, crouchAmount) + (wormRide.cam * 18) + (flight.cam * 4);
   const cameraDistance = THREE.MathUtils.lerp(CONFIG.cameraDistance, CONFIG.crouchCameraDistance, crouchAmount) + (wormRide.cam * 60) + (flight.cam * 30);
   // Orbit around the body when looking up or down. Vertical smoothing
   // affects the far end only, never the origin of the visibility check.
@@ -231,7 +231,7 @@ export function updateCameraRig(delta) {
   cameraLookY = THREE.MathUtils.damp(cameraLookY ?? feetY, feetY, 16, delta);
   cameraLookY = THREE.MathUtils.clamp(cameraLookY, feetY - 0.5, feetY + 0.5);
   tempCameraLook.copy(player.position);
-  const pivotHeight = 2.9 * player.scale.y + wormRide.cam * 18 + flight.cam * 9;
+  const pivotHeight = 2.9 * player.scale.y + wormRide.cam * 18 + flight.cam * 4;
   tempCameraLook.y += THREE.MathUtils.lerp(pivotHeight, 6.5, glideBlend);
   const rise = cameraHeight - pivotHeight;
   const neutral = Math.atan2(rise, cameraDistance);
@@ -239,8 +239,11 @@ export function updateCameraRig(delta) {
   // the tip passes underneath it instead of forcing a sudden zoom.
   const footOrbit = THREE.MathUtils.lerp(THREE.MathUtils.clamp(
     Math.max(neutral, -camera.rotation.x) - Math.max(0, camera.rotation.x), -1.1, 1.45
-  ), neutral, Math.max(wormRide.cam, flight.cam));
-  const orbit = THREE.MathUtils.lerp(footOrbit, 0.11 - glidePitch, glideBlend);
+  ), neutral, wormRide.cam);
+  // In a craft the camera swings with the view, so the craft always sits below the crosshair
+  // and never hides what its guns are pointing at.
+  const flightOrbit = THREE.MathUtils.clamp(0.24 - camera.rotation.x, -0.3, 1.35);
+  const orbit = THREE.MathUtils.lerp(THREE.MathUtils.lerp(footOrbit, flightOrbit, flight.cam), 0.11 - glidePitch, glideBlend);
   const distance = THREE.MathUtils.lerp(Math.hypot(cameraDistance, rise), radius, glideBlend);
   tempCameraBoom.copy(tempForward).multiplyScalar(-distance * Math.cos(orbit) * (1 - cameraFall));
   tempCameraBoom.y = distance * Math.sin(orbit) + (cameraLookY - feetY);

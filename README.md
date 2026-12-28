@@ -39,7 +39,7 @@ live in `client/race-hud.js`.
 
 ## Code layout
 
-- `server.js` runs the multiplayer game. `game-rules.js`, `race.js` and `vehicles.js` hold its rules.
+- `server.js` runs the multiplayer game. `game-rules.js`, `race.js`, `vehicles.js` and `raptor-weapons.js` hold its rules.
 - The page and server share the geography in `world.js` and `client/atlas.js` and the gameplay values in `tuning.js`.
 - `client/` is everything the browser runs. `main.js` builds the world in order and runs the
   frame loop; each other file is one subject (`worm.js`, `lasgun.js`, `spice.js`, `hud.js`, ...).
@@ -195,5 +195,13 @@ Flying into rock damages it by closing speed, and two craft that touch while eit
 flying destroy each other. The worm swallows a craft, and its pilot, that is on sand or
 less than 90 units above it; a craft on its pad is left alone. A destroyed craft takes
 its pilot with it and is back on its pad 30 seconds later. The numbers are in `tuning.js`.
+
+Its pilot has two weapons, checked by `raptor-weapons.js` and drawn by
+`client/raptor-weapons.js`. **Click** fires the nose guns: darts that take time to arrive,
+turn only a little from the nose and jam if fired for too long. They do less to people on
+foot, and shields stop them. **Q** drops a thumper; the ring on the sand shows where it may
+land, wider the higher the craft is. It breaks on rock. Landing on the team's own pad loads
+another. Darts that hit sand make a noise there that grows with sustained fire, so strafing
+draws the worm to the target, and firing makes a low craft louder.
 
 See [Vultr deployment](deploy/README.md) for the service layout and rollback procedure.

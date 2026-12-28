@@ -526,5 +526,5 @@ export function createRaptorScout(THREE, options = {}) {
   }
 
   update(0, { mode: options.mode || "glide" });
-  return { group, update, getStats, dispose };
+  return { group, body, update, getStats, dispose };
 }
