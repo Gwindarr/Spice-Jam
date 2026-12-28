@@ -5,7 +5,48 @@ const { spawn } = require('node:child_process');
 const { chromium } = require('playwright');
 
 const ROOT = path.join(__dirname, '..');
-const HOOK = '\nwindow.__t={THREE,state,player,camera,controls,flight,spaceSystem,scene,samplePlayerGroundHeight};\nanimate();\n';
+const HOOK = '\nwindow.__t={THREE,state,player,camera,controls,flight,spaceSystem,scene,renderer,updateDayNight,samplePlayerGroundHeight};\nanimate();\n';
+
+// Same broadside view as the reported gold rectangle. Compare against the
+// actual sky at each altitude, so lighting changes don't break the check.
+async function checkHeighliner(page) {
+  const contrast = await page.evaluate(() => {
+    const { camera, renderer, scene, state, spaceSystem, updateDayNight } = __t;
+    const ship = spaceSystem.heighliner.group;
+    const position = camera.position.clone(), rotation = camera.quaternion.clone();
+    const time = state.adminDayTime;
+    state.adminDayTime = 0.14;
+    const gl = renderer.getContext();
+    function sample() {
+      renderer.render(scene, camera);
+      const pixels = new Uint8Array(16 * 8 * 4);
+      gl.readPixels(gl.drawingBufferWidth / 2 - 8, gl.drawingBufferHeight / 2 - 4, 16, 8, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      return pixels;
+    }
+    function check(y, x = -1440) {
+      camera.position.set(x, y, -270);
+      camera.lookAt(ship.position);
+      updateDayNight(0);
+      spaceSystem.update(0);
+      const visible = ship.visible;
+      const actual = sample();
+      ship.visible = false;
+      const sky = sample();
+      ship.visible = visible;
+      return actual.reduce((sum, channel, i) => sum + Math.abs(channel - sky[i]), 0) / actual.length;
+    }
+    const results = [check(540), check(655), check(710), check(850), check(710, -4800), check(540)];
+    state.adminDayTime = time;
+    camera.position.copy(position);
+    camera.quaternion.copy(rotation);
+    updateDayNight(0);
+    spaceSystem.update(0);
+    return results;
+  });
+  const [low, faint, mid, clear, distant, descent] = contrast;
+  assert.deepEqual([low, distant, descent], [0, 0, 0], 'no hull painted in distant desert haze');
+  assert.ok(faint > 0 && faint < mid && mid < clear, 'hull fades into view on ascent: ' + contrast);
+}
 
 async function fly(browser, base, query, online) {
   const errors = [];
@@ -17,6 +58,7 @@ async function fly(browser, base, query, online) {
   });
   await page.goto(base + query);
   await page.waitForFunction(() => window.__t, null, { timeout: 30000 });
+  if (!online) await checkHeighliner(page);
   await page.locator('#overlayCta').click();
   await page.waitForFunction(() => __t.controls.isLocked);
   const id = await page.evaluate(() => {

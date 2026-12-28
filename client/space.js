@@ -336,6 +336,29 @@ export function createSpaceSystem(deps) {
   const heighliner = createHeighliner(THREE, heighlinerConfig);
   heighliner.group.visible = false;
   spaceGroup.add(heighliner.group);
+  // The far end of desert fog is solid horizon colour, even when looking up.
+  // Fade only where the entire ship fits inside the clear part of the view.
+  const shipRadius = new THREE.Box3().setFromObject(heighliner.group).getBoundingSphere(new THREE.Sphere()).radius;
+  const shipVisibility = new THREE.Uniform(0);
+  const materials = new Set();
+  heighliner.group.traverse(({ material }) => {
+    if (material) materials.add(material);
+  });
+  const translucent = new Map();
+  for (const material of materials) {
+    if (material.transparent) translucent.set(material, material.opacity);
+    else skyDome.fadeToSky(material, shipVisibility);
+  }
+
+  function updateShipVisibility(distance) {
+    const clearRange = Math.min(camera.far, scene.fog.far * 0.7);
+    const clearance = clearRange - distance - shipRadius;
+    const visibility = smoothstep(0.1, 0.46, spaceFactor) * smoothstep(0, clearRange * 0.2, clearance);
+    if (visibility === shipVisibility.value) return;
+    shipVisibility.value = visibility;
+    heighliner.group.visible = visibility > 0;
+    for (const [material, opacity] of translucent) material.opacity = opacity * visibility;
+  }
 
   // ── 4. ORBITAL HUD, WAYPOINT BEACON, NAVIGATOR PROMPT & FOLDSPACE FX ─
   const style = document.createElement("style");
@@ -568,8 +591,8 @@ export function createSpaceSystem(deps) {
     }
 
     // 4. Heighliner visibility & interior animation
-    heighliner.group.visible = spaceFactor > 0.01;
     const distToHeighliner = camera.position.distanceTo(heighliner.group.position);
+    updateShipVisibility(distToHeighliner);
     const nearFactor = 1.0 - smoothstep(320, 900, distToHeighliner);
     if (heighliner.group.visible) {
       heighliner.update(delta, { cameraPos: camera.position, warpFactor, nearFactor });
