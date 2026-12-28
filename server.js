@@ -579,13 +579,13 @@ function steerWormTowards(target, speed, steering, dt) {
   return distance;
 }
 
-// Where the body lies behind the head: a point every 8 units, about 150 units back.
+// Where the body lies behind the head: a point every body segment, the worm's length back.
 const wormTrail = [];
 function recordWormTrail() {
   const lead = wormTrail[0];
   const gap = lead ? Math.hypot(worm.position.x - lead.x, worm.position.z - lead.z) : Infinity;
-  if (gap > 60) wormTrail.length = 0; // the worm went under and came up elsewhere
-  if (gap < 8) return;
+  if (gap > 180) wormTrail.length = 0; // the worm went under and came up elsewhere
+  if (gap < Tuning.wormBodySpacing) return;
   wormTrail.unshift({ x: worm.position.x, z: worm.position.z });
   if (wormTrail.length > 19) wormTrail.pop();
 }
@@ -594,6 +594,33 @@ function recordWormTrail() {
 function isPlayerInMountReach(player) {
   if (Rules.distance(player, worm.position) <= WORM_CFG.mountRange) return true;
   return wormTrail.some(point => Rules.distance(player, point) <= WORM_CFG.mountBodyRange);
+}
+
+// How far behind the head the body passes closest to the player: the seat they take.
+function wormSeatFor(player) {
+  let best = Infinity, seat = 0, arc = 0, prev = worm.position;
+  for (const point of wormTrail) {
+    arc += Rules.distance(prev, point);
+    prev = point;
+    const d = Rules.distance(player, point);
+    if (d < best) { best = d; seat = arc; }
+  }
+  return clamp(seat, Tuning.wormBodySpacing, Tuning.wormSeatMax);
+}
+
+// The point on the body `seat` units behind the head.
+function wormSeatPoint(seat) {
+  let prev = worm.position, left = seat;
+  for (const point of wormTrail) {
+    const step = Rules.distance(prev, point);
+    if (step >= left && step > 0) {
+      const t = left / step;
+      return { x: prev.x + ((point.x - prev.x) * t), z: prev.z + ((point.z - prev.z) * t) };
+    }
+    left -= step;
+    prev = point;
+  }
+  return { x: prev.x, z: prev.z };
 }
 
 function isWormMountable() {
@@ -605,11 +632,12 @@ function beginWormRide(player) {
   worm.state = "ridden";
   worm.riderId = player.id;
   worm.rideTime = 0;
+  worm.rideSeat = wormSeatFor(player);
   const speed = Math.hypot(worm.velocity.x, worm.velocity.z);
   // Yaw uses the camera convention: forward is (-sin, -cos).
   worm.rideYaw = speed > 0.5 ? Math.atan2(-worm.velocity.x, -worm.velocity.z) : (player.rotY || 0);
   player.harvest = null;
-  io.emit("wormRide", { riderId: player.id, maxSeconds: WORM_CFG.rideMaxSeconds });
+  io.emit("wormRide", { riderId: player.id, maxSeconds: WORM_CFG.rideMaxSeconds, seat: worm.rideSeat });
 }
 
 // Ends a ride: the rider is set down beside the worm, which then dives away.
@@ -620,8 +648,9 @@ function endWormRide(reason) {
     const speed = Math.hypot(worm.velocity.x, worm.velocity.z) || 1;
     const sideX = -worm.velocity.z / speed;
     const sideZ = worm.velocity.x / speed;
-    rider.x = clampToPlayableBounds(worm.position.x + (sideX * 14));
-    rider.z = clampToPlayableBounds(worm.position.z + (sideZ * 14));
+    const seat = wormSeatPoint(worm.rideSeat || 0);
+    rider.x = clampToPlayableBounds(seat.x + (sideX * Tuning.wormDismountSide));
+    rider.z = clampToPlayableBounds(seat.z + (sideZ * Tuning.wormDismountSide));
     rider.y = World.groundHeight(terrain, rider.x, rider.z);
     rider.vx = 0;
     rider.vz = 0;
@@ -660,9 +689,10 @@ function tickRiddenWorm(dt) {
     endWormRide("rock");
     return;
   }
-  rider.x = worm.position.x;
-  rider.z = worm.position.z;
-  rider.y = World.groundHeight(terrain, rider.x, rider.z) + 8.5;
+  const seat = wormSeatPoint(worm.rideSeat);
+  rider.x = seat.x;
+  rider.z = seat.z;
+  rider.y = World.groundHeight(terrain, rider.x, rider.z) + Tuning.wormRiderHeight;
   rider.vx = worm.velocity.x;
   rider.vz = worm.velocity.z;
   rider.rotY = worm.rideYaw + Math.PI;
@@ -1254,6 +1284,7 @@ setInterval(() => {
     targetHotspot: worm.targetHotspot ? { ...worm.targetHotspot } : null,
     breach: worm.breach || null,
     riderId: worm.riderId || null,
+    rideSeat: worm.riderId ? worm.rideSeat : 0,
     rideLeft: worm.riderId ? Math.max(0, WORM_CFG.rideMaxSeconds - worm.rideTime) : 0,
     worldTime: getWorldTimeSeconds(),
   });

@@ -308,7 +308,7 @@ test('a player can mount the worm as it leaves a breach, steer it, and leap off'
   assert.ok(worm.position.x-from.x>60,'worm travelled the way it was steered');
   a.s.emit('move',{x:base.x,y:0,z:base.z,rotY:0,equipped:'knife'});await delay(150);
   const observer=await f.connect();const seen=observer.w.snapshot.players.find(p=>p.id===a.w.id);
-  assert.ok(Math.hypot(seen.x-worm.position.x,seen.z-worm.position.z)<30,'rider is carried, own moves ignored');
+  assert.ok(Math.hypot(seen.x-worm.position.x,seen.z-worm.position.z)<require('../tuning').wormSeatMax+30,'rider is carried on the body, own moves ignored');
   a.s.emit('wormDismount');await delay(400);
   const end=rides.at(-1);assert.equal(end.riderId,null);assert.equal(end.lastRiderId,a.w.id);assert.equal(end.reason,'jump');
   assert.equal(worm.state,'off_map');

@@ -150,9 +150,13 @@ export function createWormHazard() {
   // because the breach animation drives its opacity and scale.
   dust.visible = false;
 
+  // The mouth model has a rim 22.6 units across its radius; size it to the body.
+  const mouthSize = new THREE.Group();
+  mouthSize.scale.setScalar(GameTuning.wormBodyRadius / 22.6);
+  group.add(mouthSize);
   const mouthRoot = new THREE.Group();
   mouthRoot.visible = false;
-  group.add(mouthRoot);
+  mouthSize.add(mouthRoot);
 
   const mouthSpin = new THREE.Group();
   mouthRoot.add(mouthSpin);

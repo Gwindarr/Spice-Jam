@@ -86,17 +86,23 @@
     wormStrikeWindow: 0.65,
     wormDevourDuration: 3.2,
     wormCooldownDuration: 14,
-    wormKillRadius: 28,
-    wormMawRadius: 15,          // the mouth itself stays deadly for the whole breach
-    wormWarningRadius: 42,
+    wormKillRadius: 36,
+    wormMawRadius: 21,          // the mouth itself stays deadly for the whole breach
+    wormWarningRadius: 54,
     wormLeadDistance: 18,
     wormTargetLockProgress: 0.45, // after this share of the warning the circle stops moving
     wormPullRadius: 18.5,
     wormPullWarningStrength: 10,
     wormPullBreachStrength: 22,
     // Worm: riding
-    wormMountRange: 34,
-    wormMountBodyRange: 32,
+    wormMountRange: 60,
+    wormMountBodyRange: 56,
+    // Worm: body (about 150 m long and 21 m across at three units to the metre)
+    wormBodyRadius: 31.5,
+    wormBodySpacing: 22.8,      // length of one body segment; 20 of them on a desktop
+    wormSeatMax: 160,           // a rider sits where they climbed on, up to this far behind the head
+    wormRiderHeight: 21,        // how far above the sand the server holds a rider
+    wormDismountSide: 40,       // a rider who gets off is set down this far to the side
     wormRideSpeed: 62,
     wormRideDuration: 50,
     // Raptor Scout
@@ -109,6 +115,6 @@
     raptorHullHalfWidth: 5.5,
     raptorHullHalfLength: 11.5,
     raptorHullHeight: 7.5,
-    raptorWormReach: 30,          // a craft lower than this over sand is within the worm's reach
+    raptorWormReach: 90,          // a craft lower than this over sand is within the worm's reach
   });
 });

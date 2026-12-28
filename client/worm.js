@@ -492,10 +492,11 @@ export function applyNetworkWormState(data) {
   state.wormNetState = data.state ?? state.wormNetState;
   // Keep the ride in step with the server even if a ride event was missed.
   wormRide.riderId = data.riderId || null;
+  if (data.rideSeat > 0) wormRide.seat = data.rideSeat;
   const selfId = mp.socket?.id;
   if (selfId && data.riderId === selfId) {
     if (wormRide.active) wormRide.left = data.rideLeft ?? wormRide.left;
-    else startLocalRide(data.rideLeft);
+    else startLocalRide(data.rideLeft, data.rideSeat);
   } else if (wormRide.active && mp.connected) {
     stopLocalRide(NaN, NaN, "lost");
   }

@@ -220,7 +220,7 @@ animate();
     await solo.waitForTimeout(500); // the player stands beside the craft they just left
     await tap(solo, 'KeyE');
     await until(solo, 'boards for the worm check', s => s.piloting);
-    await solo.evaluate(([x, z]) => { const t = window.__t; t.player.position.set(x, t.sampleGroundHeight(x, z) + 55, z); t.flight.crafts[0].mode = 'hover'; }, SAND);
+    await solo.evaluate(([x, z]) => { const t = window.__t; t.player.position.set(x, t.sampleGroundHeight(x, z) + 110, z); t.flight.crafts[0].mode = 'hover'; }, SAND);
     await callWorm(solo, ...SAND);
     await until(solo, 'the worm breaches under the craft', s => s.worm === 'breach');
     const above = await until(solo, 'the breach ends', s => s.worm !== 'breach' && s.worm !== 'warning');

@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { getWorldCollisionHitNormal, raycastWorldCollision } from "./collision.js";
 import { CONFIG } from "./config.js";
 import { updatePlayerCount } from "./hud.js";
-import { createPlayer, sandMaterial, scene, worldCollisionMesh } from "./main.js";
+import { createPlayer, sandMaterial, scene, worldCollisionMesh, wormBody } from "./main.js";
 import { createMaulaProjectileMesh, maulaTrailGeo, maulaTrailMat, triggerMaulaDustPuff } from "./maula.js";
 import { getPlayerAccentColor, sanitizePlayerName } from "./multiplayer.js";
 import { animateStride, applyClimbPose, applyHolster, setPlayerTeamColor } from "./player-model.js";
@@ -286,9 +286,10 @@ export function updateRemotePlayers(delta) {
     }
     const { x: walkedX, y: walkedY, z: walkedZ } = rp.mesh.position;
     // Smooth interpolation toward last known position
-    rp.mesh.position.lerp(
-      tempWormTarget.set(rp.data.x, rp.data.y, rp.data.z), 1 - Math.exp(-18 * delta)
-    );
+    tempWormTarget.set(rp.data.x, rp.data.y, rp.data.z);
+    // A worm rider stands on the body this page draws, at the seat the server gave them.
+    if (wormRide.riderId === rp.data.id && wormBody.group.visible) wormBody.riderPoint(tempWormTarget, wormRide.seat);
+    rp.mesh.position.lerp(tempWormTarget, 1 - Math.exp(-18 * delta));
     const targetRotY = rp.data.rotY ?? 0;
     const diff = ((targetRotY - rp.mesh.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
     rp.mesh.rotation.y += diff * (1 - Math.exp(-14 * delta));

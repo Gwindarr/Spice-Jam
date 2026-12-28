@@ -787,9 +787,9 @@ export function wormFlapAngle(openAmount) {
 // The worm travelling under the dunes: a chain of plates that follows the head's path and
 // arcs in and out of the sand. Purely a rendering of a position the game already tracks.
 export function createWormBody(scene, { materials, groundHeight, shadows = true, segments = 20 } = {}) {
-  const RADIUS = 10.5;
-  const SPACING = 7.6;
-  const TRAIL_STEP = 2;
+  const RADIUS = GameTuning.wormBodyRadius;
+  const SPACING = GameTuning.wormBodySpacing;
+  const TRAIL_STEP = 6;
   const trailCapacity = Math.ceil(((segments + 2) * SPACING) / TRAIL_STEP) + 8;
   const trail = []; // newest first: {x, z}
   const group = new THREE.Group();
@@ -871,7 +871,7 @@ export function createWormBody(scene, { materials, groundHeight, shadows = true,
     const speed = Math.hypot(velocity.x, velocity.z);
     if (speed > 0.5) heading.set(velocity.x / speed, 0, velocity.z / speed);
     const jump = Math.hypot(target.x - head.x, target.z - head.z);
-    if (!initialized || jump > 90) {
+    if (!initialized || jump > 180) {
       resetTrail(target.x, target.z, heading.x, heading.z);
     } else {
       // Network updates arrive in steps; ease toward them so the body glides.
@@ -906,8 +906,9 @@ export function createWormBody(scene, { materials, groundHeight, shadows = true,
       }
       // Body radius: full through the middle, tapering over the tail.
       const tail = THREE.MathUtils.clamp((segments - i) / 6, 0.34, 1);
-      const wave = Math.sin((arc * 0.052) - (time * 1.9));
-      const ride = (i === 0 ? -0.18 : -0.5 + (wave * 0.52)) * RADIUS * tail;
+      const wave = Math.sin((arc * (0.4 / SPACING)) - (time * 1.9));
+      // The back rolls, but never far enough to drop a rider's seat under the sand.
+      const ride = (i === 0 ? -0.18 : -0.3 + (wave * 0.22)) * RADIUS * tail;
       p.y = groundHeight(p.x, p.z) + ride - ((1 - surfaced) * RADIUS * 2.6);
     }
 
@@ -945,10 +946,24 @@ export function createWormBody(scene, { materials, groundHeight, shadows = true,
     return surfacePoints;
   }
 
-  // Where a rider stands: on the crown of the body just behind the head.
-  function riderPoint(out) {
-    const p = points[1];
-    return out.set(p.x, p.y + (RADIUS * 0.97), p.z);
+  // Where a rider stands: on the crown of the body, `seat` units behind the head.
+  function riderPoint(out, seat = SPACING) {
+    const f = THREE.MathUtils.clamp(seat / SPACING, 1, segments - 6);
+    const i = Math.min(segments - 1, Math.floor(f));
+    out.copy(points[i]).lerp(points[i + 1], f - i);
+    out.y += RADIUS * 0.97;
+    return out;
+  }
+
+  // How far behind the head the body passes closest to (x, z): the seat a rider takes there.
+  function seatAt(x, z) {
+    let best = Infinity;
+    let seat = SPACING;
+    for (let i = 1; i <= segments - 6; i += 1) {
+      const d = Math.hypot(points[i].x - x, points[i].z - z);
+      if (d < best) { best = d; seat = i * SPACING; }
+    }
+    return Math.min(seat, GameTuning.wormSeatMax);
   }
 
   // Height of the body's upper surface over (x, z), or -Infinity where the worm is not.
@@ -974,7 +989,7 @@ export function createWormBody(scene, { materials, groundHeight, shadows = true,
     return best;
   }
 
-  return { group, update, heading, riderPoint, topAt, distanceTo, get surfaced() { return surfaced; } };
+  return { group, update, heading, riderPoint, seatAt, topAt, distanceTo, get surfaced() { return surfaced; } };
 }
 
 // ── Final colour pass ─────────────────────────────────────────────────────────

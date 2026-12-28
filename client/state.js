@@ -187,4 +187,4 @@ export const glider = {
   wormLeap: false, hold: -1, touchDive: false, brake: 0, dive: 0,
 };
 
-export const wormRide = { active: false, left: 0, steerTimer: 0, canMount: false, mountBuffer: 0, retryIn: 0, leapQueued: false, seated: 0, cam: 0, riderId: null, note: "", noteTimer: 0 };
+export const wormRide = { active: false, left: 0, steerTimer: 0, canMount: false, mountBuffer: 0, retryIn: 0, leapQueued: false, seated: 0, seat: 0, cam: 0, riderId: null, note: "", noteTimer: 0 };

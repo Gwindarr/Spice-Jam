@@ -134,8 +134,8 @@ export function updateDesertFX(delta) {
       const side = Math.random() < 0.5 ? -1 : 1;
       const sx = -hz * side;
       const sz = hx * side;
-      const along = -6 + (Math.random() * 16);
-      const out = 9 + (Math.random() * 4);
+      const along = -18 + (Math.random() * 48);
+      const out = (GameTuning.wormBodyRadius * 0.86) + (Math.random() * 12);
       const x = tempWakePoint.x + (hx * along) + (sx * out);
       const z = tempWakePoint.z + (hz * along) + (sz * out);
       const push = 10 + (Math.random() * 14);

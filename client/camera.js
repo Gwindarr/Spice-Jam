@@ -223,15 +223,15 @@ export function updateCameraRig(delta) {
   const crouchAmount = player.userData.crouchAmount;
   // Pull back and up while riding so the whole worm is in view.
   wormRide.cam = THREE.MathUtils.damp(wormRide.cam, wormRide.active ? 1 : 0, 2.5, delta);
-  const cameraHeight = THREE.MathUtils.lerp(CONFIG.cameraHeight, CONFIG.crouchCameraHeight, crouchAmount) + (wormRide.cam * 8) + (flight.cam * 9);
-  const cameraDistance = THREE.MathUtils.lerp(CONFIG.cameraDistance, CONFIG.crouchCameraDistance, crouchAmount) + (wormRide.cam * 26) + (flight.cam * 30);
+  const cameraHeight = THREE.MathUtils.lerp(CONFIG.cameraHeight, CONFIG.crouchCameraHeight, crouchAmount) + (wormRide.cam * 18) + (flight.cam * 9);
+  const cameraDistance = THREE.MathUtils.lerp(CONFIG.cameraDistance, CONFIG.crouchCameraDistance, crouchAmount) + (wormRide.cam * 60) + (flight.cam * 30);
   // Orbit around the body when looking up or down. Vertical smoothing
   // affects the far end only, never the origin of the visibility check.
   const feetY = player.position.y;
   cameraLookY = THREE.MathUtils.damp(cameraLookY ?? feetY, feetY, 16, delta);
   cameraLookY = THREE.MathUtils.clamp(cameraLookY, feetY - 0.5, feetY + 0.5);
   tempCameraLook.copy(player.position);
-  const pivotHeight = 2.9 * player.scale.y + wormRide.cam * 8 + flight.cam * 9;
+  const pivotHeight = 2.9 * player.scale.y + wormRide.cam * 18 + flight.cam * 9;
   tempCameraLook.y += THREE.MathUtils.lerp(pivotHeight, 6.5, glideBlend);
   const rise = cameraHeight - pivotHeight;
   const neutral = Math.atan2(rise, cameraDistance);

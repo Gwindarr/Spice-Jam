@@ -130,7 +130,8 @@ the worm, or tap Jump a second time during the leap. **G** and the touch
 **Glide** button launch directly. Build up speed first for more lift.
 Watch for the rock warning when approaching a bank.
 A ride lasts up to 50 seconds, the worm will not cross rock, and it dives when the ride
-ends. One rider at a time. The server owns the ride (`wormMount`, `wormSteer`,
+ends. One rider at a time, standing where they climbed on (up to 160 units behind the
+head). The worm is about 456 units long and 63 across (`wormBody*` in `tuning.js`). The server owns the ride (`wormMount`, `wormSteer`,
 `wormDismount`); offline play runs the same rules in the page.
 
 ## Visuals
@@ -190,7 +191,7 @@ The Raptor Scout has health, kept by the server (`vehicles.js`). Weapons do the 
 damage to its hull as to a player, and a pilot aboard is not hurt while the hull holds.
 Flying into rock damages it by closing speed, and two craft that touch while either is
 flying destroy each other. The worm swallows a craft, and its pilot, that is on sand or
-less than 30 units above it; a craft on its pad is left alone. A destroyed craft takes
+less than 90 units above it; a craft on its pad is left alone. A destroyed craft takes
 its pilot with it and is back on its pad 30 seconds later. The numbers are in `tuning.js`.
 
 See [Vultr deployment](deploy/README.md) for the service layout and rollback procedure.

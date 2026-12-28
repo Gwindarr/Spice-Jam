@@ -213,7 +213,7 @@ test('craft: boarding rules, exit only where a player could stand, and it stays 
     if (terrain.rockPatches.every(r => Math.hypot(x - r.x, 300 - r.z) > r.radius + 200)) open = { x, z: 300 };
   }
   const ground = World.groundHeight(terrain, open.x, open.z);
-  Object.assign(pilot, { x: open.x, z: open.z, y: ground + 60 });
+  Object.assign(pilot, { x: open.x, z: open.z, y: ground + require('../tuning').raptorWormReach + 30 });
   assert.equal(v.onMove(pilot, { vehicleMode: 'glide' }), true, 'airborne');
   assert.equal(pilot.flying, true);
   assert.ok(Rules.noiseFloor({ ...pilot, surfaceType: 'air' }, 0.05).noise > Rules.noiseFloor({ ...pilot, flying: false, surfaceType: 'air' }, 0.05).noise + 0.3, 'wings are loud');
@@ -276,7 +276,7 @@ test('craft: weapons, crashes and mid-air collisions destroy it, and it comes ba
   const b = { ...player('b', padB.x + 3, padB.z), team: 'harkonnen' };
   assert.equal(v.board(a, padA.id), null);
   assert.equal(v.board(b, padB.id), null);
-  const sky = World.groundHeight(terrain, 0, 0) + 80;
+  const sky = World.groundHeight(terrain, 0, 0) + Tuning.raptorWormReach + 50;
   Object.assign(a, { x: 0, y: sky, z: 0 });
   assert.equal(v.onMove(a, { vehicleMode: 'glide' }), true);
   Object.assign(b, { x: 40, y: sky, z: 0 });

@@ -78,8 +78,10 @@ function updateRideButtons(riding) {
   if (glider.enabled) document.querySelector(".mc-interact").textContent = riding ? "Glide" : "E";
 }
 
-export function startLocalRide(seconds) {
+// seat: how far behind the head the rider stands (the server's choice online).
+export function startLocalRide(seconds, seat) {
   wormRide.active = true;
+  wormRide.seat = Number.isFinite(seat) ? seat : wormBody.seatAt(player.position.x, player.position.z);
   wormRide.left = Number.isFinite(seconds) ? seconds : WORM_RIDE_SECONDS;
   wormRide.mountBuffer = 0;
   wormRide.leapQueued = false;
@@ -109,8 +111,8 @@ export function stopLocalRide(x, z, reason) {
 // the pilot at the current crown position as the plates sink away.
 function endOfflineRide(reason) {
   const speed = Math.hypot(worm.velocity.x, worm.velocity.z) || 1;
-  const x = worm.position.x - ((worm.velocity.z / speed) * 14);
-  const z = worm.position.z + ((worm.velocity.x / speed) * 14);
+  const x = player.position.x - ((worm.velocity.z / speed) * CONFIG.wormDismountSide);
+  const z = player.position.z + ((worm.velocity.x / speed) * CONFIG.wormDismountSide);
   worm.state = "off_map";
   worm.velocity.set(0, 0, 0);
   setWormTargetHotspot(null);
@@ -196,8 +198,8 @@ export function updateWormRide(delta) {
     }
   }
 
-  // Stand on the crown of the worm, facing the way it travels.
-  wormBody.riderPoint(tempRidePoint);
+  // Stand on the crown of the worm where the rider climbed on, facing the way it travels.
+  wormBody.riderPoint(tempRidePoint, wormRide.seat);
   if (wormBody.group.visible) player.position.copy(tempRidePoint);
   player.userData.velocity.set(0, 0, 0);
   player.userData.grounded = true;

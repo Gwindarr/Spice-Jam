@@ -449,7 +449,8 @@ function connectMultiplayer(serverUrl) {
   socket.on("wormRide", (data) => {
     if (!data) return;
     wormRide.riderId = data.riderId || null;
-    if (data.riderId && data.riderId === socket.id) startLocalRide(data.maxSeconds);
+    if (data.seat > 0) wormRide.seat = data.seat;
+    if (data.riderId && data.riderId === socket.id) startLocalRide(data.maxSeconds, Number(data.seat));
     else if (!data.riderId && data.lastRiderId === socket.id) stopLocalRide(data.x, data.z, data.reason);
   });
 
