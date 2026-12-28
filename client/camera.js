@@ -205,7 +205,7 @@ export function updateCameraRig(delta) {
   // Pull back and up while riding so the whole worm is in view.
   wormRide.cam = THREE.MathUtils.damp(wormRide.cam, wormRide.active ? 1 : 0, 2.5, delta);
   const cameraHeight = THREE.MathUtils.lerp(CONFIG.cameraHeight, CONFIG.crouchCameraHeight, crouchAmount) + (wormRide.cam * 18) + (flight.cam * 9);
-  const cameraDistance = THREE.MathUtils.lerp(CONFIG.cameraDistance, CONFIG.crouchCameraDistance, crouchAmount) + (wormRide.cam * 60) + (flight.cam * 30);
+  const cameraDistance = THREE.MathUtils.lerp(CONFIG.cameraDistance, CONFIG.crouchCameraDistance, crouchAmount) + (wormRide.cam * 60) + (flight.cam * (flight.isLighter ? 42 : 30));
   // Orbit around the body when looking up or down. Vertical smoothing
   // affects the far end only, never the origin of the visibility check.
   const feetY = player.position.y;
@@ -221,7 +221,9 @@ export function updateCameraRig(delta) {
   const footOrbit = THREE.MathUtils.lerp(THREE.MathUtils.clamp(
     Math.max(neutral, -camera.rotation.x) - Math.max(0, camera.rotation.x), -1.1, 1.45
   ), neutral, Math.max(wormRide.cam, flight.cam));
-  const orbit = THREE.MathUtils.lerp(footOrbit, 0.11 - glidePitch, glideBlend);
+  // In space the ship points wherever the pilot looks, so follow straight behind it.
+  const spaceOrbit = THREE.MathUtils.lerp(footOrbit, THREE.MathUtils.clamp(0.17 - camera.rotation.x, -1.2, 1.5), flight.space * flight.cam);
+  const orbit = THREE.MathUtils.lerp(spaceOrbit, 0.11 - glidePitch, glideBlend);
   const distance = THREE.MathUtils.lerp(Math.hypot(cameraDistance, rise), radius, glideBlend);
   tempCameraBoom.copy(tempForward).multiplyScalar(-distance * Math.cos(orbit) * (1 - cameraFall));
   tempCameraBoom.y = distance * Math.sin(orbit) + (cameraLookY - feetY);

@@ -274,6 +274,10 @@ export function sampleRockPatchSupportHeight(worldX, worldZ, feetY = Infinity, v
 }
 
 export function getPlayerSurfaceType(feetY = player.position.y, velocityY = player.userData.velocity.y) {
+  if (typeof GameWorld !== "undefined" && GameWorld.isOnHeighlinerDeck
+      && GameWorld.isOnHeighlinerDeck(player.position.x, feetY, player.position.z)) {
+    return "rock";
+  }
   if (sampleRockPatchSupportHeight(player.position.x, player.position.z, feetY, velocityY) > -Infinity) {
     return "rock";
   }

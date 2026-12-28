@@ -7,7 +7,7 @@ import { updateGlideInput } from "./input.js";
 import { fallDamage } from "./climbing.js";
 import { getPlayerSurfaceType, resolveDummyCollision, resolveRockCollisions } from "./collision.js";
 import { CONFIG, IS_MOBILE, randomRange } from "./config.js";
-import { audioState, camera, climbing, controls, mobileInput, offlineTeam, player, terrain } from "./main.js";
+import { audioState, camera, climbing, controls, mobileInput, offlineTeam, player, spaceSystem, terrain } from "./main.js";
 import { emitNoiseImpulse, updateNoiseSystem } from "./noise.js";
 import { tempForward, tempRight, tempUp } from "./scratch.js";
 import { glider, keyState, mp, state, wormRide } from "./state.js";
@@ -22,7 +22,8 @@ export let climbState = noClimb;
 // Offline, ?team=harkonnen tries the belt.
 // Weapons are put away by choice (H) and always while both hands are on the rock.
 export function isHolstered() {
-  return glider.active || Boolean(state.holstered) || climbing.state.mode === "hands" || climbing.state.mode === "mantle";
+  return glider.active || Boolean(state.holstered) || climbing.state.mode === "hands" || climbing.state.mode === "mantle"
+    || Boolean(spaceSystem?.isGuildPeaceActive?.());
 }
 
 export function getClimbStyle() {

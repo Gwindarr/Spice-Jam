@@ -216,6 +216,7 @@ export function updateTerrainTiles(x, z, budget = 4) {
     const index = tileIndices.get(edges);
     if (!mesh.geometry.index) {
       mesh.geometry.setIndex(new THREE.Uint16BufferAttribute(index, 1));
+      mesh.visible = terrainVisible;
       scene.add(mesh);
     } else {
       mesh.geometry.index.array.set(index);
@@ -233,6 +234,13 @@ export function invalidateTerrainTiles() {
   }
   terrainTiles.clear();
   focusX = focusZ = pending = undefined;
+}
+
+let terrainVisible = true;
+export function setTerrainVisible(visible) {
+  if (terrainVisible === visible) return;
+  terrainVisible = visible;
+  for (const mesh of terrainTiles.values()) mesh.visible = visible;
 }
 
 export function createTerrain() {
@@ -256,6 +264,12 @@ export function samplePlayerGroundHeight(worldX, worldZ, feetY = Infinity, veloc
   const worldSupportY = sampleWorldCollisionSupportHeight(worldX, worldZ, feetY, velocityY);
   if (worldSupportY > -Infinity) {
     height = Math.max(height, worldSupportY);
+  }
+  if (typeof GameWorld !== "undefined" && GameWorld.heighlinerDeckHeight) {
+    const deckY = GameWorld.heighlinerDeckHeight(worldX, worldZ);
+    if (deckY > -Infinity && Number.isFinite(feetY) && feetY >= deckY - 4) {
+      height = Math.max(height, deckY);
+    }
   }
 
   return height;

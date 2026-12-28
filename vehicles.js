@@ -19,7 +19,7 @@ function createVehicles({ terrain, broadcast, onDestroyed = () => {}, later = (f
   crafts.forEach(toPad);
 
   // y is null while a craft sits on its pad: each page seats it on its own copy of the rock.
-  const state = () => crafts.map(c => ({ id: c.id, x: c.x, y: c.y, z: c.z, yaw: c.yaw, occupant: c.occupant, mode: c.occupant ? c.mode : 'landed',
+  const state = () => crafts.map(c => ({ id: c.id, model: c.pad.model, x: c.x, y: c.y, z: c.z, yaw: c.yaw, occupant: c.occupant, mode: c.occupant ? c.mode : 'landed',
     health: Math.max(0, Math.round(c.health)), down: Boolean(c.down) }));
   const announce = () => broadcast('raptorState', state());
   const craftOf = player => (player ? crafts.find(c => c.occupant === player.id) : null);
@@ -33,7 +33,7 @@ function createVehicles({ terrain, broadcast, onDestroyed = () => {}, later = (f
     if (Math.hypot(player.x - craft.x, player.z - craft.z) > BOARD_RANGE) return 'far';
     craft.occupant = player.id;
     craft.mode = 'landed';
-    player.vehicle = 'raptor';
+    player.vehicle = craft.pad.model === 'lighter' ? 'lighter' : 'raptor';
     player.vehicleMode = 'landed';
     player.flying = false;
     player.harvest = null;
@@ -41,12 +41,15 @@ function createVehicles({ terrain, broadcast, onDestroyed = () => {}, later = (f
     return null;
   }
 
-  // Stepping out needs a landed craft, somewhere the pilot could also be standing on foot.
+  // Stepping out needs a landed craft, somewhere the pilot could also be standing on foot
+  // (either on the Arrakis surface or on the Guild Heighliner's magnetic docking deck).
   function exit(player) {
     const craft = craftOf(player);
     if (!craft || craft.mode !== 'landed') return false;
+    const deckY = World.heighlinerDeckHeight(player.x, player.z);
+    const onDeck = deckY > -Infinity && Math.abs(player.y - deckY) <= 6;
     const ground = World.groundHeight(terrain, player.x, player.z);
-    if (player.y > ground + Rules.footCeiling(player, player, terrain)) return false;
+    if (!onDeck && player.y > ground + Rules.footCeiling(player, player, terrain)) return false;
     release(player);
     return true;
   }
@@ -92,7 +95,7 @@ function createVehicles({ terrain, broadcast, onDestroyed = () => {}, later = (f
       return false;
     }
     const ground = World.groundHeight(terrain, player.x, player.z);
-    return player.y > ground + Tuning.raptorWormReach; // high enough to be out of the worm's reach
+    return World.isOnHeighlinerDeck(player.x, player.y, player.z) || player.y > ground + Tuning.raptorWormReach; // high enough to be out of the worm's reach
   }
 
   const heightOf = craft => craft.y ?? World.groundHeight(terrain, craft.x, craft.z);

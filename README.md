@@ -205,6 +205,13 @@ and worm interactions remain shared.
 The Raptor Scout can climb to 450 m elevation. Hold **Space** on the approach
 to clear the Shield Wall. The same ceiling applies on both sides of the ridge.
 
+Each base also has a Dragonfly Thopter, which flies like the Raptor, and a Guild
+Lighter, which can reach orbit and dock in the Heighliner (`client/space.js`). Hold
+**Space + Shift** to climb to space. Up there the ship's nose goes wherever you
+look, even at rest: look at the planet and press **W** to fly home. Its belly jets
+burn only while climbing or settling, its main engines only while **W** or **Shift**
+is held. No weapons work inside the Heighliner.
+
 The Raptor Scout has health, kept by the server (`vehicles.js`). Weapons do the same
 damage to its hull as to a player, and a pilot aboard is not hurt while the hull holds.
 Flying into rock damages it by closing speed, and two craft that touch while either is
