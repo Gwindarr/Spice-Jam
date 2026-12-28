@@ -1913,7 +1913,7 @@ io.on("connection", (socket) => {
     if (fall.refused) { socket.emit("raptorThumperRefused", { reason: fall.refused }); return; }
     const drop = ++thumperDrops, round = race?.number;
     p.thumperUntil = Date.now() + fall.seconds * 1000 + 500; // one at a time
-    io.emit("raptorThumperDropped", { id: socket.id, drop, from: fall.from, to: fall.to, seconds: fall.seconds });
+    io.emit("raptorThumperDropped", { id: socket.id, drop, from: fall.from, to: fall.to, vy: fall.vy, seconds: fall.seconds });
     setTimeout(() => landThumper(socket.id, drop, fall, round), fall.seconds * 1000).unref();
   });
 

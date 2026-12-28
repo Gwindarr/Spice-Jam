@@ -17,6 +17,9 @@ export const FLIGHT = {
   hullHeight: GameTuning.raptorHullHeight,
   noisePerSecond: 1.0,  // beating wings carry through the sand
   noseReach: 15,        // how far ahead of the cockpit the hull keeps clear of rock
+  levelView: -0.28,     // camera pitch at which the craft flies level: the view the game starts with
+  noseDeadZone: 0.07,   // looking this close to level holds height
+  noseMax: 0.6,         // steepest climb or dive the view can ask for, in radians
 };
 
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -71,6 +74,7 @@ export function createFlight(deps) {
   let pending = "";        // "board" or "exit" while waiting for the server's answer
   let speed = 0;
   let vy = 0;
+  let nose = 0; // how far the view has the nose up (+) or down (-), in radians
   let exitLock = 0;
   let interactWasDown = false;
   let notice = "";
@@ -230,6 +234,7 @@ export function createFlight(deps) {
     const active = input.active;
     const landed = craft.mode === "landed";
     player.userData.jumpBuffer = 0;
+    if (landed) nose = 0;
 
     // The nose follows where the camera looks; A/D add a little extra turn.
     camera.getWorldDirection(heading);
@@ -270,16 +275,24 @@ export function createFlight(deps) {
       }
     }
     if (craft.mode !== "landed") {
-      const targetVy = climb > 0 ? FLIGHT.climbSpeed : climb < 0 ? -FLIGHT.sinkSpeed : (altitude < 6 && speed < 3 ? 0 : -0.6);
+      // Under way, the nose follows the view up and down: look up to climb, down to dive.
+      // Space and C still move the craft straight up and down, and are all there is at a hover.
+      const look = camera.rotation.x - FLIGHT.levelView;
+      nose = active && climb === 0 && speed > 3
+        ? THREE.MathUtils.clamp(Math.sign(look) * Math.max(0, Math.abs(look) - FLIGHT.noseDeadZone), -FLIGHT.noseMax, FLIGHT.noseMax)
+        : 0;
+      const targetVy = climb > 0 ? FLIGHT.climbSpeed : climb < 0 ? -FLIGHT.sinkSpeed
+        : nose !== 0 ? speed * Math.sin(nose)
+        : (altitude < 6 && speed < 3 ? 0 : -0.6);
       vy = THREE.MathUtils.damp(vy, targetVy, 3.5, delta);
       // A little lift while cruising low, so the craft rides over dune crests.
-      if (climb === 0 && speed > 6 && altitude < 8) vy = Math.max(vy, 1.5);
+      if (climb === 0 && nose >= 0 && speed > 6 && altitude < 8) vy = Math.max(vy, 1.5);
     }
 
     // The hull is a box. Slide it sideways out of rock, then stop its nose short of rock ahead.
     heading.set(Math.sin(craft.yaw), 0, Math.cos(craft.yaw));
     side.set(heading.z, 0, -heading.x);
-    let step = speed * delta;
+    let step = speed * Math.cos(nose) * delta; // a steep climb or dive covers less ground
     if (craft.mode !== "landed") {
       const half = FLIGHT.hullHalfWidth;
       let shove = 0; // along side: positive when rock presses on the other flank
@@ -367,7 +380,7 @@ export function createFlight(deps) {
     player.rotation.y = craft.yaw;
     const flying = craft.mode !== "landed";
     craft.bank = THREE.MathUtils.damp(craft.bank, flying ? THREE.MathUtils.clamp(yawRate * 0.22, -0.55, 0.55) : 0, 4, delta);
-    craft.pitch = THREE.MathUtils.damp(craft.pitch, flying ? THREE.MathUtils.clamp(vy * 0.013, -0.25, 0.25) - (jet ? 0.04 : 0) : 0, 3, delta);
+    craft.pitch = THREE.MathUtils.damp(craft.pitch, flying ? THREE.MathUtils.clamp(Math.atan2(vy, Math.max(Math.abs(speed), 24)) * 0.9, -0.55, 0.55) - (jet ? 0.04 : 0) : 0, 3, delta);
     craft.x = pos.x;
     craft.y = pos.y;
     craft.z = pos.z;
@@ -395,7 +408,7 @@ export function createFlight(deps) {
     if (pilot) {
       prompt = pilot.mode === "landed"
         ? "Raptor Scout · Space or W take off · E get out"
-        : `${Math.abs(speed).toFixed(0)} m/s · W speed · S slow, descend · Space climb · Shift jet · Click guns${pilot.thumper ? " · Q thumper" : ""}`;
+        : `${Math.abs(speed).toFixed(0)} m/s · W speed · S slow · Look up / down to climb / dive · Space / C straight up / down · Shift jet · Click guns${pilot.thumper ? " · Q thumper" : ""}`;
       if (pilot.health < GameTuning.raptorHealth) prompt += ` · Hull ${Math.max(1, Math.round((pilot.health / GameTuning.raptorHealth) * 100))}%`;
     } else if (!wasPiloting && !pending && !blocked()) {
       const craft = nearestFree();

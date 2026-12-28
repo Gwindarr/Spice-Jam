@@ -10,6 +10,9 @@ const LATENCY = 0.25;        // seconds of leeway on a dart's flight time
 const SHOTS_KEPT = 24;       // darts that may still hit something
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
+// Seconds to fall `drop` units when let go at vertical speed vy (up is positive).
+const fallSeconds = (drop, vy) => (vy + Math.sqrt(vy * vy + 2 * Tuning.raptorThumperGravity * Math.max(0, drop))) / Tuning.raptorThumperGravity;
+
 function createRaptorWeapons({ terrain, vehicles, surfaceAt }) {
   const flyingCraft = player => {
     const craft = player && player.health > 0 ? vehicles.craftOf(player) : null;
@@ -120,10 +123,11 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt }) {
     const edge = World.CONFIG.worldSize / 2 - 14;
     const inside = v => Math.max(-edge, Math.min(edge, v));
     const height = Math.max(0, craft.y - World.groundHeight(terrain, craft.x, craft.z));
+    const vy = Rules.finite(mark?.vy) ? Math.max(-60, Math.min(60, mark.vy)) : 0; // a dive throws it down
     let x = craft.x, z = craft.z;
     if (Rules.finite(mark?.x) && Rules.finite(mark?.z)) {
       // It cannot be thrown further than a craft at jet speed would carry it.
-      const dx = mark.x - x, dz = mark.z - z, reach = 20 + 130 * Math.sqrt((2 * (height + 30)) / Tuning.raptorThumperGravity);
+      const dx = mark.x - x, dz = mark.z - z, reach = 20 + 130 * fallSeconds(height + 30, vy);
       const k = Math.min(1, reach / Math.max(0.001, Math.hypot(dx, dz)));
       x += dx * k; z += dz * k;
     }
@@ -134,7 +138,7 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt }) {
     vehicles.announce();
     return {
       from: { x: craft.x, y: craft.y, z: craft.z }, to: { x, y, z },
-      seconds: Math.max(0.3, Math.sqrt((2 * Math.max(0, craft.y - y)) / Tuning.raptorThumperGravity)),
+      vy, seconds: Math.max(0.2, fallSeconds(craft.y - y, vy)),
       broken: surfaceAt(x, z) !== 'sand', // it needs sand to stand in
     };
   }

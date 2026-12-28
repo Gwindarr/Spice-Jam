@@ -26,6 +26,9 @@ const FORWARD = new THREE.Vector3(0, 0, 1);
 const { clamp } = THREE.MathUtils;
 const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
+// Seconds to fall `drop` units when let go at vertical speed vy (up is positive).
+const fallSeconds = (drop, vy) => (vy + Math.sqrt((vy * vy) + (2 * CONFIG.raptorThumperGravity * Math.max(0, drop)))) / CONFIG.raptorThumperGravity;
+
 export function createRaptorWeapons() {
   const steel = new THREE.MeshStandardMaterial({ color: 0x3b3d3c, roughness: 0.42, metalness: 0.6 });
   const brass = new THREE.MeshStandardMaterial({ color: 0xb08a4a, roughness: 0.4, metalness: 0.6 });
@@ -274,9 +277,9 @@ export function createRaptorWeapons() {
     const p = player.position;
     let ground = sampleGroundHeight(p.x, p.z), x = p.x, z = p.z;
     for (let i = 0; i < 3; i += 1) {
-      const seconds = Math.sqrt((2 * Math.max(0, p.y - ground)) / CONFIG.raptorThumperGravity);
-      x = p.x + (Math.sin(craft.yaw) * flight.speed * seconds);
-      z = p.z + (Math.cos(craft.yaw) * flight.speed * seconds);
+      const v = player.userData.velocity, seconds = fallSeconds(p.y - ground, v.y);
+      x = p.x + (v.x * seconds);
+      z = p.z + (v.z * seconds);
       ground = sampleGroundHeight(x, z);
     }
     Object.assign(bombMark, { x, z, sand: isInsideWorldBounds(x, z, 14) && getSurfaceType(x, z) === "sand" });
@@ -294,7 +297,7 @@ export function createRaptorWeapons() {
     if (!craft.thumper) { flight.say("No thumper · land on your pad for another"); return false; }
     if (mp.connected) {
       sendMoveUpdate();
-      mp.emit("raptorThumper", { x: bombMark.x, z: bombMark.z });
+      mp.emit("raptorThumper", { x: bombMark.x, z: bombMark.z, vy: player.userData.velocity.y });
       return true;
     }
     craft.thumper = false;
@@ -303,19 +306,19 @@ export function createRaptorWeapons() {
     const angle = Math.random() * Math.PI * 2;
     const x = bombMark.x + (Math.cos(angle) * off), z = bombMark.z + (Math.sin(angle) * off);
     const to = { x, y: sampleGroundHeight(x, z), z };
-    const seconds = Math.max(0.3, Math.sqrt((2 * Math.max(0, from.y - to.y)) / CONFIG.raptorThumperGravity));
+    const vy = player.userData.velocity.y, seconds = Math.max(0.2, fallSeconds(from.y - to.y, vy));
     const drop = `solo${soloDrops += 1}`;
-    startFall({ drop, from, to, seconds });
+    startFall({ drop, from, to, vy, seconds });
     falling.get(drop).landed = () => land({ drop, ...to, broken: getSurfaceType(x, z) !== "sand" || !isInsideWorldBounds(x, z, 12) }, true);
     return true;
   }
 
-  function startFall({ drop, from, to, seconds }) {
+  function startFall({ drop, from, to, vy = 0, seconds }) {
     if (![from?.x, from?.y, from?.z, to?.x, to?.y, to?.z, seconds].every(Number.isFinite)) return;
     const model = buildCanister();
     model.scale.setScalar(2.5);
     scene.add(model);
-    falling.set(drop, { model, from: { x: from.x, y: from.y, z: from.z }, to, seconds, age: 0, landed: null });
+    falling.set(drop, { model, from: { x: from.x, y: from.y, z: from.z }, to, vy: Number(vy) || 0, seconds, age: 0, landed: null });
     sfx.maulaKick.play({ volumeMultiplier: loudness(v1.set(from.x, from.y, from.z)) });
   }
 
@@ -323,9 +326,9 @@ export function createRaptorWeapons() {
     for (const [drop, fall] of falling) {
       fall.age += delta;
       const t = Math.min(1, fall.age / fall.seconds);
-      const { from, to, model } = fall;
-      model.position.set(from.x + ((to.x - from.x) * t), from.y + ((to.y - from.y) * t * t), from.z + ((to.z - from.z) * t));
-      v1.set((to.x - from.x) / fall.seconds, (2 * (to.y - from.y) * t) / fall.seconds, (to.z - from.z) / fall.seconds);
+      const { from, to, model } = fall, up = fall.vy * fall.seconds;
+      model.position.set(from.x + ((to.x - from.x) * t), from.y + (up * t) + ((to.y - from.y - up) * t * t), from.z + ((to.z - from.z) * t));
+      v1.set((to.x - from.x) / fall.seconds, (up + (2 * (to.y - from.y - up) * t)) / fall.seconds, (to.z - from.z) / fall.seconds);
       if (v1.lengthSq() > 0.01) model.quaternion.setFromUnitVectors(FORWARD, v1.normalize());
       if (t >= 1 && fall.landed) fall.landed();
       else if (fall.age > fall.seconds + 3) removeFall(drop); // the server never said it landed

@@ -449,6 +449,8 @@ test('raptor thumper: one per trip, dropped from the air, less exact from higher
   const far = w.drop(pilot, { x: craft.x + 1500, z: craft.z }, 1000, () => 0);
   assert.ok(far.to.x - craft.x < 350, 'it cannot be thrown across the map');
   assert.ok(far.seconds > 1 && far.seconds < 4);
+  craft.thumper = true;
+  assert.ok(w.drop(pilot, { ...mark, vy: -40 }, 1000, () => 0).seconds < far.seconds * 0.8, 'a dive throws it down');
   // Setting down on the team's pad loads another; anywhere else does not.
   Object.assign(pilot, { y: ground });
   v.onMove(pilot, { vehicleMode: 'landed' });
