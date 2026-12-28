@@ -79,7 +79,7 @@ async function checkDescent(page) {
 async function checkGlider(page) {
   const flights = await page.evaluate(async () => {
     const { player, camera, climbing, terrain, sandMaterial, scene } = await import('/client/main.js');
-    const { sampleRidgeLift } = await import('/client/ridge-lift.js');
+    const { MAX_RIDGE_LIFT, sampleRidgeLift } = await import('/client/ridge-lift.js');
     const { updateMovement, isHolstered } = await import('/client/movement.js');
     const { glider, state, ui } = await import('/client/state.js');
     const { refreshHud } = await import('/client/hud.js');
@@ -93,17 +93,18 @@ async function checkGlider(page) {
     const { uWind, uGust } = sandMaterial.userData.uniforms;
     const wind = uWind.value, gust = uGust.value;
     const face = { x: -175, y: 180, z: -3010 };
-    if (sampleRidgeLift(terrain, face, wind, 1) !== 2.5 ||
-        sampleRidgeLift(terrain, face, wind, 0.5) !== 1.25 ||
+    const breeze = sampleRidgeLift(terrain, face, wind, 0.12);
+    if (sampleRidgeLift(terrain, face, wind, 1) !== MAX_RIDGE_LIFT ||
+        !(breeze > 2.9 && breeze < MAX_RIDGE_LIFT) ||
         sampleRidgeLift(terrain, face, wind, 0) ||
         sampleRidgeLift(terrain, face, wind.clone().negate(), 1) ||
-        sampleRidgeLift(terrain, { ...face, y: 275 }, wind, 1) ||
+        sampleRidgeLift(terrain, { ...face, y: 450 }, wind, 1) ||
         sampleRidgeLift(terrain, { ...face, y: 25 }, wind, 1) ||
         sampleRidgeLift(terrain, start, wind, 1)) throw Error('Ridge wind or altitude mask failed');
     if (!scene.getObjectByName('Ridge sand')?.visible) throw Error('Missing wind cues at the rim');
 
     function flyPass(fps, ridge, coast = false) {
-      // The weakest gust used to fall below the HUD threshold for the entire flight.
+      // Cross the wall even at the minimum gust used by the weather cycle.
       uGust.value = coast && fps === 60 ? 0.12 : 0.75;
       const step = () => updateMovement(1 / fps);
       position.copy(start);
@@ -126,49 +127,62 @@ async function checkGlider(page) {
       if (!glider.active) throw Error('Jump interrupted deployment');
       camera.rotation.y += 0.8;
       // The early turn takes the middle of the pass. The later turn
-      // follows the windward wall at the same airspeed.
-      for (let i = 0; i < fps * (ridge ? 5.75 : 3.5); i++) step();
+      // stays in the updraft at the same airspeed.
+      for (let i = 0; i < fps * (ridge ? 5.75 : 3); i++) step();
       const straight = glider.spread === 1 && Math.abs(glider.yaw - yaw) < 0.01 &&
         position.x > start.x + 80 && Math.abs(position.z - start.z) < 10 && userData.velocity.y > -5;
       camera.rotation.y = yaw;
       tap('Space');
       if (!glider.active) throw Error('Jump closed the wing');
       if (coast) {
-        // No timed turn. Fly at the wind from the overlook and let go.
-        for (let i = 0; i < fps * 3; i++) {
+        // Check world altitude, not clearance above the rising terrain.
+        if (!launched || !straight) throw Error('Failed straight launch at ' + fps);
+        const approachY = position.y;
+        for (let i = 0; i < fps * 16; i++) {
           step();
-          if (glider.ridgeTurn > 0) break;
+          if (!glider.active || Math.abs(glider.yaw - yaw) > 0.01 ||
+              Math.abs(camera.rotation.y - yaw) > 0.01 || glider.speed > 35.1) {
+            throw Error('Coasting changed heading, accelerated or hit the wall at ' + fps);
+          }
+          if (i === fps * 2) {
+            refreshHud();
+            const climb = userData.velocity.y;
+            if (climb < 5 || ui.ridgeHud.hidden || ui.ridgeValue.textContent !== '+' + climb.toFixed(1) + ' m/s') {
+              throw Error('Missing climb or incorrect vertical speed at ' + fps);
+            }
+          }
+          if (i === fps * 7 && (position.y < approachY + 75 || position.x < 0)) {
+            throw Error('Failed to climb above the first crest at ' + fps);
+          }
         }
-        if (!glider.ridgeTurn) throw Error('No assisted turn before the cliff');
-        for (let i = 0; i < fps * 2; i++) step();
-        refreshHud();
-        if (ui.ridgeHud.hidden || !glider.active) throw Error('No visible ridge lift while coasting');
-      } else {
-        key('Space', true);
-        key('KeyD', true);
-        for (let i = 0; i < Math.round(fps * (ridge ? 1.5 : 1.6)); i++) step();
-        if (glider.ridgeTurn) throw Error('Ridge assist took over a manual bank');
-        key('KeyD', false);
-        key('Space', false);
-        if (!glider.active || glider.spread !== 1) throw Error('Holding Jump interrupted flight');
+        if (userData.velocity.y >= 0 || position.x < 300) throw Error('Did not glide beyond the lift band');
+        rightClick();
+        return;
       }
-      const turned = (coast || glider.bank > 0.5) && userData.velocity.z > 25;
-      let flared = false, braking = false, liftSeconds = 0;
-      for (let i = 0; glider.active && i < fps * 95; i++) {
+      key('Space', true);
+      key('KeyD', true);
+      for (let i = 0; i < Math.round(fps * (ridge ? 1.5 : 1.6)); i++) step();
+      key('KeyD', false);
+      key('Space', false);
+      if (!glider.active || glider.spread !== 1) throw Error('Holding Jump interrupted flight');
+      const turned = glider.bank > 0.5 && userData.velocity.z > 25;
+      let flared = false, braking = false, climbFrames = 0;
+      for (let i = 0; glider.active && i < fps * 160; i++) {
         if (!braking && glider.height < 15) {
           key('KeyS', true);
           braking = true;
         }
         step();
-        if (glider.ridgeLift > (coast ? 0.1 : 0.4)) liftSeconds += 1 / fps;
-        if (glider.ridgeLift > 1.5 && (userData.velocity.y >= 0 || glider.speed > 35.1)) {
-          throw Error('Passive lift gained altitude or speed at cruise');
-        }
+        if (glider.ridgeLift > 0 && userData.velocity.y > 5) climbFrames++;
+        if (glider.speed > 35.1) throw Error('Ridge lift increased cruise speed');
         if (braking && glider.active && glider.speed < 25 && userData.velocity.y > -3) flared = true;
       }
-      if (ridge ? liftSeconds < 10 : liftSeconds > 1) throw Error('Wrong lift duration at ' + fps + ' FPS: ' + liftSeconds);
+      const climbSeconds = climbFrames / fps;
+      if (ridge ? climbSeconds < 7 : climbSeconds > 2) {
+        throw Error('Wrong climb duration at ' + fps + ' FPS: ' + climbSeconds);
+      }
       refreshHud();
-      const landed = !glider.active && !glider.ridgeLift && !glider.ridgeTurn && ui.ridgeHud.hidden &&
+      const landed = !glider.active && !glider.ridgeLift && ui.ridgeHud.hidden &&
         userData.grounded && !isHolstered() &&
         glider.age > 45 && position.z > start.z + 1450 && state.playerHealth === 100 && state.surfaceType === 'sand';
       const stop = position.clone();
@@ -176,12 +190,12 @@ async function checkGlider(page) {
       key('KeyS', false);
       tap('KeyG');
       const stayed = position.distanceTo(stop) < 2 && !glider.active;
-      results.push({ fps, ridge, coast, launched, straight, turned, flared, landed, stayed });
+      results.push({ fps, ridge, launched, straight, turned, flared, landed, stayed });
     }
     for (const fps of [20, 60, 144]) {
+      flyPass(fps, true, true);
       flyPass(fps, false);
       flyPass(fps, true);
-      flyPass(fps, true, true);
     }
     uGust.value = gust;
     const floor = position.clone();
@@ -345,12 +359,14 @@ async function checkGlider(page) {
     const jump = phone.locator('.mc-jump');
     const cancel = phone.locator('.mc-cancel-glide');
     assert.equal(await cancel.isVisible(), false);
+    await phone.waitForFunction(({ player }) => player.getObjectByName('Packed glider')?.visible, pilot);
     await jump.tap();
     await phone.waitForFunction(({ player }) => !player.userData.grounded, pilot);
     const box = await jump.boundingBox();
     await jump.tap();
     await phone.waitForFunction(({ glider, player }) =>
       glider.active && glider.spread === 1 && player.getObjectByName('Fabric glider')?.visible, pilot);
+    assert.equal(await pilot.evaluate(({ player }) => player.getObjectByName('Packed glider').visible), false);
     assert.equal(await phone.locator('.mc-attack').isVisible(), false);
     assert.equal(await phone.locator('.mc-dive').isVisible(), true);
     assert.equal(await jump.isVisible(), false);
@@ -361,6 +377,8 @@ async function checkGlider(page) {
     assert.equal(await cancel.isVisible(), false);
     assert.equal(await phone.locator('.mc-dive').isVisible(), false);
     assert.equal(await jump.textContent(), 'Jump');
+    await phone.waitForFunction(({ player }) =>
+      !player.getObjectByName('Fabric glider').visible && player.getObjectByName('Packed glider').visible, pilot);
     await jump.tap();
     await phone.waitForFunction(({ glider }) => glider.active && glider.spread === 1, pilot);
     assert.deepEqual(errors, []);

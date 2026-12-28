@@ -28,7 +28,7 @@ function wallOverlook(terrain) {
       }
     }
   }
-  return { id: 2, x, z, yaw, pitch: -0.20, note: "Jump twice to glide. Coast toward the rising sand. The wing banks along the cliff on its own." };
+  return { id: 2, x, z, yaw, pitch: -0.20, note: "Jump twice to glide. Coast into the rising sand to climb. You steer." };
 }
 
 export function createAtlasView({ terrain, player, controls, blocked, visit, startOpen }) {

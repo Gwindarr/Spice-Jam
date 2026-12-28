@@ -96,7 +96,8 @@ load at startup. The prototype keeps the single shared worm and race clock.
 
 Start at **Shield Wall 01** in the [solo atlas](http://127.0.0.1:3001/?solo&atlas&seed=abcdef).
 Face the gap and jump. Press **Space** (touch **Jump**) again in midair to
-open the wing. Pressing Jump during flight leaves the wing open.
+unfold the wing from the roll on your back. Pressing Jump during flight
+leaves the wing open.
 At a drop you can also hold Jump through takeoff or use **G**. With a
 lift belt, holding Jump powers the belt, so use the second tap to glide.
 
@@ -105,14 +106,14 @@ for about a second and a half to bank right. **A** banks left. With no
 movement input you can look around freely. Hold **W** to turn toward your view.
 
 For **ridge lift**, launch from Shield Wall 01 facing the rising sand across
-the gap. Release the movement keys and coast. On seed `abcdef`, the wing
-banks right along the cliff by itself. The wingtips flex up and **Ridge lift**
-appears above the wing. The number shows how much the wind slows your
-descent. At cruise, a strong gust can reduce it from 2.9 to 0.4 m/s.
+the gap. Release the movement keys and coast. On seed `abcdef`, you can
+climb over the opposite crest without steering. The wing holds its heading
+unless you steer. The **Ridge lift** bar shows the strength of the updraft.
+The signed number shows your vertical speed. A positive number means you
+are climbing, even when **AGL** falls as the terrain rises beneath you.
 
-Steer, dive or brake to take over the turn. The automatic bank only helps
-when coasting in rising air with at least 40 m of ground clearance.
 Lift fades above the ridge, near the ground and over the open desert.
+Diving or braking reduces how much of the updraft you catch.
 
 - **C** dives for speed. Release to coast.
 - **S** trades speed for lift. Hold it near the ground to flare for landing.

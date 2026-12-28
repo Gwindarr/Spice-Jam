@@ -30,7 +30,8 @@ export function refreshHud() {
   ui.reticle.hidden = onCliff || glider.active;
   ui.ridgeHud.hidden = !glider.active || glider.ridgeLift < 0.1 || state.paused;
   if (!ui.ridgeHud.hidden) {
-    ui.ridgeValue.textContent = glider.ridgeLift.toFixed(1) + " m/s";
+    const climb = player.userData.velocity.y;
+    ui.ridgeValue.textContent = (climb > 0 ? "+" : "") + climb.toFixed(1) + " m/s";
     ui.ridgeHud.style.setProperty("--lift", glider.ridgeLift / MAX_RIDGE_LIFT);
   }
   // Tick hit marker — set to 0.18 by triggerHitFeedback, decays each frame
@@ -163,10 +164,7 @@ export function refreshHud() {
   if (glider.active) {
     const flare = glider.height < 16 && glider.age > 0.6 && player.userData.velocity.y < 0;
     if (flare) ui.hudStatus.textContent = IS_MOBILE ? "Pull back to flare" : "Hold S to flare";
-    else if (glider.ridgeTurn) {
-      const direction = glider.ridgeTurn > 0 ? "right" : "left";
-      ui.hudStatus.textContent = "Banking " + direction + (IS_MOBILE ? " · Stick to steer" : " · A/D to steer");
-    } else ui.hudStatus.textContent = IS_MOBILE ? "Steer · Pull back to brake" : "A/D bank · C dive · S brake · RMB cancel";
+    else ui.hudStatus.textContent = IS_MOBILE ? "Steer · Pull back to brake" : "A/D bank · C dive · S brake · RMB cancel";
   } else if (wormRide.active) {
     const leap = glider.enabled
       ? (IS_MOBILE ? "Leap then Jump to glide" : "Tap Space twice to glide")
