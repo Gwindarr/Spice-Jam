@@ -99,6 +99,19 @@ camera through `client/terrain.js`, while the server uses the same functions
 for ground and surface checks. The inner rock formations and spice nodes still
 load at startup. The prototype keeps the single shared worm and race clock.
 
+## Arrakeen (solo)
+
+The walled city stands on levelled rock at the southern foot of the Shield Wall. Open the
+atlas and pick **Arrakeen** to start outside the main gate. The avenue runs north to the
+Residency, the bazaar street crosses it, and the east gate leads to the landing field,
+where a Raptor Scout waits beside a parked lighter. Stairs inside the main gate climb to
+the top of the wall, and house walls can be climbed like rock.
+
+`client/arrakeen.js` holds the layout, in metres from the city's centre, and
+`client/city-kit.js` builds and merges the shapes and their collision. `world.js` levels
+the ground wherever a terrain's `city` is set. Only solo play sets it: before the city can
+go online, the server needs to know about its buildings for height limits and line of sight.
+
 ## Fabric glider (solo)
 
 Start at **Shield Wall 01** in the [solo atlas](http://127.0.0.1:3001/?solo&atlas&seed=abcdef).
@@ -170,6 +183,7 @@ npm test
 npx playwright install chromium
 npm run test:browser
 npm run test:atlas
+npm run test:arrakeen
 npm run test:traversal
 npm run test:play
 ```

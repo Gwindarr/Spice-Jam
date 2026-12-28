@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { createAdminPanel } from "./admin.js";
+import { buildArrakeen } from "./arrakeen.js";
 import { createSfxBank } from "./audio.js";
 import { renderCamera, updateCameraRig } from "./camera.js";
 import { createClimbing } from "./climbing.js";
@@ -190,6 +191,7 @@ export const portalInboundParams = queryParams;
 // the same chart as the server, including while disconnected.
 const chart = queryParams.has("solo") ? queryParams.get("chart") || "" : "";
 export const terrain = GameWorld.createTerrain(MAP_SEED, rng, chart);
+if (queryParams.has("solo")) terrain.city = GameWorld.CONFIG.arrakeen; // solo only for now
 export const ROCK_PATCHES = terrain.rockPatches;
 
 export const mobileInput = {
@@ -213,7 +215,10 @@ export const sandMaterial = createSandMaterial({ detail: IS_MOBILE ? 0 : 1 });
 createTerrain();
   const { visualGroup: rockMesh, collisionMesh: rockCollisionMesh, monuments: rockMonuments } = buildRockInstances();
   StaticCollisionGroup.add(rockMesh);
-  export const worldCollisionMesh = generateCollisionBVH(rockCollisionMesh);
+  const arrakeen = terrain.city ? buildArrakeen(terrain.city, { shadows: CONFIG.shadowEnabled }) : null;
+  if (arrakeen) scene.add(arrakeen.group);
+  export const worldCollisionMesh = generateCollisionBVH(
+    arrakeen ? new THREE.Group().add(rockCollisionMesh, arrakeen.collisionMesh) : rockCollisionMesh);
 export const wormMaterials = createWormMaterials();
 export const wormHazard = createWormHazard();
 export const dustFX = createDustSystem(scene, { capacity: IS_MOBILE ? 900 : 2600 });
@@ -227,7 +232,7 @@ export const breachStyle = { kind: "rise", dirX: 1, dirZ: 0, lean: 0 };
 // Raptor Scout ornithopters (flight.js). Declared here because animate() reads it.
 export const flight = createFlight({
   scene, camera, player,
-  pads: GameWorld.RAPTOR_PADS,
+  pads: arrakeen ? [...GameWorld.RAPTOR_PADS, arrakeen.raptorPad] : GameWorld.RAPTOR_PADS,
   shadows: CONFIG.shadowEnabled,
   groundAt: (x, z) => sampleGroundHeight(x, z),
   raycast: (origin, direction, maxDistance) => raycastWorldCollision(origin, direction, maxDistance),
@@ -484,6 +489,7 @@ function animate() {
     interact: keyState.KeyE && !state.paused && controls.isLocked,
     locked: controls.isLocked,
   });
+  arrakeen?.update(sun.intensity);
   updateWormUiTimers(delta);
   updateShieldSystem(delta);
   if (flight.piloting) updateFlight(delta);

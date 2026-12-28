@@ -31,9 +31,15 @@ function wallOverlook(terrain) {
   return { id: 2, x, z, yaw, pitch: -0.20, note: "Hold Space or Jump to glide. Bank right after three seconds to follow the pass." };
 }
 
+function arrakeenApproach(city) {
+  return { id: 1, name: "Arrakeen", x: city.x - 140, z: city.z + 285, yaw: 0, pitch: 0.02,
+    note: "The old capital backs onto the Shield Wall. The main gate is ahead; the landing field is to the east." };
+}
+
 export function createAtlasView({ terrain, player, controls, blocked, visit, startOpen }) {
   const sites = [
     wallOverlook(terrain),
+    ...(terrain.city ? [arrakeenApproach(terrain.city)] : []),
     { id: 4, x: 3275, z: 2700, yaw: -0.38, note: "Long, wind-shaped crests rise to twice the height of the basin dunes." },
     { id: 3, x: -2720, z: 190, yaw: -0.63, note: "A pan of fractured white salt lies beneath the western rim." },
     { id: 1, x: 1180, z: -3690, yaw: 2.94, note: "Open sand runs between isolated outcrops north of the wall." },
@@ -75,7 +81,7 @@ export function createAtlasView({ terrain, player, controls, blocked, visit, sta
     const region = Atlas.REGIONS[site.id];
     const pin = document.createElement("button");
     pin.className = "site-pin";
-    pin.setAttribute("aria-label", "Visit " + region.name);
+    pin.setAttribute("aria-label", "Visit " + (site.name ?? region.name));
     const number = document.createElement("span");
     number.textContent = n + 1;
     pin.append(number);
@@ -84,8 +90,8 @@ export function createAtlasView({ terrain, player, controls, blocked, visit, sta
     pin.onclick = () => choose(site);
     chart.append(pin);
     const button = document.createElement("button");
-    button.dataset.region = site.id;
-    button.innerHTML = `<i style="background:${region.color}"></i>${region.name}<span>0${n + 1}</span>`;
+    button.dataset.region = site.name ?? site.id;
+    button.innerHTML = `<i style="background:${region.color}"></i>${site.name ?? region.name}<span>0${n + 1}</span>`;
     button.onclick = () => choose(site);
     find(".atlas-sites").append(button);
     return { button, pin, site };
@@ -110,6 +116,7 @@ export function createAtlasView({ terrain, player, controls, blocked, visit, sta
       pin.setAttribute("aria-pressed", site === selected);
       button.hidden = painting && site.id === 0;
       pin.hidden = painting;
+      if (site.name) button.hidden = painting; // a place, not a kind of ground to paint
     }
     for (const button of dialog.querySelectorAll("[data-mode]")) {
       button.setAttribute("aria-pressed", (button.dataset.mode === "paint") === painting);
@@ -122,7 +129,7 @@ export function createAtlasView({ terrain, player, controls, blocked, visit, sta
     find(".atlas-changes").hidden = !painting;
     find(".undo").disabled = !undo.length;
     find(".reset").disabled = !scratch.atlas.cells.some((v, i) => v !== original[i]);
-    find(".atlas-readout strong").textContent = Atlas.REGIONS[id].name + (rock ? "  ·  Solid ground" : "  ·  Sand");
+    find(".atlas-readout strong").textContent = (selected.name ?? Atlas.REGIONS[id].name) + (rock ? "  ·  Solid ground" : "  ·  Sand");
     find(".atlas-readout span").textContent = `X ${x}  /  Z ${z}  /  ${Math.round(y)} m elevation`;
     find(".atlas-readout p").textContent = reason || (painting
       ? "Solo edits stay in this URL after you enter. Closing the atlas discards unapplied changes."
