@@ -182,6 +182,7 @@ async function checkGlider(page) {
     userData.grounded = false;
     userData.coyoteTimer = 0; // Simulate mid-flight, beyond the ledge jump window.
     tap('Space');
+    camera.rotation.x = -0.28; // W follows the view. Start at level pitch after looking down the cliff.
     key('KeyW', true);
     advance(180);
     key('KeyW', false);
@@ -232,6 +233,9 @@ async function checkGlider(page) {
     const errors = [];
     async function open(options) {
       const page = await browser.newPage(options);
+    // The static test server lacks the game server's generated world seed.
+    await page.route(new URL('/seed.js', url).href, route =>
+      route.fulfill({ contentType: 'text/javascript', body: 'window.SPICE_SERVER_SEED = 0xabcdef;' }));
       page.on('pageerror', e => errors.push(e.message));
       page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
       await page.goto(url);
@@ -368,17 +372,28 @@ async function checkGlider(page) {
       player: (await import('/client/main.js')).player,
       glider: (await import('/client/state.js')).glider,
     }));
+    await phone.waitForFunction(({ player }) => player.getObjectByName('Packed glider')?.visible, pilot);
     await phone.locator('.mc-jump').tap();
     await phone.waitForFunction(({ player }) => !player.userData.grounded, pilot);
     await phone.locator('.mc-jump').tap();
     await phone.waitForFunction(({ glider, player }) =>
       glider.active && glider.spread === 1 && player.getObjectByName('Fabric glider')?.visible, pilot);
+    const span = await pilot.evaluate(({ player }) => {
+      const wing = player.getObjectByName('Glider sail');
+      const { geometry } = wing.children[0];
+      geometry.computeBoundingBox();
+      return 2 * geometry.boundingBox.max.x * wing.scale.x;
+    });
+    assert.ok(Math.abs(span - 12.8) < 0.01, 'compact deployed wingspan: ' + span);
+    assert.equal(await pilot.evaluate(({ player }) => player.getObjectByName('Packed glider').visible), false);
     assert.equal(await phone.locator('.mc-attack').isVisible(), false);
     assert.equal(await phone.locator('.mc-dive').isVisible(), true);
     assert.equal(await phone.locator('.mc-jump').textContent(), 'Fold');
     await phone.locator('.mc-jump').tap();
     assert.equal(await phone.locator('.mc-dive').isVisible(), false);
     assert.equal(await phone.locator('.mc-jump').textContent(), 'Jump');
+    await phone.waitForFunction(({ player }) =>
+      !player.getObjectByName('Fabric glider').visible && player.getObjectByName('Packed glider').visible, pilot);
     assert.deepEqual(errors, []);
     console.log('Atlas painting, undo, link reload, restore and touch navigation passed');
   } finally {
