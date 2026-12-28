@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { raycastWorldCollision } from "./collision.js";
 import { CONFIG } from "./config.js";
-import { CAMERA_BASE_FOV, camera, climbing, flight, player, wormBody } from "./main.js";
+import { CAMERA_BASE_FOV, camera, flight, player, wormBody } from "./main.js";
 import { tempForward, tempRight, tempUp } from "./scratch.js";
 import { glider, state, worm, wormRide } from "./state.js";
 import { sampleGroundHeight, smoothstep } from "./terrain.js";
@@ -15,35 +15,19 @@ let cameraBoom = 1; // how far along the boom the camera sits (pulled in by obst
 let cameraLookY = null;
 const tempCameraBoom = new THREE.Vector3();
 
-// On the way down the normal chase camera would be buried behind the
-// climber. Swing out along the face for rendering only, so the player's
-// heading (including touch look) is unchanged when they reach the shelf.
-const cliffView = new THREE.PerspectiveCamera();
-const cliffOffset = new THREE.Vector3();
-let cliffBlend = 0;
 let glideBlend = 0;
 let glidePitch = 0;
 const glideView = new THREE.PerspectiveCamera();
 
 export function renderCamera() {
-  if (glideBlend > 0.001 && cliffBlend < 0.001) {
+  if (glideBlend > 0.001) {
     glideView.copy(camera, false);
     glideView.rotation.x = THREE.MathUtils.lerp(camera.rotation.x, glidePitch, glideBlend);
     glideView.rotation.z = -glider.bank * 0.10 * glideBlend;
     return glideView;
   }
-  if (cliffBlend < 0.001) return camera;
-  cliffView.copy(camera, false);
-  tempCameraPos.copy(player.position).add(cliffOffset);
-  cliffView.position.lerp(tempCameraPos, cliffBlend);
-  const { x, z } = cliffView.position;
-  cliffView.position.y = Math.max(cliffView.position.y, sampleGroundHeight(x, z) + 1.5);
-  camera.getWorldDirection(tempCameraDir);
-  tempCameraLook.copy(camera.position).addScaledVector(tempCameraDir, 9);
-  tempCameraPos.copy(player.position);
-  tempCameraPos.y += 1.6;
-  cliffView.lookAt(tempCameraLook.lerp(tempCameraPos, cliffBlend));
-  return cliffView;
+  // Grabbing a wall never takes over mouse or touch look.
+  return camera;
 }
 
 function resolveCameraObstruction(origin, target, out = target) {
@@ -123,15 +107,6 @@ function updateDevourCamera(delta) {
 }
 
 export function updateCameraRig(delta) {
-  const handhold = player.userData.cliff === "grip" && climbing.state.mode === "hands";
-  if (handhold) {
-    const { wallX, wallZ } = climbing.state;
-    // Stay outside the rock and look across the climber's shoulder.
-    tempCameraDir.set(5 * wallX - 9 * wallZ, 8, 5 * wallZ + 9 * wallX);
-    cliffOffset.lerp(tempCameraDir, cliffBlend < 0.001 ? 1 : 1 - Math.exp(-7 * delta));
-  }
-  cliffBlend = THREE.MathUtils.damp(cliffBlend, handhold ? 1 : 0, 10, delta);
-
   if (state.wormPhase === "devour" || state.wormPhase === "recover") {
     updateDevourCamera(delta);
     return;
@@ -177,18 +152,23 @@ export function updateCameraRig(delta) {
   tempCameraBoom.subVectors(tempCameraPos, tempCameraLook);
   resolveCameraObstruction(tempCameraLook, tempCameraPos, tempCameraPos);
   let clearFraction = boomLength > 0.001 ? Math.min(1, tempCameraPos.distanceTo(tempCameraLook) / boomLength) : 1;
-  // A dune or the worm's back in the way also shortens the boom. Lifting the camera over
-  // it would leave the view pointing at the sky with the player off the bottom edge.
-  for (let step = 0; step < 9 && clearFraction > 0.3; step += 1) {
-    tempCameraPos.copy(tempCameraLook).addScaledVector(tempCameraBoom, clearFraction);
+  // Check the whole boom, from the pilot out. A thin ridge can block
+  // the view even when the far end is clear. Allow a fully compressed
+  // boom when looking away from a vertical face instead of lifting the
+  // camera onto the ledge above or rotating it around the player.
+  const steps = Math.min(16, Math.ceil(boomLength * clearFraction));
+  for (let step = 1; step <= steps; step++) {
+    const fraction = clearFraction * step / steps;
+    tempCameraPos.copy(tempCameraLook).addScaledVector(tempCameraBoom, fraction);
     const floor = Math.max(
       sampleGroundHeight(tempCameraPos.x, tempCameraPos.z, tempCameraPos.y) + 1.5,
       wormBody.topAt(tempCameraPos.x, tempCameraPos.z) + 3
     );
-    if (tempCameraPos.y >= floor) break;
-    clearFraction -= 0.08;
+    if (tempCameraPos.y < floor) {
+      clearFraction = clearFraction * (step - 1) / steps;
+      break;
+    }
   }
-  clearFraction = Math.max(clearFraction, 0.3);
   cameraBoom = clearFraction < cameraBoom
     ? clearFraction
     : THREE.MathUtils.damp(cameraBoom, clearFraction, 5, delta);

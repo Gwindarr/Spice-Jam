@@ -78,8 +78,8 @@ On the Shield Wall, walking stops at steep edges. With hand climbing, face
 the drop and hold **C + W** to lower yourself. On touch, ease the stick
 forward. Release movement to hang, watch **Grip**, and rest on shelves to
 recover. **W** climbs up, **S** climbs down and **Space** leaps away.
-Jump toward a cliff from below to catch it. The Harkonnen use their lift
-belt instead.
+Jump toward a cliff from below to catch it. You can look around freely
+while hanging or climbing. The Harkonnen use their lift belt instead.
 
 The new terrain types affect gameplay. For this prototype, exposed rock and
 the salt crust use the existing solid-ground rules for noise, thumpers and worm
@@ -110,8 +110,10 @@ Start at **Shield Wall 01** in the [solo atlas](http://127.0.0.1:3001/?solo&atla
 Face the gap and jump. Press **Space** (touch **Jump**) again in midair to
 unfold the wing from the roll on your back. Pressing Jump during flight
 leaves the wing open.
-At a drop you can also hold Jump through takeoff or use **G**. With a
-lift belt, holding Jump powers the belt, so use the second tap to glide.
+When facing a steep drop you can also hold Jump through takeoff or use **G**.
+Holding Jump on rolling ground keeps the wing packed, even if the ground
+falls away mid-jump. With a lift belt, holding Jump powers the belt, so
+use the second tap to glide.
 
 For a direct route down the pass, coast for three seconds and hold **D**
 for about a second and a half to bank right. **A** banks left. With no

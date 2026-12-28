@@ -88,6 +88,7 @@ export function updateMovement(delta) {
     + (IS_MOBILE && mobileInput.active ? mobileInput.moveY : 0);
   const lowering = style === "hands" && forward > 0 &&
     (crouchActive || (IS_MOBILE && mobileInput.magnitude < 0.82));
+  let jumpStepY;
   if (glider.active) {
     climbState = noClimb;
     flyGlider(delta);
@@ -95,10 +96,10 @@ export function updateMovement(delta) {
     climbState = noClimb;
     velocity.y -= CONFIG.playerGravity * (velocity.y < 0 ? CONFIG.playerFallGravityMultiplier : 1) * delta;
   } else {
-    moveOnFoot(delta, style, forward, lowering, runActive, crouchActive);
+    jumpStepY = moveOnFoot(delta, style, forward, lowering, runActive, crouchActive);
   }
   // Walking and gliding share collision, landing damage and surface audio.
-  finishMovement(delta, wasGrounded, lowering && !glider.active, runActive, crouchActive);
+  finishMovement(delta, wasGrounded, lowering && !glider.active, runActive, crouchActive, jumpStepY);
 }
 
 function moveOnFoot(delta, style, forward, lowering, runActive, crouchActive) {
@@ -120,10 +121,17 @@ function moveOnFoot(delta, style, forward, lowering, runActive, crouchActive) {
   if (climb.leapt) player.userData.jumpBuffer = 0;
   if (climb.noise > 0) emitNoiseImpulse(climb.noise);
 
+  let stepY;
   if (!player.userData.grounded && !climb.active) {
-    // Asymmetric gravity — heavier on the way down for snappier falls
-    const gravMult = velocity.y < 0 ? CONFIG.playerFallGravityMultiplier : 1;
-    velocity.y -= CONFIG.playerGravity * gravMult * delta;
+    // Integrate both parts of a frame crossing the apex. Use the average
+    // velocity for travel, keeping the end velocity for impact and damage.
+    const g = CONFIG.playerGravity;
+    const rise = Math.min(delta, Math.max(0, velocity.y) / g);
+    const fall = delta - rise;
+    const apex = velocity.y - g * rise;
+    stepY = (velocity.y + apex) * rise * 0.5;
+    velocity.y = apex - g * CONFIG.playerFallGravityMultiplier * fall;
+    stepY += (apex + velocity.y) * fall * 0.5;
   }
 
   let hasMovementInput = false;
@@ -170,23 +178,21 @@ function moveOnFoot(delta, style, forward, lowering, runActive, crouchActive) {
     }
   }
 
-  const horizontalResponse = hasMovementInput
-    ? CONFIG.playerAcceleration * (player.userData.grounded ? 1 : CONFIG.playerAirControl)
-    : CONFIG.playerDrag;
-
-  // In the air, cap the target horizontal speed to whatever you launched with.
-  // This lets you steer slightly mid-jump but prevents direction-flicks from
-  // re-accelerating to full run speed in a new direction (the "floaty" feel).
-  // Floor of 4 lets a standstill jump steer onto nearby ledges.
-  if (!player.userData.grounded && hasMovementInput) {
-    const currentSpeed = Math.hypot(velocity.x, velocity.z);
-    const targetMag = Math.hypot(targetVelocityX, targetVelocityZ);
-    const speedCap = Math.max(currentSpeed, 4.0);
-    if (targetMag > speedCap && targetMag > 0.0001) {
-      const scale = speedCap / targetMag;
-      targetVelocityX *= scale;
-      targetVelocityZ *= scale;
+  if (!player.userData.grounded && !climb.steer && !climb.glide) {
+    // Release the stick to coast. Steering changes momentum gradually,
+    // including when taking off from rest or reversing direction.
+    if (!hasMovementInput) {
+      const drag = Math.exp(-CONFIG.playerAirDrag * delta);
+      velocity.x *= drag;
+      velocity.z *= drag;
+    } else {
+      const dx = targetVelocityX - velocity.x;
+      const dz = targetVelocityZ - velocity.z;
+      const change = Math.min(1, CONFIG.playerAirAcceleration * delta / Math.max(1e-6, Math.hypot(dx, dz)));
+      velocity.x += dx * change;
+      velocity.z += dz * change;
     }
+    return stepY;
   }
 
   if (climb.steer) {
@@ -197,16 +203,19 @@ function moveOnFoot(delta, style, forward, lowering, runActive, crouchActive) {
     player.rotation.y += faceDiff * (1 - Math.exp(-10 * delta));
   }
   // A leap off the rock keeps its speed; without this, air drag stops it within a body length.
+  const horizontalResponse = hasMovementInput ? CONFIG.playerAcceleration : CONFIG.playerDrag;
   const steerResponse = climb.steer ? 14 : (climb.glide ? (hasMovementInput ? 1.5 : 0) : horizontalResponse);
   velocity.x = THREE.MathUtils.damp(velocity.x, targetVelocityX, steerResponse, delta);
   velocity.z = THREE.MathUtils.damp(velocity.z, targetVelocityZ, steerResponse, delta);
+  return stepY;
 }
 
-function finishMovement(delta, wasGrounded, lowering, runActive, crouchActive) {
+function finishMovement(delta, wasGrounded, lowering, runActive, crouchActive, jumpStepY) {
   const climb = climbState;
   const velocity = player.userData.velocity;
   stepStart.copy(player.position);
   player.position.addScaledVector(velocity, delta);
+  if (jumpStepY !== undefined) player.position.y = stepStart.y + jumpStepY;
 
   const halfWorld = (CONFIG.worldSize * 0.5) - 8;
   player.position.x = THREE.MathUtils.clamp(player.position.x, -halfWorld, halfWorld);
@@ -233,6 +242,7 @@ function finishMovement(delta, wasGrounded, lowering, runActive, crouchActive) {
   state.surfaceType = glider.active || glider.wormLeap ? "air" : getPlayerSurfaceType(player.position.y, velocity.y);
   if (climb.steer) state.surfaceType = "rock"; // hanging on a rock face counts as rock
 
+  if (player.userData.grounded) glider.hold = -1;
   if (!wasGrounded && player.userData.grounded && impactSpeed > 1.0) {
     const landingSurface = state.surfaceType;
     const fallHurt = fallDamage(impactSpeed, landingSurface === "sand");

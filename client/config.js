@@ -20,7 +20,8 @@ export const CONFIG = {
   harkonnenBase: new THREE.Vector3(380, 3, 380),
   playerCrouchMultiplier: 0.45,
   playerAcceleration: 42,
-  playerAirControl: 0.18,
+  playerAirAcceleration: 24, // max horizontal speed change per second
+  playerAirDrag: 0.18,
   playerDrag: 8,
   playerGravity: 50,
   playerFallGravityMultiplier: 1.5,

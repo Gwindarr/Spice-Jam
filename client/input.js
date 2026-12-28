@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { enableAudio } from "./audio.js";
 import { CONFIG, DEFAULT_OVERLAY_COPY, IS_MOBILE } from "./config.js";
-import { foldGlider, jumpFromWorm, openGlider } from "./glider.js";
+import { canGlide, foldGlider, jumpFromWorm, openGlider } from "./glider.js";
 import { equipWeapon, tryPrimaryAttack } from "./knife.js";
 import {
   CAMERA_BASE_FOV, camera, controls, dustFX, mobileInput, player, portalSystem, postFX, renderer, sfx,
@@ -93,12 +93,16 @@ function cancelGlide() {
 
 function queueJump() {
   if (state.paused || !controls.isLocked || glider.active) return;
-  if (glider.enabled) glider.hold = 0;
+  // Decide from the takeoff surface. Jump height plus a downslope must
+  // never convert an ordinary held jump into a request to open the wing.
+  const data = player.userData;
+  glider.hold = (data.grounded || wormRide.active) && canGlide() ? 0 : -1;
   if (wormRide.active) {
     if (!jumpFromWorm()) wormRide.leapQueued = true;
     return;
   }
-  if (!player.userData.grounded && deployWing(true)) return;
+  // A press just after losing footing still belongs to the ground jump.
+  if (!data.grounded && data.coyoteTimer <= 0 && deployWing(true)) return;
   player.userData.jumpBuffer = CONFIG.playerJumpBuffer;
 }
 

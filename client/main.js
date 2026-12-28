@@ -107,6 +107,21 @@ document.body.appendChild(renderer.domElement);
 export let postFX = null;
 function renderFrame() {
   const view = renderCamera();
+  // When the cliff compresses the boom all the way, keep the hood and
+  // cloak out of the lens. Leave flight and gameplay visibility alone.
+  const visible = player.visible;
+  if (view.position.distanceToSquared(player.position) < 38 &&
+      Math.hypot(view.position.x - player.position.x, view.position.z - player.position.z) < 2) {
+    player.visible = false;
+  }
+  try {
+    renderView(view);
+  } finally {
+    player.visible = visible;
+  }
+}
+
+function renderView(view) {
   if (postFX) {
     try {
       postFX.render(scene, view, performance.now() / 1000);
