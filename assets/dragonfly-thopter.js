@@ -1,17 +1,17 @@
-// Spice Jam Dragonfly Thopter (newer-model 4-wing ornithopter).
+// Spice Jam Dragonfly Thopter (newer-model 4-wing armored Dune dragonfly ornithopter).
 // Zero-dependency ES module for Three.js: createDragonflyThopter(THREE, options).
 
 const PRESETS = {
-  glide:  { fold: 0,    sweep: 0.08, freq: 11.5, amp: 0.24, dihedral: 0.14, jet: 0, pitch: -0.02, bob: 0.12, alt: 15, gear: 0 },
-  jet:    { fold: 0.72, sweep: 1.05, freq: 26.0, amp: 0.028, dihedral: -0.04, jet: 1, pitch: -0.06, bob: 0.03, alt: 11, gear: 0 },
-  hover:  { fold: 0,    sweep: 0.0,  freq: 17.5, amp: 0.44, dihedral: 0.18, jet: 0, pitch: -0.08, bob: 0.20, alt: 6.5, gear: 0 },
-  landed: { fold: 1,    sweep: 1.46, freq: 0.0,  amp: 0.0,  dihedral: 0.06, jet: 0, pitch: 0.0,   bob: 0.0,  alt: 1.58, gear: 1 },
+  glide:  { fold: 0,    sweep: 0.06, freq: 12.0, amp: 0.25, dihedral: 0.14, jet: 0, pitch: -0.02, bob: 0.12, alt: 15, gear: 0 },
+  jet:    { fold: 0.72, sweep: 1.02, freq: 26.0, amp: 0.028, dihedral: -0.03, jet: 1, pitch: -0.06, bob: 0.03, alt: 11, gear: 0 },
+  hover:  { fold: 0,    sweep: 0.0,  freq: 18.0, amp: 0.45, dihedral: 0.18, jet: 0, pitch: -0.07, bob: 0.18, alt: 6.5, gear: 0 },
+  landed: { fold: 1,    sweep: 1.24, freq: 0.0,  amp: 0.0,  dihedral: 0.08, jet: 0, pitch: 0.0,   bob: 0.0,  alt: 1.58, gear: 1 },
 };
 
 const GEAR_Y = -1.58;
-const NOZZLE_Z = -1.62;
-const NOZZLE_X = 0.56;
-const NOZZLE_Y = 0.08;
+const NOZZLE_Z = -1.42;
+const NOZZLE_X = 0.62;
+const NOZZLE_Y = -0.08;
 
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -24,18 +24,19 @@ const lerp3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const lin = (c) => [Math.pow(c[0], 2.2), Math.pow(c[1], 2.2), Math.pow(c[2], 2.2)];
 
-// Weathered matte desert-military palette (charcoal-titanium, olive-slate, sand-dusted accents)
-const CHARCOAL   = [0.22, 0.24, 0.25];
-const CHARCOAL_D = [0.13, 0.14, 0.15];
-const OLIVE      = [0.33, 0.35, 0.28];
-const OLIVE_D    = [0.23, 0.25, 0.20];
-const TITANIUM   = [0.46, 0.48, 0.49];
-const SAND_DUST  = [0.56, 0.48, 0.36];
-const GUNMETAL   = [0.16, 0.17, 0.18];
-const AMBER_GLOW = [1.0,  0.66, 0.22];
-const BLADE_SPAR = [0.26, 0.28, 0.30];
-const BLADE_RIB  = [0.44, 0.46, 0.47];
-const BLADE_WEB  = [0.17, 0.19, 0.20];
+// Armored Arrakis dragonfly carapace palette: dark metallic-olive/charcoal chitin, weathered sand-bronze trim
+const CARAPACE   = [0.24, 0.25, 0.22];
+const CARAPACE_L = [0.34, 0.34, 0.28];
+const CARAPACE_D = [0.14, 0.15, 0.14];
+const CHITIN_RIB = [0.18, 0.19, 0.18];
+const TITANIUM   = [0.46, 0.45, 0.42];
+const BRONZE     = [0.48, 0.38, 0.26];
+const SAND_DUST  = [0.54, 0.45, 0.33];
+const GUNMETAL   = [0.12, 0.13, 0.14];
+const AMBER_EYE  = [1.0,  0.64, 0.20];
+const BLADE_SPAR = [0.25, 0.26, 0.25];
+const BLADE_RIB  = [0.42, 0.40, 0.36];
+const BLADE_WEB  = [0.17, 0.18, 0.18];
 
 const soup = () => ({ pos: [], nrm: [], col: [], kind: [] });
 
@@ -100,8 +101,8 @@ function fin(s, a, b, c, d, th, col, kind = 0) {
   }
 }
 
-// Loft octagonal cross-sections along Z for an angular faceted stealth-insectoid fuselage.
-function loftSections(s, sections, kind = 0) {
+// Loft 10-point organic-faceted insectoid cross-sections along Z
+function loftRing(s, sections, kind = 0) {
   for (let i = 0; i < sections.length - 1; i++) {
     const A = sections[i], B = sections[i + 1];
     const center = [0, (A.cy + B.cy) * 0.5, (A.z + B.z) * 0.5];
@@ -116,29 +117,31 @@ function loftSections(s, sections, kind = 0) {
       quad(s, a0, a1, b1, b0, col, kind, center);
     }
   }
-  // Cap front & back
-  const cap = (sec) => {
+  const cap = (sec, dir) => {
     const c = [0, sec.cy, sec.z];
-    const inside = [0, sec.cy, sec.z + (sec === sections[0] ? -0.5 : 0.5)];
+    const inside = [0, sec.cy, sec.z + dir * 0.5];
     for (let j = 0; j < sec.pts.length; j++) {
       const j1 = (j + 1) % sec.pts.length;
       tri(s, c, [sec.pts[j][0], sec.pts[j][1], sec.z], [sec.pts[j1][0], sec.pts[j1][1], sec.z], sec.col, kind, inside);
     }
   };
-  cap(sections[0]);
-  cap(sections[sections.length - 1]);
+  cap(sections[0], -1);
+  cap(sections[sections.length - 1], 1);
 }
 
-function makeOctagon(wTop, wMid, wBot, yTop, yMidUp, yMidDn, yBot) {
+// Rounded-faceted carapace ring (10 vertices, wider than tall for predatory insectoid stance)
+function carapaceRing(rx, yTop, yShoulder, yMid, yBelly, yKeel) {
   return [
-    [-wTop, yTop],
-    [ wTop, yTop],
-    [ wMid, yMidUp],
-    [ wMid * 0.92, yMidDn],
-    [ wBot, yBot],
-    [-wBot, yBot],
-    [-wMid * 0.92, yMidDn],
-    [-wMid, yMidUp],
+    [0,          yTop],
+    [ rx * 0.55, yShoulder],
+    [ rx,        yMid],
+    [ rx * 0.86, yBelly],
+    [ rx * 0.42, yKeel],
+    [0,          yKeel - 0.04],
+    [-rx * 0.42, yKeel],
+    [-rx * 0.86, yBelly],
+    [-rx,        yMid],
+    [-rx * 0.55, yShoulder],
   ];
 }
 
@@ -146,230 +149,283 @@ function buildHull() {
   const solid = soup();
   const glass = soup();
 
-  // 1. Main lower/mid armored fuselage (nose +4.65 to aft bulkhead -1.55)
-  const hullSections = [
-    // Sharp armored nose tip
-    { z: 4.65, cy: -0.26, col: CHARCOAL, pts: makeOctagon(0.08, 0.14, 0.08, -0.14, -0.20, -0.32, -0.38) },
-    // Nose sensor/chin bevel
-    { z: 3.95, cy: -0.20, col: OLIVE, faceCols: [OLIVE, OLIVE, CHARCOAL, SAND_DUST, SAND_DUST, SAND_DUST, CHARCOAL, OLIVE],
-      pts: makeOctagon(0.28, 0.52, 0.34, 0.06, -0.06, -0.44, -0.58) },
-    // Forward cockpit tub (glass sits above yMidUp)
-    { z: 2.85, cy: -0.18, col: OLIVE, faceCols: [CHARCOAL_D, CHARCOAL, OLIVE, SAND_DUST, SAND_DUST, SAND_DUST, OLIVE, CHARCOAL],
-      pts: makeOctagon(0.50, 0.80, 0.52, 0.16, 0.04, -0.56, -0.78) },
-    // Mid-cockpit widest armored waist
-    { z: 1.45, cy: -0.12, col: OLIVE, faceCols: [CHARCOAL_D, CHARCOAL, OLIVE, SAND_DUST, SAND_DUST, SAND_DUST, OLIVE, CHARCOAL],
-      pts: makeOctagon(0.62, 0.92, 0.58, 0.24, 0.12, -0.58, -0.82) },
-    // Dorsal engine transition behind canopy
-    { z: 0.45, cy: 0.02, col: OLIVE, faceCols: [OLIVE, CHARCOAL, OLIVE_D, SAND_DUST, SAND_DUST, SAND_DUST, OLIVE_D, CHARCOAL],
-      pts: makeOctagon(0.62, 0.94, 0.54, 0.84, 0.56, -0.52, -0.78) },
-    // Main wing-actuator engine core
-    { z: -0.65, cy: 0.04, col: OLIVE_D, faceCols: [OLIVE, CHARCOAL, OLIVE_D, SAND_DUST, SAND_DUST, SAND_DUST, OLIVE_D, CHARCOAL],
-      pts: makeOctagon(0.56, 0.88, 0.46, 0.88, 0.54, -0.44, -0.68) },
-    // Aft engine taper / jet nozzle bulkhead
-    { z: -1.55, cy: 0.10, col: CHARCOAL, faceCols: [CHARCOAL, CHARCOAL_D, CHARCOAL_D, SAND_DUST, SAND_DUST, SAND_DUST, CHARCOAL_D, CHARCOAL_D],
-      pts: makeOctagon(0.36, 0.62, 0.30, 0.68, 0.36, -0.26, -0.44) },
+  // 1. LOW, WIDE, FORWARD-HUNCHED ARMORED THORAX CARAPACE (z = +2.35 back to pinched waist z = -1.45)
+  // Widest at the wing-root shoulders (rx = 1.38) and low-slung!
+  const thorax = [
+    // Neck collar behind bulbous compound-eye head
+    { z: 2.35, cy: -0.15, col: CARAPACE,
+      faceCols: [CARAPACE_L, CARAPACE, CARAPACE_D, SAND_DUST, SAND_DUST, SAND_DUST, SAND_DUST, CARAPACE_D, CARAPACE, CARAPACE_L],
+      pts: carapaceRing(1.04, 0.42, 0.30, -0.05, -0.52, -0.74) },
+    // Fore-wing armored shoulder crest (broadest, hunched predatory silhouette)
+    { z: 1.05, cy: -0.06, col: CARAPACE_L,
+      faceCols: [CARAPACE_L, CARAPACE, CARAPACE_D, BRONZE, SAND_DUST, SAND_DUST, BRONZE, CARAPACE_D, CARAPACE, CARAPACE_L],
+      pts: carapaceRing(1.38, 0.64, 0.52, 0.06, -0.52, -0.78) },
+    // Mid-thorax dorsal ridge between fore & aft wing roots
+    { z: -0.15, cy: -0.02, col: CARAPACE,
+      faceCols: [CARAPACE_L, CARAPACE, CARAPACE_D, SAND_DUST, SAND_DUST, SAND_DUST, SAND_DUST, CARAPACE_D, CARAPACE, CARAPACE_L],
+      pts: carapaceRing(1.26, 0.58, 0.46, 0.04, -0.46, -0.70) },
+    // Aft thorax tapering toward insect waist
+    { z: -1.10, cy: 0.02, col: CARAPACE_D,
+      faceCols: [CARAPACE, CARAPACE_D, CHITIN_RIB, SAND_DUST, SAND_DUST, SAND_DUST, SAND_DUST, CHITIN_RIB, CARAPACE_D, CARAPACE],
+      pts: carapaceRing(0.84, 0.42, 0.32, 0.02, -0.34, -0.50) },
+    // Pinched insect waist joining thorax to segmented abdomen
+    { z: -1.55, cy: 0.06, col: CHITIN_RIB,
+      pts: carapaceRing(0.46, 0.28, 0.22, 0.04, -0.16, -0.26) },
   ];
-  loftSections(solid, hullSections);
+  loftRing(solid, thorax);
 
-  // 2. Slender segmented dragonfly tail boom (-1.45 to -5.15)
-  const tailSections = [
-    { z: -1.45, cy: 0.24, col: OLIVE_D, pts: makeOctagon(0.28, 0.42, 0.22, 0.60, 0.42, 0.02, -0.14) },
-    { z: -2.45, cy: 0.28, col: OLIVE,   pts: makeOctagon(0.21, 0.32, 0.16, 0.56, 0.40, 0.12, -0.02) },
-    { z: -3.55, cy: 0.32, col: OLIVE_D, pts: makeOctagon(0.15, 0.24, 0.12, 0.52, 0.40, 0.20, 0.08) },
-    { z: -4.55, cy: 0.34, col: CHARCOAL, pts: makeOctagon(0.11, 0.17, 0.09, 0.47, 0.38, 0.24, 0.16) },
-    { z: -5.20, cy: 0.35, col: CHARCOAL_D, pts: makeOctagon(0.05, 0.08, 0.05, 0.41, 0.36, 0.28, 0.24) },
-  ];
-  loftSections(solid, tailSections);
-
-  // Segmented exo-skeleton ribs along the dragonfly tail boom
-  for (let i = 0; i < 6; i++) {
-    const t = i / 5;
-    const z = mix(-1.75, -4.45, t);
-    const w = mix(0.84, 0.38, t);
-    const h = mix(0.68, 0.34, t);
-    const y = mix(0.26, 0.34, t);
-    box(solid, [0, y + h * 0.12, z], w, h * 0.85, 0.11, i % 2 === 0 ? CHARCOAL : TITANIUM);
+  // Overlapping armored dorsal thorax plates & sculpted wing-root shoulder cowlings
+  for (let i = 0; i < 3; i++) {
+    const z = mix(1.55, -0.45, i / 2);
+    const w = mix(1.56, 1.32, i / 2);
+    const y = mix(0.56, 0.52, i / 2);
+    box(solid, [0, y, z], w * 0.72, 0.14, 0.58, i === 1 ? CARAPACE_L : CARAPACE);
   }
-
-  // Twin angled V-tail / dragonfly stabilizer fins at tail tip
   for (const s of [-1, 1]) {
-    // Upper swept V-tail fin
+    // Swept armored shoulder fairings housing the 4 wing roots (NOT a helicopter mast)
     fin(solid,
-      [s * 0.08, 0.38, -4.10],
-      [s * 0.06, 0.36, -5.08],
-      [s * 1.48, 1.18, -4.75],
-      [s * 1.38, 1.12, -5.42],
-      0.065, OLIVE);
-    // Leading-edge titanium trim on V-tail
-    tube(solid, [s * 0.08, 0.38, -4.10], [s * 1.48, 1.18, -4.75], 0.036, 0.022, 6, TITANIUM);
-    // Lower sleek counter-finlet
-    fin(solid,
-      [s * 0.06, 0.24, -4.25],
-      [s * 0.05, 0.24, -5.02],
-      [s * 0.56, -0.14, -4.78],
-      [s * 0.48, -0.14, -5.24],
-      0.045, CHARCOAL);
+      [s * 0.65, 0.48,  1.45],
+      [s * 1.36, 0.32,  0.95],
+      [s * 0.55, 0.44, -0.95],
+      [s * 1.24, 0.26, -0.82],
+      0.24, CARAPACE_L);
+    // Fore & aft articulated wing-socket armored cuffs
+    tube(solid, [s * 0.92, 0.34,  0.62], [s * 1.32, 0.34,  0.62], 0.20, 0.16, 10, TITANIUM);
+    tube(solid, [s * 0.84, 0.30, -0.48], [s * 1.22, 0.30, -0.48], 0.18, 0.15, 10, TITANIUM);
+    // Rear thorax jet-boost thruster vents tucked cleanly under the pinched waist shoulders
+    tube(solid, [s * NOZZLE_X, NOZZLE_Y, -0.78], [s * NOZZLE_X, NOZZLE_Y, NOZZLE_Z], 0.24, 0.19, 10, GUNMETAL);
+    tube(solid, [s * NOZZLE_X, NOZZLE_Y, -1.32], [s * NOZZLE_X, NOZZLE_Y, NOZZLE_Z - 0.04], 0.15, 0.14, 8, BRONZE);
   }
 
-  // 3. Multi-pane faceted glass greenhouse canopy + dark titanium struts
-  // Canopy silhouette rises from nose (z=3.95, y=0.06) to peak (z=1.55, y=0.96) and joins dorsal spine (z=0.45, y=0.84)
-  const C = {
-    nL: [-0.28, 0.06, 3.95], nR: [0.28, 0.06, 3.95],
-    fL: [-0.54, 0.14, 2.85], fR: [0.54, 0.14, 2.85],
-    fTL: [-0.36, 0.72, 2.55], fTR: [0.36, 0.72, 2.55],
-    mL: [-0.74, 0.20, 1.45], mR: [0.74, 0.20, 1.45],
-    mTL: [-0.46, 0.96, 1.40], mTR: [0.46, 0.96, 1.40],
-    bL: [-0.66, 0.46, 0.45], bR: [0.66, 0.46, 0.45],
-    bTL: [-0.50, 0.86, 0.45], bTR: [0.50, 0.86, 0.45],
+  // 2. LOW, WIDE, BULBOUS FACETED DRAGONFLY HEAD & WRAPAROUND COMPOUND-EYE CANOPY (z = +2.15 to +4.35)
+  // Lower mandible/chin armored jaw under the wraparound glass
+  const headJaw = [
+    { z: 2.35, cy: -0.42, col: CARAPACE,
+      pts: carapaceRing(0.96, -0.02, -0.08, -0.26, -0.58, -0.74) },
+    { z: 3.35, cy: -0.46, col: CARAPACE_L,
+      pts: carapaceRing(0.84, -0.14, -0.20, -0.34, -0.58, -0.70) },
+    { z: 4.10, cy: -0.42, col: CARAPACE_D,
+      pts: carapaceRing(0.42, -0.22, -0.26, -0.36, -0.50, -0.56) },
+    { z: 4.42, cy: -0.38, col: GUNMETAL,
+      pts: carapaceRing(0.14, -0.28, -0.30, -0.36, -0.44, -0.46) },
+  ];
+  loftRing(solid, headJaw);
+
+  // Curved armored mandible / cheek intake fairings flanking the dragonfly head
+  for (const s of [-1, 1]) {
+    fin(solid,
+      [s * 0.88, -0.34, 2.25],
+      [s * 1.10, -0.28, 2.95],
+      [s * 0.72, -0.48, 3.65],
+      [s * 0.42, -0.44, 4.18],
+      0.16, CARAPACE_D);
+    // Recessed bronze cheek sensors & chin glow optics
+    box(solid, [s * 0.56, -0.48, 3.82], 0.16, 0.10, 0.30, BRONZE);
+    box(solid, [s * 0.30, -0.46, 4.18], 0.12, 0.06, 0.08, AMBER_EYE, 2);
+  }
+
+  // Wide, low-slung faceted compound-eye wraparound glass dome (wider than it is tall!)
+  const G = {
+    // Back collar ring joining thorax
+    bT:  [ 0.00,  0.46, 2.15],
+    bUL: [-0.66,  0.34, 2.22], bUR: [ 0.66,  0.34, 2.22],
+    bML: [-1.02, -0.04, 2.35], bMR: [ 1.02, -0.04, 2.35],
+    // Mid bulbous compound-eye brow (wide!)
+    mT:  [ 0.00,  0.34, 3.10],
+    mUL: [-0.68,  0.20, 3.15], mUR: [ 0.68,  0.20, 3.15],
+    mML: [-0.94, -0.18, 3.25], mMR: [ 0.94, -0.18, 3.25],
+    // Forward tapered visor snout
+    fT:  [ 0.00,  0.04, 3.92],
+    fUL: [-0.44, -0.06, 3.90], fUR: [ 0.44, -0.06, 3.90],
+    fML: [-0.52, -0.26, 3.96], fMR: [ 0.52, -0.26, 3.96],
+    // Nose tip apex
+    tip: [ 0.00, -0.24, 4.38],
   };
-  const canopyInside = [0, 0.35, 1.9];
-  // Front windshield pane
-  quad(glass, C.nL, C.nR, C.fTR, C.fTL, AMBER_GLOW, 0, canopyInside);
-  // Roof panes
-  quad(glass, C.fTL, C.fTR, C.mTR, C.mTL, AMBER_GLOW, 0, canopyInside);
-  quad(glass, C.mTL, C.mTR, C.bTR, C.bTL, AMBER_GLOW, 0, canopyInside);
-  // Side faceted panes (left & right)
-  tri(glass, C.nR, C.fR, C.fTR, AMBER_GLOW, 0, canopyInside);
-  tri(glass, C.nL, C.fTL, C.fL, AMBER_GLOW, 0, canopyInside);
-  quad(glass, C.fR, C.mR, C.mTR, C.fTR, AMBER_GLOW, 0, canopyInside);
-  quad(glass, C.fL, C.fTL, C.mTL, C.mL, AMBER_GLOW, 0, canopyInside);
-  quad(glass, C.mR, C.bR, C.bTR, C.mTR, AMBER_GLOW, 0, canopyInside);
-  quad(glass, C.mL, C.mTL, C.bTL, C.bL, AMBER_GLOW, 0, canopyInside);
+  const eyeCenter = [0, -0.08, 3.05];
+  // Upper-back to mid facets
+  quad(glass, G.bT,  G.bUR, G.mUR, G.mT,  AMBER_EYE, 0, eyeCenter);
+  quad(glass, G.bT,  G.mT,  G.mUL, G.bUL, AMBER_EYE, 0, eyeCenter);
+  quad(glass, G.bUR, G.bMR, G.mMR, G.mUR, AMBER_EYE, 0, eyeCenter);
+  quad(glass, G.bUL, G.mUL, G.mML, G.bML, AMBER_EYE, 0, eyeCenter);
+  // Mid to forward snout facets
+  quad(glass, G.mT,  G.mUR, G.fUR, G.fT,  AMBER_EYE, 0, eyeCenter);
+  quad(glass, G.mT,  G.fT,  G.fUL, G.mUL, AMBER_EYE, 0, eyeCenter);
+  quad(glass, G.mUR, G.mMR, G.fMR, G.fUR, AMBER_EYE, 0, eyeCenter);
+  quad(glass, G.mUL, G.fUL, G.fML, G.mML, AMBER_EYE, 0, eyeCenter);
+  // Nose cap compound-eye triangles
+  tri(glass, G.fT,  G.fUR, G.tip, AMBER_EYE, 0, eyeCenter);
+  tri(glass, G.fT,  G.tip, G.fUL, AMBER_EYE, 0, eyeCenter);
+  tri(glass, G.fUR, G.fMR, G.tip, AMBER_EYE, 0, eyeCenter);
+  tri(glass, G.fUL, G.tip, G.fML, AMBER_EYE, 0, eyeCenter);
 
-  // Dark titanium canopy frame struts
-  const struts = [
-    [C.nL, C.fTL], [C.nR, C.fTR],
-    [C.fTL, C.mTL], [C.fTR, C.mTR],
-    [C.mTL, C.bTL], [C.mTR, C.bTR],
-    [C.fTL, C.fTR], [C.mTL, C.mTR], [C.bTL, C.bTR],
-    [C.fL, C.fTL], [C.fR, C.fTR],
-    [C.mL, C.mTL], [C.mR, C.mTR],
-    [C.bL, C.bTL], [C.bR, C.bTR],
-    [C.nL, C.fL], [C.nR, C.fR],
-    [C.fL, C.mL], [C.fR, C.mR],
-    [C.mL, C.bL], [C.mR, C.bR],
+  // Dark swept organic-armored compound-eye canopy ribs (swept sleekly back)
+  const ribs = [
+    [G.tip, G.fT], [G.fT, G.mT], [G.mT, G.bT],
+    [G.tip, G.fUR], [G.fUR, G.mUR], [G.mUR, G.bUR],
+    [G.tip, G.fUL], [G.fUL, G.mUL], [G.mUL, G.bUL],
+    [G.mML, G.mUL], [G.mUL, G.mT], [G.mT, G.mUR], [G.mUR, G.mMR],
+    [G.fML, G.fUL], [G.fUL, G.fT], [G.fT, G.fUR], [G.fUR, G.fMR],
+    [G.bML, G.bUL], [G.bUL, G.bT], [G.bT, G.bUR], [G.bUR, G.bMR],
   ];
-  for (const [a, b] of struts) tube(solid, a, b, 0.036, 0.036, 6, CHARCOAL_D);
+  for (const [a, b] of ribs) tube(solid, a, b, 0.032, 0.032, 6, GUNMETAL);
 
-  // Cockpit interior: dark bulkhead, dual pilot seats, glowing amber instrument console
-  box(solid, [0, 0.34, 0.62], 1.10, 0.72, 0.14, CHARCOAL_D);
-  for (const s of [-0.28, 0.28]) {
-    box(solid, [s, 0.34, 1.32], 0.36, 0.62, 0.14, GUNMETAL); // seat back
-    box(solid, [s, 0.66, 1.28], 0.24, 0.18, 0.12, CHARCOAL); // headrest
-    box(solid, [s, 0.10, 1.60], 0.36, 0.12, 0.44, GUNMETAL); // cushion
+  // Interior cockpit tub + dual low-reclined pilot seats + glowing amber flight console
+  box(solid, [0, 0.02, 2.38], 1.24, 0.44, 0.16, GUNMETAL);
+  for (const s of [-0.30, 0.30]) {
+    box(solid, [s, 0.04, 2.66], 0.34, 0.36, 0.14, CARAPACE_D);
   }
-  box(solid, [0, 0.20, 2.55], 0.88, 0.24, 0.50, CHARCOAL_D); // dash shroud
-  // Glowing amber holographic cockpit console & wingtip nav pips (kind = 2 -> MeshBasicMaterial)
-  box(solid, [0, 0.33, 2.56], 0.72, 0.06, 0.16, AMBER_GLOW, 2);
-  box(solid, [0, 0.26, 2.34], 0.46, 0.08, 0.04, [1.0, 0.55, 0.14], 2);
+  box(solid, [0, -0.06, 3.45], 0.84, 0.10, 0.34, GUNMETAL);
+  box(solid, [0,  0.00, 3.48], 0.66, 0.04, 0.12, AMBER_EYE, 2);
 
-  // 4. Dorsal engine hump, sand-filter shoulder intakes, & 4 rotary wing-actuator drums
-  box(solid, [0, 0.96, -0.15], 0.86, 0.24, 1.65, CHARCOAL);
-  box(solid, [0, 1.06, -0.25], 0.44, 0.12, 1.25, TITANIUM);
-  // Forward chin / ventral air intake scoop
-  box(solid, [0, -0.78, 2.25], 0.74, 0.26, 1.35, CHARCOAL_D);
-  box(solid, [0, -0.78, 2.94], 0.60, 0.18, 0.08, GUNMETAL);
-  // Side armored sponson cheeks & dorsal sand filters
+  // 3. SEGMENTED, GENTLY ARCHED/TAPERING DRAGONFLY ABDOMEN (7 overlapping chitin segments, z = -1.45 to -5.75)
+  // Curves gently upward from the waist then arches gracefully down and levels out — ZERO helicopter boom!
+  const segCount = 7;
+  const zStart = -1.45;
+  const zEnd = -5.65;
+  for (let i = 0; i < segCount; i++) {
+    const t0 = i / segCount;
+    const t1 = (i + 1) / segCount;
+    // Slight overlap between consecutive armored chitin rings
+    const z0 = mix(zStart, zEnd, t0) + (i > 0 ? 0.12 : 0);
+    const z1 = mix(zStart, zEnd, t1) - 0.06;
+    // Subtle insectoid arch profile along Y
+    const archY = (t) => 0.10 + Math.sin(t * Math.PI * 0.88) * 0.24 - t * 0.18;
+    const y0 = archY(t0);
+    const y1 = archY(t1);
+    // Swells slightly after waist then tapers sleekly to the tail pincer
+    const radiusAt = (t) => {
+      const swell = 0.50 * Math.pow(1 - t, 0.72) + 0.10 * Math.sin(t * Math.PI);
+      return Math.max(0.13, swell);
+    };
+    const r0 = radiusAt(t0) * 1.08; // flared leading lip of overlapping chitin plate
+    const r1 = radiusAt(t1) * 0.90; // tucked trailing edge
+    const h0 = r0 * 0.76;
+    const h1 = r1 * 0.74;
+    const colA = i % 2 === 0 ? CARAPACE : CARAPACE_L;
+    const colB = i % 2 === 0 ? CARAPACE_D : CHITIN_RIB;
+
+    const segLoft = [
+      { z: z0, cy: y0, col: colA,
+        faceCols: [colA, colA, colB, SAND_DUST, SAND_DUST, SAND_DUST, SAND_DUST, colB, colA, colA],
+        pts: carapaceRing(r0, y0 + h0, y0 + h0 * 0.72, y0 + h0 * 0.05, y0 - h0 * 0.62, y0 - h0 * 0.88) },
+      { z: z1, cy: y1, col: colB,
+        faceCols: [colA, colB, colB, SAND_DUST, SAND_DUST, SAND_DUST, SAND_DUST, colB, colB, colA],
+        pts: carapaceRing(r1, y1 + h1, y1 + h1 * 0.72, y1 + h1 * 0.05, y1 - h1 * 0.62, y1 - h1 * 0.88) },
+    ];
+    loftRing(solid, segLoft);
+    // Dark articulated joint collar between chitin segments
+    if (i < segCount - 1) {
+      tube(solid, [0, y1, z1 + 0.04], [0, y1, z1 - 0.12], r1 * 0.72, r1 * 0.68, 8, GUNMETAL);
+    }
+  }
+
+  // FORKED HORIZONTAL DRAGONFLY TAIL PINCERS / FLARED TWIN HORIZONTAL RUDDER VANES (NO vertical chopper tail!)
+  const tailY = 0.02;
   for (const s of [-1, 1]) {
-    box(solid, [s * 0.82, 0.18, 0.60], 0.24, 0.42, 1.30, OLIVE_D);
-    box(solid, [s * 0.76, 0.58, -0.15], 0.32, 0.34, 1.55, CHARCOAL);
-    // Fore & aft rotary gimbal drums (where the 4 dragonfly blades attach)
-    tube(solid, [s * 0.58, 0.56, 0.36], [s * 0.96, 0.56, 0.36], 0.18, 0.15, 10, TITANIUM);
-    tube(solid, [s * 0.54, 0.50, -0.72], [s * 0.90, 0.50, -0.72], 0.17, 0.14, 10, TITANIUM);
-    // Rear twin jet-boost nozzles under the aft shoulders
-    tube(solid, [s * NOZZLE_X, NOZZLE_Y, -0.85], [s * NOZZLE_X, NOZZLE_Y, NOZZLE_Z], 0.28, 0.22, 12, CHARCOAL_D);
-    tube(solid, [s * NOZZLE_X, NOZZLE_Y, -1.52], [s * NOZZLE_X, NOZZLE_Y, NOZZLE_Z - 0.04], 0.18, 0.17, 10, [0.42, 0.22, 0.10]);
+    // Outer horizontal flared dragonfly rudder vane
+    fin(solid,
+      [s * 0.10, tailY + 0.04, -5.05],
+      [s * 0.08, tailY + 0.03, -5.65],
+      [s * 1.18, tailY + 0.10, -5.78],
+      [s * 0.92, tailY + 0.06, -6.28],
+      0.055, CARAPACE_L);
+    // Titanium leading rib on horizontal vane
+    tube(solid, [s * 0.10, tailY + 0.05, -5.05], [s * 1.18, tailY + 0.10, -5.78], 0.030, 0.016, 6, TITANIUM);
+    // Inner forked insect tail pincer (cerci)
+    tube(solid, [s * 0.07, tailY, -5.58], [s * 0.28, tailY - 0.03, -6.18], 0.045, 0.016, 6, GUNMETAL);
   }
-
-  // Nose optics / rangefinder pod under the beak
-  box(solid, [0, -0.58, 3.85], 0.32, 0.20, 0.44, CHARCOAL_D);
-  tube(solid, [0, -0.58, 4.02], [0, -0.58, 4.16], 0.075, 0.075, 8, TITANIUM);
 
   return { solid, glass };
 }
 
-// Build one sleek narrow composite dragonfly wing blade extending along +X (side = +1) or -X (side = -1).
+// Build one articulated insectoid landing leg (hip at local [0,0,0], footpad resting cleanly on GEAR_Y when deployed).
+// side = -1 (left) or +1 (right); fore = true (angles forward-outward) or false (angles backward-outward).
+function buildLegGeometry(THREE, side, hip, knee, ankle, footCenter) {
+  const s = soup();
+  // Convert world-body coords to local hip-relative coords so pivoting at hip tucks cleanly into belly!
+  const L = (p) => sub(p, hip);
+  const h = [0, 0, 0];
+  const k = L(knee);
+  const a = L(ankle);
+  const f = L(footCenter);
+
+  // Hip gimbal ball & armored femur fairing (angles outward & slightly up to insect knee!)
+  tube(s, h, k, 0.11, 0.085, 8, CARAPACE_D);
+  // Armored dorsal plate on femur
+  const femMid = lerp3(h, k, 0.5);
+  box(s, [femMid[0], femMid[1] + 0.05, femMid[2]], 0.16, 0.12, 0.22, CARAPACE_L);
+
+  // Prominent bent insectoid knee actuator drum
+  tube(s, [k[0], k[1], k[2] - 0.11], [k[0], k[1], k[2] + 0.11], 0.11, 0.11, 8, TITANIUM);
+
+  // Tapered lower tibia strut angling cleanly down & outward to ankle
+  tube(s, k, a, 0.075, 0.052, 8, CARAPACE);
+  // Hydraulic damper piston parallel to tibia
+  const kSub = [k[0] - side * 0.05, k[1] - 0.10, k[2]];
+  const aSub = [a[0] - side * 0.04, a[1] + 0.18, a[2]];
+  tube(s, kSub, aSub, 0.032, 0.026, 6, BRONZE);
+
+  // Ankle joint & wide flat triangular desert sand footpad resting flush at local y = GEAR_Y - hip[1]
+  tube(s, a, [f[0], f[1] + 0.07, f[2]], 0.055, 0.065, 6, TITANIUM);
+  const padY = f[1] + 0.04; // bottom of box (h=0.08) sits right at f[1] = GEAR_Y - hip[1]
+  box(s, [f[0], padY, f[2]], 0.44, 0.08, 0.52, GUNMETAL);
+  // Splayed front/side insect toe pads gripping the sand
+  box(s, [f[0] + side * 0.18, padY - 0.005, f[2] + 0.18], 0.18, 0.06, 0.26, SAND_DUST);
+  box(s, [f[0] - side * 0.14, padY - 0.005, f[2] - 0.18], 0.18, 0.06, 0.24, SAND_DUST);
+
+  return soupGeometry(THREE, s);
+}
+
+// Build one sleek tapered dragonfly composite wing blade extending along +X (side = +1) or -X (side = -1).
 function buildWingGeometry(THREE, side, length, chord) {
   const s = soup();
-  const segs = 10;
-  // Airfoil-like faceted composite blade: thick dark leading-edge spar + tapered thin trailing membrane
+  const segs = 12;
   for (let i = 0; i < segs; i++) {
     const t0 = i / segs;
     const t1 = (i + 1) / segs;
-    const x0 = side * (0.14 + t0 * length);
-    const x1 = side * (0.14 + t1 * length);
-    // Tapered dragonfly planform: swells slightly at 25% span, then tapers to a sharp knife tip
-    const planform = (t) => Math.sin(Math.pow(t, 0.55) * Math.PI * 0.92) * 0.72 + (1 - t) * 0.42;
+    const x0 = side * (0.16 + t0 * length);
+    const x1 = side * (0.16 + t1 * length);
+    // Dragonfly wing planform: narrow muscular root, swelling cleanly across mid-span, fine swept knife tip
+    const planform = (t) => 0.36 + 0.72 * Math.sin(Math.pow(t, 0.62) * Math.PI * 0.94);
     const c0 = chord * Math.max(0.10, planform(t0));
-    const c1 = chord * Math.max(0.06, planform(t1));
-    // Slight forward sweep on leading edge near root, swept tip
-    const leZ0 = 0.18 - t0 * 0.14 - t0 * t0 * 0.18;
-    const leZ1 = 0.18 - t1 * 0.14 - t1 * t1 * 0.18;
+    const c1 = chord * Math.max(0.05, planform(t1));
+    // Gentle organic dragonfly leading-edge curve
+    const leZ0 = 0.16 + Math.sin(t0 * Math.PI * 0.7) * 0.14 - t0 * t0 * 0.24;
+    const leZ1 = 0.16 + Math.sin(t1 * Math.PI * 0.7) * 0.14 - t1 * t1 * 0.24;
     const teZ0 = leZ0 - c0;
     const teZ1 = leZ1 - c1;
-    const sparZ0 = leZ0 - c0 * 0.28;
-    const sparZ1 = leZ1 - c1 * 0.28;
-    const th0 = mix(0.065, 0.014, t0);
-    const th1 = mix(0.065, 0.012, t1);
+    const sparZ0 = leZ0 - c0 * 0.24;
+    const sparZ1 = leZ1 - c1 * 0.24;
+    const th0 = mix(0.062, 0.012, t0);
+    const th1 = mix(0.062, 0.010, t1);
     const mid = [(x0 + x1) * 0.5, 0, (leZ0 + teZ0 + leZ1 + teZ1) * 0.25];
 
-    // Leading-edge brushed titanium/carbon spar (top & bottom)
-    quad(s, [x0, th0, leZ0], [x1, th1, leZ1], [x1, th1 * 0.7, sparZ1], [x0, th0 * 0.7, sparZ0], BLADE_SPAR, 0, mid);
-    quad(s, [x0, -th0, leZ0], [x1, -th1, leZ1], [x1, -th1 * 0.7, sparZ1], [x0, -th0 * 0.7, sparZ0], CHARCOAL_D, 0, mid);
-    // Leading edge nose cap
+    // Reinforced leading-edge spar
+    quad(s, [x0, th0, leZ0], [x1, th1, leZ1], [x1, th1 * 0.68, sparZ1], [x0, th0 * 0.68, sparZ0], BLADE_SPAR, 0, mid);
+    quad(s, [x0, -th0, leZ0], [x1, -th1, leZ1], [x1, -th1 * 0.68, sparZ1], [x0, -th0 * 0.68, sparZ0], CARAPACE_D, 0, mid);
     quad(s, [x0, th0, leZ0], [x1, th1, leZ1], [x1, -th1, leZ1], [x0, -th0, leZ0], TITANIUM, 0, mid);
 
-    // Trailing composite membrane (top & bottom)
-    const webCol = i % 2 === 0 ? BLADE_WEB : CHARCOAL;
-    quad(s, [x0, th0 * 0.7, sparZ0], [x1, th1 * 0.7, sparZ1], [x1, 0.004, teZ1], [x0, 0.004, teZ0], webCol, 0, mid);
-    quad(s, [x0, -th0 * 0.7, sparZ0], [x1, -th1 * 0.7, sparZ1], [x1, -0.004, teZ1], [x0, -0.004, teZ0], CHARCOAL_D, 0, mid);
+    // Subtle dark-veined composite trailing membrane
+    const webCol = i % 2 === 0 ? BLADE_WEB : CARAPACE;
+    quad(s, [x0, th0 * 0.68, sparZ0], [x1, th1 * 0.68, sparZ1], [x1, 0.004, teZ1], [x0, 0.004, teZ0], webCol, 0, mid);
+    quad(s, [x0, -th0 * 0.68, sparZ0], [x1, -th1 * 0.68, sparZ1], [x1, -0.004, teZ1], [x0, -0.004, teZ0], CARAPACE_D, 0, mid);
 
-    // Structural cross-rib every 2 segments
+    // Diagonal insectoid wing-vein cross-ribs
     if (i > 0 && i % 2 === 0) {
-      tube(s, [x0, th0 * 0.4, leZ0], [x0, 0.01, teZ0 + 0.02], 0.020, 0.010, 5, BLADE_RIB);
+      tube(s, [x0, th0 * 0.35, leZ0], [x0 + side * 0.08, 0.008, teZ0 + 0.02], 0.018, 0.009, 5, BLADE_RIB);
     }
   }
-  // Root actuator cuff
-  box(s, [side * 0.16, 0, 0.02], 0.34, 0.16, 0.34, TITANIUM);
+  // Articulated armored wing-root joint cuff
+  box(s, [side * 0.16, 0, 0.02], 0.34, 0.15, 0.30, TITANIUM);
   return soupGeometry(THREE, s);
 }
 
-// Build one landing skid assembly (left or right). Bottom of skid shoe sits at local y = GEAR_Y (-1.58).
-function buildSkidGeometry(THREE, side) {
-  const s = soup();
-  const sx = side * 1.18;
-  const attachX = side * 0.56;
-  const attachY = -0.68;
-  const shoeY = GEAR_Y + 0.06;
-
-  // Front & rear angled hydraulic struts
-  tube(s, [attachX, attachY, 1.55], [sx, shoeY + 0.04, 1.65], 0.065, 0.055, 8, TITANIUM);
-  tube(s, [attachX, attachY, -0.55], [sx, shoeY + 0.04, -0.65], 0.065, 0.055, 8, TITANIUM);
-  // Diagonal cross-brace
-  tube(s, [attachX, attachY, 0.50], [sx, shoeY + 0.04, 1.65], 0.036, 0.036, 6, CHARCOAL);
-  tube(s, [attachX, attachY, 0.50], [sx, shoeY + 0.04, -0.65], 0.036, 0.036, 6, CHARCOAL);
-
-  // Wide sand-shoe skid bar (bottom at y = GEAR_Y)
-  box(s, [sx, shoeY, 0.55], 0.24, 0.12, 3.65, CHARCOAL_D);
-  // Upturned front ski tip
-  fin(s,
-    [sx - 0.11, shoeY + 0.06, 2.36],
-    [sx + 0.11, shoeY + 0.06, 2.36],
-    [sx - 0.09, shoeY + 0.28, 2.74],
-    [sx + 0.09, shoeY + 0.28, 2.74],
-    0.09, SAND_DUST);
-  // Rear bumper cap
-  box(s, [sx, shoeY + 0.03, -1.32], 0.22, 0.12, 0.22, TITANIUM);
-
-  return soupGeometry(THREE, s);
-}
-
-// Semi-transparent motion-blur wing-sweep arc mesh for high-frequency dragonfly wing beat.
+// Translucent motion-blur wing-sweep arc for high-frequency dragonfly beat
 function buildBlurArcGeometry(THREE, side, length) {
   const pos = [];
   const uv = [];
   const arcSteps = 10;
-  const maxAng = 0.42;
+  const maxAng = 0.44;
   for (let i = 0; i < arcSteps; i++) {
     const t0 = i / arcSteps;
     const t1 = (i + 1) / arcSteps;
@@ -390,14 +446,14 @@ function buildBlurArcGeometry(THREE, side, length) {
   return g;
 }
 
-// Warm amber rear jet-boost exhaust plumes for both nozzles.
+// Warm amber rear jet-boost thruster plumes
 function buildFlames() {
   const pos = [], tArr = [], layerArr = [];
   const seg = 10;
   for (const s of [-1, 1]) {
     for (let layer = 0; layer < 2; layer++) {
-      const r0 = layer === 0 ? 0.19 : 0.11;
-      const len = layer === 0 ? 2.6 : 1.7;
+      const r0 = layer === 0 ? 0.17 : 0.10;
+      const len = layer === 0 ? 2.5 : 1.6;
       for (let i = 0; i < seg; i++) {
         const a0 = (i / seg) * Math.PI * 2;
         const a1 = ((i + 1) / seg) * Math.PI * 2;
@@ -439,16 +495,16 @@ function updateParticles(pData, time, jet, wash, groundY) {
       const life = (time * 3.8 + seed * 3) % 1;
       const side = i % 2 === 0 ? 1 : -1;
       const ang = seed * Math.PI * 2;
-      const spread = 0.1 + life * 0.55;
+      const spread = 0.1 + life * 0.52;
       pData[off]     = side * NOZZLE_X + Math.cos(ang) * spread;
       pData[off + 1] = NOZZLE_Y + Math.sin(ang) * spread;
-      pData[off + 2] = NOZZLE_Z - 0.8 - life * 5.2;
-      pData[off + 3] = 0.32 + life * 0.9;
+      pData[off + 2] = NOZZLE_Z - 0.8 - life * 5.0;
+      pData[off + 3] = 0.30 + life * 0.85;
       pData[off + 4] = (1 - life) * 0.32 * jet;
     } else if (wash > 0.02) {
       const life = (time * 1.45 + seed * 4) % 1;
       const ang = seed * Math.PI * 2 + time * 0.35;
-      const r = 1.4 + life * 7.2;
+      const r = 1.6 + life * 7.4;
       pData[off]     = Math.cos(ang) * r;
       pData[off + 1] = groundY + 0.18 + Math.sin(life * Math.PI) * 1.05;
       pData[off + 2] = Math.sin(ang) * r;
@@ -461,9 +517,9 @@ function updateParticles(pData, time, jet, wash, groundY) {
 }
 
 /**
- * Newer-model 4-wing Dragonfly Ornithopter.
+ * Newer-model 4-wing armored Dune Dragonfly Ornithopter.
  * Nose is +Z, up is +Y (same forward convention as Raptor Scout and Spice Jam players).
- * Lowest deployed skid point sits at y = -1.58 (GEAR_Y).
+ * All 4 splayed insectoid footpads rest flush at y = -1.58 (GEAR_Y).
  *
  * options: { shadows = true, particles = true, mode = "glide" }
  * state:   { mode: "glide"|"jet"|"hover"|"landed", fold 0..1, flapSpeed, bank, pitch, jetPower, altitude }
@@ -480,10 +536,10 @@ export function createDragonflyThopter(THREE, options = {}) {
   const keep = (x) => (disposables.push(x), x);
   const shadowed = (m) => { m.castShadow = shadows; m.receiveShadow = shadows; return m; };
 
-  // Hull + glowing cockpit console + faceted amber-tinted canopy glass
+  // Armored dragonfly carapace hull + emissive console/optics + dark smoky compound-eye canopy glass
   const hull = buildHull();
   const hullMat = keep(new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.48, metalness: 0.24, flatShading: true,
+    vertexColors: true, roughness: 0.44, metalness: 0.28, flatShading: true,
   }));
   body.add(shadowed(new THREE.Mesh(keep(soupGeometry(THREE, hull.solid, (k) => k !== 2)), hullMat)));
   body.add(new THREE.Mesh(
@@ -492,13 +548,13 @@ export function createDragonflyThopter(THREE, options = {}) {
   ));
 
   const glassMat = keep(new THREE.MeshStandardMaterial({
-    color: 0xd49038,
-    emissive: 0x452204,
-    emissiveIntensity: 0.42,
-    roughness: 0.09,
-    metalness: 0.55,
+    color: 0x3b2a18,
+    emissive: 0x331904,
+    emissiveIntensity: 0.45,
+    roughness: 0.08,
+    metalness: 0.72,
     transparent: true,
-    opacity: 0.46,
+    opacity: 0.68,
     depthWrite: false,
     side: THREE.DoubleSide,
     flatShading: true,
@@ -507,9 +563,9 @@ export function createDragonflyThopter(THREE, options = {}) {
   glass.renderOrder = 2;
   body.add(glass);
 
-  // 4 independently articulated narrow composite dragonfly blades (2 fore, 2 aft)
+  // 4 independently articulated sleek composite dragonfly blades (2 fore, 2 aft)
   const wingMat = keep(new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.36, metalness: 0.32, flatShading: true,
+    vertexColors: true, roughness: 0.34, metalness: 0.34, flatShading: true,
   }));
   const blurMat = keep(new THREE.ShaderMaterial({
     uniforms: {
@@ -520,7 +576,7 @@ export function createDragonflyThopter(THREE, options = {}) {
       void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `uniform float uOpacity; uniform vec3 uColor; varying vec2 vUv;
       void main() {
-        float radial = smoothstep(0.0, 0.22, vUv.x) * (1.0 - smoothstep(0.75, 1.0, vUv.x));
+        float radial = smoothstep(0.0, 0.20, vUv.x) * (1.0 - smoothstep(0.75, 1.0, vUv.x));
         float arc = sin(vUv.y * 3.14159265);
         float streak = 0.72 + 0.28 * sin(vUv.y * 28.0);
         float a = radial * arc * arc * streak * uOpacity;
@@ -532,11 +588,12 @@ export function createDragonflyThopter(THREE, options = {}) {
     side: THREE.DoubleSide,
   }));
 
+  // Layered perched dragonfly resting angles (fore wings slightly higher & slightly wider than aft wings)
   const wingDefs = [
-    { name: "foreL", side: -1, pos: [-0.90, 0.56,  0.36], len: 5.85, chord: 0.64, phaseOffset: 0.0,  baseSweep: -0.06, foldDihedral: 0.08 },
-    { name: "foreR", side:  1, pos: [ 0.90, 0.56,  0.36], len: 5.85, chord: 0.64, phaseOffset: 0.0,  baseSweep: -0.06, foldDihedral: 0.08 },
-    { name: "aftL",  side: -1, pos: [-0.84, 0.50, -0.72], len: 5.35, chord: 0.58, phaseOffset: 1.92, baseSweep:  0.14, foldDihedral: 0.01 },
-    { name: "aftR",  side:  1, pos: [ 0.84, 0.50, -0.72], len: 5.35, chord: 0.58, phaseOffset: 1.92, baseSweep:  0.14, foldDihedral: 0.01 },
+    { name: "foreL", side: -1, pos: [-1.26, 0.34,  0.62], len: 6.05, chord: 0.68, phaseOffset: 0.0,  baseSweep: -0.06, restSweep: 1.24, foldDihedral: 0.14 },
+    { name: "foreR", side:  1, pos: [ 1.26, 0.34,  0.62], len: 6.05, chord: 0.68, phaseOffset: 0.0,  baseSweep: -0.06, restSweep: 1.24, foldDihedral: 0.14 },
+    { name: "aftL",  side: -1, pos: [-1.18, 0.30, -0.48], len: 5.50, chord: 0.62, phaseOffset: 1.92, baseSweep:  0.14, restSweep: 1.38, foldDihedral: 0.03 },
+    { name: "aftR",  side:  1, pos: [ 1.18, 0.30, -0.48], len: 5.50, chord: 0.62, phaseOffset: 1.92, baseSweep:  0.14, restSweep: 1.38, foldDihedral: 0.03 },
   ];
 
   const wings = wingDefs.map((def) => {
@@ -554,17 +611,34 @@ export function createDragonflyThopter(THREE, options = {}) {
     return { ...def, pivot, blur };
   });
 
-  // Articulated retracting twin landing skids
-  const skidMat = keep(new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.55, metalness: 0.28, flatShading: true,
+  // 4 SPLAYED ARTICULATED INSECTOID LANDING LEGS (NO HELICOPTER SKIDS!)
+  const legMat = keep(new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: 0.50, metalness: 0.32, flatShading: true,
   }));
-  const skids = [-1, 1].map((side) => {
-    const g = new THREE.Group();
-    g.name = side < 0 ? "skidL" : "skidR";
-    const mesh = shadowed(new THREE.Mesh(keep(buildSkidGeometry(THREE, side)), skidMat));
-    g.add(mesh);
-    body.add(g);
-    return { side, group: g };
+  const legSpecs = [
+    // Fore-left & fore-right legs: crouch forward & outward from chest thorax
+    { name: "legFL", side: -1, fore: true,
+      hip: [-0.88, -0.46,  1.62], knee: [-1.62, -0.26,  2.26], ankle: [-1.86, -1.46,  2.52], foot: [-1.90, GEAR_Y,  2.56] },
+    { name: "legFR", side:  1, fore: true,
+      hip: [ 0.88, -0.46,  1.62], knee: [ 1.62, -0.26,  2.26], ankle: [ 1.86, -1.46,  2.52], foot: [ 1.90, GEAR_Y,  2.56] },
+    // Aft-left & aft-right legs: splay backward & outward from rear thorax
+    { name: "legAL", side: -1, fore: false,
+      hip: [-0.82, -0.42, -0.58], knee: [-1.68, -0.18, -1.24], ankle: [-1.96, -1.46, -1.62], foot: [-2.00, GEAR_Y, -1.66] },
+    { name: "legAR", side:  1, fore: false,
+      hip: [ 0.82, -0.42, -0.58], knee: [ 1.68, -0.18, -1.24], ankle: [ 1.96, -1.46, -1.62], foot: [ 2.00, GEAR_Y, -1.66] },
+  ];
+  const legs = legSpecs.map((spec) => {
+    const pivot = new THREE.Group();
+    pivot.name = spec.name;
+    pivot.position.set(spec.hip[0], spec.hip[1], spec.hip[2]);
+    pivot.rotation.order = "ZXY";
+    const mesh = shadowed(new THREE.Mesh(
+      keep(buildLegGeometry(THREE, spec.side, spec.hip, spec.knee, spec.ankle, spec.foot)),
+      legMat
+    ));
+    pivot.add(mesh);
+    body.add(pivot);
+    return { ...spec, pivot };
   });
 
   // Twin rear jet-boost amber exhaust plumes
@@ -680,7 +754,7 @@ export function createDragonflyThopter(THREE, options = {}) {
     const rate = 1 - Math.exp(-5.5 * dt);
 
     const targetFold = state.fold !== undefined ? clamp01(state.fold) : p.fold;
-    const targetSweep = state.fold !== undefined ? mix(0.04, 1.46, targetFold) : p.sweep;
+    const targetSweep = state.fold !== undefined ? mix(0.04, 1.28, targetFold) : p.sweep;
     const targetJet = state.jetPower !== undefined ? clamp01(state.jetPower) : p.jet;
     const targetPitch = state.pitch !== undefined ? state.pitch : p.pitch;
     const targetBank = state.bank !== undefined ? state.bank : 0;
@@ -711,30 +785,27 @@ export function createDragonflyThopter(THREE, options = {}) {
     rig.time += dt;
     rig.phase += dt * rig.freq * Math.PI * 2;
 
-    // Subtle fuselage flutter bob when hovering/cruising
     const bobAmp = mode === "landed" ? 0 : p.bob;
     rig.bob = Math.sin(rig.phase * 0.5) * bobAmp * 0.45;
     body.position.y = rig.bob;
     body.rotation.set(-rig.pitch, 0, rig.bank);
 
-    // Update all 4 wings independently (out-of-phase fore/aft dragonfly beat)
+    // 4-wing dragonfly articulation (out-of-phase fore/aft flutter; layered perched posture when landed)
     const blurStrength = clamp01((rig.amp - 0.08) * 2.2) * (1 - clamp01(rig.fold * 1.4));
     blurMat.uniforms.uOpacity.value = blurStrength * 0.34;
 
     for (const w of wings) {
       const s = w.side;
-      const sweep = rig.sweep + w.baseSweep * (1 - rig.fold);
+      const restedSweep = mix(rig.sweep + w.baseSweep * (1 - rig.fold), w.restSweep, rig.fold * (mode === "landed" ? 1 : 0));
       const wingPhase = rig.phase + w.phaseOffset;
       const flap = Math.sin(wingPhase) * rig.amp;
       const feather = Math.cos(wingPhase) * rig.amp * 0.28;
       const dihed = mix(rig.dihedral, w.foldDihedral, rig.fold);
 
-      // Positive side (+X): +rotation.y sweeps backward (-Z toward tail)
-      // Negative side (-X): -rotation.y sweeps backward (-Z toward tail)
-      w.pivot.rotation.y = s * sweep;
-      // Right wing (+1): positive rotation.z lifts up (+Y); Left wing (-1): negative lifts up (+Y)
+      // Positive side (+X): +rotation.y sweeps backward (-Z toward abdomen)
+      // Negative side (-X): -rotation.y sweeps backward (-Z toward abdomen)
+      w.pivot.rotation.y = s * restedSweep;
       w.pivot.rotation.z = s * (dihed + flap);
-      // Aerodynamic pitch twist during stroke
       w.pivot.rotation.x = feather * (1 - rig.fold);
 
       w.blur.visible = blurStrength > 0.03;
@@ -743,12 +814,14 @@ export function createDragonflyThopter(THREE, options = {}) {
       }
     }
 
-    // Retract / deploy landing skids smoothly
+    // Fold / tuck the 4 insectoid legs flush against the ventral belly carapace when airborne
     const retract = 1 - rig.gear;
-    for (const sk of skids) {
-      sk.group.position.y = retract * 0.62;
-      sk.group.position.x = -sk.side * retract * 0.34;
-      sk.group.rotation.z = -sk.side * retract * 0.26;
+    for (const leg of legs) {
+      // Tuck inward underneath the belly + fold fore legs backward and aft legs tighter along the belly
+      leg.pivot.rotation.z = -leg.side * retract * 1.18;
+      leg.pivot.rotation.y = leg.side * (leg.fore ? 0.55 : -0.35) * retract;
+      leg.pivot.position.y = leg.hip[1] + retract * 0.26;
+      leg.pivot.scale.setScalar(1 - retract * 0.28);
     }
 
     // Rear amber jet-boost exhaust plumes
@@ -765,7 +838,7 @@ export function createDragonflyThopter(THREE, options = {}) {
       flameMat.uniforms.uTime.value = rig.time;
     }
 
-    // Dust wash & exhaust particles
+    // Rotor-wash & exhaust dust particles
     const altitude = state.altitude === undefined ? p.alt : state.altitude;
     rig.wash += ((mode === "hover" && altitude < 14 ? 1 : 0) - rig.wash) * (1 - Math.exp(-2.8 * dt));
     if (options.particles !== false) {
@@ -788,7 +861,7 @@ export function createDragonflyThopter(THREE, options = {}) {
     return {
       mode: rig.mode,
       fold: rig.fold,
-      wingspan: (0.90 + 5.85) * 2 * Math.cos(rig.sweep),
+      wingspan: (1.26 + 6.05) * 2 * Math.cos(rig.sweep),
       jetPower: rig.jet,
       triangles,
       drawCalls,
