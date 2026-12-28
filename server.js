@@ -114,8 +114,6 @@ const WORM_CFG = {
   // Riding: a player who reaches the travelling worm can mount and steer it.
   mountRange: Tuning.wormMountRange, mountBodyRange: Tuning.wormMountBodyRange,
   retreatSlowSeconds: 10, // the worm leaves a breach slowly: the window to run in and mount
-  rideSpeed: Tuning.wormRideSpeed,
-  rideSteering: 1.5,
   rideMaxSeconds: Tuning.wormRideDuration,
   retreatMinSeconds: 5,
   retreatMaxSeconds: 18,
@@ -622,16 +620,18 @@ function wormSeatFor(player) {
 // The point on the body `seat` units behind the head.
 function wormSeatPoint(seat) {
   let prev = worm.position, left = seat;
+  let yaw = Math.atan2(worm.velocity.x, worm.velocity.z);
   for (const point of wormTrail) {
     const step = Rules.distance(prev, point);
+    if (step > 0) yaw = Math.atan2(prev.x - point.x, prev.z - point.z);
     if (step >= left && step > 0) {
       const t = left / step;
-      return { x: prev.x + ((point.x - prev.x) * t), z: prev.z + ((point.z - prev.z) * t) };
+      return { x: prev.x + ((point.x - prev.x) * t), z: prev.z + ((point.z - prev.z) * t), yaw };
     }
     left -= step;
     prev = point;
   }
-  return { x: prev.x, z: prev.z };
+  return { x: prev.x, z: prev.z, yaw };
 }
 
 function isWormMountable() {
@@ -657,10 +657,9 @@ function endWormRide(reason) {
   const rider = players.get(worm.riderId);
   worm.riderId = null;
   if (rider) {
-    const speed = Math.hypot(worm.velocity.x, worm.velocity.z) || 1;
-    const sideX = -worm.velocity.z / speed;
-    const sideZ = worm.velocity.x / speed;
     const seat = wormSeatPoint(worm.rideSeat || 0);
+    const sideX = -Math.cos(seat.yaw);
+    const sideZ = Math.sin(seat.yaw);
     rider.x = clampToPlayableBounds(seat.x + (sideX * Tuning.wormDismountSide));
     rider.z = clampToPlayableBounds(seat.z + (sideZ * Tuning.wormDismountSide));
     rider.y = World.groundHeight(terrain, rider.x, rider.z);
@@ -688,10 +687,7 @@ function tickRiddenWorm(dt) {
   worm.rideTime += dt;
   if (worm.rideTime >= WORM_CFG.rideMaxSeconds) { endWormRide("spent"); return; }
   const before = { x: worm.position.x, z: worm.position.z };
-  steerWormTowards(
-    { x: worm.position.x - (Math.sin(worm.rideYaw) * 120), z: worm.position.z - (Math.cos(worm.rideYaw) * 120) },
-    World.wormRideSpeed(worm.rideThrottle, Tuning), WORM_CFG.rideSteering, dt
-  );
+  World.stepWormRide(worm, worm.rideYaw, worm.rideThrottle, dt, Tuning);
   worm.position.x = clampToPlayableBounds(worm.position.x);
   worm.position.z = clampToPlayableBounds(worm.position.z);
   // Worms cannot cross rock: reaching it throws the rider.
@@ -701,13 +697,15 @@ function tickRiddenWorm(dt) {
     endWormRide("rock");
     return;
   }
+  recordWormTrail();
   const seat = wormSeatPoint(worm.rideSeat);
   rider.x = seat.x;
   rider.z = seat.z;
   rider.y = World.groundHeight(terrain, rider.x, rider.z) + Tuning.wormRiderHeight;
-  rider.vx = worm.velocity.x;
-  rider.vz = worm.velocity.z;
-  rider.rotY = worm.rideYaw + Math.PI;
+  const speed = Math.hypot(worm.velocity.x, worm.velocity.z);
+  rider.vx = Math.sin(seat.yaw) * speed;
+  rider.vz = Math.cos(seat.yaw) * speed;
+  rider.rotY = seat.yaw;
   rider.surfaceType = "rock"; // carried: makes no noise of their own
   rider.serverSign = 0;
   rider.moveTime = getWorldTimeSeconds();
@@ -1467,7 +1465,7 @@ io.on("connection", (socket) => {
     next();
   });
   socket.on("wormMount", () => {
-    if (player.health <= 0 || !isWormMountable()) return;
+    if (player.health <= 0 || !isWormMountable() || World.isOnBasePlatform(player.x, player.z)) return;
     if (!isPlayerInMountReach(player)) return;
     beginWormRide(player);
   });

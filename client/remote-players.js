@@ -288,9 +288,13 @@ export function updateRemotePlayers(delta) {
     // Smooth interpolation toward last known position
     tempWormTarget.set(rp.data.x, rp.data.y, rp.data.z);
     // A worm rider stands on the body this page draws, at the seat the server gave them.
-    if (wormRide.riderId === rp.data.id && wormBody.group.visible) wormBody.riderPoint(tempWormTarget, wormRide.seat);
+    let targetRotY = rp.data.rotY ?? 0;
+    if (wormRide.riderId === rp.data.id && wormBody.group.visible) {
+      wormBody.riderPoint(tempWormTarget, wormRide.seat);
+      const direction = wormBody.riderDirection(tempRemoteFxA, wormRide.seat);
+      targetRotY = Math.atan2(direction.x, direction.z);
+    }
     rp.mesh.position.lerp(tempWormTarget, 1 - Math.exp(-18 * delta));
-    const targetRotY = rp.data.rotY ?? 0;
     const diff = ((targetRotY - rp.mesh.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
     rp.mesh.rotation.y += diff * (1 - Math.exp(-14 * delta));
     // Walk cycle from how far the figure really moved. A worm rider's legs are posed in worm-ride.js.

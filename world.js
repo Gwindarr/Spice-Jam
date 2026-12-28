@@ -84,6 +84,10 @@
     };
   }
   function randomRange(min, max, rng) { return min + (max - min) * rng(); }
+  const BASE_PLATEAU_RADIUS = 21;
+  function isOnBasePlatform(x, z) {
+    return BASES.some(b => Math.hypot(x - b.x, z - b.z) <= BASE_PLATEAU_RADIUS);
+  }
   function isInStartZone(x, z) { return BASES.some(b => Math.hypot(x - b.x, z - b.z) <= 12); }
   function createTerrain(seed, rng = mulberry32(seed), chart = "") {
     // Keep the same twelve random draws before placing rocks and spice.
@@ -120,7 +124,7 @@ function createRockPatches() {
 
 	      // Base mesas come first so index 0 and 1 are always the two team bases.
 	      for (const base of BASES) {
-	        pushPatch(base.x, base.z, 39, 21, 12, true, rng() * Math.PI * 2, 0);
+	        pushPatch(base.x, base.z, 39, BASE_PLATEAU_RADIUS, 12, true, rng() * Math.PI * 2, 0);
 	      }
 
 	      // Ring around the base: a few reachable safe spots after leaving spawn, far enough
@@ -362,6 +366,22 @@ function createRockPatches() {
     const factor = throttle === 2 ? tuning.wormRideSpur : throttle === 1 ? tuning.wormRideFast : throttle === -1 ? tuning.wormRideSlow : 1;
     return tuning.wormRideSpeed * factor;
   }
+  // Turn the head along an arc. Blending opposite velocity vectors would
+  // stop the worm and send its head straight back through its own body.
+  function stepWormRide(worm, yaw, throttle, dt, tuning) {
+    const { position, velocity } = worm;
+    const speed = Math.hypot(velocity.x, velocity.z);
+    const response = 1 - Math.exp(-1.5 * dt);
+    const nextSpeed = speed + (wormRideSpeed(throttle, tuning) - speed) * response;
+    const currentYaw = speed > 0.5 ? Math.atan2(-velocity.x, -velocity.z) : yaw;
+    const angle = Math.atan2(Math.sin(yaw - currentYaw), Math.cos(yaw - currentYaw));
+    const maxTurn = Math.min(1.5, nextSpeed / (1.3 * tuning.wormBodyRadius)) * dt;
+    const heading = currentYaw + Math.max(-maxTurn, Math.min(maxTurn, angle * response));
+    velocity.x = -Math.sin(heading) * nextSpeed;
+    velocity.z = -Math.cos(heading) * nextSpeed;
+    position.x += velocity.x * dt;
+    position.z += velocity.z * dt;
+  }
   // Where a lunge aims: ahead of the target by how far it will travel before the strike.
   function wormLeadPoint(target, velocity, seconds, maxLead) {
     let lx = velocity.x * seconds, lz = velocity.z * seconds;
@@ -369,5 +389,5 @@ function createRockPatches() {
     if (lead > maxLead) { lx *= maxLead / lead; lz *= maxLead / lead; }
     return { x: target.x + lx, z: target.z + lz };
   }
-  return {Atlas, CONFIG, isBedrock, wormAttackStyle, wormLeadPoint, wormRideSpeed, RAPTOR_PADS, HEIGHLINER, heighlinerDeckHeight, isOnHeighlinerDeck, isInsideHeighliner, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
+  return {Atlas, CONFIG, isBedrock, isOnBasePlatform, wormAttackStyle, wormLeadPoint, wormRideSpeed, stepWormRide, RAPTOR_PADS, HEIGHLINER, heighlinerDeckHeight, isOnHeighlinerDeck, isInsideHeighliner, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
 });

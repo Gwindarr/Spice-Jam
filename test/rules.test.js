@@ -365,6 +365,25 @@ test('worm: a runner is usually lunged at, and a lunge aims ahead of them', () =
   assert.deepEqual(World.wormLeadPoint({ x: 10, z: 0 }, { x: 0, z: -100 }, 1, 45), { x: 10, z: -45 }, 'lead is capped');
 });
 
+test('both bank platforms end at the flat edge of the base mesa', () => {
+  for (const base of terrain.rockPatches.slice(0, 2)) {
+    assert.ok(World.isOnBasePlatform(base.x, base.z - 10));
+    assert.ok(World.isOnBasePlatform(base.x + base.plateauRadius, base.z));
+    assert.ok(!World.isOnBasePlatform(base.x + base.plateauRadius + 1, base.z));
+  }
+});
+
+test('a ridden worm turns around without reversing through its own body', () => {
+  for (const fps of [20, 60, 144]) {
+    const worm = { position: { x: 0, z: 0 }, velocity: { x: 62, z: 0 } };
+    for (let i = 0; i < fps * 4; i++) {
+      World.stepWormRide(worm, Math.PI / 2, 0, 1 / fps, Tuning);
+      assert.ok(Math.hypot(worm.velocity.x, worm.velocity.z) > 60);
+    }
+    assert.ok(worm.velocity.x < -60 && Math.abs(worm.position.z) > Tuning.wormBodyRadius * 2);
+  }
+});
+
 test('worm: a rider sets its speed with the throttle', () => {
   const Tuning = require('../tuning');
   const speeds = [-1, 0, 1, 2].map(t => World.wormRideSpeed(t, Tuning));

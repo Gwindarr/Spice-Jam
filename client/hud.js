@@ -176,6 +176,8 @@ export function refreshHud() {
     ui.hudStatus.textContent = ridingTowardRock()
       ? `Rock ahead · turn or leap! · ${leap}`
       : `${Math.ceil(wormRide.left)}s · Look to steer · ${IS_MOBILE ? "stick" : "W/S/Shift"} speed · ${leap}`;
+  } else if (state.nearDepot && state.spiceCarry > 0) {
+    ui.hudStatus.textContent = "At Sietch Bank — Press E to deposit";
   } else if (wormRide.canMount) {
     ui.hudStatus.textContent = "Press E to ride the worm";
   } else if (wormRide.chase > 0) {
@@ -210,9 +212,7 @@ export function refreshHud() {
   } else if (state.spiceCarry >= CONFIG.spiceMaxCarry) {
     ui.hudStatus.textContent = state.surfaceType === "rock" ? "Bag full — deposit" : "Bag full — get to rock";
   } else if (state.spiceCarry > 0) {
-    ui.hudStatus.textContent = state.nearDepot
-      ? "At Sietch Bank — Press E to deposit"
-      : (state.surfaceType === "rock" ? "Spice secured — find bank" : "Carry spice to the bank");
+    ui.hudStatus.textContent = state.surfaceType === "rock" ? "Spice secured — find bank" : "Carry spice to the bank";
   } else if (state.shieldActive && state.surfaceType === "sand") {
     ui.hudStatus.textContent = "Shield draws worms";
   } else if (state.interactHint.includes("Press E to enter")) {
