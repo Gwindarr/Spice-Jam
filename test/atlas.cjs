@@ -13,6 +13,7 @@ async function checkDescent(page) {
     const { player, camera, climbing } = await import('/client/main.js');
     const { updateMovement } = await import('/client/movement.js');
     const { keyState, state } = await import('/client/state.js');
+    const { renderCamera, updateCameraRig } = await import('/client/camera.js');
     const { position, userData } = player;
     const rim = position.clone(), yaw = camera.rotation.y;
     const results = [];
@@ -40,6 +41,23 @@ async function checkDescent(page) {
       keyState.KeyC = true;
       advance(fps * 3);
       const grip = !userData.grounded && climbing.state.mode === 'hands' && position.y < rim.y - 20;
+      const checkLook = (move = false) => {
+        const aim = camera.quaternion.clone();
+        const heading = camera.rotation.y;
+        if (move) advance(1);
+        updateCameraRig(1 / fps);
+        const view = renderCamera();
+        const offset = view.position.clone().sub(position);
+        const lateral = offset.x * Math.cos(heading) - offset.z * Math.sin(heading);
+        if (view.quaternion.angleTo(aim) > 1e-5 || Math.abs(lateral) > 2.1) {
+          throw Error('Climbing took over the view at ' + fps + ' FPS');
+        }
+      };
+      const pitch = camera.rotation.x;
+      for (const turn of [0, 0.35, Math.PI, 0]) {
+        camera.rotation.set(pitch + (turn ? 0.24 : 0), yaw + turn, 0, 'YXZ');
+        checkLook();
+      }
       const hold = position.clone();
       keyState.KeyC = keyState.KeyW = false;
       advance(fps);
@@ -61,6 +79,25 @@ async function checkDescent(page) {
       keyState.KeyW = false;
       advance(Math.round(fps / 4));
       const falling = !userData.grounded && climbing.state.mode === 'none' && userData.velocity.y < -5;
+      // Jump into the wall and lose grip on the very next frame. Check the
+      // rendered view as well as the orientation owned by the input controls.
+      reset();
+      position.copy(shelf);
+      camera.rotation.y = yaw + Math.PI;
+      advance(fps);
+      checkLook();
+      userData.jumpBuffer = 0.14;
+      for (let i = 0; i < fps && climbing.state.mode !== 'hands'; i++) {
+        checkLook(true);
+      }
+      if (climbing.state.mode !== 'hands' || userData.cliff !== 'grip') throw Error('Missed wall on jump');
+      const before = camera.quaternion.clone();
+      document.dispatchEvent(new MouseEvent('mousemove', { movementX: 70, movementY: -32 }));
+      if (camera.quaternion.angleTo(before) < 0.01) throw Error('Mouse look blocked on grip');
+      climbing.state.energy = 0;
+      checkLook(true);
+      if (climbing.state.mode === 'hands') throw Error('Expected a one-frame grip');
+      camera.rotation.set(pitch, yaw, 0, 'YXZ');
       results.push({ fps, edge, grip, hanging, landed, blocked, upward, falling });
       reset();
     }
@@ -71,7 +108,7 @@ async function checkDescent(page) {
     assert.ok(run.edge && run.grip && run.hanging && run.landed && run.blocked && run.upward && run.falling,
       JSON.stringify(run));
   }
-  console.log('Shield Wall stop, descent, hang, landing, ascent and grip loss passed at 20, 60 and 144 FPS');
+  console.log('Shield Wall descent, landing, ascent, manual look and one-frame grip passed at 20, 60 and 144 FPS');
 }
 
 // Fly the same route through the pass with the actual movement and input

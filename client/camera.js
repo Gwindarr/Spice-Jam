@@ -20,35 +20,19 @@ const tempCameraBoom = new THREE.Vector3();
 const tempCameraProbe = new THREE.Vector3();
 const tempDown = new THREE.Vector3(0, -1, 0);
 
-// On the way down the normal chase camera would be buried behind the
-// climber. Swing out along the face for rendering only, so the player's
-// heading (including touch look) is unchanged when they reach the shelf.
-const cliffView = new THREE.PerspectiveCamera();
-const cliffOffset = new THREE.Vector3();
-let cliffBlend = 0;
 let glideBlend = 0;
 let glidePitch = 0;
 const glideView = new THREE.PerspectiveCamera();
 
 export function renderCamera() {
-  if (glideBlend > 0.001 && cliffBlend < 0.001) {
+  if (glideBlend > 0.001) {
     glideView.copy(camera, false);
     glideView.rotation.x = THREE.MathUtils.lerp(camera.rotation.x, glidePitch, glideBlend);
     glideView.rotation.z = -glider.bank * 0.10 * glideBlend;
     return glideView;
   }
-  if (cliffBlend < 0.001) return camera;
-  cliffView.copy(camera, false);
-  tempCameraPos.copy(player.position).add(cliffOffset);
-  cliffView.position.lerp(tempCameraPos, cliffBlend);
-  const { x, z } = cliffView.position;
-  cliffView.position.y = Math.max(cliffView.position.y, sampleGroundHeight(x, z) + 1.5);
-  camera.getWorldDirection(tempCameraDir);
-  tempCameraLook.copy(camera.position).addScaledVector(tempCameraDir, 9);
-  tempCameraPos.copy(player.position);
-  tempCameraPos.y += 1.6;
-  cliffView.lookAt(tempCameraLook.lerp(tempCameraPos, cliffBlend));
-  return cliffView;
+  // Grabbing a wall never takes over mouse or touch look.
+  return camera;
 }
 
 function resolveCameraObstruction(origin, target, out = target) {
@@ -133,6 +117,12 @@ function updateRockPitch(delta, forward) {
     cameraLookY = null;
   }
   if (flight.piloting) return;
+  // A Shield Wall contact can last just one frame. Keep the current aim
+  // through the grab and discard any crest assist so it cannot unwind on release.
+  if (player.userData.cliff) {
+    cameraPitchAssist = cameraDrop = cameraFall = 0;
+    return;
+  }
   const gripping = climbing.state.mode === "hands" || climbing.state.mode === "mantle";
   const velocity = player.userData.velocity;
   let lift = 0;
@@ -192,15 +182,6 @@ function clearCameraBoom(origin, boom) {
 }
 
 export function updateCameraRig(delta) {
-  const handhold = player.userData.cliff === "grip" && climbing.state.mode === "hands";
-  if (handhold) {
-    const { wallX, wallZ } = climbing.state;
-    // Stay outside the rock and look across the climber's shoulder.
-    tempCameraDir.set(5 * wallX - 9 * wallZ, 8, 5 * wallZ + 9 * wallX);
-    cliffOffset.lerp(tempCameraDir, cliffBlend < 0.001 ? 1 : 1 - Math.exp(-7 * delta));
-  }
-  cliffBlend = THREE.MathUtils.damp(cliffBlend, handhold ? 1 : 0, 10, delta);
-
   if (state.wormPhase === "devour" || state.wormPhase === "recover") {
     if (!flight.piloting) player.visible = true;
     cameraPitchAssist = cameraDrop = cameraFall = 0;
@@ -254,16 +235,22 @@ export function updateCameraRig(delta) {
   // Only the boom length is smoothed: it shortens at once when something blocks the
   // view and eases back out afterwards.
   let clearFraction = clearCameraBoom(tempCameraLook, tempCameraBoom);
-  // A dune or the worm's back in the way also shortens the boom. Lifting the camera over
-  // it would leave the view pointing at the sky with the player off the bottom edge.
-  for (let step = 0; step < 13 && clearFraction > 0; step += 1) {
-    tempCameraPos.copy(tempCameraLook).addScaledVector(tempCameraBoom, clearFraction);
+  // Check the whole boom, from the pilot out. A thin ridge can block
+  // the view even when the far end is clear. Allow a fully compressed
+  // boom when looking away from a vertical face instead of lifting the
+  // camera onto the ledge above or rotating it around the player.
+  const steps = Math.min(16, Math.ceil(tempCameraBoom.length() * clearFraction));
+  for (let step = 1; step <= steps; step++) {
+    const fraction = clearFraction * step / steps;
+    tempCameraPos.copy(tempCameraLook).addScaledVector(tempCameraBoom, fraction);
     const floor = Math.max(
       sampleGroundHeight(tempCameraPos.x, tempCameraPos.z) + 1.5,
       wormBody.topAt(tempCameraPos.x, tempCameraPos.z) + 3
     );
-    if (tempCameraPos.y >= floor) break;
-    clearFraction = Math.max(0, clearFraction - 0.08);
+    if (tempCameraPos.y < floor) {
+      clearFraction = clearFraction * (step - 1) / steps;
+      break;
+    }
   }
   cameraBoom = clearFraction < cameraBoom
     ? clearFraction
@@ -271,7 +258,7 @@ export function updateCameraRig(delta) {
   camera.position.copy(tempCameraLook).addScaledVector(tempCameraBoom, cameraBoom);
   // With the rock immediately behind us, keep the cloak out of the lens.
   const viewDistance = camera.position.distanceTo(tempCameraLook);
-  if (!flight.piloting) player.visible = cliffBlend > 0.25 || glider.active || viewDistance > (player.visible ? 1.65 : 2.05);
+  if (!flight.piloting) player.visible = glider.active || viewDistance > (player.visible ? 1.65 : 2.05);
 
   const camGroundY = sampleGroundHeight(camera.position.x, camera.position.z);
   camera.position.y = Math.max(camera.position.y, camGroundY + 1.5);
