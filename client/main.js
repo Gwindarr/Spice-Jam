@@ -464,6 +464,7 @@ function animate() {
   updateDayNight(delta);
   updateWormUiTimers(delta);
   updateShieldSystem(delta);
+  flight.syncRemoteCrafts();
   if (flight.piloting) updateFlight(delta);
   else if (glider.active || glider.wormLeap || !updateWormRide(delta)) updateMovement(delta);
   flight.update(delta, { interact: keyState.KeyE && !state.paused && controls.isLocked });

@@ -45,6 +45,36 @@ test('height limit allows climbing rock formations and lift belts but not flying
   assert.equal(at('harkonnen', open.x, open.z, 120), false, 'past belt range');
 });
 
+test('a verified Raptor roof can lift a walker and release them into a bounded jump', () => {
+  const p = player('walker', 0, 0);
+  const start = p.y;
+  const pilot = { id: 'fremen', x: p.x, z: p.z, y: start, yaw: Math.PI, occupant: 'another' };
+  const roof = { id: pilot.id, x: 0, y: 2.5, z: 0 };
+  const move = (y, time, raptorSupport, craft = pilot) =>
+    Rules.move(p, { ...p, y, raptorSupport }, terrain, time, 0, [craft]);
+  pilot.y = start + 300;
+  assert.equal(move(pilot.y + 6, 1100, roof), false, 'cannot teleport onto a flyover');
+  for (let i = 0; i <= 300; i++) {
+    pilot.y = start + i;
+    assert.ok(move(pilot.y + 6, 1200 + 50 * i, { ...roof, extra: 1 }));
+    p.y = pilot.y + 6;
+  }
+  assert.deepEqual(p.raptorSupport, roof);
+  assert.ok(!p.vehicle && !p.lifting);
+  assert.ok(move(p.y + 2, 16250), 'jump from a rising deck');
+  assert.equal(p.raptorSupport, null);
+  assert.ok(move(p.y + 18, 17100), 'jump apex');
+  assert.ok(move(p.y - 75, 18800), 'fall');
+  for (const invalid of [null, { ...roof, id: 'wrong' }, { ...roof, x: 20 }, { ...roof, y: NaN }]) {
+    assert.equal(move(p.y, 19400, invalid), false, 'no permanent hovering');
+  }
+  for (const invalid of [{ down: true }, { occupant: null }, { occupant: p.id }, { x: p.x + 30 }]) {
+    assert.equal(move(p.y, 19400, roof, { ...pilot, ...invalid }), false, 'invalid aircraft');
+  }
+  assert.ok(move(start, 20000));
+  assert.equal(p.raptorDeparture, null);
+});
+
 test('the Shield Wall allows a jump over a drop but no hovering on foot', () => {
   const x0 = -412, z = -3080;
   const p = player('a', x0, z);

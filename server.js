@@ -369,6 +369,7 @@ function movedPayload(player) {
     id: player.id,
     vehicle: player.vehicle || null,
     vehicleMode: player.vehicle ? (player.vehicleMode || "landed") : null,
+    raptorSupport: player.raptorSupport || null,
     x: player.x,
     y: player.y,
     z: player.z,
@@ -1527,8 +1528,11 @@ io.on("connection", (socket) => {
     const p = players.get(socket.id);
     if (!p || p.health <= 0) return;
     if (worm.riderId === socket.id) return; // the worm carries its rider; their own moves wait
+    // The client can send one last walking position while the boarding
+    // acknowledgement is in flight. It must never move the hull to the pilot.
+    if (p.vehicle === "raptor" && !Rules.RAPTOR_MODES.has(data?.vehicleMode)) return;
     const pullSpeed = ["warning", "breach"].includes(worm.phase) && Rules.distance(p, worm.target) < WORM_CFG.pullRadius ? 22 : 0;
-    if (!Rules.move(p, data, terrain, Date.now(), pullSpeed)) {
+    if (!Rules.move(p, data, terrain, Date.now(), pullSpeed, vehicles.crafts)) {
       if (!p.lastCorrectionAt || Date.now() - p.lastCorrectionAt > 200) {
         p.lastCorrectionAt = Date.now();
         socket.emit("positionCorrection", { x: p.x, y: p.y, z: p.z });
@@ -1552,7 +1556,7 @@ io.on("connection", (socket) => {
 	    p.z = z;
 	    p.rotY = data.rotY;
 	    p.equipped = data.equipped;
-    p.surfaceType = vehicles.onMove(p, data) ? "air" : surfaceAt(x, z);
+    p.surfaceType = vehicles.onMove(p, data) ? "air" : p.raptorSupport ? "rock" : surfaceAt(x, z);
     p.shieldActive = Rules.shield(p, Boolean(data.shieldActive) && !p.vehicle);
     p.harvestActive = Boolean(p.harvest);
     p.climbing = Boolean(data.climbing);

@@ -20,6 +20,8 @@ function footCeiling(player, at, terrain) {
 function reset(player, now = Date.now()) {
   player.moveBudget = 3;
   player.cliffDescent = null;
+  player.raptorSupport = null;
+  player.raptorDeparture = null;
   player.lastMoveAt = now;
   player.harvest = null;
   player.lastKnifeAt = -Infinity;
@@ -72,7 +74,26 @@ function noiseFloor(player, dt) {
   return { noise, sign: player.serverSign };
 }
 
-function move(player, data, terrain, now = Date.now(), pullSpeed = 0) {
+// The rider is still on foot. Check the claimed contact against a different
+// player's accepted aircraft pose, with room for interpolation and wing bob.
+// Only send the checked local coordinates on to other clients.
+function hullContact(player, data, crafts) {
+  const contact = data.raptorSupport;
+  if (!record(contact) || player.vehicle) return null;
+  const { id, x, y, z } = contact;
+  if (![x, y, z].every(finite) || Math.abs(x) > Tuning.raptorHullHalfWidth + 1.5 ||
+      Math.abs(z) > Tuning.raptorHullHalfLength + 2 || y < -1.5 || y > 5) return null;
+  const craft = crafts.find(c => c.id === id);
+  if (!craft?.occupant || craft.occupant === player.id || craft.down || !finite(craft.y)) return null;
+  const sin = Math.sin(craft.yaw), cos = Math.cos(craft.yaw);
+  const dx = data.x - craft.x - (x * cos + z * sin);
+  const dz = data.z - craft.z - (z * cos - x * sin);
+  if (Math.hypot(dx, dz) > 8 || Math.abs(data.y - craft.y - Tuning.raptorSkidOffset - y) > 6 ||
+      data.y > player.y + 7) return null;
+  return { id, x, y, z };
+}
+
+function move(player, data, terrain, now = Date.now(), pullSpeed = 0, crafts = []) {
   if (!record(data) || !['x', 'y', 'z', 'rotY'].every(k => finite(data[k]))
       || !WEAPONS.has(data.equipped) || player.health <= 0
       || Math.abs(data.x) > WORLD_EDGE || Math.abs(data.z) > WORLD_EDGE) return false;
@@ -84,10 +105,18 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0) {
   // (player.vehicle is set by boarding, never by the move payload).
   const flying = player.vehicle === 'raptor';
   if (data.y < ground - 5) return false;
+  const support = hullContact(player, data, crafts);
+  let departure = player.raptorDeparture;
+  if (flying || support) departure = null;
+  else if (player.raptorSupport) departure = { y: player.y, start: now };
+  // A jump can carry both climb and jump speed. Bound the extra height by
+  // a falling parabola anchored once at the last verified contact.
+  const elapsed = departure ? (now - departure.start) / 1000 : Infinity;
+  const leaving = departure && data.y <= departure.y + 6 + 46 * elapsed - 24 * elapsed ** 2;
   let descent = null;
   if (flying) {
     if (data.y > Tuning.raptorMaxElevation) return false;
-  } else if (data.y > ground + footCeiling(player, data, terrain)) {
+  } else if (!support && !leaving && data.y > ground + footCeiling(player, data, terrain)) {
     // A person jumping off the Shield Wall can briefly be well above
     // the local limit. Anchor the falling ceiling to the last valid pose.
     descent = player.cliffDescent;
@@ -99,10 +128,9 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0) {
     const seconds = (now - descent.start) / 1000;
     if (data.y > descent.y + 6 - 25 * Math.max(0, seconds - 0.5) ** 2) return false;
   }
-  // High over open sand with no rock to stand on: only a lift belt does that, and it is loud.
-  player.lifting = !flying && player.team === 'harkonnen' && !byRock && data.y > ground + 7;
   const dt = Math.max(0, (now - player.lastMoveAt) / 1000);
-  const speed = (flying ? RAPTOR_SPEED : FOOT_SPEED) + pullSpeed;
+  const carry = support || elapsed < 0.8 ? Tuning.raptorFootGripSpeed : 0;
+  const speed = (flying ? RAPTOR_SPEED : FOOT_SPEED + carry) + pullSpeed;
   const available = Math.min(3 + speed * 0.35, player.moveBudget + dt * speed);
   const travelled = distance(player, data);
   player.lastMoveAt = now;
@@ -110,6 +138,9 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0) {
   if (travelled > available) return false;
   player.moveBudget -= travelled;
   player.cliffDescent = descent;
+  player.raptorSupport = support;
+  player.raptorDeparture = leaving && data.y > ground + 0.5 ? departure : null;
+  player.lifting = !flying && !support && player.team === 'harkonnen' && !byRock && data.y > ground + 7;
   if (player.harvest && (distance(player.harvest, data) > 1.2 || !data.harvestActive)) player.harvest = null;
   return true;
 }

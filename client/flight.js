@@ -5,7 +5,7 @@ import { createRaptorScout } from "../assets/raptor-scout.js";
 
 export const FLIGHT = {
   scale: 2.5,           // the model is built at human size; players here are about 5 units tall
-  skidOffset: 1.58 * 2.5, // the model's origin sits this far above the bottom of its skids
+  skidOffset: GameTuning.raptorSkidOffset,
   boardRange: 15,
   stepOut: 8.5,         // how far to the side the pilot gets out
   cruiseSpeed: 48,
@@ -132,6 +132,7 @@ export function createFlight(deps) {
     craft.yaw = craft.model.group.rotation.y;
     player.visible = false;
     player.userData.raptorContact = false;
+    player.userData.raptorSupport = null;
     velocity.set(0, 0, 0);
     player.position.set(g.x, g.y - FLIGHT.skidOffset, g.z);
     player.rotation.y = craft.yaw;
@@ -351,7 +352,22 @@ export function createFlight(deps) {
     };
   }
 
-  // Every frame: the interact key, other pilots' craft, wing animation and the prompt.
+  // Move other pilots' craft before resolving footsteps. On boarding, wait
+  // for the first seated pose so the craft never snaps to the pilot's feet.
+  function syncRemoteCrafts() {
+    for (const craft of crafts) {
+      if (craft.down || craft === pilot || !craft.occupant) continue;
+      const rp = remotePlayers.get(craft.occupant);
+      if (rp?.data.vehicle !== "raptor") continue;
+      const m = rp.mesh.position;
+      craft.model.group.position.set(m.x, m.y + FLIGHT.skidOffset, m.z);
+      craft.model.group.rotation.y = rp.mesh.rotation.y;
+      craft.mode = rp.data.vehicleMode || craft.mode;
+      rp.mesh.visible = false;
+    }
+  }
+
+  // Every frame: the interact key, wing animation and the prompt.
   function update(delta, input) {
     const pressed = input.interact && !interactWasDown;
     interactWasDown = input.interact;
@@ -388,15 +404,7 @@ export function createFlight(deps) {
         setDown(craft, false);
       }
       if (craft === pilot || craft.down) continue;
-      const rp = craft.occupant ? remotePlayers.get(craft.occupant) : null;
-      if (rp) {
-        // Another pilot: the craft goes where they go, and they are inside it.
-        const m = rp.mesh.position;
-        craft.model.group.position.set(m.x, m.y + FLIGHT.skidOffset, m.z);
-        craft.model.group.rotation.y = rp.mesh.rotation.y;
-        craft.mode = rp.data.vehicleMode || craft.mode;
-        rp.mesh.visible = false;
-      } else if (!craft.occupant) {
+      if (!craft.occupant) {
         craft.mode = "landed";
         if (craft.y === null) seat(craft); // rock under a pad may not exist yet on the first frames
       }
@@ -606,6 +614,7 @@ export function createFlight(deps) {
 
   Object.assign(api, {
     fly,
+    syncRemoteCrafts,
     update,
     applyState,
     hitTest,

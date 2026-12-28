@@ -485,6 +485,69 @@ function getHullMesh(model) {
   return hullMesh;
 }
 
+// Reproject a foot contact, in game units, onto this client's rigid body.
+// This keeps a remote walker from trailing a rising hull between updates.
+export function raptorFootPosition(crafts, support, out) {
+  const craft = crafts.find(c => c.id === support.id && !c.down);
+  if (!craft) return false;
+  out.copy(support).applyMatrix4(getHullMesh(craft.model).matrixWorld);
+  return true;
+}
+
+const lastFoot = new THREE.Vector3();
+const footDelta = new THREE.Vector3();
+const carryVelocity = new THREE.Vector3();
+const hullStart = new THREE.Vector3();
+const hullContact = { craft: null, y: -Infinity };
+
+export function carryOnRaptor(crafts, delta) {
+  const { position, userData: data } = player;
+  if (!data.raptorSupport || delta <= 0) return;
+  // A respawn or server correction breaks contact. Never follow a craft
+  // teleported to its pad when its pilot leaves.
+  if (position.distanceToSquared(lastFoot) > 0.25) {
+    data.raptorSupport = null;
+    return;
+  }
+  if (!raptorFootPosition(crafts, data.raptorSupport, footDelta) ||
+      footDelta.sub(lastFoot).length() > 5 + 115 * delta) return;
+  // The roof pushes up directly. Friction can only accelerate loose feet
+  // so fast, so a hard launch moves the deck out from under them.
+  position.y += footDelta.y;
+  const dx = footDelta.x / delta - carryVelocity.x;
+  const dz = footDelta.z / delta - carryVelocity.z;
+  const grip = Math.min(1, 24 * delta / Math.max(1e-6, Math.hypot(dx, dz)));
+  carryVelocity.x += dx * grip;
+  carryVelocity.z += dz * grip;
+  const limit = Math.min(1, CONFIG.raptorFootGripSpeed / Math.max(1e-6, Math.hypot(carryVelocity.x, carryVelocity.z)));
+  carryVelocity.x *= limit;
+  carryVelocity.z *= limit;
+  position.x += carryVelocity.x * delta;
+  position.z += carryVelocity.z * delta;
+}
+
+// Recheck the actual contact every step. A jump or a walk off the edge
+// inherits the motion once, then goes back to ordinary airborne physics.
+export function updateRaptorSupport(standingCraft) {
+  const { position, userData: data } = player;
+  const previous = data.raptorSupport;
+  if (standingCraft) {
+    if (previous?.id !== standingCraft.id) carryVelocity.set(0, 0, 0);
+    carryVelocity.y = standingCraft.hullVy;
+    const pose = getHullMesh(standingCraft.model).matrixWorld;
+    lastFoot.copy(position);
+    footDelta.copy(position).applyMatrix4(tempCollisionMatrix.copy(pose).invert());
+    const { x, y, z } = footDelta;
+    data.raptorSupport = { id: standingCraft.id, x, y, z };
+    data.raptorContact = true;
+    return false;
+  }
+  data.raptorSupport = null;
+  if (!previous || data.grounded) return false;
+  data.velocity.add(carryVelocity);
+  return Math.hypot(carryVelocity.x, carryVelocity.z) > 0.5;
+}
+
 // The camera shares the walkable geometry. Combat uses flight.hitTest.
 export function raptorObstruction(crafts, origin, direction, limit) {
   let nearest = Infinity;
@@ -499,30 +562,42 @@ export function raptorObstruction(crafts, origin, direction, limit) {
 
 // Run during movement, before grounding and fall damage. Substep only near
 // a hull, so even a fast descent cannot skip a thin canopy or engine cover.
-export function resolveRaptorCollisions(crafts, start, velocity) {
+export function resolveRaptorCollisions(crafts, start, velocity, delta) {
   const pos = player.position;
   const data = player.userData;
   const height = THREE.MathUtils.lerp(CONFIG.playerCollisionHeight, CONFIG.playerCrouchCollisionHeight, data.crouchAmount);
   data.raptorContact = false;
+  hullContact.craft = null;
+  hullContact.y = -Infinity;
   playerSweep.set(start, start).expandByPoint(pos);
   playerSweep.max.y += height;
   playerSweep.expandByScalar(CONFIG.playerCollisionRadius);
-  let support = -Infinity;
   for (const craft of crafts) {
-    if (craft.down) continue;
-    if (hullMesh && playerSweep.distanceToPoint(craft.model.group.position) > hullReach) continue;
+    const origin = craft.model.group.position;
+    const dy = origin.y - (craft.lastHullY ?? origin.y);
+    craft.lastHullY = origin.y;
+    // Estimate the actual climb rate across network updates. Ignore a
+    // trip back to the pad and keep cosmetic wing bob out of fall damage.
+    const moving = !craft.down && craft.occupant && delta > 0 && Math.abs(dy) < 5 + 22 * delta;
+    craft.hullVy = moving
+      ? THREE.MathUtils.clamp(THREE.MathUtils.damp(craft.hullVy || 0, dy / delta, 10, delta), -18, 25) : 0;
+    if (craft.down || (hullMesh && playerSweep.distanceToPoint(origin) > hullReach)) continue;
     const mesh = getHullMesh(craft.model);
     hullBounds.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
     if (!playerSweep.intersectsBox(hullBounds)) continue;
 
     const landed = craft.mode === "landed";
     let surfaceY = -Infinity;
-    const steps = Math.max(1, Math.ceil(start.distanceTo(pos) / (CONFIG.playerCollisionRadius * 0.5)));
-    hullStep.subVectors(pos, start).divideScalar(steps);
-    pos.copy(start);
+    // Sweep relative to the rising roof. A jumper can be caught while
+    // still moving upward in world space. A supported foot already moved.
+    hullStart.copy(start);
+    if (moving && !data.grounded && !data.raptorSupport) hullStart.y += dy;
+    const steps = Math.max(1, Math.ceil(hullStart.distanceTo(pos) / (CONFIG.playerCollisionRadius * 0.5)));
+    hullStep.subVectors(pos, hullStart).divideScalar(steps);
+    const canStand = velocity.y <= 0 || hullStep.y < 0;
+    pos.copy(hullStart);
     for (let i = 0; i < steps; i++) {
       pos.add(hullStep);
-      const canStand = landed && velocity.y <= 0;
       const follow = canStand && (data.grounded || surfaceY > -Infinity);
       surfaceY = -Infinity;
       for (let pass = 0; pass < 5; pass++) {
@@ -555,7 +630,10 @@ export function resolveRaptorCollisions(crafts, start, velocity) {
         }
       }
     }
-    support = Math.max(support, surfaceY);
+    if (surfaceY > hullContact.y) {
+      hullContact.y = surfaceY;
+      hullContact.craft = craft;
+    }
   }
-  return support;
+  return hullContact;
 }

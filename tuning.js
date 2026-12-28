@@ -120,6 +120,8 @@
     raptorCrashDamagePerSpeed: 2.4, // cruise speed head-on costs about a third; jet speed destroys it
     raptorRamRange: 9,            // two craft this close, with one of them flying, destroy each other
     raptorRamHeight: 6,
+    raptorSkidOffset: 1.58 * 2.5, // height of the model origin above its skids
+    raptorFootGripSpeed: 12,     // maximum horizontal speed transferred to loose footing
     raptorHullHalfWidth: 5.5,
     raptorHullHalfLength: 11.5,
     raptorHullHeight: 7.5,

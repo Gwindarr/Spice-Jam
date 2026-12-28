@@ -20,6 +20,7 @@ module.exports = async function checkRaptor() {
     data.grounded = y === undefined;
     data.cliff = null;
     data.raptorContact = false;
+    data.raptorSupport = null;
     data.coyoteTimer = data.jumpBuffer = 0;
     keyState.KeyW = false;
     position.copy(local(x, y ?? 0, z));
@@ -111,6 +112,49 @@ module.exports = async function checkRaptor() {
     const aim = camera.quaternion.clone();
     updateCameraRig(1);
     check(camera.quaternion.angleTo(aim) < 1e-5 && camera.position.distanceTo(position) < 4, 'camera inside hull');
+
+    // A second pilot boards and lifts straight up. A roof jump inherits
+    // upward motion, and the still-rising craft should catch the player again.
+    place(0, 0, 12);
+    advance(1);
+    craft.occupant = 'remote';
+    craft.mode = 'hover';
+    const initialY = position.y;
+    const rise = () => { group.position.y += 15 / fps; frame(); };
+    for (let i = 0; i < 2 * fps; i++) rise();
+    check(onHull() && position.y > initialY + 29 && data.raptorSupport?.id === craft.id, 'left rising roof');
+    space(true);
+    space(false);
+    rise();
+    check(!data.grounded && !data.raptorSupport && data.velocity.y > 26, 'lost launch momentum');
+    for (let i = 0; i < fps; i++) rise();
+    check(onHull(), 'missed roof on return');
+
+    // A destroyed craft cannot keep supporting a player or teleport them
+    // back to the pad. The last upward velocity survives the loss of contact.
+    const releaseY = position.y;
+    craft.down = true;
+    craft.downFor = 10;
+    frame();
+    check(!data.grounded && !data.raptorSupport && data.velocity.y > 10 &&
+      position.y >= releaseY - 0.1, 'lost momentum with destroyed roof');
+    advance(0.6);
+    check(!data.grounded && position.y < releaseY && data.velocity.y < 0, 'failed to fall after destruction');
+    craft.down = false;
+    place(0, 0, group.position.y - pad.y + 12);
+    advance(1);
+    check(onHull(), 'missed hovering roof');
+
+    // A jet launch is too fast for friction. The player leaves with some
+    // horizontal momentum, falls, and cannot be towed along behind the craft.
+    craft.mode = 'jet';
+    for (let i = 0; i < Math.ceil(0.8 * fps); i++) {
+      group.position.z -= 95 * (1 - Math.exp(-2 * (i + 1) / fps)) / fps;
+      frame();
+    }
+    check(!data.grounded && !data.raptorSupport && data.velocity.y < 0 &&
+      data.velocity.z < -1 && position.z > group.position.z + 15, 'stuck to jet or lost momentum');
+    group.position.copy(pad);
 
     // A high flyover and a destroyed ship must both leave the ground clear.
     for (const down of [false, true]) {
