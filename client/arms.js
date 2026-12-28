@@ -28,15 +28,8 @@ const GRIPS = {
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils;
 const vec = (x, y, z) => new THREE.Vector3(x, y, z);
 
-// Knife chop: up outside the shoulder, down through the front, back. It stays on the right,
-// where the camera behind the player can see it.
-const SLASH = [
-  { t: 0, hand: vec(-1.06, 2.12, 0.76), blade: vec(-0.3, 0.6, 0.75) },
-  { t: 0.1, hand: vec(-1.52, 4.45, 0.35), blade: vec(-0.35, 0.95, -0.25) },
-  { t: 0.27, hand: vec(-1.47, 3.22, 1.35), blade: vec(-0.05, 0.45, 1) },
-  { t: 0.46, hand: vec(-1.19, 2.19, 1.13), blade: vec(-0.1, -0.35, 0.9) },
-  { t: 1, hand: vec(-1.06, 2.12, 0.76), blade: vec(-0.3, 0.6, 0.75) },
-];
+const KNIFE_CARRY = vec(-1.06, 2.12, 0.76);
+const KNIFE_BLADE = vec(-0.3, 0.6, 0.75);
 
 const ORIGIN = vec(0, 0, 0), UP = vec(0, 1, 0), DOWN = vec(0, -1, 0), SIDE = vec(1, 0, 0), AHEAD = vec(0, 0, 1);
 const tA = vec(0, 0, 0), tB = vec(0, 0, 0), tC = vec(0, 0, 0), tReach = vec(0, 0, 0), tPole = vec(0, 0, 0);
@@ -199,14 +192,29 @@ function carry(state, direction) {
 
 function poseKnife(state) {
   const t = clamp(state.swing, 0, 1);
-  let i = 1;
-  while (i < SLASH.length - 1 && t > SLASH[i].t) i += 1;
-  const from = SLASH[i - 1], to = SLASH[i];
-  const blend = smoothstep(t, from.t, to.t);
-  rightHand.lerpVectors(from.hand, to.hand, blend);
-  tRod.lerpVectors(from.blade, to.blade, blend).normalize();
-  place(state.weapons.knife, GRIPS.knife.right, rightHand, tRod);
-  rightRod.copy(tRod);
+  // Swing time spans the full cooldown. Reach forward through the hit
+  // window, carry the cut across the body, then draw back low at the belt.
+  const cut = smoothstep(t, 0.02, 0.28);
+  const arc = 4 * cut * (1 - cut);
+  const recover = smoothstep(t, 0.28, 0.96);
+  const attack = smoothstep(t, 0, 0.1) * (1 - recover);
+  rightHand.set(lerp(-1.59, 0.68, cut), 2.75 - 0.18 * cut + 0.23 * arc, 0.94 + 0.6 * arc);
+  rightHand.lerp(KNIFE_CARRY, 1 - attack);
+  rightHand.y -= 1.3 * recover * (1 - recover);
+  rightPole.lerp(tA.set(-1, lerp(-0.45, 0.12, cut), -0.2), attack);
+
+  // The edge (+X on the blade) leads the cut. Roll it back up on recovery.
+  rightRod.set(lerp(-0.46, 0.95, cut), 0.52 - 0.15 * arc, 0.91 - 0.8 * cut + 0.44 * arc);
+  rightRod.lerp(KNIFE_BLADE, 1 - attack).normalize();
+  const knife = state.weapons.knife;
+  place(knife, GRIPS.knife.right, rightHand, rightRod);
+  knife.rotateY(-1.65 * attack);
+
+  // Pull the free hand inside the arc as the left shoulder turns back.
+  const guard = smoothstep(t, 0, 0.24) * (1 - recover) * (1 - state.stow);
+  leftHand.lerp(tA.set(0.69, 3.12, 0.42), guard);
+  leftRod.lerp(SIDE, guard);
+  leftPole.lerp(HOLD_POLE.left, guard);
 }
 
 function poseMaula(state) {
@@ -345,8 +353,8 @@ export function solveFigure(figure, glider) {
 function chestTwist(state) {
   if (state.weapon === "lasgun") return -0.62 + (state.aimYaw * 0.55);
   if (state.weapon === "maula") return (0.12 + (0.3 * state.raise)) + (state.aimYaw * 0.55);
-  if (state.swing >= 1) return 0;
-  return state.swing < 0.12 ? -0.5 : 0.55 * (1 - smoothstep(state.swing, 0.35, 1));
+  const turn = smoothstep(state.swing, 0, 0.15);
+  return lerp(-0.18, 0.72, turn) * (1 - smoothstep(state.swing, 0.28, 0.84));
 }
 
 // Advances the smoothed parts of the pose. Call once per frame, then solveFigure.
