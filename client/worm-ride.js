@@ -1,11 +1,11 @@
 // Mounting, steering and leaving the worm.
 import * as THREE from "three";
 import { CONFIG, IS_MOBILE } from "./config.js";
-import { terrain, ROCK_PATCHES, camera, player, rideReins, wormBody } from "./main.js";
+import { terrain, ROCK_PATCHES, camera, mobileInput, player, rideReins, wormBody } from "./main.js";
 import { sendMoveUpdate } from "./multiplayer.js";
 import { tempForward, tempWormTarget } from "./scratch.js";
 import { cancelHarvest } from "./spice.js";
-import { glider, mp, remotePlayers, state, worm, wormRide } from "./state.js";
+import { glider, keyState, mp, remotePlayers, state, worm, wormRide } from "./state.js";
 import { getSurfaceType, sampleGroundHeight } from "./terrain.js";
 import {
   getDisplayedWormPhase, getDisplayedWormState, setWormTargetHotspot, steerWormTowards,
@@ -15,7 +15,6 @@ import {
 const WORM_MOUNT_RANGE = CONFIG.wormMountRange;
 const WORM_MOUNT_BODY_RANGE = CONFIG.wormMountBodyRange;
 const WORM_RIDE_SECONDS = CONFIG.wormRideDuration;
-const WORM_RIDE_SPEED = CONFIG.wormRideSpeed;
 const tempRidePoint = new THREE.Vector3();
 
 export function updateRidePose(delta) {
@@ -70,6 +69,15 @@ export function updateRidePose(delta) {
 function wormRideYaw() {
   camera.getWorldDirection(tempForward);
   return Math.atan2(-tempForward.x, -tempForward.z);
+}
+
+// W speeds the worm up, S slows it, Shift spurs it. A touch stick does the first two.
+function rideThrottle() {
+  const stick = IS_MOBILE && mobileInput.active ? mobileInput.moveY : 0;
+  if (keyState.Shift || keyState.ShiftLeft || keyState.ShiftRight) return 2;
+  if (keyState.KeyW || stick > 0.5) return 1;
+  if (keyState.KeyS || stick < -0.5) return -1;
+  return 0;
 }
 
 function updateRideButtons(riding) {
@@ -174,7 +182,7 @@ export function updateWormRide(delta) {
     wormRide.steerTimer -= delta;
     if (wormRide.steerTimer <= 0) {
       wormRide.steerTimer = 0.08;
-      mp.emit("wormSteer", { yaw });
+      mp.emit("wormSteer", { yaw, throttle: rideThrottle() });
     }
     if (wantsOff) mp.emit("wormDismount");
   } else {
@@ -182,7 +190,7 @@ export function updateWormRide(delta) {
     const beforeX = worm.position.x;
     const beforeZ = worm.position.z;
     tempWormTarget.set(beforeX - (Math.sin(yaw) * 120), 0, beforeZ - (Math.cos(yaw) * 120));
-    steerWormTowards(tempWormTarget, WORM_RIDE_SPEED, 1.5, delta);
+    steerWormTowards(tempWormTarget, GameWorld.wormRideSpeed(rideThrottle(), CONFIG), 1.5, delta);
     const edge = (CONFIG.worldSize * 0.5) - 10;
     worm.position.x = THREE.MathUtils.clamp(worm.position.x, -edge, edge);
     worm.position.z = THREE.MathUtils.clamp(worm.position.z, -edge, edge);

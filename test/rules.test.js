@@ -360,3 +360,11 @@ test('worm: a runner is usually lunged at, and a lunge aims ahead of them', () =
   assert.deepEqual(World.wormLeadPoint({ x: 10, z: 0 }, { x: 20, z: 0 }, 1, 45), { x: 30, z: 0 });
   assert.deepEqual(World.wormLeadPoint({ x: 10, z: 0 }, { x: 0, z: -100 }, 1, 45), { x: 10, z: -45 }, 'lead is capped');
 });
+
+test('worm: a rider sets its speed with the throttle', () => {
+  const Tuning = require('../tuning');
+  const speeds = [-1, 0, 1, 2].map(t => World.wormRideSpeed(t, Tuning));
+  assert.equal(speeds[1], Tuning.wormRideSpeed);
+  assert.ok(speeds[0] < speeds[1] && speeds[1] < speeds[2] && speeds[2] < speeds[3]);
+  assert.equal(World.wormRideSpeed('fast', Tuning), Tuning.wormRideSpeed, 'anything else is steady');
+});

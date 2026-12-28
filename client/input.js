@@ -124,6 +124,8 @@ function startPrimaryAttack() {
 
 function setInteractPressed(pressed) {
   if (pressed && !wormRide.active && !glider.active) wormRide.mountBuffer = 0.35;
+  // E gets you off whatever you are riding. (The touch button launches the wing instead.)
+  if (pressed && wormRide.active && !IS_MOBILE) wormRide.leapQueued = true;
   keyState.KeyE = Boolean(pressed);
 }
 

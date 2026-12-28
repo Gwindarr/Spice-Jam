@@ -640,6 +640,7 @@ function beginWormRide(player) {
   worm.state = "ridden";
   worm.riderId = player.id;
   worm.rideTime = 0;
+  worm.rideThrottle = 0;
   worm.rideSeat = wormSeatFor(player);
   const speed = Math.hypot(worm.velocity.x, worm.velocity.z);
   // Yaw uses the camera convention: forward is (-sin, -cos).
@@ -686,7 +687,7 @@ function tickRiddenWorm(dt) {
   const before = { x: worm.position.x, z: worm.position.z };
   steerWormTowards(
     { x: worm.position.x - (Math.sin(worm.rideYaw) * 120), z: worm.position.z - (Math.cos(worm.rideYaw) * 120) },
-    WORM_CFG.rideSpeed, WORM_CFG.rideSteering, dt
+    World.wormRideSpeed(worm.rideThrottle, Tuning), WORM_CFG.rideSteering, dt
   );
   worm.position.x = clampToPlayableBounds(worm.position.x);
   worm.position.z = clampToPlayableBounds(worm.position.z);
@@ -1450,8 +1451,10 @@ io.on("connection", (socket) => {
     if (!isPlayerInMountReach(player)) return;
     beginWormRide(player);
   });
-  socket.on("wormSteer", ({ yaw }) => {
-    if (worm.riderId === socket.id && Rules.finite(yaw)) worm.rideYaw = yaw;
+  socket.on("wormSteer", ({ yaw, throttle }) => {
+    if (worm.riderId !== socket.id) return;
+    if (Rules.finite(yaw)) worm.rideYaw = yaw;
+    worm.rideThrottle = [-1, 1, 2].includes(throttle) ? throttle : 0;
   });
   socket.on("wormDismount", () => {
     if (worm.riderId === socket.id && worm.rideTime > 0.6) endWormRide("jump");

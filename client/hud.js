@@ -160,11 +160,11 @@ export function refreshHud() {
       : IS_MOBILE ? "Steer · Pull back to brake" : "A/D bank · C dive · S brake · Space fold";
   } else if (wormRide.active) {
     const leap = glider.enabled
-      ? (IS_MOBILE ? "Hold Leap to glide" : "Hold Space to glide")
-      : (IS_MOBILE ? "Tap Leap" : "Space to leap");
+      ? (IS_MOBILE ? "Hold Leap to glide" : "E off · hold Space to glide")
+      : (IS_MOBILE ? "Tap Leap" : "E or Space to get off");
     ui.hudStatus.textContent = ridingTowardRock()
       ? `Rock ahead · turn or leap! · ${leap}`
-      : `${Math.ceil(wormRide.left)}s · Look to steer · ${leap}`;
+      : `${Math.ceil(wormRide.left)}s · Look to steer · ${IS_MOBILE ? "stick" : "W/S/Shift"} speed · ${leap}`;
   } else if (wormRide.canMount) {
     ui.hudStatus.textContent = "Press E to ride the worm";
   } else if (wormRide.chase > 0) {

@@ -111,6 +111,9 @@
     wormRiderHeight: 21,        // how far above the sand the server holds a rider
     wormDismountSide: 40,       // a rider who gets off is set down this far to the side
     wormRideSpeed: 62,
+    wormRideSlow: 0.45,         // S: share of ride speed
+    wormRideFast: 1.25,         // W
+    wormRideSpur: 1.6,          // Shift
     wormRideDuration: 50,
     // Raptor Scout
     raptorMaxElevation: 450,    // world height, with room to clear the Shield Wall from the lowlands

@@ -204,6 +204,20 @@ animate();
       await tap(solo, 'KeyE');
       await solo.waitForFunction(() => window.__t.wormRide.active && window.__t.wormRide.seated >= 2);
     }
+    // W and Shift speed the worm up, S slows it, and E gets off.
+    await rideWorm();
+    const wormSpeed = async key => {
+      if (key) await solo.keyboard.down(key);
+      await solo.waitForTimeout(2500);
+      const v = await solo.evaluate(() => Math.hypot(window.__t.worm.velocity.x, window.__t.worm.velocity.z));
+      if (key) await solo.keyboard.up(key);
+      return v;
+    };
+    const [steady, slow, spurred] = [await wormSpeed(null), await wormSpeed('KeyS'), await wormSpeed('ShiftLeft')];
+    assert.ok(slow < steady - 15 && spurred > steady + 15, `worm speeds: slow ${slow.toFixed(0)}, steady ${steady.toFixed(0)}, spurred ${spurred.toFixed(0)}`);
+    await tap(solo, 'KeyE');
+    await until(solo, 'E gets off the worm', s => !s.riding && s.grounded);
+
     await rideWorm();
     await solo.keyboard.press('Space');
     await until(solo, 'ordinary leap off the worm', s => !s.riding && !s.gliding && s.grounded);

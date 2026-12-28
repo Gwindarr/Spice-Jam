@@ -289,6 +289,11 @@ function createRockPatches() {
     if (speed >= tuning.wormChaseMinSpeed && roll < tuning.wormChaseChance) return "lunge";
     return roll2 < 0.7 ? "rise" : "gulp";
   }
+  // A ridden worm's speed for the rider's throttle: -1 slow (S), 0 steady, 1 fast (W), 2 spurred (Shift).
+  function wormRideSpeed(throttle, tuning) {
+    const factor = throttle === 2 ? tuning.wormRideSpur : throttle === 1 ? tuning.wormRideFast : throttle === -1 ? tuning.wormRideSlow : 1;
+    return tuning.wormRideSpeed * factor;
+  }
   // Where a lunge aims: ahead of the target by how far it will travel before the strike.
   function wormLeadPoint(target, velocity, seconds, maxLead) {
     let lx = velocity.x * seconds, lz = velocity.z * seconds;
@@ -296,5 +301,5 @@ function createRockPatches() {
     if (lead > maxLead) { lx *= maxLead / lead; lz *= maxLead / lead; }
     return { x: target.x + lx, z: target.z + lz };
   }
-  return {Atlas, CONFIG, isBedrock, wormAttackStyle, wormLeadPoint, RAPTOR_PADS, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
+  return {Atlas, CONFIG, isBedrock, wormAttackStyle, wormLeadPoint, wormRideSpeed, RAPTOR_PADS, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
 });
