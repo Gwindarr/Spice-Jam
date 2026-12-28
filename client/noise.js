@@ -19,6 +19,7 @@ function getNoiseHotspotTypeWeight(kind) {
     case "thumper": return 1.05;
     case "spice_blow": return 0.92;
     case "battle": return 0.86;
+    case "gunfire": return 0.9;
     default: return 1.0;
   }
 }
@@ -33,6 +34,8 @@ function getNoiseHotspotDefaults(kind) {
       return { radius: 210, ttl: 10, signLevel: 0.72 };
     case "battle":
       return { radius: 130, ttl: 5, signLevel: 0.6 };
+    case "gunfire":
+      return { radius: CONFIG.raptorGunNoiseRadius, ttl: CONFIG.raptorGunNoiseSeconds, signLevel: 0.5 };
     default:
       return { radius: 120, ttl: 4, signLevel: 0.5 };
   }
@@ -158,7 +161,7 @@ export function sampleStrongestNoiseHotspot() {
       thumperHotspot.strength * getNoiseHotspotTypeWeight("thumper"),
       thumperHotspot.signLevel,
       "thumper",
-      defaults.radius
+      thumperHotspot.dropped ? Infinity : defaults.radius // its pilot is not standing next to it
     );
   }
 

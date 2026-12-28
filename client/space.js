@@ -164,6 +164,7 @@ export function createSpaceSystem(deps) {
     scene, camera, player, skyDome, stars, atmosphere,
     setTerrainVisible,
     surfaceGroup,
+    city = null, // Arrakeen, where it is built
     blowingSand,
     heighlinerConfig,
   } = deps;
@@ -522,6 +523,7 @@ export function createSpaceSystem(deps) {
     const surfaceVis = spaceFactor < 0.74;
     setTerrainVisible?.(surfaceVis);
     if (surfaceGroup) surfaceGroup.visible = surfaceVis;
+    if (city) city.visible = surfaceVis;
     if (blowingSand?.group) {
       blowingSand.group.visible = spaceFactor < 0.35;
     }

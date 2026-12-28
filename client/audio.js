@@ -104,6 +104,7 @@ export function createSfxBank() {
       "assets/audio/kenney/weapons/footstep_concrete_001.ogg",
       "assets/audio/kenney/weapons/footstep_concrete_002.ogg",
     ], { volume: 0.28, poolSize: 3, playbackRateMin: 1.4, playbackRateMax: 1.8 }),
+    raptorGun: createAudioEffect("assets/audio/kenney/weapons/impactPunch_medium_001.ogg", { volume: 0.4, poolSize: 5, playbackRateMin: 1.5, playbackRateMax: 1.75 }),
     lasgunFire: createAudioEffect("assets/audio/kenney/weapons/laserLarge_002.ogg", { volume: 0.44, poolSize: 2, playbackRateMin: 0.9, playbackRateMax: 1.02 }),
     lasgunHum: createLasgunHum(),
     holtzmanBlast: createHoltzmanBlast(),

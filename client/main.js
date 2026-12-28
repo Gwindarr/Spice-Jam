@@ -55,6 +55,7 @@ import {
   createTerrain, invalidateTerrainTiles, sampleGroundHeight, samplePlayerGroundHeight, setTerrainVisible, updateTerrainTiles,
 } from "./terrain.js";
 import { createThumper, updateThumper } from "./thumper.js";
+import { createRaptorWeapons } from "./raptor-weapons.js";
 import { updatePlayerArms } from "./weapon-pose.js";
 import { createWormHazard, updateWormBreach } from "./worm-breach.js";
 import { updateWormRide } from "./worm-ride.js";
@@ -245,6 +246,10 @@ export const flight = createFlight({
   emit: (event, data) => mp.emit(event, data),
   sendMove: () => sendMoveUpdate(),
   normalOf: (hit, out) => getWorldCollisionHitNormal(hit, out),
+  onDamaged: () => {
+    state.damageFlashTimer = Math.max(state.damageFlashTimer, 0.16);
+    sfx.maulaImpact.play({ volumeMultiplier: 1, playbackRate: 1.2 });
+  },
   onDestroyed: (position, craft, wasOurs) => {
     sfx.spiceBlow.play({ volumeMultiplier: THREE.MathUtils.clamp(260 / (60 + camera.position.distanceTo(position)), 0.12, 1), playbackRate: 1.5 });
     if (wasOurs && !mp.connected) { // solo: the pilot goes down with the craft
@@ -324,10 +329,12 @@ export const spaceSystem = createSpaceSystem({
   atmosphere,
   setTerrainVisible,
   surfaceGroup: StaticCollisionGroup,
+  city: arrakeen?.group,
   blowingSand,
   heighlinerConfig: GameWorld.HEIGHLINER,
 });
 export const thumper = createThumper();
+export const raptorWeapons = createRaptorWeapons();
 export const spiceObjective = createSpiceObjective();
 export const updateRaceHud = createRaceHud(scene);
 // One bank per team base (rock patches 0 and 1). Offline play uses the first.
@@ -495,6 +502,7 @@ function animate() {
   if (flight.piloting) updateFlight(delta);
   else if (glider.active || glider.wormLeap || !updateWormRide(delta)) updateMovement(delta);
   flight.update(delta, { interact: keyState.KeyE && !state.paused && controls.isLocked });
+  raptorWeapons.update(delta);
   updateKnifeCombat(delta);
   updateMaulaCombat(delta);
   updateMaulaProjectiles(delta);

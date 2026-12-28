@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 
 const HOOK = `
-window.__t = { breachStyle, trainingDummy, lasgunBeam, THREE, ray: raycastWorldCollision, state, mp, player, camera, controls, worm, climbing, flight, glider, wormRide, remotePlayers,
+window.__t = { breachStyle, trainingDummy, lasgunBeam, THREE, ray: raycastWorldCollision, state, mp, player, camera, controls, worm, climbing, flight, glider, wormRide, remotePlayers, raptorWeapons, thumper, npcs,
   monuments: rockMonuments, samplePlayerGroundHeight, sampleGroundHeight };
 animate();
 `;
@@ -246,6 +246,63 @@ animate();
     await place(solo, pad.x + 9, pad.z, Math.PI / 2);
     await solo.waitForTimeout(400);
     await flyAndLand(solo);
+
+    // The craft's guns and thumper. Over sand, looking down: darts reach the ground and are heard there.
+    await solo.waitForTimeout(500);
+    await tap(solo, 'KeyE');
+    await until(solo, 'boards for the weapons check', s => s.piloting);
+    const armament = page => page.evaluate(() => { const t = window.__t, c = t.flight.pilot; return { heat: c.heat, jammed: c.jammed, thumper: c.thumper, darts: t.raptorWeapons.dartCount,
+      noise: t.state.noiseHotspots.find(h => h.kind === 'gunfire')?.baseStrength || 0, planted: t.thumper.active }; });
+    await solo.mouse.down(); await solo.waitForTimeout(200); await solo.mouse.up();
+    assert.equal((await armament(solo)).heat, 0, 'no firing from the ground');
+    await solo.evaluate(() => {
+      const t = window.__t; t.player.position.set(-450, t.sampleGroundHeight(-450, -450) + 60, -450);
+      t.flight.crafts[0].mode = 'hover'; t.camera.rotation.x = -0.6; t.state.wormCooldown = 60;
+    });
+    await solo.waitForTimeout(400);
+    await solo.mouse.down();
+    await solo.waitForTimeout(2000);
+    const hot = await armament(solo);
+    assert.ok(hot.heat > 0.4 && hot.noise > 0.3 && hot.darts > 0, 'the guns fire, heat up and are heard: ' + JSON.stringify(hot));
+    for (const end = Date.now() + 5000; !(await armament(solo)).jammed;) { assert.ok(Date.now() < end, 'held down, the guns jam'); await solo.waitForTimeout(60); }
+    await solo.mouse.up();
+    // Kept up, that fire alone brings the worm.
+    await solo.evaluate(() => { const t = window.__t; t.state.wormCooldown = 0; t.worm.lastSpawnTime = -1000; t.worm.state = 'off_map'; t.worm.noisePressure = 0; });
+    await solo.mouse.down();
+    for (const end = Date.now() + 25000; await solo.evaluate(() => window.__t.worm.state === 'off_map');) { assert.ok(Date.now() < end, 'gunfire brings the worm'); await solo.waitForTimeout(100); }
+    await solo.mouse.up();
+    await solo.evaluate(() => { const t = window.__t; t.worm.state = 'off_map'; t.state.wormPhase = 'idle'; t.state.wormCooldown = 60; t.state.noiseHotspots.length = 0; });
+    // Solo targets: someone on foot, then the other craft.
+    const shootAt = async (setup, done, what) => {
+      await solo.waitForTimeout(2500);
+      await solo.evaluate(setup);
+      await solo.waitForTimeout(500);
+      await solo.evaluate(setup);
+      await solo.mouse.down();
+      for (const end = Date.now() + 6000; !(await solo.evaluate(done));) { assert.ok(Date.now() < end, what); await solo.waitForTimeout(60); }
+      await solo.mouse.up();
+    };
+    await shootAt(() => {
+      const t = window.__t, c = t.flight.crafts[0], o = t.flight.crafts[1], p = t.player.position;
+      Object.assign(o, { x: p.x, y: p.y + 2, z: p.z - 120 }); o.model.group.position.set(o.x, o.y + 3.95, o.z);
+      const d = t.camera.position.distanceTo(o.model.group.position);
+      t.camera.rotation.set(Math.asin((o.y + 3 - t.camera.position.y) / d), 0, 0); c.mode = 'hover';
+    }, () => window.__t.flight.crafts[1].down, 'the guns destroy another craft');
+    assert.ok((await armament(solo)).thumper);
+    await tap(solo, 'KeyQ');
+    assert.equal((await armament(solo)).thumper, false, 'the thumper leaves the craft');
+    for (const end = Date.now() + 6000; !(await armament(solo)).planted;) { assert.ok(Date.now() < end, 'the thumper lands and starts'); await solo.waitForTimeout(60); }
+    await tap(solo, 'KeyQ');
+    assert.equal(await solo.evaluate(() => window.__t.thumper.timer < 24 && window.__t.thumper.active), true, 'there is only one');
+    await solo.evaluate(() => { const t = window.__t, c = t.flight.crafts[0]; t.thumper.timer = 0.01; t.player.position.set(c.pad.x, t.samplePlayerGroundHeight(c.pad.x, c.pad.z) + 1, c.pad.z); });
+    await solo.keyboard.down('KeyC');
+    await until(solo, 'sets down on the pad', s => s.mode === 'landed');
+    await solo.keyboard.up('KeyC');
+    await solo.waitForTimeout(200);
+    assert.ok((await armament(solo)).thumper, 'the pad loads another thumper');
+    await tap(solo, 'KeyE');
+    await until(solo, 'gets out after the weapons check', s => !s.piloting);
+    await solo.evaluate(() => { window.__t.flight.crafts[1].downFor = 0; window.__t.state.noiseHotspots.length = 0; });
 
     // The worm and the craft. High over a breach the pilot is safe; landed on the sand, both are swallowed.
     const callWorm = (page, x, z) => page.evaluate(([x, z]) => {

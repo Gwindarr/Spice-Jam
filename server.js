@@ -6,6 +6,7 @@ const Tuning = require("./tuning");
 const Race = require("./race");
 const staticFiles = require("./static-files");
 const { createVehicles } = require("./vehicles");
+const { createRaptorWeapons } = require("./raptor-weapons");
 
 const PORT = process.env.PORT || 3001;
 const HOST = process.env.HOST || "127.0.0.1";
@@ -429,6 +430,7 @@ function pushNoiseHotspot(kind, x, z, strength = 1, opts = {}) {
   if (noiseHotspots.length > WORM_CFG.maxNoiseHotspots) {
     noiseHotspots.splice(0, noiseHotspots.length - WORM_CFG.maxNoiseHotspots);
   }
+  return hotspot;
 }
 
 function getNoiseKindWeight(kind) {
@@ -437,6 +439,7 @@ function getNoiseKindWeight(kind) {
     case "thumper": return 1.05;
     case "spice_blow": return 0.92;
     case "battle": return 0.86;
+    case "gunfire": return 0.9;
     default: return 1.0;
   }
 }
@@ -1354,6 +1357,23 @@ const io = new Server(httpServer, {
 // Raptor Scout ornithopters (vehicles.js): one per base pad.
 const vehicles = createVehicles({ terrain, broadcast: (event, data) => io.emit(event, data), onDestroyed: killRaptorPilot });
 
+// The craft's guns and thumper (raptor-weapons.js).
+const raptorWeapons = createRaptorWeapons({ terrain, vehicles, surfaceAt });
+
+// A thumper dropped from the air starts working when it lands, for the pilot who dropped it.
+function landThumper(playerId, dropId, fall, round) {
+  const p = players.get(playerId);
+  if (round !== race?.number) return;
+  const works = !fall.broken && Boolean(p) && p.health > 0;
+  if (works) {
+    Object.assign(p, { thumperActive: true, thumperX: fall.to.x, thumperZ: fall.to.z, thumperSignal: 1 });
+    p.thumperUntil = Date.now() + Tuning.raptorThumperSeconds * 1000;
+    p.thumperLandedAt = Date.now(); // their page needs a moment to start reporting it
+  } else if (p) p.thumperUntil = 0;
+  io.emit("raptorThumperLanded", { id: playerId, drop: dropId, x: fall.to.x, y: fall.to.y, z: fall.to.z, broken: !works });
+}
+let thumperDrops = 0;
+
 // A destroyed craft takes its pilot with it.
 function killRaptorPilot({ pilotId, attackerId, cause }) {
   const pilot = players.get(pilotId);
@@ -1434,7 +1454,7 @@ io.on("connection", (socket) => {
   if (!race) race = Race.start(getWorldTimeSeconds());
   players.set(socket.id, player);
   // Drop malformed and excessive events before any handler dereferences input.
-  const objectEvents = new Set(["move", "wormSteer", "noiseHotspot", "holtzmanDetonation", "harvestNode", "beginHarvest", "hitPlayer", "weaponFired", "equipWeapon", "boardRaptor", "hitRaptor", "raptorCrash", "fallDamage"]);
+  const objectEvents = new Set(["move", "wormSteer", "noiseHotspot", "holtzmanDetonation", "harvestNode", "beginHarvest", "hitPlayer", "weaponFired", "equipWeapon", "boardRaptor", "hitRaptor", "raptorCrash", "raptorFire", "raptorHit", "raptorThumper", "fallDamage"]);
   const limits = new Map();
   socket.use(([event, data], next) => {
     if (objectEvents.has(event) && !Rules.record(data)) return;
@@ -1442,7 +1462,7 @@ io.on("connection", (socket) => {
     const now = Date.now();
     let limit = limits.get(event);
     if (!limit || now - limit.at >= 1000) { limit = { at: now, count: 0 }; limits.set(event, limit); }
-    const cap = ["move", "hitPlayer", "hitRaptor"].includes(event) ? 100 : 15;
+    const cap = ["move", "hitPlayer", "hitRaptor", "raptorHit"].includes(event) ? 100 : 15;
     if (++limit.count > cap) return;
     next();
   });
@@ -1504,7 +1524,7 @@ io.on("connection", (socket) => {
   socket.broadcast.emit("playerJoined", publicPlayer(player));
 
   function isShieldBlockedAttack(attackType) {
-    return attackType === "knife" || attackType === "maula";
+    return attackType === "knife" || attackType === "maula" || attackType === "raptorGuns";
   }
 
   function applyPlayerDamage(targetId, damage, attackerId = socket.id, attackType = "generic") {
@@ -1574,7 +1594,8 @@ io.on("connection", (socket) => {
     const floor = Rules.noiseFloor(p, dt || 0.05);
     p.noiseLevel = Math.max(floor.noise, Rules.finite(data.noiseLevel) ? clamp(data.noiseLevel, 0, 1) : 0);
     p.signLevel = Math.max(floor.sign, Rules.finite(data.signLevel) ? clamp(data.signLevel, 0, 1) : 0);
-    if (!data.thumperActive || Date.now() > p.thumperUntil) {
+    const justLanded = Date.now() - (p.thumperLandedAt || 0) < 1500;
+    if ((!data.thumperActive && !justLanded) || Date.now() > p.thumperUntil) {
       p.thumperActive = false;
       p.thumperSignal = 0;
     }
@@ -1601,6 +1622,7 @@ io.on("connection", (socket) => {
     const p = players.get(socket.id);
     const kind = typeof data.kind === "string" ? data.kind : "generic";
     if (!p || p.health <= 0 || kind !== "thumper") return;
+    if (p.vehicle && !p.thumperActive) return; // from a craft they are dropped, not planted
     const x = data.x;
     const z = data.z;
     const strength = Rules.finite(data.strength) ? clamp(data.strength, 0, 1) : 0;
@@ -1867,6 +1889,35 @@ io.on("connection", (socket) => {
     if (!craft || now - (p.lastCrashAt || 0) < 500) return;
     p.lastCrashAt = now;
     vehicles.damage(craft, Rules.crashDamage(Number(data?.speed)), socket.id, "crash");
+  });
+
+  // ── Raptor Scout weapons ──
+  socket.on("raptorFire", (data) => {
+    const p = players.get(socket.id);
+    const shot = raptorWeapons.fire(p, data);
+    if (!shot) return;
+    socket.broadcast.emit("raptorFired", { id: socket.id, x: shot.x, y: shot.y, z: shot.z, direction: shot.direction });
+    raptorWeapons.noise(p, shot, noiseHotspots, pushNoiseHotspot);
+  });
+  socket.on("raptorHit", ({ shot, craftId, targetId }) => {
+    const p = players.get(socket.id);
+    if (!p || p.health <= 0) return;
+    if (craftId) {
+      const craft = vehicles.crafts.find(c => c.id === craftId);
+      vehicles.damage(craft, raptorWeapons.hitCraft(p, craft, shot), socket.id, "raptorGuns");
+      return;
+    }
+    const damage = raptorWeapons.hitPlayer(p, players.get(targetId), shot);
+    if (damage > 0) applyPlayerDamage(targetId, damage, socket.id, "raptorGuns");
+  });
+  socket.on("raptorThumper", (mark) => {
+    const p = players.get(socket.id);
+    const fall = raptorWeapons.drop(p, mark);
+    if (fall.refused) { socket.emit("raptorThumperRefused", { reason: fall.refused }); return; }
+    const drop = ++thumperDrops, round = race?.number;
+    p.thumperUntil = Date.now() + fall.seconds * 1000 + 500; // one at a time
+    io.emit("raptorThumperDropped", { id: socket.id, drop, from: fall.from, to: fall.to, vy: fall.vy, seconds: fall.seconds });
+    setTimeout(() => landThumper(socket.id, drop, fall, round), fall.seconds * 1000).unref();
   });
 
   // ── Disconnect ──

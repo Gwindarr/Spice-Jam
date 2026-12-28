@@ -127,5 +127,31 @@
     raptorHullHalfLength: 11.5,
     raptorHullHeight: 7.5,
     raptorWormReach: 90,          // a craft lower than this over sand is within the worm's reach
+    // Its nose guns: darts that take time to arrive
+    raptorGunRate: 8,             // darts a second
+    raptorGunSpeed: 240,
+    raptorGunRange: 320,
+    raptorGunHullDamage: 9,       // about two seconds of steady hits down another craft
+    raptorGunFootDamage: 4,       // against someone on foot; a shield stops the darts
+    raptorGunHeat: 0.036,         // per dart: about three and a half seconds until they jam
+    raptorGunCoolDelay: 0.35,
+    raptorGunCoolRate: 0.4,       // per second
+    raptorGunReadyHeat: 0.3,      // jammed guns fire again once this cool
+    raptorGunYaw: 0.3,            // how far the guns turn from the nose, in radians
+    raptorGunUp: 0.6,
+    raptorGunDown: 1.1,
+    raptorGunForward: 10,         // where the muzzles are on the craft
+    raptorGunHeight: 1.6,
+    // Darts hitting sand draw the worm to where they land, more the longer the fire keeps up
+    raptorGunNoise: 0.05,         // added by each dart
+    raptorGunNoiseSpread: 60,     // darts landing this close together count as one noise
+    raptorGunNoiseRadius: 300,
+    raptorGunNoiseSeconds: 5,
+    raptorGunOwnNoise: 0.35,      // and firing makes the craft itself louder, when it is low over sand
+    // The thumper under its hull
+    raptorThumperGravity: 45,
+    raptorThumperScatter: 0.2,    // misses its mark by up to this share of the height it fell
+    raptorThumperSeconds: 24,
+    raptorRearmRange: 26,         // landed this close to the team's pad, the craft takes on a new one
   });
 });

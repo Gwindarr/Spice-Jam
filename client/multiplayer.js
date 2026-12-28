@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { CONFIG, PAGE_PARAMS } from "./config.js";
 import { pushKillFeedMessage, updatePlayerCount } from "./hud.js";
 import {
-  MAP_SEED, camera, climbing, flight, homeDepot, player, queryParams, sfx, spiceObjective, thumper,
+  MAP_SEED, camera, climbing, flight, homeDepot, player, queryParams, raptorWeapons, sfx, spiceObjective, thumper,
 } from "./main.js";
 import { refillMaulaToFull } from "./maula.js";
 import { isHolstered } from "./movement.js";
@@ -342,6 +342,10 @@ function connectMultiplayer(serverUrl) {
   socket.on("raptorState", (list) => flight.applyState(list));
   socket.on("raptorBoarded", ({ id }) => flight.boarded(id));
   socket.on("raptorRejected", ({ reason }) => flight.rejected(reason));
+  socket.on("raptorFired", (shot) => raptorWeapons.remoteShot(shot));
+  socket.on("raptorThumperDropped", (fall) => raptorWeapons.dropped(fall));
+  socket.on("raptorThumperLanded", (landing) => raptorWeapons.landed(landing));
+  socket.on("raptorThumperRefused", ({ reason }) => raptorWeapons.refused(reason));
   socket.on("raptorExited", () => flight.exited());
   socket.on("raptorExitRejected", () => flight.exitRejected());
   socket.on("positionCorrection", ({ x, y, z }) => {
