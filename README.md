@@ -92,6 +92,18 @@ camera through `client/terrain.js`, while the server uses the same functions
 for ground and surface checks. The inner rock formations and spice nodes still
 load at startup. The prototype keeps the single shared worm and race clock.
 
+## Shield Wall sietch (solo)
+
+At **Shield Wall 01**, turn around from the launch ledge and walk through
+the lit arch. Just before the closed inner doors, turn right into the side
+passage, then right again to descend the stairs. The lower entrance opens
+onto a small cliff shelf 84 m below the upper one.
+
+To find the way up from the pass, look for stacked stones on the ledges.
+With hand climbing, jump toward the rock, hold **W** to climb and rest
+on the narrow shelf before the second ascent. On seed `abcdef`, approach
+the foot of the climb from **X −347, Z −3114** facing west.
+
 ## Fabric glider (solo)
 
 Start at **Shield Wall 01** in the [solo atlas](http://127.0.0.1:3001/?solo&atlas&seed=abcdef).

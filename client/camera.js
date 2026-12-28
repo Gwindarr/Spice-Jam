@@ -109,7 +109,7 @@ function updateDevourCamera(delta) {
   const followAlpha = 1 - Math.exp(-CONFIG.wormDevourCameraSharpness * delta);
   camera.position.lerp(tempCameraPos, followAlpha);
 
-  const camGroundY = sampleGroundHeight(camera.position.x, camera.position.z);
+  const camGroundY = sampleGroundHeight(camera.position.x, camera.position.z, camera.position.y);
   camera.position.y = Math.max(camera.position.y, camGroundY + 3.5);
 
   if (state.wormShake > 0.001) {
@@ -182,7 +182,7 @@ export function updateCameraRig(delta) {
   for (let step = 0; step < 9 && clearFraction > 0.3; step += 1) {
     tempCameraPos.copy(tempCameraLook).addScaledVector(tempCameraBoom, clearFraction);
     const floor = Math.max(
-      sampleGroundHeight(tempCameraPos.x, tempCameraPos.z) + 1.5,
+      sampleGroundHeight(tempCameraPos.x, tempCameraPos.z, tempCameraPos.y) + 1.5,
       wormBody.topAt(tempCameraPos.x, tempCameraPos.z) + 3
     );
     if (tempCameraPos.y >= floor) break;
@@ -194,7 +194,7 @@ export function updateCameraRig(delta) {
     : THREE.MathUtils.damp(cameraBoom, clearFraction, 5, delta);
   camera.position.copy(tempCameraLook).addScaledVector(tempCameraBoom, cameraBoom);
 
-  const camGroundY = sampleGroundHeight(camera.position.x, camera.position.z);
+  const camGroundY = sampleGroundHeight(camera.position.x, camera.position.z, camera.position.y);
   camera.position.y = Math.max(camera.position.y, camGroundY + 1.5);
   // Never let the view dip inside the travelling worm.
   camera.position.y = Math.max(camera.position.y, wormBody.topAt(camera.position.x, camera.position.z) + 3);

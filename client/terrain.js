@@ -6,6 +6,7 @@ import {
 import { CONFIG } from "./config.js";
 import { duneIndices, duneTiles } from "./dune-grid.js";
 import { terrain, ROCK_PATCHES, sandMaterial, scene } from "./main.js";
+import { wallHeight } from "./sietch-site.js";
 
 const tempRockColor = new THREE.Color();
 const terrainTiles = new Map();
@@ -22,8 +23,8 @@ const terrainPalette = {
 const tileIndices = new Map();
 let focusX, focusZ, pending;
 
-export function sampleDuneHeight(x, z) {
-  return GameWorld.duneHeight(terrain, x, z);
+export function sampleDuneHeight(x, z, feetY) {
+  return wallHeight(terrain, x, z, undefined, feetY);
 }
 
 export function smoothstep(t) {
@@ -88,7 +89,7 @@ function buildTerrainTile(x0, z0, step) {
   const layers = new Float32Array(side * side * 4);
   const erg = new Float32Array(side * side); // Only used for vertex tint.
   const surface = {};
-  const ground = (x, z) => Math.max(GameWorld.duneHeight(terrain, x, z, surface), sampleRockPatchHeight(x, z, patches));
+  const ground = (x, z) => Math.max(wallHeight(terrain, x, z, surface), sampleRockPatchHeight(x, z, patches));
   for (let j = 0; j < ring; j += 1) {
     for (let i = 0; i < ring; i += 1) {
       heights[(j * ring) + i] = ground(x0 + ((i - 1) * step), z0 + ((j - 1) * step));
@@ -232,12 +233,12 @@ export function createTerrain() {
   updateTerrainTiles(CONFIG.playerStart.x, CONFIG.playerStart.z, Infinity);
 }
 
-export function sampleGroundHeight(worldX, worldZ) {
-  return Math.max(sampleDuneHeight(worldX, worldZ), sampleRockPatchHeight(worldX, worldZ));
+export function sampleGroundHeight(worldX, worldZ, feetY) {
+  return Math.max(sampleDuneHeight(worldX, worldZ, feetY), sampleRockPatchHeight(worldX, worldZ));
 }
 
 export function samplePlayerGroundHeight(worldX, worldZ, feetY = Infinity, velocityY = 0) {
-  let height = sampleDuneHeight(worldX, worldZ);
+  let height = sampleDuneHeight(worldX, worldZ, feetY);
   const patchSupportY = sampleRockPatchSupportHeight(worldX, worldZ, feetY, velocityY);
   if (patchSupportY > -Infinity) {
     height = Math.max(height, patchSupportY);
@@ -254,16 +255,16 @@ export function samplePlayerGroundHeight(worldX, worldZ, feetY = Infinity, veloc
   return height;
 }
 
-export function sampleSlopeAngle(worldX, worldZ) {
-  const dx = sampleGroundHeight(worldX + 0.8, worldZ) - sampleGroundHeight(worldX - 0.8, worldZ);
-  const dz = sampleGroundHeight(worldX, worldZ + 0.8) - sampleGroundHeight(worldX, worldZ - 0.8);
+export function sampleSlopeAngle(worldX, worldZ, feetY) {
+  const dx = sampleGroundHeight(worldX + 0.8, worldZ, feetY) - sampleGroundHeight(worldX - 0.8, worldZ, feetY);
+  const dz = sampleGroundHeight(worldX, worldZ + 0.8, feetY) - sampleGroundHeight(worldX, worldZ - 0.8, feetY);
   const rise = Math.sqrt(dx * dx + dz * dz) / 1.6;
   return Math.atan(rise) * (180 / Math.PI);
 }
 
 // Returns slope steepness [0..1] where 1 = CONFIG.slopeSpeedAngleMax degrees.
-export function sampleSlopeFactor(worldX, worldZ) {
-  return THREE.MathUtils.clamp(sampleSlopeAngle(worldX, worldZ) / CONFIG.slopeSpeedAngleMax, 0, 1);
+export function sampleSlopeFactor(worldX, worldZ, feetY) {
+  return THREE.MathUtils.clamp(sampleSlopeAngle(worldX, worldZ, feetY) / CONFIG.slopeSpeedAngleMax, 0, 1);
 }
 
 export function getSurfaceType(worldX, worldZ) {

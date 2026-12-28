@@ -9,6 +9,7 @@ import { getAllTrainingDummies } from "./maula.js";
 import { npcs } from "./npcs.js";
 import { buildRockField } from "./scenery.js";
 import { tempCapsuleHit, tempPlayerCapsule, tempSupportNormal } from "./scratch.js";
+import { insideFloor } from "./sietch-site.js";
 import { mulberry32 } from "./seed.js";
 import {
   getRockPatchBaseHeight, getRockPatchTopY, isInStartZone, sampleDuneHeight, sampleGroundHeight,
@@ -379,8 +380,10 @@ export function intersectWorldCapsule(capsule, out = tempCapsuleHit) {
 
       tempCollisionWorldNormal.copy(tempCollisionLocalNormal).applyMatrix3(tempCollisionNormalMatrix).normalize();
 
-      // Ignore downward-facing contacts (buried rock base geometry pushes player into terrain)
-      if (tempCollisionWorldNormal.y < -0.1) return false;
+      // Buried rock bases have no usable underside. The vaulted passages do.
+      const site = terrain.overlook?.site;
+      if (tempCollisionWorldNormal.y < -0.1 &&
+          (!site || !Number.isFinite(insideFloor(site, player.position.x, player.position.z)))) return false;
 
       // Project wall contacts to horizontal so player is pushed sideways, not floated upward.
       // Only project if the XZ magnitude is large enough — if it's near-zero the normal is

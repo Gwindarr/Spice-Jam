@@ -74,6 +74,69 @@ async function checkDescent(page) {
   console.log('Shield Wall stop, descent, hang, landing, ascent and grip loss passed at 20, 60 and 144 FPS');
 }
 
+// Traverse both doors with the ordinary movement controller. The only
+// repositioning is the start of each run, at the foot of the scramble.
+async function checkSietch(page) {
+  await page.evaluate(async () => {
+    const { player, terrain, camera, climbing, scene } = await import('/client/main.js');
+    const { state, keyState } = await import('/client/state.js');
+    const { sampleGroundHeight } = await import('/client/terrain.js');
+    const { updateMovement } = await import('/client/movement.js');
+    const { position, userData } = player;
+    const rim = position.clone(), yaw = camera.rotation.y;
+    const site = terrain.overlook.site;
+    if (!site || !scene.getObjectByName('Shield Wall sietch')?.visible) throw Error('Missing sietch');
+    const across = () => site.z - position.z;
+    const out = () => position.x - site.x;
+    const reset = () => {
+      climbing.reset();
+      userData.velocity.set(0, 0, 0);
+      userData.collisionNormal.set(0, 0, 0);
+      userData.cliff = null;
+      userData.grounded = true;
+      userData.jumpBuffer = 0;
+    };
+    for (const fps of [20, 60, 144]) {
+      function walk(angle, arrived, level, jump = false) {
+        camera.rotation.y = angle;
+        keyState.KeyW = true;
+        let climbed = false;
+        for (let i = 0; i < 12 * fps && !arrived(); i++) {
+          if (jump && i === Math.ceil(fps * 0.15)) {
+            for (const event of ['keydown', 'keyup']) {
+              document.dispatchEvent(new KeyboardEvent(event, { code: 'Space' }));
+            }
+          }
+          updateMovement(1 / fps);
+          if (climbing.state.mode === 'hands') climbed = true;
+        }
+        keyState.KeyW = false;
+        for (let i = 0; i < 0.38 * fps; i++) updateMovement(1 / fps);
+        if (!arrived() || !userData.grounded || Math.abs(position.y - site.y - level) > 1 ||
+            state.playerHealth !== 100 || climbed !== jump) {
+          throw Error('Sietch traversal failed at ' + fps + ' FPS on level ' + level + ' at ' + position.toArray());
+        }
+      }
+      position.set(site.x + 90, 0, site.z - 34);
+      position.y = sampleGroundHeight(position.x, position.z);
+      reset();
+      walk(Math.PI / 2, () => out() < 76.7, -134, true);
+      walk(Math.PI / 2, () => out() < 59, -84, true);
+      walk(Math.PI / 2, () => out() < -24, 0);
+      walk(Math.PI, () => across() < 1.5, 0);
+      if (sampleGroundHeight(position.x, position.z) < position.y + 16) throw Error('Missing rock above the hall');
+      walk(-Math.PI / 2, () => out() > 19, 0);
+      walk(Math.PI / 2, () => out() < -24.5, 0);
+      walk(0, () => across() > 32.6, 0);
+      walk(-Math.PI / 2, () => out() > 55, -84);
+    }
+    position.copy(rim);
+    camera.rotation.y = yaw;
+    reset();
+  });
+  console.log('Sietch climbs, both entrances and stair traversal passed at 20, 60 and 144 FPS');
+}
+
 // Fly the same route through the pass with the actual movement and input
 // handlers. The camera can turn independently of the pilot.
 async function checkGlider(page) {
@@ -280,6 +343,7 @@ async function checkGlider(page) {
     assert.ok(ledge.solid && ledge.y > 150 && ledge.boom > 7);
     assert.equal(ledge.y, World.groundHeight(World.createTerrain(0xabcdef), ledge.x, ledge.z));
     await checkDescent(page);
+    await checkSietch(page);
     await checkGlider(page);
     await page.keyboard.press('m');
     await page.waitForSelector('#atlas[open]');
