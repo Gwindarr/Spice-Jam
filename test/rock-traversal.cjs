@@ -23,7 +23,8 @@ async function checkTraversal() {
       assert.ok(source.includes(hook));
       const body = source.replace(hook, `
         window.game = { THREE, state, controls, keyState, player, camera, climbing, glider, worldCollisionMesh,
-          ROCK_PATCHES, updateMovement, updateCameraRig, raycastWorldCollision };
+          ROCK_PATCHES, updateMovement, updateCameraRig, raycastWorldCollision,
+          updateDesertFX, footprints, sampleGroundHeight, updateTerrainTiles, updateDayNight, renderer, renderFrame };
       `);
       await route.fulfill({ response, body });
     });
@@ -142,6 +143,153 @@ async function checkTraversal() {
       }
     });
     console.log('Spire footing, jump, crest visibility and climbing passed at 30, 60 and 120 FPS');
+    await page.evaluate(() => {
+      const { player, state, climbing, footprints, sampleGroundHeight, updateDesertFX, THREE } = window.game;
+      const d = player.userData, p = player.position;
+      climbing.reset();
+      player.visible = true;
+      player.rotation.y = 0;
+      p.set(-450, sampleGroundHeight(-450, -450), -450);
+      d.velocity.set(0, 0, 12);
+      d.grounded = true;
+      d.stride = 0;
+      state.surfaceType = 'sand';
+      const mesh = footprints.mesh;
+      const print = new THREE.Matrix4();
+      const marks = mesh.geometry.getAttribute('aPrintData');
+      const count = () => Array.from({ length: marks.count }, (_, i) => marks.getY(i)).filter(Boolean).length;
+      const frame = () => {
+        p.z += d.velocity.z / 60;
+        p.y = sampleGroundHeight(p.x, p.z);
+        updateDesertFX(1 / 60);
+      };
+      for (let i = 0; i < 100; i++) {
+        frame();
+        const step = Math.floor(d.stride / Math.PI);
+        if (count() !== step) throw Error('Footprint out of sync with gait');
+      }
+      if (count() < 5) throw Error('Too few prints over 20 units of sand');
+      for (let i = 0; i < count(); i++) {
+        mesh.getMatrixAt(i, print);
+        const { x, y, z } = new THREE.Vector3().setFromMatrixPosition(print);
+        if (Math.abs(y - sampleGroundHeight(x, z)) > 0.025) throw Error('Floating print');
+        if (Math.abs(x - p.x - (i % 2 ? -0.3 : 0.3)) > 0.01) throw Error('Wrong boot');
+      }
+      const visibleCount = count();
+      player.visible = false;
+      for (let i = 0; i < 20; i++) frame();
+      if (count() <= visibleCount) throw Error('A hidden player should still leave tracks');
+      player.visible = true;
+      const before = count();
+      state.surfaceType = 'rock';
+      for (let i = 0; i < 40; i++) frame();
+      state.surfaceType = 'sand';
+      d.grounded = false;
+      d.velocity.y = -12;
+      for (let i = 0; i < 40; i++) frame();
+      if (count() !== before) throw Error('Prints on rock or in the air');
+      d.grounded = true;
+      d.velocity.y = 0;
+      d.stride = Math.PI - 0.01;
+      frame();
+      if (count() !== before + 2) throw Error('Landing should make just two prints');
+    });
+    console.log('Boot placement, stride timing, rock, air and landing checks passed');
+
+    // Counts alone miss faint or buried prints. Walk a seeded stretch of
+    // rippled sand, then compare the same chase view with and without tracks.
+    await page.evaluate(() => {
+      const { player, camera, keyState, state, sampleGroundHeight, updateMovement, updateDesertFX,
+        updateCameraRig, updateTerrainTiles, updateDayNight, footprints, renderer, renderFrame } = window.game;
+      function walk(x, z, yaw, time) {
+        player.position.set(x, sampleGroundHeight(x, z), z);
+        player.userData.velocity.set(0, 0, 0);
+        player.userData.stride = 0;
+        player.rotation.y = yaw;
+        camera.rotation.set(-0.22, yaw + Math.PI, 0, 'YXZ');
+        updateCameraRig(1);
+        state.adminDayTime = time;
+        updateDayNight(1);
+        keyState.KeyW = true;
+        for (let i = 0; i < 96; i++) {
+          updateMovement(1 / 60);
+          updateDesertFX(1 / 60);
+          updateCameraRig(1 / 60);
+        }
+        keyState.KeyW = false;
+        updateTerrainTiles(camera.position.x, camera.position.z, Infinity);
+      }
+      const gl = renderer.getContext();
+      const w = gl.drawingBufferWidth, h = Math.floor(gl.drawingBufferHeight / 2);
+      function lowerHalf(visible) {
+        footprints.mesh.visible = visible;
+        renderFrame();
+        const pixels = new Uint8Array(w * h * 4);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        return pixels;
+      }
+      function contrast(threshold) {
+        const sand = lowerHalf(false), trail = lowerHalf(true);
+        let changed = 0;
+        for (let i = 0; i < trail.length; i += 4) {
+          if (Math.abs(sand[i] - trail[i]) > threshold) changed++;
+        }
+        return changed / (w * h);
+      }
+      // At least 0.1% of the lower half of the frame must visibly change.
+      walk(-450, -508, 0, 0.03);
+      if (contrast(40) < 0.001) throw Error('Faint footprints in direct sun');
+      walk(-681, -618, -2.914, 0.16);
+      if (contrast(15) < 0.001) throw Error('Faint footprints on shaded sand');
+    });
+    console.log('Visible sand trail passed');
+
+    // Exercise the same joints through a stride and sharp aim changes.
+    await page.evaluate(async () => {
+      const { player, THREE } = window.game;
+      const { animateStride } = await import('/client/player-model.js');
+      const { advanceArms, solveFigure } = await import('/client/arms.js');
+      const d = player.userData, { arms, weapons } = d.armState;
+      const aim = new THREE.Vector3(), local = new THREE.Vector3();
+      player.position.set(0, 0, 0);
+      player.rotation.set(0, 0, 0);
+      d.clothTime = 0;
+      const pose = (weapon, speed, raised) => {
+        animateStride(player, speed, true, 1 / 60);
+        advanceArms(player, { weapon, raised, aim, swing: 1, reload: 0, recoil: 0, holstered: false }, 1 / 60);
+        solveFigure(player);
+      };
+      for (const [weapon, speed, yaw, pitch] of [['lasgun', 0, -1.04, -0.96], ['maula', 27, 1.04, 0.35]]) {
+        aim.set(Math.sin(yaw), Math.tan(pitch), Math.cos(yaw)).multiplyScalar(50);
+        for (let i = 0; i < 100; i++) {
+          pose(weapon, speed, i >= 60);
+          if (i < 30) continue; // let the chest turn to the aim point
+          const side = weapon === 'lasgun' ? 'left' : 'right';
+          arms[side].hand.getWorldPosition(local);
+          weapons[weapon].worldToLocal(local);
+          const grip = weapon === 'lasgun'
+            ? new THREE.Vector3(-0.1, THREE.MathUtils.clamp(local.y, 1.4, 1.78), 0)
+            : new THREE.Vector3(-0.11, -0.02, 0);
+          if (!(local.distanceTo(grip) < 0.05)) throw Error(side + ' hand left the ' + weapon);
+        }
+      }
+      for (const speed of [0, 8, 16.5, 27]) {
+        for (let i = 0; i < 90; i++) {
+          const step = Math.floor(d.stride / Math.PI);
+          pose('knife', speed, false);
+          const next = Math.floor(d.stride / Math.PI);
+          if (i < 30 || (speed && step === next)) continue;
+          for (const [index, { foot }] of d.legRig.legs.entries()) {
+            if (speed && index !== next % 2) continue;
+            foot.updateWorldMatrix(true, true);
+            const bounds = new THREE.Box3().setFromObject(foot, true);
+            if (!(Math.abs(bounds.min.y) < 0.015)) throw Error('Boot missed the ground at speed ' + speed);
+          }
+        }
+      }
+    });
+    console.log('Weapon grips and planted soles passed');
+
   } finally {
     await browser?.close();
     server.close();

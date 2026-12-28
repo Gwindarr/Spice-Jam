@@ -8,11 +8,12 @@ import { poseHead } from "./head.js";
 import { solveLegs } from "./legs.js";
 import { createLimbSkin, sweepLimb } from "./limb-skin.js";
 
-const UPPER = 1.04;   // shoulder to elbow
-const LOWER = 0.98;   // elbow to wrist
-const WRIST = 0.2;    // wrist to the middle of the fist
-const MAX_REACH = UPPER + LOWER + WRIST - 0.04;
-const SHOULDER = { left: new THREE.Vector3(0.86, 3.08, 0.04), right: new THREE.Vector3(-0.86, 3.08, 0.04) };
+const UPPER = 0.9;    // shoulder to elbow
+const LOWER = 0.84;   // elbow to wrist
+const WRIST = 0.18;   // wrist to the middle of the fist
+const GRIP_REACH = UPPER + LOWER + WRIST - 0.16; // room for the wrist to turn across a grip
+// Relative to the chest pivot. Recompute sockets after the torso turns or leans.
+const SHOULDER = { left: new THREE.Vector3(0.68, 1.4, 0.01), right: new THREE.Vector3(-0.68, 1.4, 0.01) };
 const AIM_YAW_LIMIT = THREE.MathUtils.degToRad(60);
 const AIM_PITCH_LIMIT = THREE.MathUtils.degToRad(75);
 
@@ -30,53 +31,65 @@ const vec = (x, y, z) => new THREE.Vector3(x, y, z);
 // Knife chop: up outside the shoulder, down through the front, back. It stays on the right,
 // where the camera behind the player can see it.
 const SLASH = [
-  { t: 0, hand: vec(-1.42, 2.15, 0.85), blade: vec(-0.3, 0.6, 0.75) },
-  { t: 0.1, hand: vec(-1.7, 4.45, 0.35), blade: vec(-0.35, 0.95, -0.25) },
-  { t: 0.27, hand: vec(-1.8, 3.05, 1.7), blade: vec(-0.05, 0.45, 1) },
-  { t: 0.46, hand: vec(-1.6, 1.8, 1.35), blade: vec(-0.1, -0.35, 0.9) },
-  { t: 1, hand: vec(-1.42, 2.15, 0.85), blade: vec(-0.3, 0.6, 0.75) },
+  { t: 0, hand: vec(-1.06, 2.12, 0.76), blade: vec(-0.3, 0.6, 0.75) },
+  { t: 0.1, hand: vec(-1.52, 4.45, 0.35), blade: vec(-0.35, 0.95, -0.25) },
+  { t: 0.27, hand: vec(-1.47, 3.22, 1.35), blade: vec(-0.05, 0.45, 1) },
+  { t: 0.46, hand: vec(-1.19, 2.19, 1.13), blade: vec(-0.1, -0.35, 0.9) },
+  { t: 1, hand: vec(-1.06, 2.12, 0.76), blade: vec(-0.3, 0.6, 0.75) },
 ];
 
 const ORIGIN = vec(0, 0, 0), UP = vec(0, 1, 0), DOWN = vec(0, -1, 0), SIDE = vec(1, 0, 0), AHEAD = vec(0, 0, 1);
 const tA = vec(0, 0, 0), tB = vec(0, 0, 0), tC = vec(0, 0, 0), tReach = vec(0, 0, 0), tPole = vec(0, 0, 0);
 const tElbow = vec(0, 0, 0), tDir = vec(0, 0, 0), tUp = vec(0, 0, 0), tGrip = vec(0, 0, 0), tRod = vec(0, 0, 0);
 const rightPole = vec(0, 0, 0), leftPole = vec(0, 0, 0);
-const HANG_POLE = { left: vec(0.45, 0, -1), right: vec(-0.45, 0, -1) };   // elbows back when arms hang
+const HANG_POLE = { left: vec(0.32, 0, -1), right: vec(-0.32, 0, -1) };   // elbows back when arms hang
 const HOLD_POLE = { left: vec(0.45, -1, -0.1), right: vec(-0.55, -1, -0.25) }; // and down when holding
 const rightHand = vec(0, 0, 0), leftHand = vec(0, 0, 0), rightRod = vec(0, 0, 0), leftRod = vec(0, 0, 0);
 const tMatrix = new THREE.Matrix4();
 
 // Rings of the arm skin (limb-skin.js): 0 shoulder, 0.5 elbow, 1 wrist.
 const RINGS = [
-  [-0.142, 0.001, "sleeve"], [-0.125, 0.13], [-0.09, 0.21], [-0.03, 0.27], [0.05, 0.3], [0.14, 0.295], [0.26, 0.262],
-  [0.35, 0.25], [0.42, 0.225], [0.47, 0.232], [0.5, 0.225], [0.53, 0.235], [0.58, 0.225], [0.63, 0.24], [0.645, 0.2],
-  [0.645, 0.185, "forearm"], [0.7, 0.182], [0.76, 0.168], [0.82, 0.152],
-  [0.82, 0.19, "glove"], [0.84, 0.2], [0.87, 0.185], [0.93, 0.15], [1, 0.128], [1.05, 0.12],
+  [-0.135, 0.001, "sleeve"], [-0.11, 0.13], [-0.065, 0.198], [0.005, 0.237], [0.075, 0.24],
+  [0.15, 0.211], [0.2, 0.19], [0.27, 0.201], [0.32, 0.197], [0.41, 0.158], [0.45, 0.163],
+  [0.49, 0.151], [0.53, 0.158], [0.57, 0.17], [0.59, 0.166],
+  [0.58, 0.172, "forearm"], [0.605, 0.186], [0.67, 0.184], [0.76, 0.16], [0.84, 0.129],
+  [0.83, 0.14, "glove"], [0.85, 0.145], [0.88, 0.133], [0.93, 0.115], [1, 0.102], [1.05, 0.096],
 ];
 
-function buildFist(material, makeMesh) {
-  // Closed around local X, which runs along whatever is held. The wrist is on the -Y side.
+// Local X follows the grip. Each gloved finger bends in the YZ plane
+// from the same knuckle, curling around the grip or relaxing at the side.
+function buildHand(material, makeMesh, side) {
   const hand = new THREE.Group();
-  const back = makeMesh(new THREE.SphereGeometry(0.15, 14, 10), material);
-  back.scale.set(1.12, 0.78, 0.92);
-  back.position.y = -0.09;
-  hand.add(back);
+  const palm = makeMesh(new THREE.SphereGeometry(1, 14, 10), material);
+  palm.scale.set(0.139, 0.145, 0.089);
+  palm.position.set(0, -0.071, 0.032 * side);
+  hand.add(palm);
+
+  const fingers = [];
   for (let i = 0; i < 4; i += 1) {
-    const finger = makeMesh(new THREE.TorusGeometry(0.105 - (i === 3 ? 0.012 : 0), 0.044, 7, 12, Math.PI * 1.35), material);
-    finger.rotation.set(0, Math.PI / 2, 0);
-    finger.rotateZ(-Math.PI * 0.42);
-    finger.position.x = -0.123 + (i * 0.079);
+    const length = [0.165, 0.212, 0.24, 0.218][i];
+    const tube = (points) => new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3(points.map(([y, z]) => vec(0, y, z * side))), 9, 0.034, 7
+    );
+    const grip = tube([[-0.035, 0.079], [0.064, 0.084], [0.102, 0.02], [0.088, -0.059], [0.005, -0.084]]);
+    const loose = tube([[-0.035, 0.079], [0.048, 0.067], [length * 0.7, 0.048], [length * 0.94, 0.006], [length, -0.042]]);
+    grip.morphAttributes.position = [loose.attributes.position];
+    grip.morphAttributes.normal = [loose.attributes.normal];
+    const finger = makeMesh(grip, material);
+    finger.position.x = (i - 1.5) * 0.064;
     hand.add(finger);
+    fingers.push(finger);
   }
-  // Fills the fist, so it is not hollow when empty. Grips are thicker and cover it.
-  const core = makeMesh(new THREE.CapsuleGeometry(0.075, 0.17, 4, 10), material);
-  core.rotation.z = Math.PI / 2;
-  hand.add(core);
-  const thumb = makeMesh(new THREE.CapsuleGeometry(0.046, 0.13, 4, 8), material);
-  thumb.position.set(0.1, 0.01, 0.135);
-  thumb.rotation.set(0.25, 0, 0.95);
+  const thumb = makeMesh(new THREE.CapsuleGeometry(0.042, 0.128, 4, 8), material);
+  thumb.position.set(0.108, -0.02, -0.082 * side);
+  thumb.rotation.x = -0.37 * side;
   hand.add(thumb);
-  return hand;
+  return { hand, fingers, thumb };
+}
+
+function relaxHand(arm, amount) {
+  for (const finger of arm.fingers) finger.morphTargetInfluences[0] = amount;
+  arm.thumb.rotation.z = lerp(0.9, -0.37, amount);
 }
 
 export function createArms({ makeMesh, sleeve, forearm, plate, glove, weapons, chest }) {
@@ -87,10 +100,10 @@ export function createArms({ makeMesh, sleeve, forearm, plate, glove, weapons, c
   plateMaterial.flatShading = false;
   for (const side of ["left", "right"]) {
     const skin = createLimbSkin(RINGS, { sleeve, forearm, glove }, makeMesh);
-    const bracer = makeMesh(new THREE.CylinderGeometry(0.222, 0.212, 0.27, 14, 1, true, -Math.PI * 0.42, Math.PI * 0.84), plateMaterial);
-    const hand = buildFist(glove, makeMesh);
+    const bracer = makeMesh(new THREE.CylinderGeometry(0.191, 0.16, 0.29, 14, 1, true, -Math.PI * 0.42, Math.PI * 0.84), plateMaterial);
+    const { hand, fingers, thumb } = buildHand(glove, makeMesh, side === "left" ? 1 : -1);
     rig.add(skin.group, bracer, hand);
-    arms[side] = { skin, bracer, hand };
+    arms[side] = { skin, bracer, hand, fingers, thumb, shoulder: new THREE.Vector3() };
   }
   for (const weapon of Object.values(weapons)) rig.add(weapon);
   return {
@@ -114,14 +127,11 @@ function bend(shoulder, wrist, pole) {
   tElbow.copy(shoulder).addScaledVector(tReach, along).addScaledVector(tPole, out);
 }
 
-const tShoulder = vec(0, 0, 0), tWrist = vec(0, 0, 0), tAxis = vec(0, 0, 0);
-function shoulderAt(side, twist, out) {
-  return out.copy(SHOULDER[side]).applyAxisAngle(UP, twist);
-}
+const tWrist = vec(0, 0, 0), tAxis = vec(0, 0, 0);
 
 // Bends one arm so the fist is at `target`, closed around the direction `rod`.
-function reach(arm, side, target, rod, pole, twist) {
-  shoulderAt(side, twist, tShoulder);
+function reach(arm, target, rod, pole) {
+  const tShoulder = arm.shoulder;
   tA.copy(rod).normalize();
   // Twice: the first pass finds which way the forearm comes in, which sets where the wrist is.
   tWrist.copy(target);
@@ -201,10 +211,10 @@ function poseKnife(state) {
 
 function poseMaula(state) {
   // Half-raised with a bent elbow; the arm straightens to shoot.
-  tGrip.set(lerp(-1.35, -1.1, state.raise), lerp(2.45, 3.05, state.raise), lerp(0.55, 0.25, state.raise));
+  tGrip.set(lerp(-0.96, -0.79, state.raise), lerp(2.72, 3.4, state.raise), lerp(0.55, 0.25, state.raise));
   aimFrom(state, tGrip, tRod);
   carry(state, tRod);
-  rightHand.copy(tGrip).addScaledVector(tRod, lerp(0.5, 1.45, state.raise) - (state.recoil * 0.35));
+  rightHand.copy(tGrip).addScaledVector(tRod, lerp(0.5, 1.31, state.raise) - (state.recoil * 0.35));
   tRod.y += state.recoil * 0.55;
 
   // Reload: bring the pistol to the chest, muzzle up, and work the chamber with the left hand.
@@ -214,6 +224,9 @@ function poseMaula(state) {
     tRod.normalize().lerp(tB.set(0.35, 0.75, 0.6), away);
   }
   const weapon = state.weapons.maula;
+  // Leave space for the folded elbow when running with the pistol low.
+  const shoulder = state.arms.right.shoulder;
+  rightHand.sub(shoulder).clampLength(0.4 + WRIST, GRIP_REACH).add(shoulder);
   place(weapon, GRIPS.maula.right, rightHand, tRod);
   rightRod.copy(SIDE).applyQuaternion(weapon.quaternion);
   if (away > 0) {
@@ -228,18 +241,26 @@ function poseMaula(state) {
 function poseLasgun(state) {
   // Butt in the right shoulder, both hands on, chest turned side-on.
   const weapon = state.weapons.lasgun;
-  tGrip.set(-0.78, lerp(2.6, 2.84, state.raise), 0.24);
+  tGrip.set(-0.56, lerp(2.95, 3.29, state.raise), 0.15);
   aimFrom(state, tGrip, tRod);
   carry(state, tRod);
   place(weapon, ORIGIN, tGrip, tRod);
+  // Slide the support hand down the fore-end. At a steep angle the near
+  // end can still be too far, so draw the stock in with both hands.
+  const { under, foreMin, foreMax } = GRIPS.lasgun;
+  const shoulder = state.arms.left.shoulder;
+  for (let y = foreMax; ; y = Math.max(foreMin, y - 0.05)) {
+    onWeapon(weapon, tB.set(under, y, 0), leftHand);
+    if (y === foreMin || leftHand.distanceTo(shoulder) <= GRIP_REACH) break;
+  }
+  tA.subVectors(shoulder, leftHand);
+  if (tA.length() > GRIP_REACH) {
+    tA.setLength(tA.length() - GRIP_REACH);
+    leftHand.add(tA);
+    weapon.position.add(tA);
+  }
   onWeapon(weapon, GRIPS.lasgun.right, rightHand);
   rightRod.copy(SIDE).applyQuaternion(weapon.quaternion);
-  // The left hand holds as far forward as it can reach.
-  for (let y = GRIPS.lasgun.foreMax; ; y -= 0.05) {
-    onWeapon(weapon, tB.set(GRIPS.lasgun.under, y, 0), tA);
-    if (y <= GRIPS.lasgun.foreMin || tA.distanceTo(shoulderAt("left", state.twist, tB)) < MAX_REACH - 0.12) break;
-  }
-  leftHand.copy(tA);
   leftRod.copy(UP).applyQuaternion(weapon.quaternion);
   leftPole.copy(HOLD_POLE.left);
 }
@@ -258,9 +279,18 @@ export function solveFigure(figure, glider) {
     data.legs[1].rotation.x = (0.58 - glider.bank * 0.24) * spread;
   }
   solveLegs(data);
+  const chest = state.chest;
+  chest.rotation.y = state.twist + (data.strideTwist ?? 0);
+  for (const side of ["left", "right"]) {
+    state.arms[side].shoulder.copy(SHOULDER[side]).applyQuaternion(chest.quaternion)
+      .add(chest.position).sub(state.rig.position);
+  }
   poseHead(data.head, state);
   const swing = Math.sin(data.stride ?? 0) * 0.7 * (data.strideAmount ?? 0);
-  const hang = (side, out) => out.set(side * 1.13, 1.06 + (Math.abs(swing) * 0.2), 0.3 - (side * swing));
+  const hang = (side, out) => {
+    const shoulder = side === 1 ? state.arms.left.shoulder : state.arms.right.shoulder;
+    return out.set(0.79 * side, shoulder.y - 1.785 + 0.46 * swing * swing, shoulder.z + 0.155 - side * swing);
+  };
 
   hang(1, leftHand);
   leftRod.copy(AHEAD);
@@ -302,9 +332,12 @@ export function solveFigure(figure, glider) {
     leftPole.lerp(tA.set(1, -0.5, -0.2), spread);
     rightPole.lerp(tA.set(-1, -0.5, -0.2), spread);
   }
-  state.chest.rotation.y = state.twist + (data.strideTwist ?? 0);
-  reach(state.arms.left, "left", leftHand, leftRod, leftPole, state.twist);
-  reach(state.arms.right, "right", rightHand, rightRod, rightPole, state.twist);
+  const free = (1 - climb) * (1 - spread);
+  const leftBusy = state.weapon === "lasgun" || (state.weapon === "maula" && state.reload > 0);
+  relaxHand(state.arms.left, free * (1 - ride) * (leftBusy ? state.stow : 1));
+  relaxHand(state.arms.right, free * state.stow);
+  reach(state.arms.left, leftHand, leftRod, leftPole);
+  reach(state.arms.right, rightHand, rightRod, rightPole);
 }
 
 // How far the chest turns: side-on behind the lasgun, right shoulder forward for the pistol,

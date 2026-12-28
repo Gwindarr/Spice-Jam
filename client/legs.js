@@ -1,48 +1,59 @@
-// Legs with knees, tall boots and feet. Rendering only. The walk, climb and ride code turn each
-// hip (`hips[i].rotation.x`, positive is back); the knees and feet follow from that here.
+// Grounded strides are solved from the feet. Climbing, riding and airborne poses
+// turn each hip directly (hips[i].rotation.x, positive is back). Rendering only.
 import * as THREE from "three";
+import { contour } from "./figure-shape.js";
 import { createLimbSkin, sweepLimb } from "./limb-skin.js";
 
-const THIGH = 0.82;
-const SHIN = 0.8;
-const HIP = { x: 0.27, y: 1.32, z: 0 };
-const SOLE = -0.56; // the ground, in the figure's own space
+// All dimensions are in figure space, before lifting the soles to y=0.
+export const HIP_Y = 1.93;
+export const WAIST_Y = HIP_Y + 0.16;
+export const SOLE = -0.56;
+const THIGH = 1.15;
+const SHIN = 1.105;
+const HEEL = 0.275; // ankle to ground
 
-// Trousers bagged into tall boots: 0 hip, 0.5 knee, 1 ankle.
+// Thigh, gathered knee, calf, boot cuff and ankle. 0 hip, 0.5 knee, 1 ankle.
 const RINGS = [
-  [-0.1, 0.2, "trousers"], [0, 0.275], [0.1, 0.285], [0.24, 0.262], [0.38, 0.225], [0.46, 0.2], [0.5, 0.2], [0.55, 0.215],
-  [0.6, 0.228], [0.645, 0.23], [0.665, 0.2],
-  [0.65, 0.222, "boot"], [0.665, 0.236], [0.69, 0.222], [0.76, 0.208], [0.86, 0.178], [0.95, 0.158], [1.02, 0.165], [1.1, 0.15],
+  [-0.1, 0.16, "trousers"], [0, 0.27], [0.09, 0.282], [0.2, 0.263], [0.3, 0.235],
+  [0.35, 0.212], [0.375, 0.222], [0.4, 0.2], [0.417, 0.21], [0.445, 0.18],
+  [0.43, 0.192, "knee"], [0.445, 0.196], [0.47, 0.186], [0.5, 0.19], [0.55, 0.175],
+  [0.575, 0.188], [0.6, 0.195], [0.635, 0.199], [0.655, 0.182],
+  [0.64, 0.19, "boot"], [0.65, 0.207], [0.675, 0.206], [0.685, 0.193],
+  [0.72, 0.192], [0.79, 0.174], [0.9, 0.137], [0.96, 0.129], [1.045, 0.133],
 ];
 const vec = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const HINGE = vec(1, 0, 0);
 const hip = vec(), knee = vec(), ankle = vec();
 
-// Side outline of a boot foot, [forward, up] from the ankle, extruded to `width`.
-function footPart(points, width, material, makeMesh) {
-  const shape = new THREE.Shape();
-  points.forEach(([x, y], i) => (i ? shape.lineTo(x, y) : shape.moveTo(x, y)));
-  shape.closePath();
-  const bevel = 0.03;
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: width - (bevel * 2), bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 3 });
-  geometry.translate(0, 0, -(width - (bevel * 2)) / 2);
-  geometry.rotateY(-Math.PI / 2);
-  return makeMesh(geometry, material);
+// Round the toe and narrow the heel around the ankle. Keep the same
+// forward offset as the centre of the sole stamped on sand.
+function bootPart(rows) {
+  return contour(rows, (p, a) => {
+    const fore = Math.cos(a);
+    p.x *= 1 + 0.15 * fore + 0.45 * fore * fore;
+    p.y += 0.036 * Math.max(0, fore) ** 6;
+  }, 20);
 }
 
 export function createLegs({ makeMesh, trousers, sole }) {
   const rig = new THREE.Group();
   const leather = new THREE.MeshStandardMaterial({ color: 0x4a3527, roughness: 0.8 });
   const hips = [], legs = [];
-  const base = SOLE - (HIP.y - THIGH - SHIN); // sole height below a straight leg's ankle
+  const base = -HEEL;
   for (const side of [-1, 1]) {
-    const skin = createLimbSkin(RINGS, { trousers, boot: leather }, makeMesh);
+    const skin = createLimbSkin(RINGS, { trousers, knee: sole, boot: leather }, makeMesh);
     const foot = new THREE.Group();
     foot.add(
-      footPart([[-0.17, 0.1], [0.13, 0.1], [0.2, 0], [0.36, -0.07], [0.44, -0.14], [0.44, base + 0.05], [-0.18, base + 0.05]], 0.3, leather, makeMesh),
-      footPart([[-0.2, base + 0.075], [0.47, base + 0.075], [0.45, base], [0.12, base], [0.08, base + 0.02], [-0.02, base + 0.02], [-0.05, base], [-0.2, base]], 0.33, sole, makeMesh)
+      makeMesh(bootPart([
+        [base + 0.052, 0.138, 0.3, 0.128], [-0.154, 0.14, 0.31, 0.131], [-0.118, 0.134, 0.29, 0.115],
+        [-0.074, 0.128, 0.187, 0.045], [0.012, 0.127, 0.136], [0.09, 0.128, 0.126],
+      ]), leather),
+      makeMesh(bootPart([
+        [base, 0, 0, 0.13], [base, 0.142, 0.303, 0.13], [base + 0.02, 0.15, 0.32, 0.13],
+        [base + 0.064, 0.149, 0.319, 0.13], [base + 0.078, 0.132, 0.295, 0.13],
+      ]), sole)
     );
-    const strap = makeMesh(new THREE.TorusGeometry(0.168, 0.022, 6, 18), sole);
+    const strap = makeMesh(new THREE.TorusGeometry(0.136, 0.018, 6, 18), sole);
     strap.rotation.x = Math.PI / 2;
     strap.position.y = 0.07;
     foot.add(strap);
@@ -53,25 +64,49 @@ export function createLegs({ makeMesh, trousers, sole }) {
   return { rig, hips, legs };
 }
 
+// During a stride the stance foot travels backwards under the pelvis.
+// Solve the knee from the planted ankle, then lift the heel as the foot
+// swings forward. A long running stride can take both feet off the ground.
+function groundStep(leg, data) {
+  const phase = data.stride, walk = data.strideAmount ?? 0;
+  const idle = Math.max(0, 1 - walk * 2);
+  const swing = Math.max(0, leg.side * Math.cos(phase));
+  const lift = swing * walk;
+  const travel = leg.side * Math.sin(phase);
+  const z = travel * (data.strideReach ?? 0) + leg.side * 0.21 * idle;
+  const toeOff = THREE.MathUtils.smoothstep(-travel, 0.28, 0.96);
+  const pitch = Math.min(1, walk) * (0.65 * toeOff + 0.58 * swing);
+  // Advancing leg bends at the knee. Limit extension without stretching either bone.
+  const ankleHeight = HEEL * Math.cos(pitch) + 0.38 * Math.sin(pitch);
+  const dy = hip.y - (SOLE + ankleHeight + lift * 0.4);
+  const dz = z - hip.z;
+  const length = Math.min(THIGH + SHIN - 0.005, Math.hypot(dy, dz));
+  const angle = Math.atan2(dz, dy);
+  const bend = Math.acos((THIGH ** 2 + length ** 2 - SHIN ** 2) / (2 * THIGH * length));
+  knee.set((hip.x + leg.side * 0.346) / 2, hip.y - THIGH * Math.cos(angle + bend), hip.z + THIGH * Math.sin(angle + bend));
+  ankle.set(leg.side * 0.3, hip.y - length * Math.cos(angle), hip.z + length * Math.sin(angle));
+  leg.foot.rotation.set(pitch, leg.side * idle * 0.14, 0, "YXZ");
+}
+
 export function solveLegs(data) {
   const { legs, hips } = data.legRig;
-  const walk = data.strideAmount ?? 0;
   const climb = data.climbAmount ?? 0;
   const ride = data.ridePose ?? 0;
   legs.forEach((leg, i) => {
-    // A leg folds as it comes forward and straightens to take the weight.
-    const forward = Math.max(0, -Math.cos(data.stride ?? 0) * (i === 0 ? 1 : -1));
-    let thigh = hips[i].rotation.x - (forward * walk * 0.42) - (0.05 + (0.32 * climb) + (0.3 * ride));
-    let bend = 0.1 + (forward * walk * 1.15) + (1.25 * climb) + (0.6 * ride);
-    thigh = Math.max(-1.7, thigh);
-    bend = Math.min(2, bend);
-    hip.set(leg.side * HIP.x, HIP.y, HIP.z);
-    knee.set(leg.side * 0.03, -Math.cos(thigh) * THIGH, -Math.sin(thigh) * THIGH).add(hip);
-    const shin = thigh + bend;
-    ankle.set(0, -Math.cos(shin) * SHIN, -Math.sin(shin) * SHIN).add(knee);
+    hip.set(leg.side * 0.253, 0, 0).applyQuaternion(data.pelvis.quaternion);
+    hip.add(data.pelvis.position);
+    hip.y += SOLE;
+    if (data.strideGrounded !== false && !climb && !ride) {
+      groundStep(leg, data);
+    } else {
+      // In the air, on a wall or riding, the pose drives the thigh directly.
+      const thigh = hips[i].rotation.x - 0.13 - 0.32 * climb - 0.3 * ride;
+      const shin = thigh + 0.34 + 1.03 * climb + 0.48 * ride;
+      knee.set(leg.side * 0.047, -Math.cos(thigh) * THIGH, -Math.sin(thigh) * THIGH).add(hip);
+      ankle.set(0, -Math.cos(shin) * SHIN, -Math.sin(shin) * SHIN).add(knee);
+      leg.foot.rotation.set(0.26 * (1 - climb), 0, 0);
+    }
     sweepLimb(leg.skin, hip, knee, ankle, HINGE);
     leg.foot.position.copy(ankle);
-    // Flat on the ground, toe trailing while the leg swings through.
-    leg.foot.rotation.x = (forward * walk * 0.55) + (Math.max(0, shin) * 0.45 * walk);
   });
 }
