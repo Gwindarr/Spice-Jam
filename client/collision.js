@@ -150,16 +150,20 @@ export function generateCollisionBVH(mesh) {
 }
 
 export function raycastWorldCollision(origin, direction, maxDistance, minDistance = 0) {
-  if (!worldCollisionMesh?.geometry?.boundsTree || maxDistance <= minDistance) return null;
+  return raycastCollider(worldCollisionMesh, origin, direction, maxDistance, minDistance);
+}
 
-  tempCollisionMatrix.copy(worldCollisionMesh.matrixWorld).invert();
+function raycastCollider(mesh, origin, direction, maxDistance, minDistance = 0) {
+  if (!mesh?.geometry?.boundsTree || maxDistance <= minDistance) return null;
+
+  tempCollisionMatrix.copy(mesh.matrixWorld).invert();
   tempStaticRay.origin.copy(origin).addScaledVector(direction, minDistance).applyMatrix4(tempCollisionMatrix);
   tempStaticRay.direction.copy(direction).transformDirection(tempCollisionMatrix);
 
-  const hit = worldCollisionMesh.geometry.boundsTree.raycastFirst(tempStaticRay, THREE.DoubleSide);
+  const hit = mesh.geometry.boundsTree.raycastFirst(tempStaticRay, THREE.DoubleSide);
   if (!hit) return null;
 
-  hit.point.applyMatrix4(worldCollisionMesh.matrixWorld);
+  hit.point.applyMatrix4(mesh.matrixWorld);
   hit.distance = origin.distanceTo(hit.point);
   return hit.distance <= maxDistance ? hit : null;
 }
@@ -341,13 +345,13 @@ function setPlayerCapsule(out = tempPlayerCapsule) {
   return out;
 }
 
-export function intersectWorldCapsule(capsule, out = tempCapsuleHit, margin = 0) {
-  if (!worldCollisionMesh?.geometry?.boundsTree) return null;
+export function intersectWorldCapsule(capsule, out = tempCapsuleHit, margin = 0, mesh = worldCollisionMesh) {
+  if (!mesh?.geometry?.boundsTree) return null;
 
   out.depth = 0;
   out.normal.set(0, 0, 0);
 
-  tempCollisionMatrix.copy(worldCollisionMesh.matrixWorld).invert();
+  tempCollisionMatrix.copy(mesh.matrixWorld).invert();
   tempCollisionSegment.start.copy(capsule.start).applyMatrix4(tempCollisionMatrix);
   tempCollisionSegment.end.copy(capsule.end).applyMatrix4(tempCollisionMatrix);
 
@@ -357,10 +361,10 @@ export function intersectWorldCapsule(capsule, out = tempCapsuleHit, margin = 0)
   tempCollisionBox.min.addScalar(-capsule.radius - margin);
   tempCollisionBox.max.addScalar(capsule.radius + margin);
 
-  tempCollisionNormalMatrix.getNormalMatrix(worldCollisionMesh.matrixWorld);
+  tempCollisionNormalMatrix.getNormalMatrix(mesh.matrixWorld);
   let foundHit = false;
 
-  worldCollisionMesh.geometry.boundsTree.shapecast({
+  mesh.geometry.boundsTree.shapecast({
     intersectsBounds: (box) => box.intersectsBox(tempCollisionBox),
     intersectsTriangle: (triangle) => {
       const distance = triangle.closestPointToSegment(
@@ -379,13 +383,14 @@ export function intersectWorldCapsule(capsule, out = tempCapsuleHit, margin = 0)
 
       tempCollisionWorldNormal.copy(tempCollisionLocalNormal).applyMatrix3(tempCollisionNormalMatrix).normalize();
 
-      // Ignore downward-facing contacts (buried rock base geometry pushes player into terrain)
-      if (tempCollisionWorldNormal.y < -0.1) return false;
+      // Buried rock bases have no ceiling. The underside of a raised hull does.
+      if (mesh === worldCollisionMesh && tempCollisionWorldNormal.y < -0.1) return false;
 
       // Project wall contacts to horizontal so player is pushed sideways, not floated upward.
       // Only project if the XZ magnitude is large enough — if it's near-zero the normal is
       // almost purely vertical and the floor-contact filter below should handle it instead.
-      if (tempCollisionWorldNormal.y > 0 && tempCollisionWorldNormal.y < 0.6) {
+      const side = mesh === worldCollisionMesh ? tempCollisionWorldNormal.y > 0 : tempCollisionWorldNormal.y > -0.6;
+      if (side && tempCollisionWorldNormal.y < 0.6) {
         const hLenSq = tempCollisionWorldNormal.x * tempCollisionWorldNormal.x
           + tempCollisionWorldNormal.z * tempCollisionWorldNormal.z;
         if (hLenSq > 1e-6) {
@@ -449,4 +454,108 @@ export function resolveRockCollisions(delta, velocity, onFoot = false) {
 
   player.userData.collisionNormal.copy(tempCollisionAccumulatedNormal).normalize();
   return supported ? player.position.y : -Infinity;
+}
+
+// All Scouts share one rigid mesh. Bake its scale so the same player capsule
+// and contact depths work here and on rock. Only the pose changes per craft.
+let hullMesh;
+let hullReach;
+const hullBounds = new THREE.Box3();
+const playerSweep = new THREE.Box3();
+const hullStep = new THREE.Vector3();
+
+function getHullMesh(model) {
+  const scale = model.group.scale.x;
+  if (!hullMesh) {
+    const generator = new StaticGeometryGenerator(model.hullMeshes);
+    generator.applyWorldTransforms = false;
+    generator.attributes = ["position"];
+    generator.useGroups = false;
+    const geometry = generator.generate();
+    geometry.scale(scale, scale, scale);
+    geometry.computeBoundingBox();
+    geometry.boundsTree = new MeshBVH(geometry);
+    hullMesh = { geometry, matrixWorld: new THREE.Matrix4() };
+    geometry.computeBoundingSphere();
+    hullReach = geometry.boundingSphere.radius + geometry.boundingSphere.center.length();
+  }
+  const body = model.hullMeshes[0].parent;
+  body.updateWorldMatrix(true, false);
+  hullMesh.matrixWorld.extractRotation(body.matrixWorld).copyPosition(body.matrixWorld);
+  return hullMesh;
+}
+
+// The camera shares the walkable geometry. Combat uses flight.hitTest.
+export function raptorObstruction(crafts, origin, direction, limit) {
+  let nearest = Infinity;
+  for (const craft of crafts) {
+    if (craft.down) continue;
+    if (hullMesh && origin.distanceToSquared(craft.model.group.position) > (limit + hullReach) ** 2) continue;
+    const hit = raycastCollider(getHullMesh(craft.model), origin, direction, limit);
+    if (hit) nearest = Math.min(nearest, hit.distance);
+  }
+  return nearest;
+}
+
+// Run during movement, before grounding and fall damage. Substep only near
+// a hull, so even a fast descent cannot skip a thin canopy or engine cover.
+export function resolveRaptorCollisions(crafts, start, velocity) {
+  const pos = player.position;
+  const data = player.userData;
+  const height = THREE.MathUtils.lerp(CONFIG.playerCollisionHeight, CONFIG.playerCrouchCollisionHeight, data.crouchAmount);
+  data.raptorContact = false;
+  playerSweep.set(start, start).expandByPoint(pos);
+  playerSweep.max.y += height;
+  playerSweep.expandByScalar(CONFIG.playerCollisionRadius);
+  let support = -Infinity;
+  for (const craft of crafts) {
+    if (craft.down) continue;
+    if (hullMesh && playerSweep.distanceToPoint(craft.model.group.position) > hullReach) continue;
+    const mesh = getHullMesh(craft.model);
+    hullBounds.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+    if (!playerSweep.intersectsBox(hullBounds)) continue;
+
+    const landed = craft.mode === "landed";
+    let surfaceY = -Infinity;
+    const steps = Math.max(1, Math.ceil(start.distanceTo(pos) / (CONFIG.playerCollisionRadius * 0.5)));
+    hullStep.subVectors(pos, start).divideScalar(steps);
+    pos.copy(start);
+    for (let i = 0; i < steps; i++) {
+      pos.add(hullStep);
+      const canStand = landed && velocity.y <= 0;
+      const follow = canStand && (data.grounded || surfaceY > -Infinity);
+      surfaceY = -Infinity;
+      for (let pass = 0; pass < 5; pass++) {
+        const hit = intersectWorldCapsule(setPlayerCapsule(), tempCapsuleHit,
+          follow ? CONFIG.playerGroundSnapEpsilon : 0, mesh);
+        if (!hit) break;
+        const { normal, depth } = hit;
+        if (normal.y >= 0.6) {
+          if (!canStand) break;
+          pos.y += (depth + 0.001) / normal.y;
+          surfaceY = pos.y;
+          hullStep.y = 0;
+          if (depth <= 0.001) break;
+          continue;
+        }
+        if (depth <= 0.0001) break;
+        if (normal.y < 0) {
+          if (velocity.y > 0) {
+            pos.y -= depth / -normal.y;
+            hullStep.y = velocity.y = 0;
+          }
+          break;
+        }
+        pos.addScaledVector(normal, depth + 0.001);
+        const into = velocity.dot(normal);
+        if (into < 0) velocity.addScaledVector(normal, -into);
+        if (landed && velocity.y >= -CONFIG.safeFallSpeed) {
+          data.collisionNormal.copy(normal);
+          data.raptorContact = true;
+        }
+      }
+    }
+    support = Math.max(support, surfaceY);
+  }
+  return support;
 }

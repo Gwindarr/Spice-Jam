@@ -417,7 +417,8 @@ export function createRaptorScout(THREE, options = {}) {
 
   const hull = buildHull();
   const hullMat = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.12, flatShading: true }));
-  body.add(shadowed(new THREE.Mesh(keep(soupGeometry(THREE, hull.solid, (k) => k !== 2)), hullMat)));
+  const fuselage = shadowed(new THREE.Mesh(keep(soupGeometry(THREE, hull.solid, (k) => k !== 2)), hullMat));
+  body.add(fuselage);
   body.add(new THREE.Mesh(keep(soupGeometry(THREE, hull.solid, (k) => k === 2)), keep(new THREE.MeshBasicMaterial({ vertexColors: true }))));
   const glass = new THREE.Mesh(keep(soupGeometry(THREE, hull.glass)), keep(new THREE.MeshStandardMaterial({
     color: 0xd98a22, emissive: 0x5a2c00, emissiveIntensity: 0.55, roughness: 0.08, metalness: 0.4,
@@ -526,5 +527,6 @@ export function createRaptorScout(THREE, options = {}) {
   }
 
   update(0, { mode: options.mode || "glide" });
-  return { group, update, getStats, dispose };
+  // Only rigid surfaces carry a player. Wings, particles and the pilot move independently.
+  return { group, update, getStats, dispose, hullMeshes: [fuselage, glass] };
 }

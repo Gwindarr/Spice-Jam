@@ -290,6 +290,9 @@ async function checkTraversal() {
     });
     console.log('Weapon grips and planted soles passed');
 
+    await page.evaluate(require('./raptor-collision.cjs'));
+    console.log('Raptor hull traversal, camera, flyover and hitboxes passed at 20, 60 and 144 FPS');
+
   } finally {
     await browser?.close();
     server.close();

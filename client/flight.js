@@ -12,7 +12,7 @@ export const FLIGHT = {
   jetSpeed: 95,
   climbSpeed: 22,
   sinkSpeed: 18,
-  hullHalfWidth: GameTuning.raptorHullHalfWidth,   // the hull as a box: solid to walk into, and what weapons hit
+  hullHalfWidth: GameTuning.raptorHullHalfWidth,   // flight clearance and weapon hits only
   hullHalfLength: GameTuning.raptorHullHalfLength,
   hullHeight: GameTuning.raptorHullHeight,
   noisePerSecond: 1.0,  // beating wings carry through the sand
@@ -99,32 +99,6 @@ export function createFlight(deps) {
     craft.model.group.rotation.y = craft.yaw;
   }
 
-  // A craft is solid: walking into its hull slides the player around it.
-  function blockPlayer(craft) {
-    if (craft.down) return;
-    const g = craft.model.group.position;
-    const pos = player.position;
-    if (pos.y > g.y - FLIGHT.skidOffset + FLIGHT.hullHeight) return;
-    const yaw = craft.model.group.rotation.y;
-    const dx = pos.x - g.x;
-    const dz = pos.z - g.z;
-    const along = (dx * Math.sin(yaw)) + (dz * Math.cos(yaw));
-    const across = (dx * Math.cos(yaw)) - (dz * Math.sin(yaw));
-    const overAlong = FLIGHT.hullHalfLength - Math.abs(along);
-    const overAcross = FLIGHT.hullHalfWidth - Math.abs(across);
-    if (overAlong <= 0 || overAcross <= 0) return;
-    // Push out through the nearer side.
-    if (overAcross < overAlong) {
-      const push = Math.sign(across || 1) * overAcross;
-      pos.x += Math.cos(yaw) * push;
-      pos.z -= Math.sin(yaw) * push;
-    } else {
-      const push = Math.sign(along || 1) * overAlong;
-      pos.x += Math.sin(yaw) * push;
-      pos.z += Math.cos(yaw) * push;
-    }
-  }
-
   function say(text, seconds = 2.2) {
     notice = text;
     noticeTime = seconds;
@@ -157,6 +131,7 @@ export function createFlight(deps) {
     const g = craft.model.group.position;
     craft.yaw = craft.model.group.rotation.y;
     player.visible = false;
+    player.userData.raptorContact = false;
     velocity.set(0, 0, 0);
     player.position.set(g.x, g.y - FLIGHT.skidOffset, g.z);
     player.rotation.y = craft.yaw;
@@ -413,7 +388,6 @@ export function createFlight(deps) {
         setDown(craft, false);
       }
       if (craft === pilot || craft.down) continue;
-      if (!pilot) blockPlayer(craft);
       const rp = craft.occupant ? remotePlayers.get(craft.occupant) : null;
       if (rp) {
         // Another pilot: the craft goes where they go, and they are inside it.
