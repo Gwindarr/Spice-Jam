@@ -1339,7 +1339,6 @@ setInterval(() => {
 const httpServer = createServer(staticFiles(__dirname));
 
 const io = new Server(httpServer, {
-  cors: { origin: "*" },
   maxHttpBufferSize: 8192,
   // Prefer WebSocket, fall back to polling
   transports: ["websocket", "polling"],

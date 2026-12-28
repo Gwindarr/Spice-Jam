@@ -187,16 +187,10 @@ export function initMultiplayer() {
   try {
     if (mp.connecting || mp.connected || mp.socket) return;
     mp.connecting = true;
-    // In local dev, the Node server serves both the page and Socket.IO.
-    // On deployed hosts, SERVER_URL points to the hosted multiplayer API.
-    const localHosts = ["localhost", "127.0.0.1", "::1", ""];
-    const isLocal = localHosts.includes(window.location.hostname);
-    const pageOrigin = window.location.origin && window.location.origin !== "null"
+    // The game server serves this page, so multiplayer connects back to wherever it came from.
+    const serverUrl = window.location.origin && window.location.origin !== "null"
       ? window.location.origin
-      : null;
-    const serverUrl = isLocal
-      ? (pageOrigin || "http://localhost:3001")
-      : (typeof SERVER_URL !== "undefined" ? SERVER_URL : null);
+      : "http://localhost:3001";
 
     if (!serverUrl || PAGE_PARAMS.has("solo")) {
       mp.connecting = false;

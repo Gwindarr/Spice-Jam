@@ -2,6 +2,8 @@
 
 The game is served by Caddy at `https://api.bananatriangles.com`, proxying to
 `127.0.0.1:3001`. Both the HTML game and Socket.IO use that endpoint.
+That server is the only host: the page connects back to whatever address served it, and
+other sites cannot open a game connection to it.
 
 The `spice-jam` systemd service runs as the dedicated `spice-jam` user, using
 `/opt/node-v22/bin/node`. Releases live in `/opt/spice-jam/releases/`; the
