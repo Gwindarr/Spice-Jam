@@ -1336,7 +1336,13 @@ setInterval(() => {
 
 // ── Socket.io ─────────────────────────────────────────────────────────────────
 
-const httpServer = createServer(staticFiles(__dirname));
+// The page asks for the map seed before it builds anything, so it builds the right desert first time.
+const serveFiles = staticFiles(__dirname);
+const httpServer = createServer((req, res) => {
+  if (req.url.split("?")[0] !== "/seed.js") return serveFiles(req, res);
+  res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "no-store" });
+  res.end(`window.SPICE_SERVER_SEED = ${MAP_SEED};`);
+});
 
 const io = new Server(httpServer, {
   maxHttpBufferSize: 8192,

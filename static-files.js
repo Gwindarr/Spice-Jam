@@ -34,6 +34,11 @@ function staticFiles(root) {
       if (!resolved.startsWith(publicRoot + path.sep)) {
         res.writeHead(404); res.end('Not found'); return;
       }
+      // Unchanged files are answered with a short "not modified" instead of being sent again.
+      const stat = await fs.stat(resolved);
+      const etag = `W/"${stat.size}-${Math.round(stat.mtimeMs)}"`;
+      res.setHeader('ETag', etag);
+      if (req.headers['if-none-match'] === etag) { res.writeHead(304); res.end(); return; }
       const data = await fs.readFile(resolved);
       res.writeHead(200, { 'Content-Type': TYPES[ext], 'Content-Length': data.length });
       res.end(req.method === 'HEAD' ? undefined : data);

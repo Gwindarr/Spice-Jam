@@ -381,9 +381,28 @@ body.spice-booting #overlay {
   cursor: wait;
 }
 
+/* While the world is being built the title shows with a loading line, not a blank screen. */
+body.spice-booting #overlay {
+  background: radial-gradient(circle at 50% 38%, #5a3413, #1c0e04 62%, #0b0502);
+}
+
 body.spice-booting #overlay .panel {
-  opacity: 0;
   pointer-events: none;
+}
+
+body.spice-booting #overlayBody,
+body.spice-booting #overlayHint,
+body.spice-booting #overlayCta,
+body:not(.spice-booting) #overlayLoading {
+  display: none;
+}
+
+#overlayLoading {
+  animation: overlay-loading 1.4s ease-in-out infinite;
+}
+
+@keyframes overlay-loading {
+  50% { opacity: 0.45; }
 }
 
 body.spice-mobile-landing #overlay {

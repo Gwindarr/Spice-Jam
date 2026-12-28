@@ -176,9 +176,12 @@ const _urlSeed = queryParams.get("seed");
 const DEFAULT_MAP_SEED = 0x758d98;
 
 const storedServerSeed = readStoredServerSeed();
+// The server's own seed (seed.js) comes first, so a first visit does not build a guessed
+// map and then reload for the real one.
+const serverSeed = queryParams.has("solo") || !Number.isFinite(window.SPICE_SERVER_SEED) ? null : window.SPICE_SERVER_SEED >>> 0;
 export const MAP_SEED = _urlSeed
   ? (parseInt(_urlSeed, 16) >>> 0)
-  : (storedServerSeed ?? DEFAULT_MAP_SEED);
+  : (serverSeed ?? storedServerSeed ?? DEFAULT_MAP_SEED);
 export const rng = mulberry32(MAP_SEED);
 export const portalInboundParams = queryParams;
 
