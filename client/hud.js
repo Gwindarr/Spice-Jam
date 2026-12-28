@@ -157,7 +157,7 @@ export function refreshHud() {
   if (glider.active) {
     const flare = glider.height < 16 && glider.age > 0.6 && player.userData.velocity.y < 0;
     ui.hudStatus.textContent = flare ? (IS_MOBILE ? "Pull back to flare" : "Hold S to flare")
-      : IS_MOBILE ? "Steer · Pull back to brake" : "A/D bank · C dive · S brake · Space fold";
+      : IS_MOBILE ? "Steer · Pull back to brake" : "W follows your view, up and down · A/D bank · C dive · S brake · Space fold";
   } else if (wormRide.active) {
     const leap = glider.enabled
       ? (IS_MOBILE ? "Hold Leap to glide" : "E off · hold Space to glide")

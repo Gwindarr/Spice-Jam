@@ -136,6 +136,19 @@ runner until just before it comes up (`wormChase*` in `tuning.js`); otherwise it
 a spot early and rises there. The server owns the ride (`wormMount`, `wormSteer`,
 `wormDismount`); offline play runs the same rules in the page.
 
+## Controls across modes
+
+One rule for everything ridden or flown: the view points where you go, up and down included.
+
+| | On foot | Climbing | Wing | Raptor Scout | Worm |
+|---|---|---|---|---|---|
+| View | turns you | looks | with W held: steers, dives and flares | steers; under way it also climbs and dives | steers |
+| W / S | walk | up / down | follow the view / brake | speed / slow | faster / slower |
+| Shift | run | | | jet | spur |
+| Space | jump | leap off | fold | straight up | leap off, hold to glide |
+| C | crouch | | dive | straight down | |
+| E | use | | | in / out (landed) | on / off |
+
 ## Visuals
 
 Sand ripples, dust, the worm model and the final colour pass live in `client/fx.js`. They are

@@ -227,6 +227,17 @@ animate();
     await solo.keyboard.down('Space');
     await until(solo, 'takes off from the crown', s => s.gliding && !s.riding && !s.grounded && s.up > 12);
     await solo.keyboard.up('Space');
+    // Holding forward, the wing follows the view down into a dive and up into a flare.
+    const wing = async pitch => {
+      await solo.evaluate(x => { window.__t.camera.rotation.x = x; }, pitch);
+      await solo.waitForTimeout(700);
+      return solo.evaluate(() => ({ dive: window.__t.glider.dive, brake: window.__t.glider.brake, on: window.__t.glider.active }));
+    };
+    await solo.keyboard.down('KeyW');
+    const nosedDown = await wing(-0.9);
+    const flared = await wing(0.3);
+    await solo.keyboard.up('KeyW');
+    if (nosedDown.on && flared.on) assert.ok(nosedDown.dive > 0.5 && flared.brake > 0.4, `wing follows the view: ${JSON.stringify([nosedDown, flared])}`);
     const touchdown = await until(solo, 'lands the glider', s => !s.gliding && s.grounded, 30000);
     assert.equal(touchdown.hp, launch.hp);
     assert.ok(Math.hypot(touchdown.x - launch.x, touchdown.z - launch.z) > 50, 'carried momentum off the worm');

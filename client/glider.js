@@ -103,6 +103,8 @@ export function foldGlider(manual = false) {
   glider.touchDive = false;
 }
 
+const LEVEL_VIEW = -0.28; // the view the game starts with: level flight
+
 export function flyGlider(dt) {
   if (dt <= 0) return;
   const v = player.userData.velocity;
@@ -115,8 +117,13 @@ export function flyGlider(dt) {
     if (IS_MOBILE && glider.spread === 1) document.querySelector(".mc-jump").textContent = "Fold";
   }
   glider.height = clearance();
-  glider.brake = damp(glider.brake, Math.max(0, -forward), 5, dt);
-  glider.dive = damp(glider.dive, (keyState.KeyC || glider.touchDive) && forward >= 0 ? 1 : 0, 4, dt);
+  // Holding forward follows the view up and down as well as round: look down to dive,
+  // look up to flare. Letting go still leaves the view free to look around.
+  const look = forward > 0 ? camera.rotation.x - LEVEL_VIEW : 0;
+  const lookDive = clamp((-look - 0.1) / 0.5, 0, 1) * forward;
+  const lookFlare = clamp((look - 0.1) / 0.5, 0, 1) * forward;
+  glider.brake = damp(glider.brake, Math.max(0, -forward, lookFlare), 5, dt);
+  glider.dive = damp(glider.dive, Math.max(lookDive, (keyState.KeyC || glider.touchDive) && forward >= 0 ? 1 : 0), 4, dt);
   const { brake, dive } = glider;
 
   // Let go to coast and look around. Forward steers towards the view
