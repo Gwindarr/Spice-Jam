@@ -948,10 +948,11 @@ export function createWormBody(scene, { materials, groundHeight, shadows = true,
 
   // Where a rider stands: on the crown of the body, `seat` units behind the head.
   function riderPoint(out, seat = SPACING) {
-    const f = THREE.MathUtils.clamp(seat / SPACING, 1, segments - 6);
+    // A phone draws a shorter worm: a seat past its end sits on its last segment.
+    const f = THREE.MathUtils.clamp(seat / SPACING, 1, segments - 1);
     const i = Math.min(segments - 1, Math.floor(f));
     out.copy(points[i]).lerp(points[i + 1], f - i);
-    out.y += RADIUS * 0.97;
+    out.y += RADIUS * 0.97 * THREE.MathUtils.clamp((segments - f) / 6, 0.34, 1); // the tail is thinner
     return out;
   }
 
@@ -959,7 +960,7 @@ export function createWormBody(scene, { materials, groundHeight, shadows = true,
   function seatAt(x, z) {
     let best = Infinity;
     let seat = SPACING;
-    for (let i = 1; i <= segments - 6; i += 1) {
+    for (let i = 1; i <= segments - 1; i += 1) {
       const d = Math.hypot(points[i].x - x, points[i].z - z);
       if (d < best) { best = d; seat = i * SPACING; }
     }

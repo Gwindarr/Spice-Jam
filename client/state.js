@@ -156,6 +156,7 @@ export const worm = {
   velocity: new THREE.Vector3(),
   state: "off_map",
   targetHotspot: null,
+  targetVelocity: { x: 0, z: 0 },
   noisePressure: 0,
   lastSpawnTime: -Infinity,
 };

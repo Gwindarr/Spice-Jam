@@ -181,6 +181,7 @@ const worm = {
   noisePressure: 0,
   target: { x: 0, z: 0 },
 	  targetHotspot: null,
+  targetVelocity: { x: 0, z: 0 },
 	  targetSource: null,
 	  targetOwnerId: null,
 	  lastSpawnTime: -Infinity,
@@ -475,6 +476,7 @@ function setWormTargetHotspot(target) {
     x: Number(target.x) || 0,
     z: Number(target.z) || 0,
   };
+  worm.targetVelocity.x = worm.targetVelocity.z = 0;
   worm.targetSource = target.source || null;
   worm.targetOwnerId = target.ownerId || null;
 }
@@ -485,8 +487,14 @@ function trackWormTargetHotspot(target, dt) {
     setWormTargetHotspot(target);
     return;
   }
+  const fromX = worm.targetHotspot.x, fromZ = worm.targetHotspot.z;
   worm.targetHotspot.x = damp(worm.targetHotspot.x, target.x, WORM_CFG.targetTrackSharpness, dt);
   worm.targetHotspot.z = damp(worm.targetHotspot.z, target.z, WORM_CFG.targetTrackSharpness, dt);
+  // How fast the target is moving, for choosing and aiming a lunge.
+  if (dt > 0) {
+    worm.targetVelocity.x = damp(worm.targetVelocity.x, (worm.targetHotspot.x - fromX) / dt, 6, dt);
+    worm.targetVelocity.z = damp(worm.targetVelocity.z, (worm.targetHotspot.z - fromZ) / dt, 6, dt);
+  }
   worm.targetSource = target.source || worm.targetSource || null;
   worm.targetOwnerId = target.ownerId || worm.targetOwnerId || null;
 }
@@ -723,13 +731,13 @@ function startWormRetreat() {
   worm.noisePressure = Math.min(worm.noisePressure, 0.32);
 }
 
-// How the worm comes up. Looks only: the kill zone is the same circle for every style.
-const BREACH_STYLES = ["rise", "rise", "lunge", "lunge", "gulp"];
+// How the worm comes up. The kill circle is the same size for every style, but a lunge
+// keeps aiming ahead of a runner where the others settle on a spot early.
 function beginWormWarning() {
   const speed = Math.hypot(worm.velocity.x, worm.velocity.z);
   const angle = Math.random() * Math.PI * 2;
   worm.breach = {
-    style: BREACH_STYLES[Math.floor(Math.random() * BREACH_STYLES.length)],
+    style: World.wormAttackStyle(Math.hypot(worm.targetVelocity.x, worm.targetVelocity.z), Math.random(), Math.random(), Tuning),
     dirX: speed > 0.5 ? worm.velocity.x / speed : Math.cos(angle),
     dirZ: speed > 0.5 ? worm.velocity.z / speed : Math.sin(angle),
   };
@@ -1092,7 +1100,18 @@ function tickWorm(dt) {
 
   if (worm.phase === "warning") {
     const warningProgress = 1 - (worm.timer / WORM_CFG.warningDuration);
-    if (hotspot && warningProgress < WORM_CFG.targetLockProgress) {
+    const lunge = worm.breach?.style === "lunge";
+    if (lunge && hotspot && warningProgress < Tuning.wormChaseLockProgress) {
+      trackWormTargetHotspot(hotspot, dt);
+      if (worm.targetHotspot) {
+        const aim = World.wormLeadPoint(worm.targetHotspot, worm.targetVelocity,
+          worm.timer + WORM_CFG.strikeDelay + Tuning.wormChaseLeadExtra, Tuning.wormChaseLeadMax);
+        if (surfaceAt(aim.x, aim.z) === "sand") {
+          worm.target.x = damp(worm.target.x, aim.x, Tuning.wormChaseTrack, dt);
+          worm.target.z = damp(worm.target.z, aim.z, Tuning.wormChaseTrack, dt);
+        }
+      }
+    } else if (!lunge && hotspot && warningProgress < WORM_CFG.targetLockProgress) {
       trackWormTargetHotspot(hotspot, dt);
       if (worm.targetHotspot) {
         // Follow less and less as the lock nears, so the circle settles instead of chasing.

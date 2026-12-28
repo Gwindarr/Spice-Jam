@@ -283,5 +283,18 @@ function createRockPatches() {
     }
     return nodes;
   }
-  return {Atlas, CONFIG, isBedrock, RAPTOR_PADS, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
+  // How the worm comes up at a target moving at `speed`; roll and roll2 are random numbers in 0..1.
+  // A "lunge" leads a runner (wormLeadPoint); "rise" and "gulp" settle on a spot early.
+  function wormAttackStyle(speed, roll, roll2, tuning) {
+    if (speed >= tuning.wormChaseMinSpeed && roll < tuning.wormChaseChance) return "lunge";
+    return roll2 < 0.7 ? "rise" : "gulp";
+  }
+  // Where a lunge aims: ahead of the target by how far it will travel before the strike.
+  function wormLeadPoint(target, velocity, seconds, maxLead) {
+    let lx = velocity.x * seconds, lz = velocity.z * seconds;
+    const lead = Math.hypot(lx, lz);
+    if (lead > maxLead) { lx *= maxLead / lead; lz *= maxLead / lead; }
+    return { x: target.x + lx, z: target.z + lz };
+  }
+  return {Atlas, CONFIG, isBedrock, wormAttackStyle, wormLeadPoint, RAPTOR_PADS, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
 });

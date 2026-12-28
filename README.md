@@ -130,8 +130,10 @@ the worm, or tap Jump a second time during the leap. **G** and the touch
 **Glide** button launch directly. Build up speed first for more lift.
 Watch for the rock warning when approaching a bank.
 A ride lasts up to 50 seconds, the worm will not cross rock, and it dives when the ride
-ends. One rider at a time, standing where they climbed on (up to 160 units behind the
-head). The worm is about 456 units long and 63 across (`wormBody*` in `tuning.js`). The server owns the ride (`wormMount`, `wormSteer`,
+ends. One rider at a time, standing where they climbed on, anywhere
+from head to tail. The worm is about 456 units long and 63 across (`wormBody*` in `tuning.js`). Against a moving target the worm usually lunges: its warning circle runs ahead of the
+runner until just before it comes up (`wormChase*` in `tuning.js`); otherwise it settles on
+a spot early and rises there. The server owns the ride (`wormMount`, `wormSteer`,
 `wormDismount`); offline play runs the same rules in the page.
 
 ## Visuals

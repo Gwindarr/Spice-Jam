@@ -16,7 +16,7 @@ const tempWormPull = new THREE.Vector3();
 const tempWormDesired = new THREE.Vector3();
 // How the worm comes up this time: "rise" (straight up), "lunge" (bursts out at an
 // angle along its path and arcs over) or "gulp" (a wide mouth that barely clears the sand).
-const BREACH_STYLES = ["rise", "rise", "lunge", "lunge", "gulp"];
+const BREACH_STYLES = ["rise", "lunge", "gulp"];
 export const wormNetTarget = { x: 0, z: 0, glide: false };
 
 export function getPlayerClusterCenter(out = tempClusterCenter) {
@@ -88,6 +88,7 @@ export function getDisplayedWormState() {
 export function setWormTargetHotspot(target) {
   if (!target) {
     worm.targetHotspot = null;
+    worm.targetVelocity.x = worm.targetVelocity.z = 0;
     return;
   }
 
@@ -106,6 +107,7 @@ function trackWormTargetHotspot(target, delta) {
     worm.targetHotspot = new THREE.Vector3();
     worm.targetHotspot.copy(target);
   } else {
+    const fromX = worm.targetHotspot.x, fromZ = worm.targetHotspot.z;
     worm.targetHotspot.x = THREE.MathUtils.damp(
       worm.targetHotspot.x,
       target.x,
@@ -118,6 +120,12 @@ function trackWormTargetHotspot(target, delta) {
       CONFIG.wormHotspotTrackSharpness,
       delta
     );
+    // How fast the target is moving, for choosing and aiming a lunge.
+    if (delta > 0) {
+      const v = worm.targetVelocity;
+      v.x = THREE.MathUtils.damp(v.x, (worm.targetHotspot.x - fromX) / delta, 6, delta);
+      v.z = THREE.MathUtils.damp(v.z, (worm.targetHotspot.z - fromZ) / delta, 6, delta);
+    }
   }
 
   worm.targetHotspot.y = sampleGroundHeight(worm.targetHotspot.x, worm.targetHotspot.z);
@@ -227,7 +235,7 @@ export function startWormRetreat() {
 function beginWormWarning() {
   const breachSpeed = Math.hypot(worm.velocity.x, worm.velocity.z);
   const breachAngle = Math.random() * Math.PI * 2;
-  breachStyle.kind = BREACH_STYLES[Math.floor(Math.random() * BREACH_STYLES.length)];
+  breachStyle.kind = GameWorld.wormAttackStyle(Math.hypot(worm.targetVelocity.x, worm.targetVelocity.z), Math.random(), Math.random(), CONFIG);
   breachStyle.dirX = breachSpeed > 0.5 ? worm.velocity.x / breachSpeed : Math.cos(breachAngle);
   breachStyle.dirZ = breachSpeed > 0.5 ? worm.velocity.z / breachSpeed : Math.sin(breachAngle);
   state.wormTarget.copy(worm.position);
@@ -249,7 +257,18 @@ export function anchorWormAtStrikeTarget() {
 }
 
 export function updateTrackedWormTarget(delta, progress) {
-  if (progress >= CONFIG.wormTargetLockProgress || !worm.targetHotspot) return;
+  if (!worm.targetHotspot) return;
+  if (breachStyle.kind === "lunge") {
+    // A lunge keeps aiming ahead of a runner until just before it comes up.
+    if (progress >= CONFIG.wormChaseLockProgress) return;
+    const aim = GameWorld.wormLeadPoint(worm.targetHotspot, worm.targetVelocity,
+      state.wormTimer + CONFIG.wormStrikeDelay + CONFIG.wormChaseLeadExtra, CONFIG.wormChaseLeadMax);
+    if (getSurfaceType(aim.x, aim.z) !== "sand") return;
+    state.wormTarget.x = THREE.MathUtils.damp(state.wormTarget.x, aim.x, CONFIG.wormChaseTrack, delta);
+    state.wormTarget.z = THREE.MathUtils.damp(state.wormTarget.z, aim.z, CONFIG.wormChaseTrack, delta);
+    return;
+  }
+  if (progress >= CONFIG.wormTargetLockProgress) return;
   if (getSurfaceType(worm.targetHotspot.x, worm.targetHotspot.z) !== "sand") return;
 
   const trackStrength = CONFIG.wormTargetTrackStrength

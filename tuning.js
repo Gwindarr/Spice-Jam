@@ -91,6 +91,13 @@
     wormWarningRadius: 54,
     wormLeadDistance: 18,
     wormTargetLockProgress: 0.45, // after this share of the warning the circle stops moving
+    // Worm: lunging at a runner. The circle runs ahead of them until just before it comes up.
+    wormChaseMinSpeed: 8,         // a target moving at least this fast can be lunged at
+    wormChaseChance: 0.7,         // share of attacks on a runner that are lunges
+    wormChaseLockProgress: 0.85,  // a lunge keeps tracking for this share of the warning
+    wormChaseTrack: 7,            // how tightly the circle follows the aim point
+    wormChaseLeadExtra: 0.3,      // extra seconds of lead beyond the time left to the strike
+    wormChaseLeadMax: 45,
     wormPullRadius: 18.5,
     wormPullWarningStrength: 10,
     wormPullBreachStrength: 22,
@@ -100,7 +107,7 @@
     // Worm: body (about 150 m long and 21 m across at three units to the metre)
     wormBodyRadius: 31.5,
     wormBodySpacing: 22.8,      // length of one body segment; 20 of them on a desktop
-    wormSeatMax: 160,           // a rider sits where they climbed on, up to this far behind the head
+    wormSeatMax: 433,           // a rider sits where they climbed on, anywhere back to the tail
     wormRiderHeight: 21,        // how far above the sand the server holds a rider
     wormDismountSide: 40,       // a rider who gets off is set down this far to the side
     wormRideSpeed: 62,

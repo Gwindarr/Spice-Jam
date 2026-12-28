@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 
 const HOOK = `
-window.__t = { trainingDummy, lasgunBeam, THREE, ray: raycastWorldCollision, state, mp, player, camera, controls, worm, climbing, flight, glider, wormRide, remotePlayers,
+window.__t = { breachStyle, trainingDummy, lasgunBeam, THREE, ray: raycastWorldCollision, state, mp, player, camera, controls, worm, climbing, flight, glider, wormRide, remotePlayers,
   monuments: rockMonuments, samplePlayerGroundHeight, sampleGroundHeight };
 animate();
 `;
@@ -247,6 +247,35 @@ animate();
     await until(solo, 'the worm leaves', s => s.worm === 'idle', 30000);
     await restore(solo, 0);
     await solo.waitForTimeout(300);
+
+    // Sprinting in a straight line beats a worm that rises at a fixed spot, but not one that lunges ahead.
+    async function sprintFrom(style) {
+      await place(solo, SAND[0], SAND[1] - 200, 0.6);
+      await solo.keyboard.down('ShiftLeft');
+      await solo.keyboard.down('KeyW');
+      await solo.waitForTimeout(1500);
+      await solo.evaluate(style => {
+        const t = window.__t, p = t.player.position, v = t.player.userData.velocity, speed = Math.hypot(v.x, v.z) || 1;
+        t.state.wormCooldown = 0;
+        t.worm.state = 'hunting';
+        t.worm.position.set(p.x - (v.x / speed) * 36, 0, p.z - (v.z / speed) * 36);
+        t.worm.velocity.set(v.x, 0, v.z);
+        t.worm.targetHotspot = p.clone();
+        t.worm.targetVelocity.x = v.x; t.worm.targetVelocity.z = v.z;
+        t.state.wormTarget.copy(t.worm.position);
+        t.state.wormPhase = 'warning'; t.state.wormTimer = 2.8;
+        t.breachStyle.kind = style; t.breachStyle.dirX = v.x / speed; t.breachStyle.dirZ = v.z / speed;
+      }, style);
+      const end = await until(solo, `the ${style} plays out`, s => s.worm === 'devour' || s.worm === 'idle' || s.hp <= 0, 20000);
+      await solo.keyboard.up('KeyW');
+      await solo.keyboard.up('ShiftLeft');
+      return end;
+    }
+    assert.ok((await sprintFrom('rise')).hp > 0, 'a sprinter outruns a worm that rises at a fixed spot');
+    await until(solo, 'the worm leaves after the rise', s => s.worm === 'idle', 30000);
+    const caught = await sprintFrom('lunge');
+    assert.ok(caught.hp <= 0 || caught.worm === 'devour', 'a sprinter in a straight line is caught by a lunge');
+    await until(solo, 'respawns after the lunge', s => s.worm === 'idle' && s.hp === 100, 30000);
 
     // Frame rate over the open desert.
     await place(solo, -560, -570, 2.9);

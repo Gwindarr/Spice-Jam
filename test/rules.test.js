@@ -337,3 +337,13 @@ test('craft: the worm swallows a craft on or low over sand, and height is the wa
   v.wormStrike({ x: other.x, z: other.z }, 28, sand);
   assert.equal(destroyed.length, 1);
 });
+
+test('worm: a runner is usually lunged at, and a lunge aims ahead of them', () => {
+  const Tuning = require('../tuning');
+  assert.equal(World.wormAttackStyle(27, 0.1, 0.1, Tuning), 'lunge');
+  assert.equal(World.wormAttackStyle(27, 0.9, 0.1, Tuning), 'rise', 'not every attack on a runner is a lunge');
+  assert.equal(World.wormAttackStyle(27, 0.9, 0.9, Tuning), 'gulp');
+  assert.equal(World.wormAttackStyle(0, 0.1, 0.1, Tuning), 'rise', 'a still target is never lunged at');
+  assert.deepEqual(World.wormLeadPoint({ x: 10, z: 0 }, { x: 20, z: 0 }, 1, 45), { x: 30, z: 0 });
+  assert.deepEqual(World.wormLeadPoint({ x: 10, z: 0 }, { x: 0, z: -100 }, 1, 45), { x: 10, z: -45 }, 'lead is capped');
+});
