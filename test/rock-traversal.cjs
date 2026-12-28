@@ -24,7 +24,7 @@ async function checkTraversal() {
       const body = source.replace(hook, `
         window.game = { THREE, state, controls, keyState, player, camera, climbing, glider, worldCollisionMesh,
           ROCK_PATCHES, updateMovement, updateCameraRig, raycastWorldCollision,
-          updateDesertFX, footprints, sampleGroundHeight };
+          updateDesertFX, footprints, sampleGroundHeight, updateTerrainTiles, updateDayNight, renderer, renderFrame };
       `);
       await route.fulfill({ response, body });
     });
@@ -168,12 +168,18 @@ async function checkTraversal() {
         const step = Math.floor(d.stride / Math.PI);
         if (count() !== step) throw Error('Footprint out of sync with gait');
       }
+      if (count() < 5) throw Error('Too few prints over 20 units of sand');
       for (let i = 0; i < count(); i++) {
         mesh.getMatrixAt(i, print);
         const { x, y, z } = new THREE.Vector3().setFromMatrixPosition(print);
         if (Math.abs(y - sampleGroundHeight(x, z)) > 0.025) throw Error('Floating print');
         if (Math.abs(x - p.x - (i % 2 ? -0.3 : 0.3)) > 0.01) throw Error('Wrong boot');
       }
+      const visibleCount = count();
+      player.visible = false;
+      for (let i = 0; i < 20; i++) frame();
+      if (count() <= visibleCount) throw Error('A hidden player should still leave tracks');
+      player.visible = true;
       const before = count();
       state.surfaceType = 'rock';
       for (let i = 0; i < 40; i++) frame();
@@ -189,6 +195,54 @@ async function checkTraversal() {
       if (count() !== before + 2) throw Error('Landing should make just two prints');
     });
     console.log('Boot placement, stride timing, rock, air and landing checks passed');
+
+    // Counts alone miss faint or buried prints. Walk a seeded stretch of
+    // rippled sand, then compare the same chase view with and without tracks.
+    await page.evaluate(() => {
+      const { player, camera, keyState, state, sampleGroundHeight, updateMovement, updateDesertFX,
+        updateCameraRig, updateTerrainTiles, updateDayNight, footprints, renderer, renderFrame } = window.game;
+      function walk(x, z, yaw, time) {
+        player.position.set(x, sampleGroundHeight(x, z), z);
+        player.userData.velocity.set(0, 0, 0);
+        player.userData.stride = 0;
+        player.rotation.y = yaw;
+        camera.rotation.set(-0.22, yaw + Math.PI, 0, 'YXZ');
+        updateCameraRig(1);
+        state.adminDayTime = time;
+        updateDayNight(1);
+        keyState.KeyW = true;
+        for (let i = 0; i < 96; i++) {
+          updateMovement(1 / 60);
+          updateDesertFX(1 / 60);
+          updateCameraRig(1 / 60);
+        }
+        keyState.KeyW = false;
+        updateTerrainTiles(camera.position.x, camera.position.z, Infinity);
+      }
+      const gl = renderer.getContext();
+      const w = gl.drawingBufferWidth, h = Math.floor(gl.drawingBufferHeight / 2);
+      function lowerHalf(visible) {
+        footprints.mesh.visible = visible;
+        renderFrame();
+        const pixels = new Uint8Array(w * h * 4);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        return pixels;
+      }
+      function contrast(threshold) {
+        const sand = lowerHalf(false), trail = lowerHalf(true);
+        let changed = 0;
+        for (let i = 0; i < trail.length; i += 4) {
+          if (Math.abs(sand[i] - trail[i]) > threshold) changed++;
+        }
+        return changed / (w * h);
+      }
+      // At least 0.1% of the lower half of the frame must visibly change.
+      walk(-450, -508, 0, 0.03);
+      if (contrast(40) < 0.001) throw Error('Faint footprints in direct sun');
+      walk(-681, -618, -2.914, 0.16);
+      if (contrast(15) < 0.001) throw Error('Faint footprints on shaded sand');
+    });
+    console.log('Visible sand trail passed');
 
     // Exercise the same joints through a stride and sharp aim changes.
     await page.evaluate(async () => {

@@ -1133,8 +1133,8 @@ export function createFootprints(scene, { capacity = 220, life = 22 } = {}) {
     {
       uTime: { value: 0 },
       uSunDir: { value: new THREE.Vector3(0.86, 0.35, -0.32).normalize() },
-      uShadowColor: { value: new THREE.Color(0x281306) },
-      uRimColor: { value: new THREE.Color(0xffdfa6) },
+      uShadowColor: { value: new THREE.Color(0x0c0603) },
+      uRimColor: { value: new THREE.Color(0xf1bd79) },
       uLightLevel: { value: 1.0 },
     },
   ]);
@@ -1176,8 +1176,7 @@ export function createFootprints(scene, { capacity = 220, life = 22 } = {}) {
       varying float vDist;
       #include <fog_pars_fragment>
 
-      // One continuous boot sole, about 0.33 by 0.67 m. The inside
-      // edge narrows at the arch and the toe is wider than the heel.
+      // The inner arch narrows between the broad toe and the heel.
       float bootSdf(vec2 p) {
         float arch = 1.0 - smoothstep(0.0, 0.15, abs(p.y + 0.06));
         float width = 0.138 + 0.026 * smoothstep(-0.1, 0.1, p.y);
@@ -1201,27 +1200,35 @@ export function createFootprints(scene, { capacity = 220, life = 22 } = {}) {
         float strength = fade * distFade * vPrintData.w;
         if (strength <= 0.01) discard;
 
-        vec2 p = vSole;
+        // Loose sand crumbles beyond the edge of the boot. Keep a dark
+        // centre and a light ridge distinct even in the chase camera.
+        vec2 p = vSole / vec2(1.23, 1.15);
         p.x *= vPrintData.z;
         float d = bootSdf(p);
         float aa = max(0.012, fwidth(d) * 0.65) + age * 0.035;
-        if (d > 0.105) discard;
+        if (d > 0.135) discard;
 
-        // Shade the depression with the real sun direction. Keep most of
-        // the sand visible through the print, especially between the treads.
+        // Shade the depression and its raised lip from opposite sides.
         vec2 eps = vec2(0.01, 0.0);
         vec2 grad = vec2(bootSdf(p + eps.xy) - bootSdf(p - eps.xy),
                          bootSdf(p + eps.yx) - bootSdf(p - eps.yx));
         grad.x *= vPrintData.z;
         vec2 light = vec2(dot(vWorldRight, uSunDir), dot(vWorldForward, uSunDir));
         float facing = dot(normalize(grad + vec2(1e-4)), light);
-        float inside = 1.0 - smoothstep(-aa, aa + 0.016, d);
-        float edge = 1.0 - smoothstep(0.0, 0.043 + aa, abs(d + 0.015));
-        float tread = smoothstep(0.1, 0.85, cos((p.y + abs(p.x) * 0.26) * 76.0));
+        float inside = 1.0 - smoothstep(-aa, aa, d);
+        float rim = (1.0 - inside) * (1.0 - smoothstep(0.012, 0.058 + aa, d));
+        float tread = smoothstep(0.1, 0.85, cos((p.y + abs(p.x) * 0.26) * 66.0));
         tread *= 1.0 - smoothstep(0.018, 0.045, aa);
-        float shade = inside * (0.44 - 0.11 * tread) + edge * (0.10 + 0.26 * max(0.0, facing));
-        float lip = edge * max(0.0, -facing) * 0.18 * uLightLevel;
-        float alpha = clamp((shade + lip) * strength, 0.0, 0.72);
+        // On the shaded side of a dune the floor is already dark. Let a
+        // little sky light catch the sand between the compressed treads.
+        vec3 up = cross(vWorldForward, vWorldRight);
+        float shelter = 1.0 - smoothstep(0.0, 0.34, dot(up, uSunDir));
+        float shade = inside * (0.82 - 0.15 * tread + 0.11 * facing);
+        float lip = rim * (0.085 + 0.34 * max(0.0, -facing));
+        lip *= 1.0 - 0.32 * shelter;
+        lip += inside * tread * 0.066 * shelter;
+        lip *= uLightLevel;
+        float alpha = clamp((shade + lip) * strength, 0.0, 0.92);
         if (alpha <= 0.008) discard;
         vec3 col = mix(uShadowColor, uRimColor, lip / (shade + lip));
         gl_FragColor = vec4(col, alpha);
@@ -1252,7 +1259,7 @@ export function createFootprints(scene, { capacity = 220, life = 22 } = {}) {
   const right = new THREE.Vector3();
   const up = new THREE.Vector3();
   const forward = new THREE.Vector3();
-  const scale = new THREE.Vector3(0.62, 1, 1.04);
+  const scale = new THREE.Vector3(0.8, 1, 1.18);
   let cursor = 0;
   let clock = 0;
 
@@ -1268,7 +1275,7 @@ export function createFootprints(scene, { capacity = 220, life = 22 } = {}) {
     // A small depth bias handles coplanar sand. A large normal offset
     // makes the trail appear to hover when looking along the ground.
     matrix.scale(scale);
-    matrix.setPosition(x, y + 0.015, z);
+    matrix.setPosition(x, y + 0.02, z);
     mesh.setMatrixAt(cursor, matrix);
     const idx = cursor * 4;
     printData[idx] = clock;

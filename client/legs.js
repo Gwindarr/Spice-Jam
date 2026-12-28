@@ -73,7 +73,7 @@ function groundStep(leg, data) {
   const swing = Math.max(0, leg.side * Math.cos(phase));
   const lift = swing * walk;
   const travel = leg.side * Math.sin(phase);
-  const z = travel * Math.min(1.5, 1.34 * walk) + leg.side * 0.21 * idle;
+  const z = travel * (data.strideReach ?? 0) + leg.side * 0.21 * idle;
   const toeOff = THREE.MathUtils.smoothstep(-travel, 0.28, 0.96);
   const pitch = Math.min(1, walk) * (0.65 * toeOff + 0.58 * swing);
   // Advancing leg bends at the knee. Limit extension without stretching either bone.

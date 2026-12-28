@@ -522,7 +522,13 @@ export function animateStride(figure, groundSpeed, grounded, delta, env = null) 
   const data = figure.userData;
   if (!data.legs) return;
   const moving = grounded ? THREE.MathUtils.clamp(groundSpeed / 12, 0, 1.45) : 0.2;
-  data.stride += delta * (2.5 + (groundSpeed * 0.42)) * Math.min(1, moving * 4);
+  // Each half-cycle is a footfall. Match the planted boot's backwards
+  // speed to travel and keep the trail continuous at running speed.
+  const stepLength = Math.min(4.7, 2.45 + 0.077 * groundSpeed);
+  const cadence = Math.min(5.8, groundSpeed / stepLength);
+  data.stride += delta * Math.PI * cadence;
+  const reach = stepLength / Math.PI * Math.min(1, groundSpeed / 6);
+  data.strideReach = THREE.MathUtils.damp(data.strideReach ?? 0, reach, 10, delta);
   data.strideAmount = THREE.MathUtils.damp(data.strideAmount ?? 0, moving, 10, delta);
   const swing = Math.sin(data.stride) * 0.53 * data.strideAmount;
   data.strideGrounded = grounded;

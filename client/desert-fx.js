@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { applyGliderPose } from "./glider-model.js";
 import { IS_MOBILE } from "./config.js";
 import {
-  blowingSand, camera, climbing, dustFX, footprints, player, sandMaterial, sun, wormBody, wormHazard,
+  blowingSand, camera, climbing, dustFX, flight, footprints, player, sandMaterial, sun, wormBody, wormHazard,
 } from "./main.js";
 import { climbState, isHolstered } from "./movement.js";
 import { solveFigure } from "./arms.js";
@@ -203,7 +203,8 @@ export function updateDesertFX(delta) {
   solveFigure(player, glider);
   applyGliderPose(player, glider, delta);
 
-  const canPrintLocal = player.visible
+  // A close camera can hide the player while the boots are still on sand.
+  const canPrintLocal = !flight.piloting
     && grounded
     && state.surfaceType === "sand"
     && climbing.state.mode === "none"
@@ -218,7 +219,7 @@ export function updateDesertFX(delta) {
       const impact = THREE.MathUtils.clamp(-lastAirVy / 14, 0.7, 1.35);
       stampBoot(player, 0, velocity.x, velocity.z, impact);
       stampBoot(player, 1, velocity.x, velocity.z, impact);
-    } else if (canPrintLocal && groundSpeed > 1.8 && step !== previousStep) {
+    } else if (canPrintLocal && step !== previousStep) {
       stampBoot(player, step % 2, velocity.x, velocity.z);
     }
     lastAirVy = 0;
