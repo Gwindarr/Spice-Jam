@@ -1,5 +1,5 @@
 #atlasToggle {
-  position: fixed; right: 16px; top: 104px; z-index: 41; padding: 8px 12px;
+  position: fixed; right: 16px; top: 64px; z-index: 41; padding: 8px 12px;
   color: #ffe0a6; border: 1px solid #b5905a88; border-radius: 9px; background: #20160de0;
   font: bold 11px/1.2 "Trebuchet MS", sans-serif; letter-spacing: .09em; text-transform: uppercase; cursor: pointer;
 }
@@ -30,6 +30,10 @@
 }
 #atlas .here, #atlas .target { pointer-events: none; background: none; border: 2px solid #fffbd7; width: 39px; height: 39px }
 #atlas .here { background: #186381; width: 13px; height: 13px; z-index: 1; margin: 0 }
+#atlas .site-pin.near-player span {
+  position: absolute; bottom: calc(100% + 3px); background: #251b13; color: #ffdfa1;
+  border: 1px solid #ffe3ad; border-radius: 50%; width: 19px; line-height: 17px;
+}
 #atlas .site-pin[aria-pressed=true], #atlas .site-pin:hover { background: #ffe5a3; color: #271808 }
 #atlas .painting .target { border-style: dashed; width: 9%; height: 9% }
 #atlas .atlas-tools { padding: clamp(17px, 2vw, 28px); align-self: stretch; display: flex; flex-direction: column }
@@ -76,7 +80,9 @@
   #atlas .dismiss { position: absolute; top: 10px; left: 10px; color: white; background: #140d08bb; padding: 6px 11px }
 }
 
-#adminPanel.open ~ #atlasToggle { display: none }
+/* Only solo sessions have the Atlas button. Keep both tools accessible. */
+body:has(#atlasToggle) #adminToggle { top: 104px }
+body:has(#atlasToggle) #adminPanel { top: 144px; max-height: calc(100dvh - 160px) }
 @media (min-width: 811px) and (max-height: 720px) {
   #atlas .atlas-tools { padding: 12px 18px }
   #atlas h1 { margin: 6px 0; font-size: 36px }

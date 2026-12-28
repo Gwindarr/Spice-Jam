@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const World = require('../world');
 const Tuning = require('../tuning');
 const Rules = require('../game-rules');
+const { raptorMaxElevation } = require('../tuning');
 const terrain = World.createTerrain(0xabcdef);
 const BASE = World.CONFIG.playerStart, EDGE = World.CONFIG.worldSize / 2 - 70;
 function player(id = 'a', x = BASE.x, z = BASE.z) {
@@ -45,37 +46,48 @@ test('height limit allows climbing rock formations and lift belts but not flying
   assert.equal(at('harkonnen', open.x, open.z, 120), false, 'past belt range');
 });
 
-test('the Shield Wall allows a jump or descending flight over a drop, but no hovering above the limit', () => {
-  for (const flying of [false, true]) {
-    const x0 = flying ? -439 : -412, z = flying ? -3020 : -3080;
-    const p = player('a', x0, z);
-    if (flying) {
-      p.vehicle = 'raptor';
-      p.y += 149;
+test('the Shield Wall allows a jump over a drop but no hovering on foot', () => {
+  const x0 = -412, z = -3080;
+  const p = player('a', x0, z);
+  const y0 = p.y;
+  let over = false;
+  for (let tick = 1; tick <= 60; tick++) {
+    const t = tick * 0.05;
+    const x = x0 + t * 27;
+    const ground = World.groundHeight(terrain, x, z);
+    const y = Math.max(ground, y0 + 21 * t - 25 * t * t - 12.5 * Math.max(0, t - 0.42) ** 2);
+    const now = 1000 + tick * 50;
+    assert.ok(Rules.move(p, { ...p, x, y }, terrain, now));
+    p.x = x;
+    p.y = y;
+    if (!over && y - ground > 28) {
+      over = true;
+      assert.equal(Rules.move({ ...p }, { ...p, y: y + 20 }, terrain, now + 50), false);
+      assert.equal(Rules.move({ ...p }, p, terrain, now + 1500), false);
     }
-    const y0 = p.y;
-    let over = false;
-    for (let tick = 1; tick <= 60; tick++) {
-      const t = tick * 0.05;
-      const x = x0 + t * (flying ? 95 : 27);
-      const ground = World.groundHeight(terrain, x, z);
-      const air = flying ? p.y - (p.y > ground + 150 ? 3 : 0.03)
-        : y0 + 21 * t - 25 * t * t - 12.5 * Math.max(0, t - 0.42) ** 2;
-      const y = Math.max(ground, air);
-      const now = 1000 + tick * 50;
-      assert.ok(Rules.move(p, { ...p, x, y }, terrain, now));
-      p.x = x;
-      p.y = y;
-      if (!over && y - ground > (flying ? 290 : 28)) {
-        over = true;
-        assert.equal(Rules.move({ ...p }, { ...p, y: y + 20 }, terrain, now + 50), false);
-        assert.equal(Rules.move({ ...p }, p, terrain, now + 1500), false);
-      }
-      if (!flying && y === ground) break;
-    }
-    assert.ok(over);
-    assert.equal(p.cliffDescent, null);
+    if (y === ground) break;
   }
+  assert.ok(over);
+  assert.equal(p.cliffDescent, null);
+});
+
+test('a Raptor can cross the Shield Wall level and cannot climb above its ceiling over the crest', () => {
+  const p = player('a', -2844, -2850);
+  p.vehicle = 'raptor';
+  p.y = raptorMaxElevation;
+  let peak = 0;
+  for (let tick = 1; tick <= 320; tick++) {
+    const z = p.z + 4;
+    const ground = World.groundHeight(terrain, p.x, z);
+    peak = Math.max(peak, ground);
+    assert.ok(p.y - ground > 60);
+    const now = 1000 + tick * 50;
+    assert.ok(Rules.move(p, { ...p, z }, terrain, now));
+    assert.equal(Rules.move({ ...p }, { ...p, z, y: p.y + 1 }, terrain, now), false);
+    p.z = z;
+  }
+  assert.ok(peak > 330);
+  assert.equal(p.cliffDescent, null);
 });
 
 test('fall damage spares short drops, scales with speed, and sand cushions it', () => {
@@ -187,8 +199,9 @@ test('flight limits need a server-side boarding; claiming a vehicle in the move 
   assert.equal(at({}, 10, 0, spoof), false, 'on foot: no speed from a claimed vehicle');
   const aboard = { vehicle: 'raptor' };
   assert.equal(at(aboard, 9, 60), true, 'aboard: faster and higher');
-  assert.equal(at(aboard, 0, 290), true);
-  assert.equal(at(aboard, 0, 291), false, 'aboard: still a ceiling');
+  const limit = raptorMaxElevation - World.groundHeight(terrain, open.x, open.z);
+  assert.equal(at(aboard, 0, limit), true);
+  assert.equal(at(aboard, 0, limit + 1), false, 'aboard: still a ceiling');
   assert.equal(at(aboard, 40, 0), false, 'aboard: still a speed limit');
   assert.equal(at(aboard, 200, 0, {}, 2000), false, 'aboard: no teleporting');
 });

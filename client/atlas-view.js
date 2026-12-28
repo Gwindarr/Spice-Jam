@@ -76,7 +76,9 @@ export function createAtlasView({ terrain, player, controls, blocked, visit, sta
     const pin = document.createElement("button");
     pin.className = "site-pin";
     pin.setAttribute("aria-label", "Visit " + region.name);
-    pin.textContent = n + 1;
+    const number = document.createElement("span");
+    number.textContent = n + 1;
+    pin.append(number);
     pin.style.left = percent(site.x);
     pin.style.top = percent(site.z);
     pin.onclick = () => choose(site);
@@ -140,11 +142,17 @@ export function createAtlasView({ terrain, player, controls, blocked, visit, sta
     undo.length = 0;
     painting = false;
     pointer = null;
-    const atPin = sites.some(p => Math.hypot(player.position.x - p.x, player.position.z - p.z) < 140);
-    find(".here").style.marginLeft = atPin ? "17px" : "";
-    find(".here").style.left = percent(player.position.x);
-    find(".here").style.top = percent(player.position.z);
+    const { x, z } = player.position;
+    const here = find(".here");
+    here.style.left = percent(x);
+    here.style.top = percent(z);
+    here.title = "Your position · X " + Math.round(x) + " / Z " + Math.round(z);
     dialog.showModal();
+    // Move only the number when a survey pin coincides with the player.
+    const scale = chart.clientWidth / Atlas.SIZE;
+    for (const { pin, site } of buttons) {
+      pin.classList.toggle("near-player", Math.hypot(x - site.x, z - site.z) * scale < 15);
+    }
     dialog.scrollTop = 0;
     render();
   }

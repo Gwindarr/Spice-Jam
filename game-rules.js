@@ -9,7 +9,7 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 // from a rock formation (within CLIMB_REACH of a rock patch's edge).
 const CEILING_OPEN = 28, CEILING_BELT = 95, CEILING_ROCK = 240, CLIMB_REACH = 90;
 // Raptor Scout flight: the jet tops out near 95 units/s and the craft can clear the tallest rock.
-const FOOT_SPEED = Tuning.playerSpeed * Tuning.playerRunMultiplier, RAPTOR_SPEED = 115, CEILING_RAPTOR = 290;
+const FOOT_SPEED = Tuning.playerSpeed * Tuning.playerRunMultiplier, RAPTOR_SPEED = 115;
 const RAPTOR_MODES = new Set(['landed', 'glide', 'hover', 'jet']);
 const nearRock = (terrain, at) => terrain.rockPatches.some(p => Math.hypot(at.x - p.x, at.z - p.z) < p.radius + CLIMB_REACH);
 // How far above the dunes a player on foot may be at this spot.
@@ -84,26 +84,21 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0) {
   // Flight limits apply only while the server itself has the player aboard a Raptor Scout
   // (player.vehicle is set by boarding, never by the move payload).
   const flying = player.vehicle === 'raptor';
-  const ceiling = flying ? CEILING_RAPTOR : footCeiling(player, data, terrain);
   if (data.y < ground - 5) return false;
-  // Over the Shield Wall the floor can drop by a hundred metres in a
-  // second. Anchor a temporary falling ceiling to the last accepted pose.
-  // It cannot refresh until the player is back within the normal limit.
   let descent = null;
-  if (data.y > ground + ceiling) {
+  if (flying) {
+    if (data.y > Tuning.raptorMaxElevation) return false;
+  } else if (data.y > ground + footCeiling(player, data, terrain)) {
+    // A person jumping off the Shield Wall can briefly be well above
+    // the local limit. Anchor the falling ceiling to the last valid pose.
     descent = player.cliffDescent;
     if (!descent) {
       if (!World.Atlas.sample(terrain.atlas, player.x, player.z).cliff ||
           ground >= World.groundHeight(terrain, player.x, player.z)) return false;
-      descent = { y: player.y, start: now, flying };
+      descent = { y: player.y, start: now };
     }
-    if (descent.flying !== flying) return false;
     const seconds = (now - descent.start) / 1000;
-    // Allow the last part of a jump. Pilots already descend at 60 m/s
-    // above their local limit, with a little tolerance for network jitter.
-    const maxY = flying ? descent.y - 45 * Math.max(0, seconds - 0.2)
-      : descent.y + 6 - 25 * Math.max(0, seconds - 0.5) ** 2;
-    if (data.y > maxY) return false;
+    if (data.y > descent.y + 6 - 25 * Math.max(0, seconds - 0.5) ** 2) return false;
   }
   // High over open sand with no rock to stand on: only a lift belt does that, and it is loud.
   player.lifting = !flying && player.team === 'harkonnen' && !byRock && data.y > ground + 7;

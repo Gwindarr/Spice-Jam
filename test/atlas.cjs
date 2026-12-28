@@ -13,6 +13,7 @@ async function checkDescent(page) {
     const { player, camera, climbing } = await import('/client/main.js');
     const { updateMovement } = await import('/client/movement.js');
     const { keyState, state } = await import('/client/state.js');
+    const { renderCamera, updateCameraRig } = await import('/client/camera.js');
     const { position, userData } = player;
     const rim = position.clone(), yaw = camera.rotation.y;
     const results = [];
@@ -40,6 +41,23 @@ async function checkDescent(page) {
       keyState.KeyC = true;
       advance(fps * 3);
       const grip = !userData.grounded && climbing.state.mode === 'hands' && position.y < rim.y - 20;
+      const checkLook = (move = false) => {
+        const aim = camera.quaternion.clone();
+        const heading = camera.rotation.y;
+        if (move) advance(1);
+        updateCameraRig(1 / fps);
+        const view = renderCamera();
+        const offset = view.position.clone().sub(position);
+        const lateral = offset.x * Math.cos(heading) - offset.z * Math.sin(heading);
+        if (view.quaternion.angleTo(aim) > 1e-5 || Math.abs(lateral) > 2.1) {
+          throw Error('Climbing took over the view at ' + fps + ' FPS');
+        }
+      };
+      const pitch = camera.rotation.x;
+      for (const turn of [0, 0.35, Math.PI, 0]) {
+        camera.rotation.set(pitch + (turn ? 0.24 : 0), yaw + turn, 0, 'YXZ');
+        checkLook();
+      }
       const hold = position.clone();
       keyState.KeyC = keyState.KeyW = false;
       advance(fps);
@@ -61,6 +79,25 @@ async function checkDescent(page) {
       keyState.KeyW = false;
       advance(Math.round(fps / 4));
       const falling = !userData.grounded && climbing.state.mode === 'none' && userData.velocity.y < -5;
+      // Jump into the wall and lose grip on the very next frame. Check the
+      // rendered view as well as the orientation owned by the input controls.
+      reset();
+      position.copy(shelf);
+      camera.rotation.y = yaw + Math.PI;
+      advance(fps);
+      checkLook();
+      userData.jumpBuffer = 0.14;
+      for (let i = 0; i < fps && climbing.state.mode !== 'hands'; i++) {
+        checkLook(true);
+      }
+      if (climbing.state.mode !== 'hands' || userData.cliff !== 'grip') throw Error('Missed wall on jump');
+      const before = camera.quaternion.clone();
+      document.dispatchEvent(new MouseEvent('mousemove', { movementX: 70, movementY: -32 }));
+      if (camera.quaternion.angleTo(before) < 0.01) throw Error('Mouse look blocked on grip');
+      climbing.state.energy = 0;
+      checkLook(true);
+      if (climbing.state.mode === 'hands') throw Error('Expected a one-frame grip');
+      camera.rotation.set(pitch, yaw, 0, 'YXZ');
       results.push({ fps, edge, grip, hanging, landed, blocked, upward, falling });
       reset();
     }
@@ -71,7 +108,7 @@ async function checkDescent(page) {
     assert.ok(run.edge && run.grip && run.hanging && run.landed && run.blocked && run.upward && run.falling,
       JSON.stringify(run));
   }
-  console.log('Shield Wall stop, descent, hang, landing, ascent and grip loss passed at 20, 60 and 144 FPS');
+  console.log('Shield Wall descent, landing, ascent, manual look and one-frame grip passed at 20, 60 and 144 FPS');
 }
 
 // Fly the same route through the pass with the actual movement and input
@@ -201,7 +238,24 @@ async function checkGlider(page) {
       await page.waitForSelector('#atlas[open]');
       return page;
     }
+    async function checkAtlasLocation(page) {
+      const marker = await page.evaluate(async () => {
+        const { player } = await import('/client/main.js');
+        const chart = document.querySelector('#atlas .chart').getBoundingClientRect();
+        const dot = document.querySelector('#atlas .here').getBoundingClientRect();
+        return {
+          dx: dot.x + dot.width / 2 - chart.x - chart.width * (0.5 + player.position.x / GameWorld.Atlas.SIZE),
+          dz: dot.y + dot.height / 2 - chart.y - chart.height * (0.5 + player.position.z / GameWorld.Atlas.SIZE),
+          atlas: document.querySelector('#atlasToggle').getBoundingClientRect().top,
+          admin: document.querySelector('#adminToggle').getBoundingClientRect().top,
+        };
+      });
+      assert.ok(Math.abs(marker.dx) < 1 && Math.abs(marker.dz) < 1, JSON.stringify(marker));
+      assert.equal(marker.atlas, 64);
+      assert.ok(marker.admin > marker.atlas);
+    }
     const page = await open({ viewport: { width: 1280, height: 800 } });
+    await checkAtlasLocation(page);
     // The first survey pin should have room for the third-person camera.
     await page.click('[data-region="2"]');
     await page.click('.land');
@@ -277,6 +331,28 @@ async function checkGlider(page) {
     await page.click('.land');
     assert.equal(await checkLocation(), false);
     assert.equal(new URL(page.url()).searchParams.has('chart'), false);
+    // Fly from the low plain over a high crown, then out over the far face.
+    const crossing = await page.evaluate(async () => {
+      const { flight, player, camera, terrain } = await import('/client/main.js');
+      flight.boarded(flight.crafts[0].id);
+      const x = -2844, z = -2850;
+      player.position.set(x, GameWorld.groundHeight(terrain, x, z), z);
+      camera.rotation.set(0, Math.PI, 0, "YXZ");
+      const input = { active: true, turn: 0, forward: 0, climb: 1, jet: false };
+      for (let i = 0; i < 500; ++i) flight.fly(0.05, input);
+      const high = player.position.y;
+      Object.assign(input, { climb: 0, forward: 1, jet: true });
+      let clearance = Infinity;
+      for (let i = 0; i < 280; ++i) {
+        flight.fly(0.05, input);
+        const p = player.position;
+        clearance = Math.min(clearance, p.y - GameWorld.groundHeight(terrain, p.x, p.z));
+      }
+      return { high, clearance, endY: player.position.y, endZ: player.position.z };
+    });
+    assert.equal(crossing.high, require('../tuning').raptorMaxElevation);
+    assert.ok(crossing.endZ > -1610 && crossing.clearance > 60 && crossing.endY > crossing.high - 10, JSON.stringify(crossing));
+    console.log('Raptor crossed the Shield Wall with', Math.round(crossing.clearance), 'm clearance');
     await page.close();
 
     const phone = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -285,6 +361,7 @@ async function checkGlider(page) {
     await phone.waitForSelector('#overlay.hidden', { state: 'attached' });
     await phone.locator('#atlasToggle').tap();
     await phone.waitForSelector('#atlas[open]');
+    await checkAtlasLocation(phone);
     await phone.locator('[data-region="2"]').tap();
     await phone.locator('.land').tap();
     const pilot = await phone.evaluateHandle(async () => ({

@@ -15,9 +15,6 @@ export const FLIGHT = {
   hullHalfWidth: GameTuning.raptorHullHalfWidth,   // the hull as a box: solid to walk into, and what weapons hit
   hullHalfLength: GameTuning.raptorHullHalfLength,
   hullHeight: GameTuning.raptorHullHeight,
-  openCeiling: 150,     // units above the dunes in open desert
-  rockClearance: 60,    // units above a rock top the craft may climb
-  hardCeiling: 270,     // never higher than this above the dunes (the server allows 290)
   noisePerSecond: 1.0,  // beating wings carry through the sand
   noseReach: 15,        // how far ahead of the cockpit the hull keeps clear of rock
 };
@@ -343,10 +340,10 @@ export function createFlight(deps) {
       pushOut(delta, velocity);
 
       floor = floorAt(pos.x, pos.y, pos.z);
-      const ground = groundAt(pos.x, pos.z);
-      const ceiling = Math.min(ground + FLIGHT.hardCeiling, Math.max(ground + FLIGHT.openCeiling, floor + FLIGHT.rockClearance));
-      if (pos.y > ceiling) {
-        pos.y = Math.max(ceiling, pos.y - 60 * delta);
+      // A fixed elevation lets the pilot climb before reaching a cliff
+      // and stay level as the ground falls away on the far side.
+      if (pos.y > GameTuning.raptorMaxElevation) {
+        pos.y = GameTuning.raptorMaxElevation;
         vy = Math.min(vy, 0);
       }
       if (pos.y <= floor + 0.05) {

@@ -4,150 +4,57 @@
 import * as THREE from "three";
 import { createArms, solveFigure } from "./arms.js";
 import { createHead } from "./head.js";
-import { createLegs } from "./legs.js";
+import { contour } from "./figure-shape.js";
+import { createLegs, HIP_Y, SOLE, WAIST_Y } from "./legs.js";
 import { createLasgun, createMaulaPistol } from "./weapon-models.js";
 
 const _clothWindLocal = new THREE.Vector2();
 const _clothColor = new THREE.Color();
 const _clothDesertTint = new THREE.Color(0x9a7d58);
 
-// Build a draped cloth sheet whose top edge (v=0) is anchored to the shoulders and whose
-// body hangs down along -Y and flares gently toward -Z (back of the character).
-function createCloakMesh(material, castShadow, receiveShadow) {
-  const segX = 10;
-  const segY = 12;
-  const geo = new THREE.BufferGeometry();
-  const cols = segX + 1;
-  const rows = segY + 1;
-  const count = cols * rows;
-  const positions = new Float32Array(count * 3);
-  const basePositions = new Float32Array(count * 3);
-  const uvs = new Float32Array(count * 2);
-  const indices = [];
-
-  for (let iy = 0; iy < rows; iy += 1) {
-    const v = iy / segY; // 0 = shoulder collar, 1 = bottom hem
-    // Width tapers from shoulders (0.82 half-width) down to a sweeping hem (1.18 half-width)
-    const halfWidth = 0.78 + (v * 0.42) + (Math.sin(v * Math.PI) * 0.08);
-    // Arch wraps around the back of the shoulders and opens gently downward
-    const wrapAngle = THREE.MathUtils.lerp(1.18, 0.78, v);
-    // Vertical drape: 2.75 units long, with a subtle V-taper hem in the center
-    const hemDip = (1 - Math.abs((0.5 - 0.5) * 2)) * 0; // computed per ix below
-    for (let ix = 0; ix < cols; ix += 1) {
-      const u = ix / segX; // 0..1 across back
-      const s = (u * 2) - 1; // -1..+1
-      const theta = s * wrapAngle;
-      // Subtle weathered hem scallop/taper: longer toward the center back
-      const centerTaper = (1 - (s * s)) * 0.24 * v;
-      const y = -(v * 2.58) - centerTaper;
-      // Keep well clear of back, pack, and legs (-Z is behind the player)
-      const radiusX = halfWidth;
-      const radiusZ = 0.46 + (v * 0.34);
-      const x = Math.sin(theta) * radiusX;
-      // Wrap curve behind the torso; flares slightly back as v increases so it never clips legs
-      const z = -0.26 - (Math.cos(theta) * radiusZ * 0.44) - (v * 0.34) + (s * s * 0.12 * (1 - v * 0.5));
-      const idx = (iy * cols) + ix;
-      positions[idx * 3] = x;
-      positions[(idx * 3) + 1] = y;
-      positions[(idx * 3) + 2] = z;
-      basePositions[idx * 3] = x;
-      basePositions[(idx * 3) + 1] = y;
-      basePositions[(idx * 3) + 2] = z;
-      uvs[idx * 2] = u;
-      uvs[(idx * 2) + 1] = v;
-    }
-  }
-
-  for (let iy = 0; iy < segY; iy += 1) {
-    for (let ix = 0; ix < segX; ix += 1) {
-      const a = (iy * cols) + ix;
-      const b = a + 1;
-      const c = a + cols;
-      const d = c + 1;
-      indices.push(a, c, b, b, c, d);
-    }
-  }
-
-  geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-
-  const mesh = new THREE.Mesh(geo, material);
-  mesh.castShadow = castShadow;
-  mesh.receiveShadow = receiveShadow;
-  mesh.userData.cloth = {
-    cols,
-    rows,
-    basePositions,
-    segX,
-    segY,
-  };
-  return mesh;
-}
-
-// Trailing shemagh scarf tail streaming from the right-rear collar down over the cloak.
-function createScarfTailMesh(material, castShadow, receiveShadow) {
-  const segX = 3;
-  const segY = 10;
-  const geo = new THREE.BufferGeometry();
-  const cols = segX + 1;
-  const rows = segY + 1;
-  const count = cols * rows;
-  const positions = new Float32Array(count * 3);
-  const basePositions = new Float32Array(count * 3);
-  const uvs = new Float32Array(count * 2);
-  const indices = [];
-
+// Both pieces hang from the collar. Give the cloth permanent lengthwise
+// folds so it still has a silhouette in still air, even at the free edge.
+function createCloth(material, makeMesh, isScarf) {
+  const segX = isScarf ? 6 : 24;
+  const segY = 16;
+  const cols = segX + 1, rows = segY + 1;
+  const positions = [], colors = [], indices = [];
   for (let iy = 0; iy < rows; iy += 1) {
     const v = iy / segY;
-    const width = 0.24 * (1 - (v * 0.25));
-    const y = -(v * 1.95);
-    // Drapes from right-back shoulder outward and slightly behind the cloak
-    const cx = -0.46 - (v * 0.26);
-    const cz = -0.58 - (v * 0.48);
     for (let ix = 0; ix < cols; ix += 1) {
-      const u = ix / segX;
-      const s = (u * 2) - 1;
-      const x = cx + (s * width);
-      const z = cz - (Math.abs(s) * 0.04);
-      const idx = (iy * cols) + ix;
-      positions[idx * 3] = x;
-      positions[(idx * 3) + 1] = y;
-      positions[(idx * 3) + 2] = z;
-      basePositions[idx * 3] = x;
-      basePositions[(idx * 3) + 1] = y;
-      basePositions[(idx * 3) + 2] = z;
-      uvs[idx * 2] = u;
-      uvs[(idx * 2) + 1] = v;
+      const u = ix / segX, s = 2 * u - 1;
+      if (isScarf) {
+        const x = -0.44 - 0.33 * v + s * (0.16 - 0.04 * v);
+        const z = -0.438 - 0.6 * v - 0.034 * Math.cos(7 * u + 2 * v);
+        positions.push(x, -v * (1.28 + u * 0.12), z);
+      } else {
+        const fold = Math.sin(u * 5 * Math.PI + v * (1.6 + s * 1.9)) * (0.012 + 0.025 * v)
+          + 0.017 * Math.sin(u * 9 + v * 4);
+        const hem = 2.04 + 0.44 * u + 0.075 * Math.sin(u * 4.1) + 0.72 * fold;
+        const x = Math.sin(s * 1.12) * (0.73 + 0.18 * v);
+        const z = -0.427 - 0.32 * v + s * s * (0.245 - 0.12 * v) + fold;
+        positions.push(x, -hem * v, z);
+      }
+      const edge = ix === 0 || ix === segX || iy === segY;
+      const shade = (edge ? 0.71 : 1) * (1 - 0.15 * v);
+      colors.push(shade, shade, shade);
+      if (ix && iy) {
+        const d = iy * cols + ix, a = d - cols - 1;
+        indices.push(a, a + 1, d - 1, a + 1, d, d - 1);
+      }
     }
   }
-
-  for (let iy = 0; iy < segY; iy += 1) {
-    for (let ix = 0; ix < segX; ix += 1) {
-      const a = (iy * cols) + ix;
-      const b = a + 1;
-      const c = a + cols;
-      const d = c + 1;
-      indices.push(a, c, b, b, c, d);
-    }
-  }
-
-  geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-
-  const mesh = new THREE.Mesh(geo, material);
-  mesh.castShadow = castShadow;
-  mesh.receiveShadow = receiveShadow;
-  mesh.userData.cloth = {
-    cols,
-    rows,
-    basePositions,
-    segX,
-    segY,
-  };
+  const geometry = new THREE.BufferGeometry();
+  const position = new THREE.Float32BufferAttribute(positions, 3);
+  geometry.setAttribute("position", position.setUsage(THREE.DynamicDrawUsage));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const cloth = material.clone();
+  cloth.side = THREE.DoubleSide;
+  cloth.vertexColors = true;
+  const mesh = makeMesh(geometry, cloth);
+  mesh.userData.cloth = { cols, rows, basePositions: position.array.slice(), segX, segY };
   return mesh;
 }
 
@@ -176,10 +83,9 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
       metalness: 0.08,
     });
     const catchpocketMaterial = new THREE.MeshStandardMaterial({
-      color: 0x3e4246,
+      color: 0x484745,
       roughness: 0.78,
       metalness: 0.14,
-      flatShading: true,
     });
     const leatherMaterial = new THREE.MeshStandardMaterial({
       color: 0x4b3828,
@@ -188,13 +94,13 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
       flatShading: true,
     });
     const cloakMaterial = new THREE.MeshStandardMaterial({
-      color: 0x8e795e,
+      color: 0xb49b75,
       roughness: 0.95,
       metalness: 0.02,
       side: THREE.DoubleSide,
     });
     const scarfMaterial = new THREE.MeshStandardMaterial({
-      color: 0x6f5b46,
+      color: 0x68402b,
       roughness: 0.96,
       metalness: 0.02,
       side: THREE.DoubleSide,
@@ -205,14 +111,14 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
       metalness: 0.44,
       flatShading: true,
     });
-    // Tasteful muted team accent for shoulder sash, scarf edge, and pack band
+    // Shared team accent on the collar and pack.
     const teamTrimMaterial = new THREE.MeshStandardMaterial({
       color: 0xb88946,
       roughness: 0.82,
       metalness: 0.08,
       flatShading: true,
     });
-    const skinMaterial = new THREE.MeshLambertMaterial({ color: 0xc99674, flatShading: true });
+    const skinMaterial = new THREE.MeshLambertMaterial({ color: 0xb87a55 });
     const goggleMaterial = new THREE.MeshStandardMaterial({
       color: 0x243640,
       emissive: 0x163848,
@@ -222,9 +128,9 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
       flatShading: true,
     });
     const eyeMaterial = new THREE.MeshStandardMaterial({
-      color: 0x74c6ff,
+      color: 0x529eee,
       emissive: 0x3b9eff,
-      emissiveIntensity: 1.1,
+      emissiveIntensity: 0.75,
       roughness: 0.1,
       metalness: 0.28,
       flatShading: true,
@@ -234,108 +140,122 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
     root.userData.teamTrimMaterial = teamTrimMaterial;
     root.userData.eyeMaterial = eyeMaterial;
 
-    // ── Lower body (hips & legs) ────────────────────────────────────────────────
-    const hips = makeMesh(new THREE.CylinderGeometry(0.49, 0.54, 0.62, 12), stillsuitMaterial);
-    hips.position.y = 1.36;
-    hips.scale.set(1, 1, 0.72);
-    root.add(hips);
+    const fabric = new THREE.MeshStandardMaterial({ color: 0x594e43, roughness: 0.96 });
+    // Keep the belt, holsters and the two leg sockets on a common pelvis.
+    const pelvis = new THREE.Group();
+    pelvis.position.y = HIP_Y;
+    root.add(pelvis);
+    root.userData.pelvis = pelvis;
+    pelvis.add(makeMesh(contour([
+      [-0.27, 0.15, 0.13], [-0.21, 0.4, 0.26, -0.03], [-0.08, 0.51, 0.34, -0.04],
+      [0.06, 0.52, 0.35, -0.03], [0.21, 0.47, 0.33], [0.33, 0.44, 0.31],
+    ]), fabric));
 
-    // Utility belt with sculpted desert pouches and brushed-metal buckle
-    const utilityBelt = makeMesh(new THREE.CylinderGeometry(0.55, 0.57, 0.24, 14), leatherMaterial);
-    utilityBelt.position.set(0, 1.46, 0);
-    utilityBelt.scale.set(1.02, 1, 0.78);
-    root.add(utilityBelt);
+    const belt = makeMesh(contour([
+      [0.08, 0.49, 0.34], [0.09, 0.54, 0.38], [0.22, 0.51, 0.37], [0.24, 0.47, 0.33],
+    ]), leatherMaterial);
+    pelvis.add(belt);
+    const buckle = makeMesh(new THREE.BoxGeometry(0.19, 0.125, 0.05), metalMaterial);
+    buckle.position.set(0, 0.16, 0.38);
+    pelvis.add(buckle);
 
-    const beltBuckle = makeMesh(new THREE.BoxGeometry(0.24, 0.22, 0.1), metalMaterial);
-    beltBuckle.position.set(0, 1.46, 0.43);
-    root.add(beltBuckle);
-
-    for (const [px, py, pz, ry] of [
-      [-0.46, 1.42, 0.22, -0.35],
-      [0.46, 1.42, 0.22, 0.35],
-      [-0.42, 1.40, -0.26, -2.55],
-      [0.42, 1.40, -0.26, 2.55],
-    ]) {
-      const pouch = makeMesh(new THREE.BoxGeometry(0.22, 0.3, 0.16), leatherMaterial);
-      pouch.position.set(px, py, pz);
-      pouch.rotation.y = ry;
-      root.add(pouch);
-      const flap = makeMesh(new THREE.BoxGeometry(0.23, 0.08, 0.17), catchpocketMaterial);
-      flap.position.set(px, py + 0.12, pz);
-      flap.rotation.y = ry;
-      root.add(flap);
+    for (const side of [-1, 1]) {
+      const pouch = makeMesh(new THREE.BoxGeometry(0.2, 0.23, 0.11), leatherMaterial);
+      pouch.position.set(side * 0.37, 0.09, 0.28);
+      pouch.rotation.y = side * 0.58;
+      const flap = makeMesh(new THREE.BoxGeometry(0.21, 0.075, 0.135), catchpocketMaterial);
+      flap.position.y = 0.075;
+      pouch.add(flap);
+      pelvis.add(pouch);
     }
 
-    // ── Upper body pivot (waist at y=1.52) for breathing, sprint lean & twist ──
+    // Waist pivot. The rib cage is deepest at the sternum and narrows
+    // again above the shoulder sockets as it meets the neck.
     const upperBody = new THREE.Group();
-    upperBody.position.set(0, 1.52, 0);
+    upperBody.position.y = WAIST_Y;
     root.add(upperBody);
     root.userData.upperBody = upperBody;
+    upperBody.add(makeMesh(contour([
+      [-0.12, 0.47, 0.33], [0.14, 0.46, 0.32], [0.32, 0.44, 0.31],
+      [0.56, 0.48, 0.33], [0.77, 0.55, 0.36], [0.98, 0.6, 0.38, 0.01],
+      [1.16, 0.62, 0.39, 0.02], [1.34, 0.68, 0.35], [1.45, 0.7, 0.29],
+      [1.54, 0.58, 0.25], [1.65, 0.3, 0.22], [1.77, 0.22, 0.2, 0.04],
+    ]), stillsuitMaterial));
 
-    // Tapered athletic stillsuit torso (local y=0 is waist y=1.52)
-    const torso = makeMesh(new THREE.CylinderGeometry(0.76, 0.48, 1.72, 14, 3), stillsuitMaterial);
-    torso.position.y = 0.92;
-    torso.scale.set(1, 1, 0.62);
-    upperBody.add(torso);
-
-    // Ribbed catchpocket torso plating (4 sculpted horizontal stillsuit ribs)
+    // Flexible stillsuit channels run around the chest, dipping towards the sternum.
+    const ribs = [];
     for (let i = 0; i < 4; i += 1) {
-      const t = i / 3;
-      const ribY = 0.42 + (i * 0.32);
-      const ribW = THREE.MathUtils.lerp(0.86, 1.18, t);
-      const ribD = THREE.MathUtils.lerp(0.56, 0.68, t);
-      const rib = makeMesh(new THREE.BoxGeometry(ribW, 0.22, ribD), catchpocketMaterial);
-      rib.position.set(0, ribY, 0.06);
-      rib.rotation.x = -0.05;
-      upperBody.add(rib);
+      const y = 0.2 + i * 0.225, w = 0.455 + i * 0.05, d = 0.325 + i * 0.028;
+      ribs.push([y, w - 0.025, d - 0.03], [y + 0.04, w, d + 0.015],
+        [y + 0.17, w + 0.027, d + 0.03], [y + 0.205, w, d - 0.015]);
+    }
+    upperBody.add(makeMesh(contour(ribs, (p, a) => {
+      const center = Math.max(0, Math.cos(a)) ** 8;
+      p.y -= 0.095 * center;
+      p.z -= 0.03 * center;
+    }), catchpocketMaterial));
+    const valve = makeMesh(new THREE.CylinderGeometry(0.075, 0.09, 0.09, 12), metalMaterial);
+    valve.position.set(0, 1.04, 0.41);
+    valve.rotation.x = Math.PI / 2;
+    upperBody.add(valve);
+    for (const side of [-1, 1]) {
+      const path = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.27, 0.02, 0.27),
+        new THREE.Vector3(side * 0.36, 0.6, 0.29),
+        new THREE.Vector3(side * 0.46, 1.15, 0.31),
+        new THREE.Vector3(side * 0.48, 1.47, 0.12),
+      ]);
+      const strap = makeMesh(new THREE.TubeGeometry(path, 14, 0.048, 8), leatherMaterial);
+      upperBody.add(strap);
     }
 
-    // Sternum filtration valve & central catchpocket spine
-    const sternumValve = makeMesh(new THREE.CylinderGeometry(0.11, 0.13, 0.12, 8), metalMaterial);
-    sternumValve.position.set(0, 1.24, 0.42);
-    sternumValve.rotation.x = Math.PI / 2;
-    upperBody.add(sternumValve);
+    // Overlapping folds of the short cloak. Each crosses the collarbone
+    // in the opposite direction and hangs lower in front than behind.
+    const collarSides = 48;
+    for (let i = 0; i < 3; i += 1) {
+      const width = 0.827 - i * 0.146, depth = 0.535 - i * 0.056;
+      const fold = contour([
+        [0, width - 0.055, depth - 0.055], [0.018, width, depth], [0.062, width + 0.012, depth + 0.012],
+        [0.14, width - 0.057, depth], [0.23, width - 0.18, depth - 0.045], [0.253, width - 0.3, depth - 0.17],
+      ], (p, a) => {
+        p.y += 1.335 + i * 0.116 + (i === 1 ? -0.069 : 0.073) * p.x - 0.22 * p.z;
+        p.y -= Math.max(0, Math.cos(a)) ** 4 * (0.14 - i * 0.046);
+        p.z += 0.014 * Math.sin(a * 7 + i);
+      }, collarSides);
+      const material = cloakMaterial.clone();
+      material.color.setHex([0x917252, 0xb29672, 0xbfa786][i]);
+      if (i === 0) {
+        // The outermost fold has a narrow team-coloured hem.
+        const hem = 2 * collarSides * 6; // two strips of quads
+        fold.addGroup(0, hem, 1);
+        fold.addGroup(hem, fold.index.count - hem, 0);
+        upperBody.add(makeMesh(fold, [material, teamTrimMaterial]));
+      } else {
+        upperBody.add(makeMesh(fold, material));
+      }
+    }
 
-    // Diagonal leather bandolier strap across chest & back
-    const bandolier = makeMesh(new THREE.TorusGeometry(0.82, 0.065, 6, 18), leatherMaterial);
-    bandolier.position.set(0, 0.96, 0.02);
-    bandolier.scale.set(0.96, 1.12, 0.56);
-    bandolier.rotation.set(0.12, 0, 0.62);
-    upperBody.add(bandolier);
-
-    // Layered desert mantle / shoulder cowl with tasteful team trim sash
-    const mantle = makeMesh(new THREE.CylinderGeometry(0.46, 0.98, 0.54, 14, 1, true), cloakMaterial);
-    mantle.position.set(0, 1.78, -0.02);
-    mantle.scale.set(1.04, 1, 0.78);
-    upperBody.add(mantle);
-
-    const teamSash = makeMesh(
-      new THREE.CylinderGeometry(0.68, 0.88, 0.18, 14, 1, true, -Math.PI * 0.65, Math.PI * 1.3),
-      teamTrimMaterial
-    );
-    teamSash.position.set(0, 1.66, -0.02);
-    teamSash.scale.set(1.05, 1, 0.8);
-    upperBody.add(teamSash);
-
-    // Dynamic flowing desert cloak anchored at the upper back shoulders
-    const cloakMesh = createCloakMesh(cloakMaterial, CONFIG.shadowEnabled, CONFIG.shadowEnabled);
-    cloakMesh.position.set(0, 1.72, 0.0);
+    const cloakMesh = createCloth(cloakMaterial, makeMesh, false);
+    cloakMesh.position.y = 1.48;
     upperBody.add(cloakMesh);
     root.userData.cloakMesh = cloakMesh;
 
-    // Trailing shemagh scarf tail streaming from the collar over the right-rear shoulder
-    const scarfTailMesh = createScarfTailMesh(scarfMaterial, CONFIG.shadowEnabled, CONFIG.shadowEnabled);
-    scarfTailMesh.position.set(0, 1.84, -0.04);
+    const scarfTailMesh = createCloth(scarfMaterial, makeMesh, true);
+    scarfTailMesh.position.y = 1.57;
     upperBody.add(scarfTailMesh);
     root.userData.scarfTailMesh = scarfTailMesh;
 
     // ── Compact survival backpack (great third-person back silhouette) ─────────
     const packGroup = new THREE.Group();
-    packGroup.position.set(0, 1.12, -0.68);
+    packGroup.position.set(0, 0.885, -0.634);
+    packGroup.scale.setScalar(0.84);
     upperBody.add(packGroup);
 
     const packMaterial = new THREE.MeshStandardMaterial({ color: 0x625546, roughness: 0.84, metalness: 0.08, flatShading: true });
-    const packBody = makeMesh(new THREE.BoxGeometry(0.64, 0.92, 0.3), packMaterial);
+    const packBody = makeMesh(contour([
+      [-0.47, 0.21, 0.08], [-0.43, 0.3, 0.135], [-0.34, 0.34, 0.16],
+      [0.25, 0.35, 0.16], [0.42, 0.3, 0.135], [0.48, 0.21, 0.11],
+    ]), packMaterial);
     packGroup.add(packBody);
 
     const packTopRoll = makeMesh(new THREE.CylinderGeometry(0.14, 0.14, 0.68, 10), scarfMaterial);
@@ -416,23 +336,20 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
     root.userData.spiceGlowMesh = spiceGlow;
     root.userData.spiceGlowMat = spiceGlowMat;
 
-    const neckSeal = makeMesh(
-      new THREE.CylinderGeometry(0.42, 0.47, 0.28, 18),
-      scarfMaterial
-    );
-    neckSeal.position.y = 3.5;
-    root.add(neckSeal);
+    const neckSeal = makeMesh(new THREE.CylinderGeometry(0.235, 0.26, 0.28, 18), scarfMaterial);
+    neckSeal.position.set(0, 1.78, 0.045);
+    upperBody.add(neckSeal);
 
     const head = createHead({ makeMesh, skin: skinMaterial, cloth: cloakMaterial, suit: stillsuitMaterial, trim: metalMaterial, eyes: eyeMaterial, lamp: goggleMaterial });
     root.add(head);
     root.userData.head = head;
 
     const headAnchor = new THREE.Object3D();
-    headAnchor.position.y = 4.16;
-    root.add(headAnchor);
+    headAnchor.position.y = 0.41;
+    head.add(headAnchor);
     root.userData.headAnchor = headAnchor;
 
-    const legs = createLegs({ makeMesh, trousers: scarfMaterial, sole: leatherMaterial });
+    const legs = createLegs({ makeMesh, trousers: fabric, sole: leatherMaterial });
     root.add(legs.rig);
     root.userData.legRig = legs;
     root.userData.legs = legs.hips; // the walk, climb and ride poses turn these; legs.js bends the knees
@@ -444,7 +361,7 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
     lasgunRoot.visible = false;
     const armState = createArms({
       makeMesh,
-      sleeve: scarfMaterial,
+      sleeve: fabric,
       forearm: stillsuitMaterial,
       plate: catchpocketMaterial,
       chest: upperBody,
@@ -468,7 +385,7 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
     root.userData.shieldVisual = shieldVisual;
 
     // Align visual baseline so boots define y=0 for grounded stance.
-    const visualGroundLift = 0.56;
+    const visualGroundLift = -SOLE;
     for (const child of root.children) {
       child.position.y += visualGroundLift;
     }
@@ -551,7 +468,7 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
   return { createPlayer };
 }
 
-// Tasteful muted team-colored shoulder/scarf/pack trim (desaturated slightly so it fits Arrakis).
+// Mute team colours on the collar and pack to fit the desert palette.
 export function setPlayerTeamColor(figure, colorHex) {
   const mat = figure?.userData?.teamTrimMaterial;
   if (!mat || colorHex === undefined || colorHex === null) return;
@@ -568,11 +485,11 @@ function updateClothDeform(mesh, localWindX, localWindZ, speedFactor, vy, time, 
   const arr = posAttr.array;
 
   // Clamp forward wind push so cloth never clips forward into the torso/legs
-  const pushZ = Math.min(0.14, localWindZ * (isScarf ? 0.55 : 0.34));
-  const pushX = THREE.MathUtils.clamp(localWindX * (isScarf ? 0.65 : 0.36), -1.1, 1.1);
+  const pushZ = THREE.MathUtils.clamp(localWindZ * 0.21, -0.45, 0.08);
+  const pushX = THREE.MathUtils.clamp(localWindX * (isScarf ? 0.37 : 0.24), -0.65, 0.65);
   // Trail back with movement speed and lift slightly when falling
-  const backTrail = (speedFactor * (isScarf ? 0.62 : 0.44)) + THREE.MathUtils.clamp(-vy * 0.035, -0.15, 0.45);
-  const waveAmp = (isScarf ? 0.14 : 0.095) * (0.55 + (speedFactor * 0.85));
+  const backTrail = (speedFactor * (isScarf ? 0.46 : 0.36)) + THREE.MathUtils.clamp(-vy * 0.035, -0.15, 0.45);
+  const waveAmp = (isScarf ? 0.096 : 0.082) * (0.55 + (speedFactor * 0.85));
   const waveFreq = (isScarf ? 5.8 : 4.2) + (speedFactor * 3.4);
 
   for (let iy = 1; iy < rows; iy += 1) {
@@ -589,7 +506,7 @@ function updateClothDeform(mesh, localWindX, localWindZ, speedFactor, vy, time, 
       const crossWave = Math.sin((time * (waveFreq * 0.83)) - (v * 4.4) + (u * 3.1)) * waveAmp * 0.72 * weight;
       const dx = (pushX * weight) + (crossWave * (isScarf ? 0.9 : 0.55));
       const dz = (pushZ * weight) - (backTrail * weight) + (ripple * (isScarf ? 1.1 : 0.85));
-      // Slight vertical lift as the cloth bills backward so length stays natural
+      // Slight vertical lift as the cloth billows backward so length stays natural
       const billowLift = Math.min(0.45, (Math.abs(dz) * 0.28) + (Math.abs(dx) * 0.15)) * v;
 
       arr[idx] = bx + dx;
@@ -605,9 +522,16 @@ export function animateStride(figure, groundSpeed, grounded, delta, env = null) 
   const data = figure.userData;
   if (!data.legs) return;
   const moving = grounded ? THREE.MathUtils.clamp(groundSpeed / 12, 0, 1.45) : 0.2;
-  data.stride += delta * (2.5 + (groundSpeed * 0.42)) * Math.min(1, moving * 4);
+  // Each half-cycle is a footfall. Match the planted boot's backwards
+  // speed to travel and keep the trail continuous at running speed.
+  const stepLength = Math.min(4.7, 2.45 + 0.077 * groundSpeed);
+  const cadence = Math.min(5.8, groundSpeed / stepLength);
+  data.stride += delta * Math.PI * cadence;
+  const reach = stepLength / Math.PI * Math.min(1, groundSpeed / 6);
+  data.strideReach = THREE.MathUtils.damp(data.strideReach ?? 0, reach, 10, delta);
   data.strideAmount = THREE.MathUtils.damp(data.strideAmount ?? 0, moving, 10, delta);
-  const swing = Math.sin(data.stride) * 0.62 * data.strideAmount;
+  const swing = Math.sin(data.stride) * 0.53 * data.strideAmount;
+  data.strideGrounded = grounded;
 
   if (grounded) {
     data.legs[0].rotation.x = swing;
@@ -624,10 +548,16 @@ export function animateStride(figure, groundSpeed, grounded, delta, env = null) 
   data.clothTime = (data.clothTime ?? 0) + delta;
   const upper = data.upperBody;
   if (upper) {
-    const breath = Math.sin(data.clothTime * 2.1) * 0.025 * (1 - Math.min(1, data.strideAmount * 0.7));
-    const sprintLean = grounded ? THREE.MathUtils.clamp((groundSpeed - 4) / 26, 0, 0.19) : 0.08;
-    const stepBob = grounded ? Math.abs(Math.sin(data.stride)) * 0.065 * data.strideAmount : 0;
-    upper.position.y = (1.52 + 0.56) + breath + stepBob;
+    const breath = Math.sin(data.clothTime * 2.1) * 0.014 * (1 - Math.min(1, data.strideAmount * 0.7));
+    const sprintLean = grounded ? THREE.MathUtils.clamp((groundSpeed - 4) / 26, 0, 0.155) : 0.08;
+    const stepBob = grounded ? -(0.042 + Math.cos(2 * data.stride) * 0.059) * data.strideAmount : 0;
+    const idle = 1 - Math.min(1, data.strideAmount * 2);
+    const shift = idle * (0.045 + 0.022 * Math.sin(data.clothTime * 1.27));
+    data.pelvis.position.set(shift, HIP_Y - SOLE + stepBob, 0);
+    data.pelvis.rotation.z = shift * 0.55;
+    data.pelvis.rotation.y = swing * 0.105;
+    upper.position.set(shift, WAIST_Y - SOLE + breath + stepBob, 0);
+    upper.rotation.z = -shift * 0.4;
     upper.rotation.x = THREE.MathUtils.damp(upper.rotation.x, sprintLean, 9, delta);
     data.strideTwist = THREE.MathUtils.damp(data.strideTwist ?? 0, -swing * 0.14, 10, delta);
   }
@@ -650,8 +580,8 @@ export function animateStride(figure, groundSpeed, grounded, delta, env = null) 
     const cosY = Math.cos(-yaw);
     const sinY = Math.sin(-yaw);
     _clothWindLocal.set(
-      (relWorldX * cosY) - (relWorldZ * sinY),
-      (relWorldX * sinY) + (relWorldZ * cosY)
+      (relWorldX * cosY) + (relWorldZ * sinY),
+      (relWorldZ * cosY) - (relWorldX * sinY)
     );
 
     const speedFactor = THREE.MathUtils.clamp((groundSpeed / 18) + (gust * 0.45), 0.18, 1.85);
@@ -694,7 +624,7 @@ function buildStowed(figure) {
   const knife = new THREE.Group();
   knife.add(part(new THREE.BoxGeometry(0.11, 0.74, 0.17), leather, 0, 0, 0));
   knife.add(part(new THREE.BoxGeometry(0.09, 0.3, 0.1), bone, 0, 0.5, 0));
-  knife.position.set(-0.61, 1.68, 0.1);
+  knife.position.set(-0.56, -0.14, 0.1);
   knife.rotation.set(0.12, 0, -0.14);
 
   // Pistol nose-down in a hip holster, butt to the back.
@@ -706,20 +636,21 @@ function buildStowed(figure) {
   holster.rotation.y = Math.PI / 2;
   holster.add(pistol, part(new THREE.BoxGeometry(0.26, 0.6, 0.23), leather, 0.02, -0.1, 0), part(new THREE.BoxGeometry(0.18, 0.3, 0.19), leather, 0, -0.5, 0));
   maula.add(holster);
-  maula.position.set(0.67, 1.76, 0.02);
+  maula.position.set(0.595, -0.06, 0.02);
   maula.rotation.set(0.1, 0, 0.1);
 
   const lasgun = new THREE.Group();
   const longGun = createLasgun(true);
   longGun.position.y = -1.25;
   lasgun.add(longGun);
-  lasgun.position.set(0.05, 3.01, -1.18); // outside the survival pack
+  lasgun.position.set(0.05, 0.8, -0.99); // outside the survival pack
   lasgun.rotation.set(-0.1, 0, 0.62);
 
   const stowed = { knife, maula, lasgun };
   for (const group of Object.values(stowed)) {
     group.visible = false;
-    figure.add(group);
+    const pivot = group === lasgun ? figure.userData.upperBody : figure.userData.pelvis;
+    pivot.add(group);
   }
   return stowed;
 }
