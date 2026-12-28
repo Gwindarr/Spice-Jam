@@ -225,6 +225,12 @@ animate();
     assert.ok(hot.heat > 0.4 && hot.noise > 0.3 && hot.darts > 0, 'the guns fire, heat up and are heard: ' + JSON.stringify(hot));
     for (const end = Date.now() + 5000; !(await armament(solo)).jammed;) { assert.ok(Date.now() < end, 'held down, the guns jam'); await solo.waitForTimeout(60); }
     await solo.mouse.up();
+    // Kept up, that fire alone brings the worm.
+    await solo.evaluate(() => { const t = window.__t; t.state.wormCooldown = 0; t.worm.lastSpawnTime = -1000; t.worm.state = 'off_map'; t.worm.noisePressure = 0; });
+    await solo.mouse.down();
+    for (const end = Date.now() + 25000; await solo.evaluate(() => window.__t.worm.state === 'off_map');) { assert.ok(Date.now() < end, 'gunfire brings the worm'); await solo.waitForTimeout(100); }
+    await solo.mouse.up();
+    await solo.evaluate(() => { const t = window.__t; t.worm.state = 'off_map'; t.state.wormPhase = 'idle'; t.state.wormCooldown = 60; t.state.noiseHotspots.length = 0; });
     // Solo targets: someone on foot, then the other craft.
     const shootAt = async (setup, done, what) => {
       await solo.waitForTimeout(2500);

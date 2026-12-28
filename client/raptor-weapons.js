@@ -220,7 +220,7 @@ export function createRaptorWeapons() {
     const near = i >= 0 && Math.hypot(list[i].position.x - x, list[i].position.z - z) < CONFIG.raptorGunNoiseSpread;
     const strength = Math.min(1, (near ? list[i].baseStrength : 0) + CONFIG.raptorGunNoise);
     if (i >= 0) list.splice(i, 1);
-    emitNoiseHotspot("gunfire", { x, z }, strength, { signLevel: strength });
+    emitNoiseHotspot("gunfire", { x, z }, strength, { signLevel: strength, radius: 1200 }); // the only listener is the pilot, well away from it
   }
 
   function updateDarts(delta) {

@@ -376,7 +376,7 @@ test('a new race round takes pilots out of their craft and returns every craft t
   a.s.emit('move',{x:spawn.x,z:spawn.z,y:ground(spawn.x,spawn.z)+260,rotY:0,equipped:'knife',vehicleMode:'jet'});await corrected;
 });
 
-test('a pilot shoots someone on foot through the server, shields stop the darts, and a dropped thumper works where it lands', {timeout:40000}, async t=>{
+test('a pilot shoots someone on foot through the server, shields stop the darts, and a dropped thumper works where it lands', {timeout:90000}, async t=>{
   const f=await fixture(t);const a=await f.connect(),b=await f.connect(),c=await f.connect();
   const mate=[b,c].find(p=>p.w.team===a.w.team);assert.ok(mate,'three players: two share a team');
   const pad=World.RAPTOR_PADS.find(p=>p.id===a.w.team);
@@ -414,9 +414,23 @@ test('a pilot shoots someone on foot through the server, shields stop the darts,
   // Out over the sand, and drop.
   const onRock=(x,z)=>World.isBedrock(terrain,x,z)||terrain.rockPatches.some(p=>Math.hypot(x-p.x,z-p.z)<=p.radius+30);
   let out=null;
-  for(let r=60;r<900&&!out;r+=20)for(let k=0;k<16&&!out;k++){const x=pad.x+Math.cos(k*Math.PI/8)*r,z=pad.z+Math.sin(k*Math.PI/8)*r;if(!onRock(x,z))out={x,z};}
+  for(let r=60;r<900&&!out;r+=20)for(let k=0;k<16&&!out;k++){const x=pad.x+Math.cos(k*Math.PI/8)*r,z=pad.z+Math.sin(k*Math.PI/8)*r;if(!onRock(x,z)&&!onRock(x,z+90))out={x,z};}
   for(let up=80;up<=110;up+=15)await go(pos.x,pos.z,{up,vehicleMode:'glide'});
   await go(out.x,out.z,{up:110,step:12,vehicleMode:'glide'});
+  // Strafing the sand beside someone standing still brings the worm to them.
+  stand(false);
+  const near={x:out.x+8,z:out.z+90};
+  for(let x=foot.x,z=foot.z;Math.hypot(near.x-x,near.z-z)>0.1;){const d=Math.hypot(near.x-x,near.z-z),s=Math.min(d,3);x+=(near.x-x)/d*s;z+=(near.z-z)/d*s;
+    mate.s.emit('move',{x,z,y:y(x,z),rotY:0,equipped:'knife'});await delay(125);}
+  const nose={x:pos.x,y:y(pos.x,pos.z)+110+Tuning.raptorGunHeight,z:pos.z+Tuning.raptorGunForward};
+  const g={x:near.x-nose.x,y:y(near.x,near.z+15)-nose.y,z:near.z+15-nose.z},gl=Math.hypot(g.x,g.y,g.z);
+  let hunted=null;mate.s.on('wormSync',w=>{if(w.state!=='off_map'&&w.targetHotspot&&Math.hypot(w.targetHotspot.x-near.x,w.targetHotspot.z-near.z)<60)hunted=w.state;});
+  await delay(1500);assert.equal(hunted,null,'quiet so far');
+  const began=Date.now();
+  for(let shot=100;!hunted&&Date.now()-began<25000;shot++){
+    a.s.emit('move',{x:pos.x,z:pos.z,y:y(pos.x,pos.z)+110,rotY:0,equipped:'knife',vehicleMode:'glide'});
+    a.s.emit('raptorFire',{shot,direction:{x:g.x/gl,y:g.y/gl,z:g.z/gl}});await delay(130);}
+  assert.ok(hunted,'gunfire brings the worm');t.diagnostic(`the worm came after ${((Date.now()-began)/1000).toFixed(1)} s of fire`);
   const dropped=event(mate.s,'raptorThumperDropped'),landed=event(mate.s,'raptorThumperLanded');
   const lured=new Promise(r=>mate.s.on('playerMoved',p=>{if(p.id===a.s.id&&p.thumper)r(p.thumper);}));
   a.s.emit('raptorThumper',{x:out.x,z:out.z});
