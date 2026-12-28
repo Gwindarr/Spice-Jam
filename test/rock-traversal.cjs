@@ -290,6 +290,51 @@ async function checkTraversal() {
     });
     console.log('Weapon grips and planted soles passed');
 
+    // The blade crosses the target during the same hit window as knife.js.
+    await page.evaluate(async () => {
+      const { player, THREE } = window.game;
+      const { CONFIG } = await import('/client/config.js');
+      const { animateStride } = await import('/client/player-model.js');
+      const { advanceArms, solveFigure } = await import('/client/arms.js');
+      const { weapons: { knife }, arms: { right } } = player.userData.armState;
+      const tip = new THREE.Vector3(), previous = new THREE.Vector3();
+      for (const fps of [30, 60, 120]) {
+        const dt = 1 / fps;
+        for (const speed of [0, 8, 27]) {
+          const pose = swing => {
+            animateStride(player, speed, true, dt);
+            advanceArms(player, { weapon: 'knife', swing, recoil: 0, reload: 0 }, dt);
+            solveFigure(player);
+            tip.set(0, 1, 0).applyQuaternion(knife.quaternion).add(knife.position);
+          };
+          for (let i = 0; i < fps; i++) pose(1);
+          const carry = knife.position.clone(), wrist = right.hand.quaternion.clone();
+          let crossed = false, followedThrough = false;
+          for (let frame = 1; frame <= Math.ceil(CONFIG.knifeCooldown * fps); frame++) {
+            const time = frame * dt;
+            previous.copy(tip);
+            pose(Math.min(1, time / CONFIG.knifeCooldown));
+            if (right.hand.position.distanceTo(knife.position) > 0.04) throw Error('Lost knife grip');
+            if (right.hand.position.y > right.shoulder.y) throw Error('Overhead knife chop');
+            if (wrist.angleTo(right.hand.quaternion) > 1.5) throw Error('Knife wrist flipped');
+            wrist.copy(right.hand.quaternion);
+            if (previous.x < 0 && tip.x >= 0) {
+              // At 30 FPS the blade can cross the entire centre between frames.
+              const fraction = -previous.x / (tip.x - previous.x);
+              const phase = (time - dt + dt * fraction) / CONFIG.knifeDuration;
+              crossed = previous.lerp(tip, fraction).z > 2 &&
+                phase >= CONFIG.knifeHitStart && phase <= CONFIG.knifeHitEnd;
+            }
+            if (crossed && tip.x > 1) followedThrough = true;
+          }
+          if (!followedThrough || knife.position.distanceTo(carry) > 0.01) {
+            throw Error('Incomplete knife sweep at ' + fps + ' FPS and speed ' + speed);
+          }
+        }
+      }
+    });
+    console.log('Knife sweep, hit timing, grip and recovery passed');
+
   } finally {
     await browser?.close();
     server.close();
