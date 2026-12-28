@@ -14,7 +14,7 @@ import {
 import { CONFIG, DAY_NIGHT_KEYS, IS_MOBILE, MOON_RENDER_LAYER, PAGE_PARAMS } from "./config.js";
 import { updateDesertFX } from "./desert-fx.js";
 import { foldGlider } from "./glider.js";
-import { createFlight } from "./flight.js";
+import { createFlight, FLIGHT } from "./flight.js";
 import {
   createBlowingSand, createDustSystem, createFootprints, createPostFX, createSandMaterial, createWormBody,
   createWormMaterials, installAtmosphere,
@@ -52,7 +52,7 @@ import {
 import { glider, keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";
 import { createTrainingDummy, updateShieldedDummy, updateTrainingDummy } from "./targets.js";
 import {
-  createTerrain, invalidateTerrainTiles, sampleGroundHeight, samplePlayerGroundHeight, setTerrainVisible, updateTerrainTiles,
+  createTerrain, invalidateTerrainTiles, isTerrainVisibleAt, sampleGroundHeight, samplePlayerGroundHeight, setTerrainVisible, updateTerrainTiles,
 } from "./terrain.js";
 import { createThumper, updateThumper } from "./thumper.js";
 import { createRaptorWeapons } from "./raptor-weapons.js";
@@ -108,6 +108,7 @@ document.body.appendChild(renderer.domElement);
 // Final colour pass (glow, grade, tone map). Phones and ?post=0 render directly.
 export let postFX = null;
 function renderFrame() {
+  updateSurfaceVisibility();
   const view = renderCamera();
   if (postFX) {
     try {
@@ -261,6 +262,20 @@ export const flight = createFlight({
   blocked: () => isPlayerDown() || glider.active || glider.wormLeap || wormRide.active || climbing.state.mode !== "none",
   onBoard: () => { cancelHarvest(); state.shieldActive = false; climbing.reset(); },
 });
+
+// Orbit hides the surface altogether. During descent the city can still be
+// beyond the loaded tiles even after the ground under the camera returns.
+function updateSurfaceVisibility() {
+  const site = terrain.city;
+  if (arrakeen) arrakeen.group.visible = isTerrainVisibleAt(site.x, site.z, site.halfX, site.halfZ);
+  for (const { model, mode, down } of flight.crafts) {
+    const { x, y, z } = model.group.position;
+    const parked = mode === "landed" && !GameWorld.isOnHeighlinerDeck(x, y - FLIGHT.skidOffset, z);
+    const inCity = arrakeen && Math.abs(x - site.x) <= site.halfX && Math.abs(z - site.z) <= site.halfZ;
+    model.group.visible = !down && (!parked || (inCity ? arrakeen.group.visible : isTerrainVisibleAt(x, z)));
+  }
+}
+
 function isPlayerDown() {
   return state.wormPhase === "devour" || state.wormPhase === "recover" || state.holtzmanDeathTimer > 0 || state.pvpDead;
 }
@@ -329,7 +344,6 @@ export const spaceSystem = createSpaceSystem({
   atmosphere,
   setTerrainVisible,
   surfaceGroup: StaticCollisionGroup,
-  city: arrakeen?.group,
   blowingSand,
   heighlinerConfig: GameWorld.HEIGHLINER,
 });
@@ -399,6 +413,7 @@ await initMobileControlScheme().catch((error) => {
 bindEvents();
 updateDayNight(0);
 refreshHud();
+updateSurfaceVisibility();
 renderer.render(scene, camera);
 frameTimer.reset();
 // Admin panel (admin.js): solo-play test switches.

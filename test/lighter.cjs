@@ -5,7 +5,7 @@ const { spawn } = require('node:child_process');
 const { chromium } = require('playwright');
 
 const ROOT = path.join(__dirname, '..');
-const HOOK = '\nwindow.__t={THREE,state,player,camera,controls,flight,spaceSystem,scene,renderer,updateDayNight,samplePlayerGroundHeight};\nanimate();\n';
+const HOOK = '\nwindow.__t={THREE,state,player,camera,controls,flight,spaceSystem,scene,renderer,updateDayNight,samplePlayerGroundHeight,updateTerrainTiles,updateSurfaceVisibility};\nanimate();\n';
 
 // Same broadside view as the reported gold rectangle. Compare against the
 // actual sky at each altitude, so lighting changes don't break the check.
@@ -48,6 +48,29 @@ async function checkHeighliner(page) {
   assert.ok(faint > 0 && faint < mid && mid < clear, 'hull fades into view on ascent: ' + contrast);
 }
 
+async function checkCity(page) {
+  const views = await page.evaluate(() => {
+    const { camera, scene, flight, updateDayNight, spaceSystem, updateTerrainTiles, updateSurfaceVisibility } = __t;
+    const city = scene.getObjectByName('Arrakeen');
+    const raptor = flight.crafts.find(c => c.id === 'arrakeen').model.group;
+    const start = camera.position.clone();
+    function at(x, y, z) {
+      camera.position.set(x, y, z);
+      updateDayNight(0);
+      spaceSystem.update(0);
+      updateTerrainTiles(x, z, Infinity);
+      updateSurfaceVisibility();
+      return [city.visible, raptor.visible];
+    }
+    const local = () => at(1160, 360, -1720);
+    const results = [local(), at(1160, 1500, -1720), at(-800, 780, 450), local()];
+    at(start.x, start.y, start.z);
+    return results;
+  });
+  assert.deepEqual(views, [[true, true], [false, false], [false, false], [true, true]],
+    'city and parked Raptor require visible terrain, including during reentry');
+}
+
 async function fly(browser, base, query, online) {
   const errors = [];
   const page = await (await browser.newContext({ viewport: { width: 1000, height: 600 } })).newPage();
@@ -58,7 +81,10 @@ async function fly(browser, base, query, online) {
   });
   await page.goto(base + query);
   await page.waitForFunction(() => window.__t, null, { timeout: 30000 });
-  if (!online) await checkHeighliner(page);
+  if (!online) {
+    await checkHeighliner(page);
+    await checkCity(page);
+  }
   await page.locator('#overlayCta').click();
   await page.waitForFunction(() => __t.controls.isLocked);
   const id = await page.evaluate(() => {
@@ -102,6 +128,7 @@ async function fly(browser, base, query, online) {
   assert.equal((await read()).belly, true, 'belly jets lift it off');
   await page.keyboard.down('ShiftLeft');
   await height('>', 1200);
+  assert.ok(await page.evaluate(() => __t.flight.pilot.model.group.visible), 'the flying Lighter remains visible in orbit');
   await page.keyboard.up('Space');
   await page.keyboard.up('ShiftLeft');
   await page.waitForTimeout(3000);
