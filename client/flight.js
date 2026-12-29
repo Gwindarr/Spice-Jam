@@ -1,5 +1,5 @@
-// Raptor Scout ornithopters: the craft parked at each base, boarding, flight and the pilot's
-// prompt. The page supplies input and world queries; online, the server decides who is aboard.
+// Aircraft at each base, boarding, flight and the pilot's prompt.
+// The page supplies input and world queries. Online, the server decides who is aboard.
 import * as THREE from "three";
 import { createRaptorScout } from "../assets/raptor-scout.js";
 import { createDragonflyThopter } from "../assets/dragonfly-thopter.js";
@@ -80,6 +80,7 @@ export function createFlight(deps) {
       ? createGuildLighter
       : (modelType === "dragonfly" ? createDragonflyThopter : createRaptorScout);
     const model = createModel(THREE, { mode: "landed", shadows: deps.shadows !== false });
+    const weapons = GameWorld.craftWeapons(modelType);
     model.group.scale.setScalar(FLIGHT.scale);
     scene.add(model.group);
     return {
@@ -105,8 +106,8 @@ export function createFlight(deps) {
       health: GameTuning.raptorHealth,
       down: false,
       downFor: 0,
-      armed: modelType === "raptor", // only the Raptor carries guns and a thumper
-      thumper: modelType === "raptor",
+      ...weapons,
+      thumper: weapons.thumperRack,
     };
   });
 
@@ -206,7 +207,7 @@ export function createFlight(deps) {
     player.visible = true;
     const here = player.position;
     if (home) {
-      Object.assign(craft, { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, thumper: craft.armed });
+      Object.assign(craft, { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, thumper: craft.thumperRack });
     } else {
       Object.assign(craft, { x: here.x, y: here.y, z: here.z });
       // Step out beside a skid, on whichever side is level enough to stand on.
@@ -489,7 +490,7 @@ export function createFlight(deps) {
     for (const craft of crafts) {
       // Solo play: a destroyed craft comes back on its pad by itself.
       if (craft.down && !online() && (craft.downFor -= delta) <= 0) {
-        Object.assign(craft, { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, health: GameTuning.raptorHealth, thumper: craft.armed });
+        Object.assign(craft, { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, health: GameTuning.raptorHealth, thumper: craft.thumperRack });
         setDown(craft, false);
       }
       if (craft === pilot || craft.down) continue;
@@ -529,7 +530,7 @@ export function createFlight(deps) {
       const occupant = typeof data.occupant === "string" ? data.occupant : null;
       if (craft === pilot && data.health < craft.health) onDamaged?.();
       if (Number.isFinite(data.health)) craft.health = data.health;
-      craft.thumper = craft.armed && data.thumper !== false;
+      craft.thumper = craft.thumperRack && data.thumper !== false;
       if (data.down && !craft.down) {
         const ours = craft === pilot;
         if (ours) leaveSeat();

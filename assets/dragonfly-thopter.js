@@ -875,5 +875,5 @@ export function createDragonflyThopter(THREE, options = {}) {
 
   update(0, { mode: options.mode || "glide" });
   // Only rigid surfaces carry a player. Wings, legs and exhaust move independently.
-  return { group, update, getStats, dispose, hullMeshes: [fuselage, glass] };
+  return { group, body, update, getStats, dispose, hullMeshes: [fuselage, glass] };
 }

@@ -1,5 +1,4 @@
-// Server side of the Raptor Scout ornithopters: which craft exist, who is aboard each one and
-// where it rests. One craft waits on a pad at each team's base. A craft stays where its pilot
+// The server tracks each aircraft, its pilot and where it rests. A craft stays where its pilot
 // leaves it; it goes home when its pilot dies or leaves the game, and at the start of a round.
 // A craft has health: weapons, flying into rock and touching another craft in the air wear it
 // down. At zero it is destroyed with its pilot and is back on its pad after a while. The page
@@ -14,9 +13,9 @@ const BOARD_RANGE = 19;          // units from the craft a player may board from
 // server can kill its pilot. later(fn, ms) is setTimeout unless a test replaces it.
 function createVehicles({ terrain, broadcast, onDestroyed = () => {}, later = (fn, ms) => { setTimeout(fn, ms).unref(); } }) {
   const crafts = World.RAPTOR_PADS.map(pad => ({ pad, id: pad.id, occupant: null, mode: 'landed',
-    armed: pad.model === 'raptor' })); // only the Raptor carries guns and a thumper
+    ...World.craftWeapons(pad.model) }));
   const toPad = craft => Object.assign(craft, { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, mode: 'landed',
-    health: Tuning.raptorHealth, down: null, thumper: craft.armed, heat: 0, jammed: false, shots: [] });
+    health: Tuning.raptorHealth, down: null, thumper: craft.thumperRack, heat: 0, jammed: false, shots: [] });
   crafts.forEach(toPad);
 
   // y is null while a craft sits on its pad: each page seats it on its own copy of the rock.
@@ -92,7 +91,7 @@ function createVehicles({ terrain, broadcast, onDestroyed = () => {}, later = (f
     if (Rules.RAPTOR_MODES.has(data.vehicleMode)) craft.mode = data.vehicleMode;
     player.vehicleMode = craft.mode;
     player.flying = craft.mode !== 'landed';
-    if (!player.flying && craft.armed && !craft.thumper && atPad(player)) {
+    if (!player.flying && craft.thumperRack && !craft.thumper && atPad(player)) {
       craft.thumper = true;
       announce();
     }

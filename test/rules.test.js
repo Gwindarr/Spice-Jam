@@ -558,15 +558,6 @@ test('raptor guns: a hit must match a dart that was fired, and counts once', () 
   assert.ok(aim(5000));
   assert.equal(w.hitPlayer(pilot, walker, 5000, 9000), 0, 'too late');
 
-  // The Lighter and the Dragonfly carry no weapons.
-  for (const model of ['lighter', 'dragonfly']) {
-    const pad = World.RAPTOR_PADS.find(p => p.model === model), flyer = { ...player(model, pad.x + 3, pad.z) };
-    assert.equal(v.board(flyer, pad.id), null);
-    v.craftOf(flyer).mode = 'glide';
-    assert.equal(w.fire(flyer, { shot: 1, direction: { x: Math.sin(pad.yaw), y: 0, z: Math.cos(pad.yaw) } }, 900), null, model);
-    assert.ok(w.drop(flyer, { x: pad.x, z: pad.z }, 900).refused, model);
-  }
-
   const other = v.crafts.find(c => c !== craft && !c.occupant);
   Object.assign(other, { x: craft.x, y: craft.y, z: craft.z + 200, yaw: 1, mode: 'glide' });
   assert.ok(w.fire(pilot, { shot: 7, direction: { x: 0, y: 0, z: 1 } }, 12000));
@@ -578,6 +569,32 @@ test('raptor guns: a hit must match a dart that was fired, and counts once', () 
   const onFoot = 100 / Tuning.raptorGunFootDamage / Tuning.raptorGunRate;
   assert.ok(onFoot > 0.7 && onFoot < 1.3, 'and about a second of hits kills someone on foot');
   assert.ok(hits * Tuning.raptorGunHeat < 1, 'without jamming first');
+});
+
+test('the Dragonfly damages other craft with its guns and never takes on a thumper', () => {
+  const { v, w, pilot, craft } = airborne('dragonfly');
+  const target = v.crafts.find(c => c.pad.model === 'raptor');
+  Object.assign(target, { x: craft.x, y: craft.y, z: craft.z + 200 });
+  const dart = { shot: 1, direction: { x: 0, y: 0, z: 1 } };
+  assert.ok(w.fire(pilot, dart, 1000));
+  assert.equal(w.hitCraft(pilot, target, 1, 1600), Tuning.raptorGunHullDamage);
+  assert.equal(craft.heat, Tuning.raptorGunHeat);
+  assert.equal(w.drop(pilot, craft, 1800).refused, 'empty');
+
+  const home = World.RAPTOR_PADS.find(p => p.id === pilot.team);
+  Object.assign(pilot, { x: home.x, z: home.z, y: World.groundHeight(terrain, home.x, home.z) });
+  v.onMove(pilot, { vehicleMode: 'landed' });
+  assert.equal(w.fire(pilot, dart, 2000), null);
+  assert.equal(craft.thumper, false);
+  v.reset([pilot]);
+  assert.equal(craft.thumper, false);
+  assert.equal(target.thumper, true);
+});
+
+test('the Guild Lighter remains unarmed in flight', () => {
+  const { w, pilot, craft } = airborne('lighter');
+  assert.equal(w.fire(pilot, { shot: 1, direction: { x: 0, y: 0, z: 1 } }, 1000), null);
+  assert.ok(w.drop(pilot, craft, 1000).refused);
 });
 
 test('raptor guns: sustained fire into sand builds one noise the worm can follow', () => {
@@ -633,14 +650,14 @@ test('raptor thumper: one per trip, dropped from the air, less exact from higher
 });
 
 // A pilot gliding 100 units over open sand, facing +Z.
-function airborne() {
+function airborne(model = 'raptor') {
   const { createVehicles } = require('../vehicles');
   const { createRaptorWeapons } = require('../raptor-weapons');
   const v = createVehicles({ terrain, broadcast() {}, later() {} });
   const surfaceAt = (x, z) => (World.isBedrock(terrain, x, z) || terrain.rockPatches.some(p => Math.hypot(x - p.x, z - p.z) <= p.radius) ? 'rock' : 'sand');
   const w = createRaptorWeapons({ terrain, vehicles: v, surfaceAt });
-  const pad = World.RAPTOR_PADS[0];
-  const pilot = { ...player('p', pad.x + 3, pad.z), team: pad.id, thumperUntil: 0 };
+  const pad = World.RAPTOR_PADS.find(p => p.model === model);
+  const pilot = { ...player('p', pad.x + 3, pad.z), team: 'fremen', thumperUntil: 0 };
   assert.equal(v.board(pilot, pad.id), null);
   let open = null;
   for (let x = -1500; x < 1500 && !open; x += 40) {

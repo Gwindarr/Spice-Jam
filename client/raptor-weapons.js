@@ -1,5 +1,5 @@
-// The Raptor Scout's weapons on the page: aiming and firing the nose guns, darts in flight and
-// what they hit, the thumper under the hull, its bomb sight and its fall. Online the server
+// Both thopters have nose guns. The Raptor also carries a thumper under its hull.
+// This handles aiming, darts in flight, impacts, the bomb sight and drops. Online the server
 // checks every shot and hit and decides where a thumper lands (raptor-weapons.js in the root).
 import * as THREE from "three";
 import { getWorldCollisionHitNormal, raycastHull, raycastWorldCollision } from "./collision.js";
@@ -47,6 +47,7 @@ export function createRaptorWeapons() {
     ring: along(new THREE.CylinderGeometry(0.075, 0.075, 0.05, 12)),
     flash: along(new THREE.ConeGeometry(0.46, 1.9, 8)).translate(0, 0, 0.95),
     drum: along(new THREE.CylinderGeometry(0.2, 0.2, 0.2, 14)),
+    bracket: new THREE.BoxGeometry(0.72, 0.36, 0.48),
     can: along(new THREE.CylinderGeometry(0.17, 0.2, 1.7, 12)),
     band: along(new THREE.CylinderGeometry(0.215, 0.215, 0.08, 12)),
     spike: along(new THREE.ConeGeometry(0.13, 0.5, 10)),
@@ -59,10 +60,12 @@ export function createRaptorWeapons() {
     return group;
   }
 
-  // Guns and thumper on each craft. They hang from the hull, so they bank and pitch with it.
+  // Mount the weapons on the hull so they bank and pitch with it.
   const mounts = new Map();
   for (const craft of flight.crafts.filter((c) => c.armed)) {
     const { body } = craft.model;
+    // The Dragonfly's chin sits higher above the gun pivots.
+    if (craft.modelType === "dragonfly") body.add(mesh(parts.bracket, steel, 0, -0.78, PIVOT.z - 0.09));
     const guns = [-1, 1].map((side) => {
       const pivot = new THREE.Group();
       pivot.position.set(side * MUZZLE_X, PIVOT.y, PIVOT.z);
@@ -74,9 +77,11 @@ export function createRaptorWeapons() {
       return { pivot, flash, kick: 0 };
     });
     body.add(mesh(parts.drum, brass, 0, PIVOT.y - 0.05, PIVOT.z - 0.12));
-    const canister = buildCanister();
-    canister.position.set(0, -1.18, 0.1);
-    body.add(canister);
+    const canister = craft.thumperRack ? buildCanister() : null;
+    if (canister) {
+      canister.position.set(0, -1.18, 0.1);
+      body.add(canister);
+    }
     Object.assign(craft, { heat: 0, jammed: false, quiet: 1 });
     mounts.set(craft, { body, guns, canister, next: 0 });
   }
@@ -323,7 +328,7 @@ export function createRaptorWeapons() {
 
   function dropThumper() {
     const craft = pilotCraft();
-    if (!craft || !ready()) { if (flight.piloting && ready()) flight.say("This craft carries no thumper"); return false; }
+    if (!craft?.thumperRack || !ready()) { if (flight.piloting && ready()) flight.say("This craft carries no thumper"); return false; }
     if (craft.mode === "landed") { flight.say("Take off to drop the thumper"); return false; }
     if (!craft.thumper) { flight.say("No thumper · land on your pad for another"); return false; }
     if (mp.connected) {
@@ -399,7 +404,7 @@ export function createRaptorWeapons() {
         if (c.quiet > CONFIG.raptorGunCoolDelay) c.heat = Math.max(0, c.heat - (delta * CONFIG.raptorGunCoolRate));
         if (c.jammed && c.heat <= CONFIG.raptorGunReadyHeat) c.jammed = false;
       } else if (!c.occupant) Object.assign(c, { heat: 0, jammed: false });
-      mount.canister.visible = c.thumper;
+      if (mount.canister) mount.canister.visible = c.thumper;
       for (const gun of mount.guns) {
         gun.kick = Math.max(0, gun.kick - (delta * 10));
         gun.flash.visible = gun.kick > 0.4;
@@ -419,8 +424,11 @@ export function createRaptorWeapons() {
         wait += 1 / CONFIG.raptorGunRate;
         shoot(craft);
       }
-      // Solo play: a craft that sets down on its pad takes on a new thumper.
-      if (!mp.connected && !craft.thumper && !armed && Math.hypot(player.position.x - craft.pad.x, player.position.z - craft.pad.z) < CONFIG.raptorRearmRange) craft.thumper = true;
+      // In solo play the Raptor reloads on its pad.
+      if (!mp.connected && craft.thumperRack && !craft.thumper && !armed
+          && Math.hypot(player.position.x - craft.pad.x, player.position.z - craft.pad.z) < CONFIG.raptorRearmRange) {
+        craft.thumper = true;
+      }
       if (craft.thumper && !hadThumper) flight.say("Thumper loaded");
       hadThumper = craft.thumper;
     }

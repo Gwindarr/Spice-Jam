@@ -302,6 +302,24 @@ animate();
     assert.equal(touchdown.hp, launch.hp);
     assert.ok(Math.hypot(touchdown.x - launch.x, touchdown.z - launch.z) > 50, 'carried momentum off the worm');
 
+    // Take the Dragonfly straight up from its pad, fire a burst, then land again.
+    const dragonflyPad = await solo.evaluate(() => window.__t.flight.crafts.find(c => c.modelType === 'dragonfly').pad);
+    await place(solo, dragonflyPad.x + 9, dragonflyPad.z, Math.PI / 2);
+    await tap(solo, 'KeyE');
+    await until(solo, 'boards the Dragonfly', s => s.piloting);
+    await tap(solo, 'Space', 700);
+    await until(solo, 'Dragonfly takes off', s => s.mode === 'hover' && s.up > 3);
+    await solo.mouse.down();
+    await solo.waitForFunction(() => __t.raptorWeapons.dartCount > 0 && __t.flight.pilot.heat > 0);
+    await solo.mouse.up();
+    assert.equal(await solo.evaluate(() => document.querySelector('#raptorSight').classList.contains('show')), true);
+    await solo.keyboard.down('KeyC');
+    await until(solo, 'Dragonfly lands', s => s.mode === 'landed');
+    await solo.keyboard.up('KeyC');
+    assert.deepEqual(await solo.evaluate(() => [__t.flight.pilot.modelType, __t.flight.pilot.thumper]), ['dragonfly', false]);
+    await tap(solo, 'KeyE');
+    await until(solo, 'exits the Dragonfly', s => !s.piloting);
+
     const pad = await solo.evaluate(() => { const g = window.__t.flight.crafts[0].model.group.position; return { x: g.x, z: g.z }; });
     await place(solo, pad.x + 9, pad.z, Math.PI / 2);
     await solo.waitForTimeout(400);

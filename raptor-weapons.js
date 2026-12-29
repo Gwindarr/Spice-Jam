@@ -1,4 +1,4 @@
-// Server side of the Raptor Scout's weapons: the nose guns and the thumper slung under the hull.
+// The server handles both thopters' nose guns and the Raptor's underslung thumper.
 // The page asks to fire, reports hits and picks where to drop; everything is checked here against
 // where the server has the craft. The page's half is client/raptor-weapons.js and the numbers are
 // in tuning.js.

@@ -29,6 +29,10 @@
     { id: "harkonnen-dragonfly", model: "dragonfly", x: CONFIG.bases.harkonnen.x - 28, z: CONFIG.bases.harkonnen.z - 48, yaw: 0 },
     { id: "harkonnen-lighter", model: "lighter", x: CONFIG.bases.harkonnen.x + 36, z: CONFIG.bases.harkonnen.z - 56, yaw: 0 },
   ];
+  // Fixed equipment shared by solo play and the server. A rack can be empty after a drop.
+  function craftWeapons(model) {
+    return { armed: model === "raptor" || model === "dragonfly", thumperRack: model === "raptor" };
+  }
   // Colossal Spacing Guild Heighliner anchored in low Arrakis orbit.
   const HEIGHLINER = {
     x: 0,
@@ -389,5 +393,5 @@ function createRockPatches() {
     if (lead > maxLead) { lx *= maxLead / lead; lz *= maxLead / lead; }
     return { x: target.x + lx, z: target.z + lz };
   }
-  return {Atlas, CONFIG, isBedrock, isOnBasePlatform, wormAttackStyle, wormLeadPoint, wormRideSpeed, stepWormRide, RAPTOR_PADS, HEIGHLINER, heighlinerDeckHeight, isOnHeighlinerDeck, isInsideHeighliner, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
+  return {Atlas, CONFIG, isBedrock, isOnBasePlatform, wormAttackStyle, wormLeadPoint, wormRideSpeed, stepWormRide, RAPTOR_PADS, craftWeapons, HEIGHLINER, heighlinerDeckHeight, isOnHeighlinerDeck, isInsideHeighliner, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
 });

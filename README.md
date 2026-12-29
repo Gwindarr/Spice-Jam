@@ -182,7 +182,7 @@ a spot early and rises there. The server owns the ride (`wormMount`, `wormSteer`
 
 One rule for everything ridden or flown: the view points where you go, up and down included.
 
-| | On foot | Climbing | Wing | Raptor Scout | Worm |
+| | On foot | Climbing | Wing | Raptor Scout / Dragonfly | Worm |
 |---|---|---|---|---|---|
 | View | turns you | looks | with W held: steers, dives and flares | steers; under way it also climbs and dives | steers |
 | W / S | walk | up / down | follow the view / brake | speed / slow | faster / slower |
@@ -275,13 +275,15 @@ flying destroy each other. The worm swallows a craft, and its pilot, that is on 
 less than 90 units above it; a craft on its pad is left alone. A destroyed craft takes
 its pilot with it and is back on its pad 30 seconds later. The numbers are in `tuning.js`.
 
-Its pilot has two weapons, checked by `raptor-weapons.js` and drawn by
-`client/raptor-weapons.js`. **Click** fires the nose guns: darts that take time to arrive,
-turn only a little from the nose and jam if fired for too long. Nine hits bring down a
-full-health aircraft in one second of sustained fire. Seven hits kill someone on foot,
-though shields stop the darts. **Q** drops a thumper; the ring on the sand shows where it may
-land, wider the higher the craft is. It breaks on rock. Landing on the team's own pad loads
-another. Darts that hit sand make a noise there that grows with sustained fire, so strafing
-draws the worm to the target, and firing makes a low craft louder.
+The Raptor Scout and Dragonfly both carry twin nose guns. Take off and hold **left click**
+or the **Attack** button to fire. The guns turn a little to follow the sight and jam if
+they overheat. Darts take time to arrive. Nine hits bring down a full-health aircraft in
+one second of sustained fire. Seven hits kill someone on foot, though shields stop the
+darts. Strafing the sand can draw the worm to the target. Firing also makes a low craft louder.
+
+The Raptor also carries a thumper. Press **Q** to drop it. The ring on the sand shows where
+it may land and widens with altitude. It breaks on rock. Landing on the team's own pad
+loads another. The Guild Lighter is unarmed. See `raptor-weapons.js` for the server checks
+and `client/raptor-weapons.js` for aiming and effects.
 
 See [Vultr deployment](deploy/README.md) for the service layout and rollback procedure.
