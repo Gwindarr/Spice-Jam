@@ -76,8 +76,23 @@ body.caladan-active > #caladan {
   margin-top: 7px;
   border-radius: 3px;
 }
+.sea-gauges .alert,
 .sea-gauges [data-wind].alert {
   color: #ffba75;
+}
+.sea-loss:not(:empty) {
+  position: absolute;
+  bottom: 18%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 9px 15px;
+  color: #ffe2c4;
+  font-weight: 600;
+  text-align: center;
+  width: max-content;
+  max-width: 85vw;
+  background: #200e0adb;
+  border-left: 2px solid #ff8657;
 }
 .sea-start > div {
   display: flex;
@@ -215,6 +230,10 @@ body.caladan-active > #caladan {
   }
 }
 @media (pointer: coarse) {
+  .sea-loss:not(:empty) {
+    bottom: 158px;
+    font-size: 11px;
+  }
   .running .sea-hint:not(:empty) {
     bottom: 130px;
     font-size: 11px;

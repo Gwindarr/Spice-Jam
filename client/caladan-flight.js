@@ -118,10 +118,14 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
   const health = {};
   const modelType = () => (mode === "lighter" ? "lighter" : type);
   let gliding = false,
+    fuel = 100,
     strain = 0,
     strainTick = 0,
-    lastHit = "";
-  const canGlide = () => storm && !down && mode === "flight" && type === "raptor" && !patrol?.result;
+    lastHit = "",
+    loss = "",
+    lossTime = 0;
+  const raptor = () => mode === "flight" && type === "raptor";
+  const canGlide = () => raptor() && !down && !(patrol?.active && patrol.result);
   let down = 0,
     hitWait = 0;
   const fog = (scene.fog = new THREE.FogExp2(0x91adca, 0.0016));
@@ -148,6 +152,7 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
   const canFold = () => mode === "lighter" && p.y >= passageHeight;
 
   function arrive(view) {
+    fuel = 100;
     mode = "walk";
     harbour.park();
     p.copy(harbour.arrival);
@@ -156,6 +161,8 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
   }
 
   function reset(view, startAtHarbour = false) {
+    fuel = 100;
+    if (!down || patrol?.active) lossTime = 0;
     health.flight = GameTuning.aircraftHealth[type];
     health.lighter = GameTuning.aircraftHealth.lighter;
     strain = strainTick = 0;
@@ -219,21 +226,38 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
     const normalSpeed = (v.x * dx + v.z * dz - v.y * 3) / hypot(dx, dz, 3);
     const closing = overhead ? -normalSpeed : normalSpeed;
     // Match the Arrakis nose collision allowance for steep, uneven rock.
-    damageHull(crashDamage(Math.min(speed, closing + (hypot(dx, dz) > 3 ? speed * 0.15 : 0))), "Impact");
+    const damage = crashDamage(Math.min(speed, closing + (hypot(dx, dz) > 3 ? speed * 0.15 : 0)));
+    if (!damage) return;
+    let target = "terrain";
+    if (!overhead && surface(p.x, p.z) <= (mode === "lighter" ? 8 : 5)) target = "the sea";
+    else if (overhead || hypot(p.x, p.z + 86) < 90) target = "the Needle";
+    else if (mode !== "lighter" && harbour.nearHull(p.x, p.z, 4)) target = "the parked Lighter";
+    else if (harbour.onApron(p.x, p.z)) target = "the spaceport";
+    else if (harbour.ground(p.x, p.z, p.y) > 0) target = "Headland Keep";
+    damageHull(damage, "Hit " + target + " at " + Math.round(speed) + " m/s", true);
   }
 
-  function damageHull(damage, cause) {
+  function damageHull(damage, cause, collision = false) {
     if (!damage || down) return;
     lastHit = cause;
+    const before = hullPercent();
     hitWait = 0.6;
     health[mode] = Math.max(0, health[mode] - damage);
     if (health[mode] === 0) {
+      loss = cause + " · Hull " + before + "% → 0%";
+      lossTime = 6;
       gliding = false;
       down = recoveryTime;
       blast.at(p);
       v.set(0, 0, 0);
-    } else if (cause === "Impact") v.multiplyScalar(0.5);
+    } else if (collision) v.multiplyScalar(0.5);
     onImpact(down > 0);
+  }
+
+  function hullPercent() {
+    return health[mode] === undefined
+      ? 100
+      : Math.ceil((100 * health[mode]) / GameTuning.aircraftHealth[modelType()]);
   }
 
   // Powered wingbeats at speed in a squall load the spars. Slowing
@@ -248,9 +272,30 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
     strain = clamp(strain + rate * dt, 0, 1);
     if (strain < 1) strainTick = 0;
     else if ((strainTick -= dt) <= 0) {
-      damageHull(12, "Wing strain");
+      damageHull(12, "Storm damage at 100% wing strain");
       strainTick = 1;
     }
+  }
+
+  // Use height lost through the air to pay for drag and acceleration.
+  // At low airspeed the wings lose lift, so pulling up can't sustain a climb.
+  function glide(dt, trim, side) {
+    const wind = weather * (8 + 3 * sin(time * 0.83));
+    const airspeed = hypot(v.x - wind, v.z);
+    const lift = clamp((airspeed - 15) / 20, 0, 1);
+    const updraft = weather * (2.8 + 3 * sin(time * 1.3));
+    const sink = 2.8 + 8 * (1 - lift);
+    const climb = sin(trim) * airspeed * (trim > 0 ? lift : 1);
+    v.y = damp(v.y, climb + updraft - sink, 3, dt);
+    const drag = 0.9 + 1.9 * (airspeed / 42) ** 3 + Math.abs(bank);
+    const gust = weather * Math.max(0, 46 - airspeed) * 1.6;
+    const speed = Math.min(
+      105,
+      Math.sqrt(Math.max(0, airspeed ** 2 + 2 * 9.81 * dt * (updraft + gust - v.y - drag)))
+    );
+    const course = yaw - side * 0.19;
+    v.x = -sin(course) * speed + wind;
+    v.z = -cos(course) * speed;
   }
 
   function move(dt, view, input) {
@@ -260,7 +305,8 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
     const agile = mode === "flight" && type === "dragonfly";
     const forward = input.forward,
       side = input.side;
-    const speed = flying ? (input.fast ? profile.boost : profile.cruise) : input.fast ? 24 : 12;
+    const reserve = raptor() && !fuel;
+    const speed = reserve ? 23 : flying ? (input.fast ? profile.boost : profile.cruise) : input.fast ? 24 : 12;
     const heading = view.rotation.y,
       angle = view.rotation.x;
     const turn = Math.atan2(sin(heading - yaw), cos(heading - yaw));
@@ -276,18 +322,10 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
       -cos(dir) * forward * cos(nose) - sin(dir) * side
     );
     desired.clampLength(0, 1).multiplyScalar(speed);
-    if (input.vertical) desired.y = input.vertical * (flying ? profile.seaClimb : 11);
-    if (gliding) {
-      // Trade height for speed. The squall blows across the channel in
-      // the same direction as the rain. Bank into it to hold a line.
-      const trim = clamp(nose + input.vertical * 0.32, -0.88, 0.6);
-      const glideSpeed = 47 - 24 * trim;
-      const wind = weather * (8 + 3 * sin(time * 0.83));
-      desired.set(
-        -sin(dir) * glideSpeed + wind + cos(dir) * side * 9,
-        sin(trim) * glideSpeed + weather * (2 + 3 * sin(time * 1.3)) - 2,
-        -cos(dir) * glideSpeed - sin(dir) * side * 9
-      );
+    if (input.vertical) desired.y = input.vertical * (reserve ? 12 : flying ? profile.seaClimb : 11);
+    if (raptor() && !gliding) {
+      const burn = forward || side ? (input.fast ? 1.15 : 0.44) : 0.08;
+      fuel = Math.max(0, fuel - dt * (burn + 0.22 * Math.max(0, desired.y / profile.seaClimb)));
     }
     if (mode === "walk") {
       if (input.vertical > 0 && lift === 0) lift = 10;
@@ -295,8 +333,9 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
       desired.y = lift;
     }
     const hold = agile && !forward && !side && !input.vertical;
-    const response = !flying ? 8 : gliding ? 1.45 : hold ? 13 : profile.throttle * 1.65;
-    v.lerp(desired, 1 - Math.exp(-response * dt));
+    const response = !flying ? 8 : hold ? 13 : profile.throttle * 1.65;
+    if (gliding) glide(dt, clamp(nose + input.vertical * 0.32, -0.88, 0.6), side);
+    else v.lerp(desired, 1 - Math.exp(-response * dt));
     if (hold && v.lengthSq() < 0.01) v.set(0, 0, 0);
     if (mode === "walk") v.y = lift;
     pitch = damp(pitch, clamp(v.y * 0.009 - forward * 0.07, -0.41, 0.38), 5, dt);
@@ -334,6 +373,7 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
       if (island.inRuins(p.x, nextY, p.z)) v.y = 0;
       else p.y = nextY;
       if (p.y === bottom || p.y === top) {
+        if (p.y === bottom) gliding = false;
         v.y = 0;
         lift = 0;
       }
@@ -359,13 +399,15 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
     time += dt;
     if (input) {
       hitWait = Math.max(0, hitWait - dt);
-      if (down) {
-        down = Math.max(0, down - dt);
-        if (!down) reset(view);
-      } else if (!patrol?.active || !patrol.result) {
+      if (patrol?.active && patrol.result) v.set(0, 0, 0);
+      else if (down) {
+        if (down <= dt) reset(view);
+        else down -= dt;
+      } else {
+        lossTime = Math.max(0, lossTime - dt);
         move(dt, view, input);
         updateStorm(dt);
-      } else v.set(0, 0, 0);
+      }
     }
     blast.update(input ? dt : 0);
     const pilotingLighter = mode === "lighter";
@@ -466,6 +508,12 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
     get gliding() {
       return gliding;
     },
+    get fuel() {
+      return raptor() ? Math.ceil(fuel) : null;
+    },
+    get loss() {
+      return lossTime > 0 ? loss : "";
+    },
     get canGlide() {
       return canGlide();
     },
@@ -490,9 +538,7 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
       return damageStage(health[mode], modelType());
     },
     get hull() {
-      return health[mode] === undefined
-        ? 100
-        : Math.ceil((100 * health[mode]) / GameTuning.aircraftHealth[modelType()]);
+      return hullPercent();
     },
     get action() {
       if (down) return "Restart";
@@ -514,7 +560,6 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
     },
     toggleWeather() {
       storm = !storm;
-      gliding = false;
       strain = strainTick = 0;
     },
     get mode() {

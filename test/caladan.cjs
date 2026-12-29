@@ -88,7 +88,10 @@ async function checkCaladan() {
       const readout = await page.locator("[data-gauge]").textContent();
       if (boost) {
         assert.match(readout, /HULL 0%/);
+        const cause = await page.locator(".sea-loss").textContent();
+        assert.match(cause, /Hit the Needle at \d+ m\/s · Hull 100% → 0%/);
         await page.waitForFunction(() => !document.querySelector("[data-gauge]").textContent.includes("HULL"));
+        assert.equal(await page.locator(".sea-loss").textContent(), cause);
         assert.equal(await page.locator("[data-place]").textContent(), "Court Shoals");
         assert.match(await page.locator("[data-gauge]").textContent(), /RAPTOR.* 0 m\/s/);
         assert.equal(await page.locator("[data-gauge]").getAttribute("data-damage"), "0");
@@ -100,6 +103,28 @@ async function checkCaladan() {
       await page.keyboard.up("Shift");
     }
     console.log("Clean arch pass, cruise impact, crash and recovery passed");
+    await page.keyboard.press("x");
+    await page.keyboard.down("Space");
+    await page.waitForFunction(() => /1\d\d m alt/.test(document.querySelector("[data-gauge]").textContent));
+    await page.keyboard.up("Space");
+    await page.keyboard.down("w");
+    await page.keyboard.down("Shift");
+    await page.waitForFunction(() => /9\d m\/s/.test(document.querySelector("[data-gauge]").textContent));
+    await page.keyboard.press("g");
+    const fuel = page.locator("[data-fuel]");
+    await page.waitForFunction(() => document.querySelector("[data-fuel]").textContent.includes("Engines off"));
+    const level = await fuel.textContent();
+    assert.match(level, /FUEL 9\d%/);
+    await page.waitForFunction(() => document.querySelector("[data-place]").textContent === "The Needle");
+    assert.equal(await fuel.textContent(), level, "Gliding cuts fuel burn even with boost held");
+    await page.keyboard.up("w");
+    await page.keyboard.up("Shift");
+    await page.keyboard.press("t");
+    await page.waitForFunction(() => document.querySelector("[data-wind]").textContent.includes("Storm glide"));
+    await page.keyboard.press("t");
+    await page.keyboard.press("g");
+    await page.waitForFunction(() => !document.querySelector("[data-fuel]").textContent.includes("Engines off"));
+    console.log("Clear-weather glide, fuel cutoff and weather change passed");
     await page.keyboard.press("x");
     await page.keyboard.press("e");
     await page.waitForFunction(() => document.querySelector("[data-gauge]").textContent.includes("DIVING"));
@@ -180,6 +205,7 @@ async function checkCaladan() {
     await page.keyboard.down("Shift");
     await page.keyboard.down("w");
     await gauge(/DRAGONFLY.*78 m\/s/);
+    assert.equal(await fuel.textContent(), "");
     await page.keyboard.up("w");
     await page.keyboard.up("Shift");
     await page.waitForFunction(() => document.querySelector("[data-wind]").textContent.includes("Hover locked"));

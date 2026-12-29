@@ -118,17 +118,25 @@ Aim with the mouse and hold **W** to fly through the arch straight ahead.
 Hard impacts damage the hull. A head-on collision at full boost can destroy
 the craft and return you to Court Shoals after 2.5 seconds. Engine smoke
 appears at 75% hull. At 50% the smoke darkens and sparks fly. At 25% both
-engines catch fire. The effects leave steering and throttle unchanged.
+engines catch fire. The effects leave steering and throttle unchanged. A loss
+report shows the last hit and remaining hull through respawn. It distinguishes
+impacts from storm damage.
 Press **E** to dive over water or step out on land. The Drowned Court is just
 ahead of the arrival point. **E** recalls your thopter at your current position.
 **T** toggles a storm, **X** resets to the arrival point and **R** returns to
 your departure spot on Arrakis. On touchscreens drag to steer and use the buttons.
 
+In the Raptor, **G** cuts the engines in any weather. Build speed first, then
+glide without burning fuel. Pitch down to gain speed, or trade speed for a
+short climb. **G** restores power, as does touching down. Boost burns fuel
+faster than cruise. An empty tank leaves reserve power for a slow flight home.
+Land at the spaceport to refuel. Diving and recalling the Raptor keeps the
+same fuel level.
+
 During a [storm](http://127.0.0.1:3001/?solo&caladan&storm), sustained
 powered flight above 30 m/s builds wing strain. At 100%, the thopter takes
-damage. Slow to a hover to unload the wings. In the Raptor, press **G** to cut
-power and glide on the storm wind, then **G** again to restore power. Steer
-into the crosswind to hold a line. Pitch down to gain speed or up to climb.
+damage. Hover or glide to unload the wings. The storm wind can sustain the
+Raptor's glide. Steer into the crosswind to hold a line.
 
 The castle is to the left of the arch. Climb above the round landing pad and
 press **E** to land, or start on foot at [Caladan Spaceport](http://127.0.0.1:3001/?solo&caladan&harbour).

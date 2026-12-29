@@ -10,7 +10,8 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
   shell.id = "caladan";
   shell.innerHTML = `
     <div class="sea-heading"><span>✧ &nbsp; WESTERN ARCHIPELAGO</span><h1>Caladan</h1></div>
-    <div class="sea-gauges"><span data-place></span><span data-gauge></span><span data-wind></span></div>
+    <div class="sea-gauges"><span data-place></span><span data-gauge></span><span data-fuel></span><span data-wind></span></div>
+    <div class="sea-loss" role="status"></div>
     <div class="sea-start">
       <div><button type="button" data-start>Launch Raptor</button>
         <button type="button" data-swap hidden></button>
@@ -39,6 +40,8 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
   const keys = shell.querySelector(".sea-keys");
   const place = shell.querySelector("[data-place]");
   const gauge = shell.querySelector("[data-gauge]");
+  const fuel = shell.querySelector("[data-fuel]");
+  const loss = shell.querySelector(".sea-loss");
   const interact = shell.querySelector('[data-action="KeyE"]');
   const write = (node, text) => {
     if (node.textContent !== text) node.textContent = text;
@@ -261,7 +264,7 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
         write(start, entered ? "Resume" : flight.patrol ? "Launch pursuit" : "Launch " + spec.name);
         write(swap, "Switch to " + (dragonfly ? "Raptor" : "Dragonfly"));
         if (!flight.patrol) {
-          const role = dragonfly ? "Stable hover · Tight turns · Light hull" : "Storm glide · Strong hull";
+          const role = dragonfly ? "Stable hover · Tight turns · Light hull" : "Glide to save fuel · Strong hull";
           write(
             caption,
             spec.name + " · " + spec.boost + " m/s boost · " + role + (entered ? " · Switching restarts flight" : "")
@@ -297,11 +300,24 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
         (flight.hull < 100 ? "   /   HULL " + flight.hull + "%" : "")
     );
     write(interact, label);
+    write(loss, flight.loss);
+    const tank = flight.fuel;
+    const power = flight.gliding
+      ? "Engines off"
+      : tank === 0
+        ? "Reserve power"
+        : input?.fast && (input.forward || input.side)
+          ? "Boost"
+          : "";
+    const refuel = tank <= 15 ? " · Refuel at spaceport" : "";
+    write(fuel, tank === null ? "" : "FUEL " + tank + "%" + (power ? " · " + power : "") + refuel);
+    fuel.classList.toggle("alert", tank !== null && tank <= 15);
     glide.hidden = !flight.canGlide;
     write(glide, flight.gliding ? "Power" : "Glide");
     let windText = "";
-    if (flight.storm && flight.mode === "flight" && !flight.crashed && !flight.patrol?.result) {
-      if (flight.gliding) windText = "Storm glide · " + (mobile ? "Tap Power" : "G to power up");
+    if ((flight.storm || flight.canGlide) && flight.mode === "flight" && !flight.crashed && !flight.patrol?.result) {
+      if (flight.gliding)
+        windText = (flight.storm ? "Storm glide" : "Gliding") + " · " + (mobile ? "Tap Power" : "G to power up");
       else {
         const advice = flight.canGlide
           ? mobile
@@ -310,7 +326,10 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
           : flight.speed < 1
             ? "Hover locked"
             : "Slow to hover";
-        windText = "Wing strain " + flight.strain + "% · " + advice;
+        windText =
+          (flight.storm
+            ? (flight.strain === 100 ? "Hull damage · " : "") + "Wing strain " + flight.strain + "% · "
+            : "") + advice;
       }
     }
     write(wind, windText);
