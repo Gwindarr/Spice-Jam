@@ -13,6 +13,11 @@ const AVENUE = -140;         // x of the main street, from the gate to the Resid
 const EAST_GATE = -20;       // z of the gate to the landing field
 const FIELD = { x: 296, z: -28, radius: 88, height: 4 };
 
+// Departure apron in front of the orbital lighter.
+export function guildPort(site) {
+  return { x:site.x+FIELD.x, y:site.y+FIELD.height, z:site.z+FIELD.z };
+}
+
 function createCityMaterial(baseY) {
   const bounce = { value: 0 }; // daylight reflected between the walls, so shade is not black
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0 });

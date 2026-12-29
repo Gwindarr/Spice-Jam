@@ -291,7 +291,7 @@ export function bindEvents() {
   setDevHudCollapsed(true);
 }
 
-function clearMovementInput() {
+export function clearMovementInput() {
   glider.hold = -1;
   glider.touchDive = false;
   wormRide.mountBuffer = 0;

@@ -117,7 +117,7 @@ function makeArrakisTexture() {
   return tex;
 }
 
-function playFoldspaceChord() {
+export function playFoldspaceChord() {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
@@ -480,7 +480,7 @@ export function createSpaceSystem(deps) {
     return GameWorld.isInsideHeighliner(player.position.x, player.position.y, player.position.z);
   }
 
-  function update(delta, { piloting = false, isLighter = false, interact = false, locked = false } = {}) {
+  function update(delta, { piloting = false, isLighter = false, interact = false, locked = false, passage } = {}) {
     const camY = camera.position.y;
     spaceFactor = smoothstep(500, 1150, camY); // clear of the Shield Wall and the ornithopters' ceiling
 
@@ -615,9 +615,9 @@ export function createSpaceSystem(deps) {
       navPromptEl.textContent = "GUILD PEACE — WEAPONS SEALED ABOARD HEIGHLINER";
       navPromptEl.classList.add("show");
     } else if (nearNavigator) {
-      navPromptEl.textContent = "COMMUNE WITH GUILD NAVIGATOR · FOLD SPACE (E)";
+      navPromptEl.textContent = passage ? "GUILD PASSAGE · CALADAN (E)" : "COMMUNE WITH GUILD NAVIGATOR · FOLD SPACE (E)";
       navPromptEl.classList.add("show");
-      if (pressed && locked) triggerFoldspace();
+      if (pressed && locked) (passage ?? triggerFoldspace)();
     } else {
       navPromptEl.classList.remove("show");
     }

@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { createAdminPanel } from "./admin.js";
-import { buildArrakeen } from "./arrakeen.js";
+import { buildArrakeen, guildPort } from "./arrakeen.js";
 import { createSfxBank } from "./audio.js";
 import { renderCamera, updateCameraRig } from "./camera.js";
 import { createClimbing } from "./climbing.js";
@@ -20,7 +20,7 @@ import {
   createWormMaterials, installAtmosphere,
 } from "./fx.js";
 import { refreshDeathFeedback, refreshHud } from "./hud.js";
-import { bindEvents, createMobileControlsShim, initMobileControlScheme, syncMobileLookFromCamera } from "./input.js";
+import { bindEvents, clearMovementInput, createMobileControlsShim, initMobileControlScheme, syncMobileLookFromCamera } from "./input.js";
 import { createKnifeHitFX, updateKnifeCombat, updateKnifeHitFX } from "./knife.js";
 import {
   createLasgunBeam, createLasgunRockFX, updateLasgunBeam, updateLasgunCombat, updateLasgunRockFX,
@@ -448,11 +448,24 @@ const adminPanel = createAdminPanel({
 });
 setInterval(adminPanel.refresh, 1500); // hides itself once a server connection is made
 
-let atlasDialog;
+let atlasDialog, caladan;
 if (queryParams.has("solo")) {
   const { createAtlasView } = await import("./atlas-view.js");
+  const { createCaladan } = await import("./caladan.js");
+  const port = guildPort(terrain.city);
+  caladan = createCaladan({
+    renderer, camera, player, controls, port, mobile: IS_MOBILE, clearInput: clearMovementInput,
+  });
+  if (queryParams.has("port") || queryParams.has("caladan")) {
+    player.position.set(port.x, port.y + CONFIG.playerStandHeight, port.z);
+    player.rotation.y = Math.PI;
+    camera.rotation.set(-0.05, 0, 0, "YXZ");
+    updateCameraRig(1);
+    updateTerrainTiles(port.x, port.z, Infinity);
+    if (queryParams.has("caladan")) caladan.preview();
+  }
   atlasDialog = createAtlasView({
-    terrain, player, controls, startOpen: queryParams.has("atlas"),
+    terrain, player, controls, startOpen: queryParams.has("atlas") && !queryParams.has("caladan"),
     blocked: () => {
       if (glider.active || glider.wormLeap) return "Land before changing locations.";
       if (flight.piloting || wormRide.active) return "Dismount before changing locations.";
@@ -498,6 +511,7 @@ function animate() {
   frameTimer.update();
   if (atlasDialog?.open) return;
   const delta = Math.min(frameTimer.getDelta(), 0.05);
+  if (caladan?.update(delta)) return;
   // Offline pause (Esc/alt-tab after starting) freezes the world; the shared online world never pauses.
   if (state.paused && state.hasPlayed && !mp.connected) {
     updateCameraRig(delta);
@@ -506,7 +520,10 @@ function animate() {
     return;
   }
   updateDayNight(delta);
+  caladan?.checkPort(keyState.KeyE, !flight.piloting && !glider.active && !wormRide.active &&
+    climbing.state.mode === "none" && !isPlayerDown());
   spaceSystem.update(delta, {
+    passage: caladan?.depart,
     piloting: flight.piloting,
     isLighter: flight.isLighter,
     interact: keyState.KeyE && !state.paused && controls.isLocked,

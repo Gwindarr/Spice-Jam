@@ -49,13 +49,20 @@ export function installAtmosphere() {
   THREE.ShaderChunk.fog_pars_fragment = `
     #ifdef USE_FOG
       uniform vec3 fogColor;
+      #ifdef FOG_EXP2
+        uniform float fogDensity;
+      #endif
       uniform float fogNear;
       uniform float fogFar;
       varying vec3 vAtmoView;
       ${ATMOSPHERE_COLOR_GLSL}
     #endif`;
   THREE.ShaderChunk.fog_fragment = `
-    #ifdef USE_FOG
+    #if defined(USE_FOG) && defined(FOG_EXP2)
+      // Non-desert scenes use ordinary exponential mist or underwater haze.
+      float opticalDepth = fogDensity * length(vAtmoView);
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1.0 - exp(-opticalDepth * opticalDepth));
+    #elif defined(USE_FOG)
       float atmoDist = length(vAtmoView);
       vec3 atmoDir = (vec4(vAtmoView, 0.0) * viewMatrix).xyz / max(atmoDist, 0.0001);
       // Dust density falls off exponentially with height; integrate it along the ray.

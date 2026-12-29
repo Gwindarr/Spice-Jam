@@ -1,0 +1,113 @@
+// A solo round trip through both Guild departure points in a real browser.
+const assert = require("node:assert/strict");
+const http = require("node:http");
+const path = require("node:path");
+const { chromium } = require("playwright");
+const staticFiles = require("../static-files");
+
+async function checkCaladan() {
+  const server = http.createServer(staticFiles(path.resolve(__dirname, "..")));
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = "http://127.0.0.1:" + server.address().port;
+  const errors = [];
+  let browser;
+  try {
+    const executablePath =
+      process.env.CHROME_PATH ||
+      (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : undefined);
+    browser = await chromium.launch({ executablePath });
+    const makePage = async (options = {}) => {
+      const page = await browser.newPage(options);
+      // The full server generates this route. Match the Atlas test fixture.
+      await page.route(base + "/seed.js", (route) =>
+        route.fulfill({
+          contentType: "text/javascript",
+          body: "window.SPICE_SERVER_SEED = 0xabcdef;",
+        })
+      );
+      page.on("pageerror", (error) => errors.push(error.message));
+      page.on("console", (msg) => {
+        if (msg.type() === "error") errors.push(msg.text());
+      });
+      return page;
+    };
+    const page = await makePage();
+    const atSea = () => page.waitForSelector("#caladan.running");
+    const departurePoint = () =>
+      page.evaluate(async () => {
+        const { player } = await import("/client/main.js");
+        return player.position.toArray();
+      });
+    async function jump() {
+      await page.keyboard.down("e");
+      await page.waitForSelector("#caladan.crossing");
+      await page.keyboard.up("e");
+      await atSea();
+    }
+    async function returnHome(from) {
+      await page.keyboard.press("r");
+      await page.waitForFunction(() => !document.body.classList.contains("caladan-active"));
+      const to = await departurePoint();
+      assert.ok(
+        from.every((coordinate, i) => Math.abs(to[i] - coordinate) < 0.4),
+        "Returned to departure point"
+      );
+    }
+
+    await page.goto(base + "/?solo&atlas&seed=abcdef");
+    await page.click('[data-region="Spaceport"]');
+    await page.click(".land");
+    await page.waitForSelector("#caladanGate");
+    const port = await departurePoint();
+    await jump();
+    await page.keyboard.down("Shift");
+    await page.keyboard.down("w");
+    await page.waitForFunction(() => document.querySelector("[data-place]").textContent === "The Needle");
+    await page.waitForFunction(() => document.querySelector("[data-place]").textContent === "Western Reach");
+    await page.keyboard.up("w");
+    await page.keyboard.up("Shift");
+    await page.keyboard.press("x");
+    await page.keyboard.press("e");
+    await page.waitForFunction(() => document.querySelector("[data-gauge]").textContent.includes("DIVING"));
+    await page.keyboard.down("c");
+    await page.waitForFunction(() => /1\d m deep/.test(document.querySelector("[data-gauge]").textContent));
+    await page.keyboard.up("c");
+    await page.keyboard.press("e");
+    await page.keyboard.press("t");
+    await page.waitForFunction(() => document.querySelector(".sea-keys").textContent.includes("Clear skies"));
+    assert.deepEqual(await departurePoint(), port, "Desert simulation advanced while away");
+    await returnHome(port);
+    console.log("Spaceport, arch traversal, dive, recall, weather and return passed");
+
+    await page.evaluate(async () => {
+      const { player } = await import("/client/main.js");
+      const { x, y, z } = GameWorld.HEIGHLINER.navigatorPos;
+      player.position.set(x, y, z + 16);
+      player.userData.velocity.set(0, 0, 0);
+    });
+    await page.waitForSelector("#navigatorPrompt.show");
+    const deck = await departurePoint();
+    await jump();
+    await returnHome(deck);
+    await page.close();
+    console.log("Navigator round trip passed");
+
+    const touch = await makePage({ hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } });
+    await touch.goto(base + "/?solo&caladan&seed=abcdef");
+    await touch.tap("[data-start]");
+    await touch.tap('[data-action="KeyE"]');
+    await touch.waitForFunction(() => document.querySelector("[data-gauge]").textContent.includes("DIVING"));
+    await touch.tap('[data-action="KeyR"]');
+    await touch.waitForSelector("#caladanGate");
+    await touch.close();
+    console.log("Touch launch, dive and return passed");
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser?.close();
+    server.close();
+  }
+}
+checkCaladan().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

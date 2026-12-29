@@ -99,6 +99,23 @@ camera through `client/terrain.js`, while the server uses the same functions
 for ground and surface checks. The inner rock formations and spice nodes still
 load at startup. The prototype keeps the single shared worm and race clock.
 
+## Caladan (solo prototype)
+
+Open [Caladan](http://127.0.0.1:3001/?solo&caladan) to launch directly, or start at
+[Arrakeen's landing field](http://127.0.0.1:3001/?solo&port) and press **E**.
+The Atlas also has a **Spaceport** pin. A second departure point is the Navigator
+aboard the Guild Heighliner. The desert simulation waits for you during the visit.
+
+Aim with the mouse and hold **W** to fly through the arch straight ahead.
+**A/D** strafe, **S** reverses, **Shift** boosts and **Space/C** change height.
+Press **E** to dive over water or step out on land. The Drowned Court is just
+ahead of the arrival point. **E** recalls the Raptor at your current position.
+**T** toggles a storm, **X** resets to the arrival point and **R** returns to
+your departure spot on Arrakis. On touchscreens drag to steer and use the buttons.
+
+This is a free exploration area with a bounded flight zone. The keep is exterior
+scenery. The prototype does not transfer players, vehicles or items between servers.
+
 ## Arrakeen (solo)
 
 The walled city stands on levelled rock at the southern foot of the Shield Wall. Open the
@@ -184,6 +201,7 @@ npx playwright install chromium
 npm run test:browser
 npm run test:atlas
 npm run test:arrakeen
+npm run test:caladan
 npm run test:traversal
 npm run test:play
 ```
