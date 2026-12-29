@@ -2,7 +2,7 @@
 // at the far end, the Navigator's sealed tank. Built with the hull's own kit, in the
 // ship's frame (x to starboard, y up, z toward the bow).
 
-export function buildHold(THREE, { cfg, mats, box, drum, put, random, between, track, group, deckY, bayTop }) {
+export function buildHold(THREE, { cfg, mats, box, drum, put, random, between, track, group, deckY, bayTop, softTexture }) {
   const HW = cfg.deckHalfWidth, HL = cfg.deckHalfLength;   // 110, 420
   const ROOF = deckY + cfg.holdHeight;                     // the hold's ceiling
   const bay = cfg.bay;
@@ -192,6 +192,52 @@ export function buildHold(THREE, { cfg, mats, box, drum, put, random, between, t
     }
   }
 
+  // Vents round the upper tank bleed spent gas: a pale orange cloud that drifts out, sinks
+  // and thins across the dais. It is the first sign of the tank from down the hold.
+  const VENTS = 8, ventY = base + TALL * 0.7, ventR = R + 1.5;
+  const ventAt = i => i * Math.PI / 4 + Math.PI / 8; // the middle of each stave
+  for (let i = 0; i < VENTS; i++) {
+    const a = ventAt(i), sx = Math.sin(a), cz = Math.cos(a);
+    box(tankX + sx * ventR, ventY, tankZ + cz * ventR, 3.2, 2.2, 3, mats.dark, { rotY: a });
+    box(tankX + sx * (ventR + 1.55), ventY, tankZ + cz * (ventR + 1.55), 3.6, 2.6, 0.3, mats.brass, { rotY: a });
+    for (const dy of [-0.55, 0, 0.55]) {
+      box(tankX + sx * (ventR + 1.75), ventY + dy, tankZ + cz * (ventR + 1.75), 2.6, 0.18, 0.2, mats.dark, { rotY: a, solid: false });
+    }
+  }
+  const PUFFS = 900, LIFE = 15;
+  const puffSeed = new Float32Array(PUFFS * 4); // vent, birth offset, sideways drift, speed
+  for (let i = 0; i < PUFFS; i++) {
+    puffSeed.set([Math.floor(random() * VENTS), random() * LIFE, between(-1, 1), between(0.7, 1.3)], i * 4);
+  }
+  const puffGeometry = track(new THREE.BufferGeometry());
+  puffGeometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(PUFFS * 3), 3));
+  puffGeometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(PUFFS * 3), 3));
+  const cloud = new THREE.Points(puffGeometry, track(new THREE.PointsMaterial({
+    size: 20, map: softTexture(), vertexColors: true, sizeAttenuation: true, transparent: true, opacity: 0.5,
+    blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+  })));
+  cloud.frustumCulled = false;
+  cloud.visible = false;
+  group.add(cloud);
+  function driftCloud(elapsed, warpFactor) {
+    const position = puffGeometry.attributes.position, colour = puffGeometry.attributes.color;
+    const floor = daisY + 1.2;
+    for (let i = 0; i < PUFFS; i++) {
+      const vent = puffSeed[i * 4], drift = puffSeed[i * 4 + 2], speed = puffSeed[i * 4 + 3];
+      const age = (elapsed * (1 + warpFactor * 2) + puffSeed[i * 4 + 1]) % LIFE, t = age / LIFE;
+      // Out of the vent fast, then slowing; the gas is heavy, so it sinks and pools.
+      const a = ventAt(vent) + drift * 0.35 * t;
+      const out = ventR + 2 + 15 * speed * (1 - Math.exp(-age * 0.3)) + 0.6 * age;
+      const fall = Math.min(ventY - floor, 0.34 * speed * age * age);
+      const curl = Math.sin(elapsed * 0.6 + i) * 2.4 * t + drift * 3 * t;
+      position.setXYZ(i, tankX + Math.sin(a) * out + curl, ventY - fall + Math.sin(elapsed * 0.4 + i * 1.7) * 0.5, tankZ + Math.cos(a) * out);
+      // Many faint puffs overlap into one pale haze, densest at the vents.
+      const fade = 0.055 * Math.min(1, age * 0.3) * (1 - t);
+      colour.setXYZ(i, 1.0 * fade, (0.58 + 0.1 * t) * fade, (0.26 + 0.1 * warpFactor) * fade);
+    }
+    position.needsUpdate = colour.needsUpdate = true;
+  }
+
   // The gas behind the slits: thick orange melange, and something large that moves in it.
   const gasUniforms = { uTime: { value: 0 }, uWarp: { value: 0 } };
   const gasMat = track(new THREE.ShaderMaterial({
@@ -251,6 +297,8 @@ export function buildHold(THREE, { cfg, mats, box, drum, put, random, between, t
       const pulse = i === lights.length - 1 ? 1 + Math.sin(elapsed * 1.3) * 0.12 + warpFactor * 0.8 : 1;
       entry.light.intensity = entry.intensity * nearFactor * pulse;
     });
+    cloud.visible = on;
+    if (on) driftCloud(elapsed, warpFactor);
     gasUniforms.uTime.value = elapsed;
     gasUniforms.uWarp.value = warpFactor;
   }

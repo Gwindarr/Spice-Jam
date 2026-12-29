@@ -316,7 +316,8 @@ export function createHeighliner(THREE, cfg) {
   group.add(runningLights);
 
   // ── 2. THE HOLD, ITS SHIPS AND THE NAVIGATOR'S TANK ───────────────────
-  const interior = buildHold(THREE, { cfg, mats, box, drum, put, random, between, track, group, deckY, bayTop });
+  const interior = buildHold(THREE, { cfg, mats, box, drum, put, random, between, track, group, deckY, bayTop,
+    softTexture: () => track(makeSoftParticleTexture(THREE, "rgba(255,255,255,1)", "rgba(255,255,255,0.35)")) });
 
   // Merge everything gathered above.
   for (const [material, geometries] of pieces) {
