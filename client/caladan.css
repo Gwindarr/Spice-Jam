@@ -51,6 +51,18 @@ body.caladan-active > #caladan {
 .sea-gauges span {
   display: block;
 }
+.sea-gauges [data-damage="1"] {
+  color: #ffe1a1;
+}
+.sea-gauges [data-damage="2"] {
+  color: #ffb75b;
+}
+.sea-gauges [data-damage="3"] {
+  color: #ff8261;
+  text-shadow:
+    0 1px 3px #38110c,
+    0 0 9px #8b2217;
+}
 .sea-gauges [data-place] {
   font:
     24px/1.4 Georgia,

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { createRaptorScout } from "../assets/raptor-scout.js";
+import { createDamageTrail, damageStage } from "./flight-damage.js";
 import { crashDamage, createBlast } from "./flight-impact.js";
 import { mulberry32 } from "./seed.js";
 import { buildIslands, ruins } from "./caladan-islands.js";
@@ -98,6 +99,8 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
   scene.add(ship);
   const particles = weatherEffects(scene);
   const blast = createBlast(scene);
+  const scoutDamage = createDamageTrail(scene, scout, "raptor");
+  const lighterDamage = createDamageTrail(scene, harbour.lighter, "lighter");
   let patrol;
   const health = { flight: GameTuning.raptorHealth, lighter: GameTuning.raptorHealth };
   let down = 0,
@@ -354,6 +357,8 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
       camera.position.copy(p).addScaledVector(chase, boom);
       craft.visible = !down && boom * distance > (pilotingLighter ? 20 : 8);
     } else camera.position.copy(p);
+    scoutDamage(input ? dt : 0, health.flight);
+    lighterDamage(input ? dt : 0, health.lighter);
     const underwater = camera.position.y < 0;
     weather = damp(weather, storm ? 1 : 0, 1.5, dt);
     const flash = weather * Math.pow(Math.max(0, sin(time * 0.755)), 480) * (0.56 + 0.35 * sin(time * 56));
@@ -392,6 +397,9 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
     },
     get crashed() {
       return down > 0;
+    },
+    get damage() {
+      return damageStage(health[mode]);
     },
     get hull() {
       return Math.ceil(((health[mode] ?? GameTuning.raptorHealth) / GameTuning.raptorHealth) * 100);

@@ -60,6 +60,13 @@ async function checkCaladan() {
     await page.waitForSelector("#caladanGate");
     const port = await departurePoint();
     await jump();
+    const stages = await page.evaluate(async () => {
+      const { damageStage } = await import("/client/flight-damage.js");
+      return [100, 76, 75, 51, 50, 26, 25, 1, 0].map((percent) =>
+        damageStage((GameTuning.raptorHealth * percent) / 100)
+      );
+    });
+    assert.deepEqual(stages, [0, 0, 1, 1, 2, 2, 3, 3, 0]);
     await page.keyboard.down("Shift");
     await page.keyboard.down("w");
     await page.waitForFunction(() => document.querySelector("[data-place]").textContent === "The Needle");
@@ -84,7 +91,11 @@ async function checkCaladan() {
         await page.waitForFunction(() => !document.querySelector("[data-gauge]").textContent.includes("HULL"));
         assert.equal(await page.locator("[data-place]").textContent(), "Court Shoals");
         assert.match(await page.locator("[data-gauge]").textContent(), /RAPTOR.* 0 m\/s/);
-      } else assert.match(readout, /HULL [1-9]\d?%/);
+        assert.equal(await page.locator("[data-gauge]").getAttribute("data-damage"), "0");
+      } else {
+        assert.match(readout, /HULL [1-9]\d?%/);
+        assert.equal(await page.locator("[data-gauge]").getAttribute("data-damage"), "1");
+      }
       await page.keyboard.up("w");
       await page.keyboard.up("Shift");
     }

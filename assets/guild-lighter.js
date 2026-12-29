@@ -430,5 +430,5 @@ export function createGuildLighter(THREE, options = {}) {
   }
 
   update(0, { mode: options.mode || "landed" });
-  return { group, update, getStats, dispose };
+  return { group, body, update, getStats, dispose };
 }

@@ -1,6 +1,7 @@
 // Raptor Scout ornithopters: the craft parked at each base, boarding, flight and the pilot's
 // prompt. The page supplies input and world queries; online, the server decides who is aboard.
 import * as THREE from "three";
+import { createDamageTrail } from "./flight-damage.js";
 import { crashDamage, createBlast } from "./flight-impact.js";
 import { createRaptorScout } from "../assets/raptor-scout.js";
 import { createDragonflyThopter } from "../assets/dragonfly-thopter.js";
@@ -91,6 +92,7 @@ export function createFlight(deps) {
         ? "Guild Lighter"
         : (modelType === "dragonfly" ? "Dragonfly Thopter" : "Raptor Scout"),
       model,
+      updateDamage: createDamageTrail(scene, model, modelType),
       x: pad.x,
       y: null,
       z: pad.z,
@@ -524,7 +526,10 @@ export function createFlight(deps) {
 
     for (const craft of crafts) {
       const g = craft.model.group.position;
-      if (craft.down || (!craft.occupant && camera.position.distanceToSquared(g) > 700 * 700)) continue;
+      if (craft.down || (!craft.occupant && camera.position.distanceToSquared(g) > 700 * 700)) {
+        craft.updateDamage(delta, 0);
+        continue;
+      }
       const floor = craft.occupant ? floorAt(g.x, g.y, g.z) : g.y - FLIGHT.skidOffset;
       craft.model.update(delta, {
         mode: craft.mode,
@@ -535,6 +540,7 @@ export function createFlight(deps) {
         reentry: craft === pilot ? craft.reentry : 0,
         altitude: (Math.max(0, g.y - FLIGHT.skidOffset - floor) + FLIGHT.skidOffset) / FLIGHT.scale, // in the model's own units
       });
+      craft.updateDamage(delta, craft.health);
     }
 
     if (prompt) promptEl.textContent = prompt;

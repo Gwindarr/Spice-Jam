@@ -243,6 +243,7 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
     if (entered) write(start, "Resume");
     if (!running) pursuit.hidden = !!flight.patrol || flight.place !== "Caladan Spaceport";
     const y = flight.height;
+    if (gauge.dataset.damage !== String(flight.damage)) gauge.dataset.damage = flight.damage;
     const label = flight.patrol ? "Free flight" : flight.action;
     const help = flight.patrol ? "" : flight.hint;
     write(guidance, help === label ? (mobile ? "" : "E   ·   " + help) : help);
