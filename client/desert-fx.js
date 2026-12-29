@@ -1,9 +1,10 @@
 // Dust, footprints, blowing sand, wind and the worm's wake.
 import * as THREE from "three";
 import { applyGliderPose } from "./glider-model.js";
+import { createRidgeSand } from "./ridge-sand.js";
 import { IS_MOBILE } from "./config.js";
 import {
-  blowingSand, camera, climbing, dustFX, flight, footprints, player, sandMaterial, sun, wormBody, wormHazard,
+  blowingSand, camera, climbing, dustFX, flight, footprints, player, sandMaterial, scene, sun, terrain, wormBody, wormHazard,
 } from "./main.js";
 import { climbState, isHolstered } from "./movement.js";
 import { solveFigure } from "./arms.js";
@@ -26,6 +27,7 @@ const dustDevils = [];
 const tempGroundNormal = new THREE.Vector3();
 const tempSunDir = new THREE.Vector3();
 let windGust = 0.6;
+let updateRidgeSand;
 const dustTint = new THREE.Color();
 const SAND_DUST_COLOR = new THREE.Color(0xe6cda4);
 let windDustTimer = 0;
@@ -97,6 +99,10 @@ export function updateDesertFX(delta) {
   sandUniforms.uTime.value = t % 3600;
   sandUniforms.uWind.value.copy(WIND);
   sandUniforms.uGust.value = windGust;
+  if (glider.enabled && !mp.connected) {
+    updateRidgeSand ??= createRidgeSand(scene, dustFX.material, terrain, WIND, IS_MOBILE);
+    updateRidgeSand(player.position, camera.position, windGust, delta);
+  }
 
   // The worm under way: plates arc out of the sand and throw dust where they cut it.
   const wormState = getDisplayedWormState();

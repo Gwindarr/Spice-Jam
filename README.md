@@ -112,6 +112,18 @@ the top of the wall, and house walls can be climbed like rock.
 the ground wherever a terrain's `city` is set. Only solo play sets it: before the city can
 go online, the server needs to know about its buildings for height limits and line of sight.
 
+## Shield Wall sietch (solo)
+
+At **Shield Wall 01**, turn around from the launch ledge and walk through
+the lit arch. Just before the closed inner doors, turn right into the side
+passage, then right again to descend the stairs. The lower entrance opens
+onto a small cliff shelf 84 m below the upper one.
+
+To find the way up from the pass, look for stacked stones on the ledges.
+With hand climbing, jump toward the rock, hold **W** to climb and rest
+on the narrow shelf before the second ascent. On seed `abcdef`, approach
+the foot of the climb from **X −347, Z −3114** facing west.
+
 ## Fabric glider (solo)
 
 Start at **Shield Wall 01** in the [solo atlas](http://127.0.0.1:3001/?solo&atlas&seed=abcdef).
@@ -123,6 +135,13 @@ lift belt, use the second tap so holding Jump can still power the belt.
 Coast for about three seconds, then hold **D** for about a second and a
 half to bank right down the pass. **A** banks left. With no movement input
 you can look around freely. Hold **W** to turn toward your view.
+
+For **ridge lift**, launch from Shield Wall 01 facing the rising sand across
+the gap. Release the movement keys and coast. On seed `abcdef`, you can
+climb over the opposite crest without steering. The **Ridge lift** bar shows
+the strength of the updraft, and the signed number shows your vertical speed.
+Lift fades above the ridge, near the ground and over the open desert.
+Diving or braking reduces how much of the updraft you catch.
 
 - **C** dives for speed. Release to coast.
 - **S** trades speed for lift. Hold it near the ground to flare for landing.

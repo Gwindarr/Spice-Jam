@@ -45,6 +45,8 @@ export const ui = {
   damageFlash: document.getElementById("damageFlash"),
   combatStatus: document.getElementById("combatStatus"),
   hudStatus: document.getElementById("hudStatus"),
+  ridgeHud: document.getElementById("ridgeHud"),
+  ridgeValue: document.getElementById("ridgeValue"),
   explosionFlash: document.getElementById("explosionFlash"),
   noiseFill: document.getElementById("noiseFill"),
   signFill: document.getElementById("signFill"),
@@ -186,7 +188,7 @@ export const remoteDarts = [];
 export const glider = {
   enabled: PAGE_PARAMS.has("solo"),
   active: false, age: 0, spread: 0, yaw: 0, bank: 0, pitch: 0, speed: 0, height: 0,
-  wormLeap: false, hold: -1, touchDive: false, brake: 0, dive: 0,
+  wormLeap: false, hold: -1, touchDive: false, brake: 0, dive: 0, ridgeLift: 0,
 };
 
 export const wormRide = { active: false, left: 0, steerTimer: 0, canMount: false, mountBuffer: 0, retryIn: 0, leapQueued: false, seated: 0, seat: 0, cam: 0, riderId: null, note: "", noteTimer: 0 };

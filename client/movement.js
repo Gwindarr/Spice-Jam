@@ -173,7 +173,7 @@ function moveOnFoot(delta, style, forward, lowering, runActive, crouchActive, gr
         crouchActive ? CONFIG.playerCrouchMultiplier : runActive ? CONFIG.playerRunMultiplier : 1
       ) * carryMultiplier * analogMagnitude;
       const slopeFactor = player.userData.grounded
-        ? sampleSlopeFactor(player.position.x, player.position.z) : 0;
+        ? sampleSlopeFactor(player.position.x, player.position.z, player.position.y) : 0;
       const slopeSpeedMult = 1 - slopeFactor * (1 - CONFIG.slopeSpeedMin);
       targetVelocityX = tempInput.x * CONFIG.playerSpeed * stanceMultiplier * slopeSpeedMult;
       targetVelocityZ = tempInput.z * CONFIG.playerSpeed * stanceMultiplier * slopeSpeedMult;
@@ -303,7 +303,7 @@ function finishMovement(delta, wasGrounded, lowering, runActive, crouchActive) {
 
   updateFootstepAudio(delta, horizSpeed, crouchActive, runActive);
   const slopeFactorNoise = player.userData.grounded
-    ? sampleSlopeFactor(player.position.x, player.position.z) : 0;
+    ? sampleSlopeFactor(player.position.x, player.position.z, player.position.y) : 0;
   updateNoiseSystem(delta, { horizSpeed, crouchActive, runActive, slopeFactor: slopeFactorNoise });
 }
 

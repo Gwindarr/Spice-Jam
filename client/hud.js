@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { CONFIG, IS_MOBILE } from "./config.js";
 import { camera, climbing, flight, homeDepot, player, raptorWeapons, spiceObjective, thumper, updateRaceHud } from "./main.js";
 import { canGlide } from "./glider.js";
+import { MAX_RIDGE_LIFT } from "./ridge-lift.js";
 import { getClimbStyle } from "./movement.js";
 import { getSynchronizedWorldTimeSeconds } from "./multiplayer.js";
 import { getShieldHotspotStrength, isShieldOperational } from "./shield.js";
@@ -27,6 +28,12 @@ export function pushKillFeedMessage(message) {
 export function refreshHud() {
   const onCliff = player.userData.cliff === "grip" && climbing.state.mode === "hands";
   ui.reticle.hidden = onCliff || glider.active;
+  ui.ridgeHud.hidden = !glider.active || glider.ridgeLift < 0.1 || state.paused;
+  if (!ui.ridgeHud.hidden) {
+    const climb = player.userData.velocity.y;
+    ui.ridgeValue.textContent = (climb > 0 ? "+" : "") + climb.toFixed(1) + " m/s";
+    ui.ridgeHud.style.setProperty("--lift", glider.ridgeLift / MAX_RIDGE_LIFT);
+  }
   // Tick hit marker — set to 0.18 by triggerHitFeedback, decays each frame
   if (state.hitMarkerTimer > 0) {
     state.hitMarkerTimer = Math.max(0, state.hitMarkerTimer - 0.016);

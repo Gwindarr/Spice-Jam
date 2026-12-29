@@ -111,20 +111,100 @@ async function checkDescent(page) {
   console.log('Shield Wall descent, landing, ascent, manual look and one-frame grip passed at 20, 60 and 144 FPS');
 }
 
+// Traverse both doors with the ordinary movement controller. The only
+// repositioning is the start of each run, at the foot of the scramble.
+async function checkSietch(page) {
+  await page.evaluate(async () => {
+    const { player, terrain, camera, climbing, scene } = await import('/client/main.js');
+    const { state, keyState } = await import('/client/state.js');
+    const { sampleGroundHeight } = await import('/client/terrain.js');
+    const { updateMovement } = await import('/client/movement.js');
+    const { position, userData } = player;
+    const rim = position.clone(), yaw = camera.rotation.y;
+    const site = terrain.overlook.site;
+    if (!site || !scene.getObjectByName('Shield Wall sietch')?.visible) throw Error('Missing sietch');
+    const across = () => site.z - position.z;
+    const out = () => position.x - site.x;
+    const reset = () => {
+      climbing.reset();
+      userData.velocity.set(0, 0, 0);
+      userData.collisionNormal.set(0, 0, 0);
+      userData.cliff = null;
+      userData.grounded = true;
+      userData.jumpBuffer = 0;
+    };
+    for (const fps of [20, 60, 144]) {
+      function walk(angle, arrived, level, jump = false) {
+        camera.rotation.y = angle;
+        keyState.KeyW = true;
+        let climbed = false;
+        for (let i = 0; i < 12 * fps && !arrived(); i++) {
+          if (jump && i === Math.ceil(fps * 0.15)) {
+            for (const event of ['keydown', 'keyup']) {
+              document.dispatchEvent(new KeyboardEvent(event, { code: 'Space' }));
+            }
+          }
+          updateMovement(1 / fps);
+          if (climbing.state.mode === 'hands') climbed = true;
+        }
+        keyState.KeyW = false;
+        for (let i = 0; i < 0.38 * fps; i++) updateMovement(1 / fps);
+        if (!arrived() || !userData.grounded || Math.abs(position.y - site.y - level) > 1 ||
+            state.playerHealth !== 100 || climbed !== jump) {
+          throw Error('Sietch traversal failed at ' + fps + ' FPS on level ' + level + ' at ' + position.toArray());
+        }
+      }
+      position.set(site.x + 90, 0, site.z - 34);
+      position.y = sampleGroundHeight(position.x, position.z);
+      reset();
+      walk(Math.PI / 2, () => out() < 76.7, -134, true);
+      walk(Math.PI / 2, () => out() < 59, -84, true);
+      walk(Math.PI / 2, () => out() < -24, 0);
+      walk(Math.PI, () => across() < 1.5, 0);
+      if (sampleGroundHeight(position.x, position.z) < position.y + 16) throw Error('Missing rock above the hall');
+      walk(-Math.PI / 2, () => out() > 19, 0);
+      walk(Math.PI / 2, () => out() < -24.5, 0);
+      walk(0, () => across() > 32.6, 0);
+      walk(-Math.PI / 2, () => out() > 55, -84);
+    }
+    position.copy(rim);
+    camera.rotation.y = yaw;
+    reset();
+  });
+  console.log('Sietch climbs, both entrances and stair traversal passed at 20, 60 and 144 FPS');
+}
+
 // Fly the same route through the pass with the actual movement and input
 // handlers. The camera can turn independently of the pilot.
 async function checkGlider(page) {
   const flights = await page.evaluate(async () => {
-    const { player, camera, climbing } = await import('/client/main.js');
+    const { player, camera, climbing, terrain, sandMaterial, scene } = await import('/client/main.js');
+    const { MAX_RIDGE_LIFT, sampleRidgeLift } = await import('/client/ridge-lift.js');
     const { updateMovement, isHolstered } = await import('/client/movement.js');
-    const { glider, state } = await import('/client/state.js');
+    const { glider, state, ui } = await import('/client/state.js');
+    const { refreshHud } = await import('/client/hud.js');
     const { tryPrimaryAttack } = await import('/client/knife.js');
     const { position, userData } = player;
     const start = position.clone(), yaw = camera.rotation.y;
     const results = [];
     const key = (code, down) => document.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }));
     const tap = code => { key(code, true); key(code, false); };
-    for (const fps of [20, 60, 144]) {
+    const { uWind, uGust } = sandMaterial.userData.uniforms;
+    const wind = uWind.value, gust = uGust.value;
+    const face = { x: -175, y: 180, z: -3010 };
+    const breeze = sampleRidgeLift(terrain, face, wind, 0.12);
+    if (sampleRidgeLift(terrain, face, wind, 1) !== MAX_RIDGE_LIFT ||
+        !(breeze > 2.9 && breeze < MAX_RIDGE_LIFT) ||
+        sampleRidgeLift(terrain, face, wind, 0) ||
+        sampleRidgeLift(terrain, face, wind.clone().negate(), 1) ||
+        sampleRidgeLift(terrain, { ...face, y: 450 }, wind, 1) ||
+        sampleRidgeLift(terrain, { ...face, y: 25 }, wind, 1) ||
+        sampleRidgeLift(terrain, start, wind, 1)) throw Error('Ridge wind or altitude mask failed');
+    if (!scene.getObjectByName('Ridge sand')?.visible) throw Error('Missing wind cues at the rim');
+
+    function flyPass(fps, ridge, coast = false) {
+      // Cross the wall even at the minimum gust used by the weather cycle.
+      uGust.value = coast && fps === 60 ? 0.12 : 0.75;
       const step = () => updateMovement(1 / fps);
       position.copy(start);
       camera.rotation.y = yaw;
@@ -143,32 +223,73 @@ async function checkGlider(page) {
       }
       const launched = glider.active && !userData.grounded && isHolstered() && !tryPrimaryAttack();
       camera.rotation.y += 0.8;
-      for (let i = 0; i < fps * 3.5; i++) step();
+      // The early turn takes the middle of the pass. The later turn
+      // stays in the updraft at the same airspeed.
+      for (let i = 0; i < fps * (ridge ? 5.75 : 3); i++) step();
       const straight = glider.spread === 1 && Math.abs(glider.yaw - yaw) < 0.01 &&
         position.x > start.x + 80 && Math.abs(position.z - start.z) < 10 && userData.velocity.y > -5;
       camera.rotation.y = yaw;
+      if (coast) {
+        // Check world altitude, not clearance above the rising terrain.
+        if (!launched || !straight) throw Error('Failed straight launch at ' + fps);
+        const approachY = position.y;
+        for (let i = 0; i < fps * 16; i++) {
+          step();
+          if (!glider.active || Math.abs(glider.yaw - yaw) > 0.01 ||
+              Math.abs(camera.rotation.y - yaw) > 0.01 || glider.speed > 35.1) {
+            throw Error('Coasting changed heading, accelerated or hit the wall at ' + fps);
+          }
+          if (i === fps * 2) {
+            refreshHud();
+            const climb = userData.velocity.y;
+            if (climb < 5 || ui.ridgeHud.hidden || ui.ridgeValue.textContent !== '+' + climb.toFixed(1) + ' m/s') {
+              throw Error('Missing climb or incorrect vertical speed at ' + fps);
+            }
+          }
+          if (i === fps * 7 && (position.y < approachY + 75 || position.x < 0)) {
+            throw Error('Failed to climb above the first crest at ' + fps);
+          }
+        }
+        if (userData.velocity.y >= 0 || position.x < 300) throw Error('Did not glide beyond the lift band');
+        tap('Space'); // fold
+        return;
+      }
       key('KeyD', true);
-      for (let i = 0; i < Math.round(fps * 1.6); i++) step();
+      for (let i = 0; i < Math.round(fps * (ridge ? 1.5 : 1.6)); i++) step();
       key('KeyD', false);
       const turned = glider.bank > 0.5 && userData.velocity.z > 25;
-      let flared = false, braking = false;
-      for (let i = 0; glider.active && i < fps * 95; i++) {
+      let flared = false, braking = false, climbFrames = 0;
+      for (let i = 0; glider.active && i < fps * 160; i++) {
         if (!braking && glider.height < 15) {
           key('KeyS', true);
           braking = true;
         }
         step();
+        if (glider.ridgeLift > 0 && userData.velocity.y > 5) climbFrames++;
+        if (glider.speed > 35.1) throw Error('Ridge lift increased cruise speed');
         if (braking && glider.active && glider.speed < 25 && userData.velocity.y > -3) flared = true;
       }
-      const landed = !glider.active && userData.grounded && !isHolstered() &&
+      const climbSeconds = climbFrames / fps;
+      if (ridge ? climbSeconds < 7 : climbSeconds > 2) {
+        throw Error('Wrong climb duration at ' + fps + ' FPS: ' + climbSeconds);
+      }
+      refreshHud();
+      const landed = !glider.active && !glider.ridgeLift && ui.ridgeHud.hidden &&
+        userData.grounded && !isHolstered() &&
         glider.age > 45 && position.z > start.z + 1450 && state.playerHealth === 100 && state.surfaceType === 'sand';
       const stop = position.clone();
       for (let i = 0; i < fps; i++) step();
       key('KeyS', false);
       tap('KeyG');
       const stayed = position.distanceTo(stop) < 2 && !glider.active;
-      results.push({ fps, launched, straight, turned, flared, landed, stayed });
+      results.push({ fps, ridge, launched, straight, turned, flared, landed, stayed });
     }
+    for (const fps of [20, 60, 144]) {
+      flyPass(fps, true, true);
+      flyPass(fps, false);
+      flyPass(fps, true);
+    }
+    uGust.value = gust;
     const floor = position.clone();
     const advance = frames => {
       for (let i = 0; i < frames; i++) updateMovement(1 / 60);
@@ -218,7 +339,7 @@ async function checkGlider(page) {
     assert.ok(flight.launched && flight.straight && flight.turned && flight.flared &&
       flight.landed && flight.stayed, JSON.stringify(flight));
   }
-  console.log('Glider launch, coast, bank, dive, flare, fold, redeploy and landing checks passed');
+  console.log('Glider launch, coast, ridge lift, bank, dive, flare, fold, redeploy and landing checks passed');
 }
 
 (async () => {
@@ -273,6 +394,7 @@ async function checkGlider(page) {
     assert.ok(ledge.solid && ledge.y > 150 && ledge.boom > 7);
     assert.equal(ledge.y, World.groundHeight(World.createTerrain(0xabcdef), ledge.x, ledge.z));
     await checkDescent(page);
+    await checkSietch(page);
     await checkGlider(page);
     await page.keyboard.press('m');
     await page.waitForSelector('#atlas[open]');

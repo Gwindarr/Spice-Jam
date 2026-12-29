@@ -112,6 +112,7 @@ export function installAtmosphere() {
 export function createSandMaterial({ detail = 1 } = {}) {
   const { ripple, noise } = createSandTextures();
   const uniforms = {
+    uSietch: { value: new THREE.Vector3(1e6, 0, 0) },
     uRippleMap: { value: ripple },
     uNoise: { value: noise },
     uGlint: { value: 1 },
@@ -151,6 +152,7 @@ export function createSandMaterial({ detail = 1 } = {}) {
         vSandRock = aRock;`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
+        uniform vec3 uSietch;
         uniform float uGlint;
         uniform float uRippleStrength;
         uniform float uTime;
@@ -200,6 +202,10 @@ export function createSandMaterial({ detail = 1 } = {}) {
         }
         ${wallMaterial}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
+        // Cut only the two mouths. The heightfield above is the roof.
+        vec3 cave = vSandPos - uSietch;
+        if ((abs(cave.z) < 10.0 && abs(cave.x + 3.0) < 3.1 && cave.y < 15.0) ||
+            (abs(cave.z + 34.0) < 5.5 && abs(cave.x - 45.0) < 3.1 && cave.y < -71.0)) discard;
         vec2 sp = vSandPos.xz;
         vec2 windSide = vec2(-uWind.y, uWind.x);
         vec2 windPos = vec2(dot(sp, uWind), dot(sp, windSide));

@@ -1,6 +1,7 @@
 // The ribs define the wing plan. Skin and rigging share their moving endpoints.
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
+import { MAX_RIDGE_LIFT } from "./ridge-lift.js";
 import { mulberry32 } from "./seed.js";
 
 // Span, leading edge, trailing edge, height above the keel.
@@ -85,7 +86,7 @@ function sailcloth(seed) {
   return texture;
 }
 
-function shapeSail(geometry, t, open) {
+function shapeSail(geometry, t, open, pressure) {
   const { position } = geometry.attributes;
   for (let i = 0; i <= columns; i++) {
     const panel = Math.min(panels - 1, Math.floor(i / subdivisions));
@@ -95,12 +96,12 @@ function shapeSail(geometry, t, open) {
     const fore = lerp(a[1], b[1], s);
     const aft = lerp(a[2], b[2], s);
     const u = x / halfSpan;
-    const flex = 0.06 * Math.sin(3.6 * t - 4 * u) * u * u;
+    const flex = (0.06 * Math.sin(3.6 * t - 4 * u) + 0.46 * pressure) * u * u;
     const tension = Math.sin(Math.PI * s);
-    const ripple = 0.05 * Math.sin(17 * t - 4 * x);
+    const ripple = 0.05 * Math.sin(17 * t - 4 * x) + pressure * 0.04 * Math.sin(25 * t - 6 * x);
     for (let j = 0; j <= rows; j++) {
       const v = j / rows;
-      const camber = (0.075 * (fore - aft) + 0.08 * tension) * Math.sin(v * Math.PI);
+      const camber = (0.075 * (fore - aft) + (0.08 + 0.06 * pressure) * tension) * Math.sin(v * Math.PI);
       const flutter = tension * v ** 4 * ripple;
       const y = lerp(a[3], b[3], s) + camber + flex + flutter - 0.28 * v;
       position.setXYZ(j * (columns + 1) + i, lerp(u, x, open), y * open, lerp(fore, aft, v) * open);
@@ -248,10 +249,12 @@ function createWing(figure, roll) {
     rig.visible = spread > 0;
     if (!rig.visible) return;
     const bank = flight.bank * open;
-    wing.position.set(0, roll.position.y, roll.position.z + spread);
-    wing.rotation.set((0.03 + 0.55 * flight.pitch) * open, 0, bank, "ZXY");
+    // The loaded wing bows up at the tips and pitches slightly nose-up.
+    const pressure = (flight.ridgeLift || 0) / MAX_RIDGE_LIFT;
+    wing.position.set(0, roll.position.y + 0.15 * pressure, roll.position.z + spread);
+    wing.rotation.set((0.03 + 0.55 * flight.pitch - 0.055 * pressure) * open, 0, bank, "ZXY");
     wing.updateMatrix();
-    shapeSail(geometry, flight.age, spread);
+    shapeSail(geometry, flight.age, spread, pressure);
     frame.count = 0;
     for (const pose of ends) pose();
     frame.userData.colored = true;

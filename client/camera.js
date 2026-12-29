@@ -98,7 +98,7 @@ function updateDevourCamera(delta) {
   const followAlpha = 1 - Math.exp(-CONFIG.wormDevourCameraSharpness * delta);
   camera.position.lerp(tempCameraPos, followAlpha);
 
-  const camGroundY = sampleGroundHeight(camera.position.x, camera.position.z);
+  const camGroundY = sampleGroundHeight(camera.position.x, camera.position.z, camera.position.y);
   camera.position.y = Math.max(camera.position.y, camGroundY + 3.5);
 
   if (state.wormShake > 0.001) {
@@ -251,7 +251,7 @@ export function updateCameraRig(delta) {
     const fraction = clearFraction * step / steps;
     tempCameraPos.copy(tempCameraLook).addScaledVector(tempCameraBoom, fraction);
     const floor = Math.max(
-      sampleGroundHeight(tempCameraPos.x, tempCameraPos.z) + 1.5,
+      sampleGroundHeight(tempCameraPos.x, tempCameraPos.z, tempCameraPos.y) + 1.5,
       wormBody.topAt(tempCameraPos.x, tempCameraPos.z) + 3
     );
     if (tempCameraPos.y < floor) {
@@ -267,7 +267,7 @@ export function updateCameraRig(delta) {
   const viewDistance = camera.position.distanceTo(tempCameraLook);
   if (!flight.piloting) player.visible = glider.active || viewDistance > (player.visible ? 1.65 : 2.05);
 
-  const camGroundY = sampleGroundHeight(camera.position.x, camera.position.z);
+  const camGroundY = sampleGroundHeight(camera.position.x, camera.position.z, camera.position.y);
   camera.position.y = Math.max(camera.position.y, camGroundY + 1.5);
   // Never let the view dip inside the travelling worm.
   camera.position.y = Math.max(camera.position.y, wormBody.topAt(camera.position.x, camera.position.z) + 3);

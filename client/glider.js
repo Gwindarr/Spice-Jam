@@ -2,9 +2,10 @@
 import { MathUtils, Vector3 } from "three";
 import { raycastWorldCollision } from "./collision.js";
 import { CONFIG, IS_MOBILE } from "./config.js";
-import { camera, climbing, controls, flight, mobileInput, player, sandMaterial } from "./main.js";
+import { camera, climbing, controls, flight, mobileInput, player, sandMaterial, terrain } from "./main.js";
 import { glider, keyState, mp, state, wormRide } from "./state.js";
 import { sampleGroundHeight, samplePlayerGroundHeight } from "./terrain.js";
+import { MAX_RIDGE_LIFT, sampleRidgeLift } from "./ridge-lift.js";
 import { releaseForGlide } from "./worm-ride.js";
 
 const takeoffDirection = new Vector3();
@@ -101,6 +102,7 @@ export function foldGlider(manual = false) {
   glider.active = false;
   glider.spread = 0;
   glider.touchDive = false;
+  glider.ridgeLift = 0;
 }
 
 const LEVEL_VIEW = -0.28; // the view the game starts with: level flight
@@ -126,6 +128,11 @@ export function flyGlider(dt) {
   glider.dive = damp(glider.dive, Math.max(lookDive, (keyState.KeyC || glider.touchDive) && forward >= 0 ? 1 : 0), 4, dt);
   const { brake, dive } = glider;
 
+  // Wind rising off a windward cliff carries the wing up. It changes height, never heading.
+  const { uWind, uGust } = sandMaterial.userData.uniforms;
+  const wind = uWind.value, gust = uGust.value;
+  const risingAir = sampleRidgeLift(terrain, player.position, wind, gust);
+
   // Let go to coast and look around. Forward steers towards the view
   // without tipping the nose down. A manual bank carries the view with it.
   const offset = camera.rotation.y - glider.yaw;
@@ -145,20 +152,21 @@ export function flyGlider(dt) {
   const energy = (oldSpeed ** 2 - glider.speed ** 2) / (2 * CONFIG.playerGravity * dt);
   const pullUp = energy > 0 ? energy * (0.35 + 0.63 * brake) : energy;
   const bankLoss = 1.25 * (glider.bank / MAX_BANK) ** 2;
-  const gust = sandMaterial.userData.uniforms.uGust.value;
-  const swell = 0.55 * gust * Math.sin(glider.age * 1.7);
+  // Ease in over a few metres and let a dive or flare take priority.
+  const support = risingAir * glider.spread * (1 - dive) * (1 - brake);
+  glider.ridgeLift = damp(glider.ridgeLift, support, 4, dt);
+  const swell = 0.55 * gust * Math.sin(glider.age * 1.7) * (1 - glider.ridgeLift / MAX_RIDGE_LIFT);
   // Close to the ground, flaring cushions the descent without bouncing
   // back up. Keeping the brakes on still brings the pilot down.
   const flare = brake * (1 - smoothstep(glider.height, 1, 10));
   const sink = 2.9 + 10 * dive + 0.5 * brake + bankLoss - swell - 2 * flare;
-  const targetY = pullUp * (1 - flare) - sink;
+  const targetY = pullUp * (1 - flare) + glider.ridgeLift - sink;
   const gravity = CONFIG.playerGravity * (v.y < 0 ? CONFIG.playerFallGravityMultiplier : 1);
   // Keep the launch arc and limit opening force in a late freefall.
   const lift = clamp((targetY - v.y) * 4.4, -gravity, 100);
   v.y += MathUtils.lerp(-gravity, lift, glider.spread) * dt;
   glider.pitch = damp(glider.pitch, clamp(-v.y / glider.speed, -0.4, 0.55) - 0.14 * brake, 5, dt);
 
-  const wind = sandMaterial.userData.uniforms.uWind.value;
   const drift = gust * 2.5 * glider.spread;
   v.x = -Math.sin(glider.yaw) * glider.speed + wind.x * drift;
   v.z = -Math.cos(glider.yaw) * glider.speed + wind.y * drift;

@@ -34,6 +34,8 @@ import { createPlayerModels } from "./player-model.js";
 import { createPortalSystem } from "./portal.js";
 import { createRaceHud } from "./race-hud.js";
 import { createSandstoneMaterial } from "./scenery.js";
+import { wallOverlook } from "./sietch-site.js";
+import { buildSietch } from "./sietch.js";
 import { mulberry32, readStoredServerSeed } from "./seed.js";
 import {
   createHoltzmanExplosion, createShieldVisual, updateHoltzmanDeath, updateHoltzmanExplosion,
@@ -215,12 +217,38 @@ ui.hudSeed.textContent = `Seed: ${MAP_SEED.toString(16).toUpperCase().padStart(6
 export const sandMaterial = createSandMaterial({ detail: IS_MOBILE ? 0 : 1 });
 
 createTerrain();
-  const { visualGroup: rockMesh, collisionMesh: rockCollisionMesh, monuments: rockMonuments } = buildRockInstances();
-  StaticCollisionGroup.add(rockMesh);
-  const arrakeen = terrain.city ? buildArrakeen(terrain.city, { shadows: CONFIG.shadowEnabled }) : null;
-  if (arrakeen) scene.add(arrakeen.group);
-  export const worldCollisionMesh = generateCollisionBVH(
-    arrakeen ? new THREE.Group().add(rockCollisionMesh, arrakeen.collisionMesh) : rockCollisionMesh);
+const { visualGroup: rockMesh, collisionMesh: rockCollisionMesh, monuments: rockMonuments } = buildRockInstances();
+StaticCollisionGroup.add(rockMesh);
+const arrakeen = terrain.city ? buildArrakeen(terrain.city, { shadows: CONFIG.shadowEnabled }) : null;
+if (arrakeen) scene.add(arrakeen.group);
+export let worldCollisionMesh;
+let sietch;
+function placeSietch() {
+  if (queryParams.has("solo")) {
+    terrain.overlook = Object.assign(terrain.overlook ?? {}, wallOverlook(terrain));
+  }
+  const site = terrain.overlook?.site;
+  if (site) sietch ??= buildSietch(sandMaterial.userData.uniforms.uNoise);
+  if (sietch) {
+    const origin = sandMaterial.userData.uniforms.uSietch.value;
+    if (site) origin.set(site.x, site.y, site.z);
+    else origin.set(1e6, 0, 0);
+    sietch.model.position.copy(origin);
+    sietch.collider.position.copy(origin);
+    sietch.model.visible = !!site;
+    StaticCollisionGroup.add(sietch.model);
+  }
+  if (worldCollisionMesh) {
+    scene.remove(worldCollisionMesh);
+    worldCollisionMesh.geometry.dispose();
+    worldCollisionMesh.material.dispose();
+  }
+  const shapes = new THREE.Group().add(rockCollisionMesh);
+  if (arrakeen) shapes.add(arrakeen.collisionMesh);
+  if (site) shapes.add(sietch.collider);
+  worldCollisionMesh = generateCollisionBVH(shapes);
+}
+placeSietch();
 export const wormMaterials = createWormMaterials();
 export const wormHazard = createWormHazard();
 export const dustFX = createDustSystem(scene, { capacity: IS_MOBILE ? 900 : 2600 });
@@ -463,6 +491,7 @@ if (queryParams.has("solo")) {
       cancelHarvest();
       if (revised) {
         terrain.atlas = revised;
+        placeSietch();
         invalidateTerrainTiles();
         // Reproject the frontier fields without resetting cargo or yield.
         for (const node of spiceObjective.nodes) {

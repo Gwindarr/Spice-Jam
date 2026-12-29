@@ -217,6 +217,48 @@ canvas {
   color: #dec7a0;
 }
 
+#ridgeHud:not([hidden]) {
+  position: fixed;
+  z-index: 12;
+  top: 12vh;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 18px;
+  background: linear-gradient(90deg, transparent, #241507e6 12% 88%, transparent);
+  color: #ffdc96;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+#ridgeValue {
+  color: #fff1cb;
+  font-variant-numeric: tabular-nums;
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+
+#ridgeHud::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 10%;
+  width: 80%;
+  height: 2px;
+  background: #ffdc96;
+  transform: scaleX(var(--lift));
+}
+
+@media (max-width: 760px) and (orientation: portrait) {
+  #ridgeHud:not([hidden]) { top: 162px; }
+}
+
 #raceHud {
   position: fixed;
   pointer-events: none;
