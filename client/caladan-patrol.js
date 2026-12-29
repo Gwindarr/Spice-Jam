@@ -6,7 +6,7 @@ import { createGuildLighter } from "../assets/guild-lighter.js";
 
 const range = 85;
 const hold = 3;
-const bestKey = "caladan.pursuit.needle.v1";
+
 const { clamp } = THREE.MathUtils;
 const V = THREE.Vector3;
 
@@ -82,7 +82,7 @@ export function createIntercept(route, islands) {
         toRaider.normalize().dot(forward) > 0.81 &&
         visible(pilot, position, islands, point);
       this.lock = clamp(this.lock + (this.tracking ? dt : -1.5 * dt), 0, hold);
-      if (crashed) this.result = "Raptor destroyed";
+      if (crashed) this.result = "Aircraft lost";
       else if (this.lock >= hold - 1e-6) this.result = "Raider captured";
       else if (this.time >= duration) this.result = "Raider escaped";
     },
@@ -127,12 +127,16 @@ export function createPatrol(scene, islands, shell) {
     ahead = new V(),
     forward = new V(),
     projected = new V();
-  let best = Infinity;
-  try {
-    const saved = Number(localStorage.getItem(bestKey));
-    if (saved > 0 && saved < run.duration) best = saved;
-  } catch {
-    /* Best times are optional in private browsing. */
+  let bestKey, best;
+  function loadBest(type) {
+    bestKey = "caladan.pursuit.needle.v1." + type;
+    best = Infinity;
+    try {
+      const saved = Number(localStorage.getItem(bestKey));
+      if (saved > 0 && saved < run.duration) best = saved;
+    } catch {
+      /* Best times are optional in private browsing. */
+    }
   }
 
   function mark(camera) {
@@ -162,7 +166,8 @@ export function createPatrol(scene, islands, shell) {
     get boost() {
       return run.distance > range + 8;
     },
-    start() {
+    start(type) {
+      loadBest(type);
       run.reset();
       raider.group.visible = true;
       convoy.visible = true;

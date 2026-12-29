@@ -106,6 +106,13 @@ Open [Caladan](http://127.0.0.1:3001/?solo&caladan) to launch directly, or start
 The Atlas also has a **Spaceport** pin. A second departure point is the Navigator
 aboard the Guild Heighliner. The desert simulation waits for you during the visit.
 
+Pick the Raptor or [Dragonfly](http://127.0.0.1:3001/?solo&caladan&dragonfly)
+before launch. You can switch from the pause screen to restart with the other
+thopter. The Raptor boosts to 95 m/s with a 150-point hull. Its wings lift and
+lower the body as it hovers. The four-wing Dragonfly boosts to 78 m/s with a
+110-point hull. It turns more tightly, climbs faster, brakes harder and holds
+position when you release the controls.
+
 Aim with the mouse and hold **W** to fly through the arch straight ahead.
 **A/D** strafe, **S** reverses, **Shift** boosts and **Space/C** change height.
 Hard impacts damage the hull. A head-on collision at full boost can destroy
@@ -113,9 +120,15 @@ the craft and return you to Court Shoals after 2.5 seconds. Engine smoke
 appears at 75% hull. At 50% the smoke darkens and sparks fly. At 25% both
 engines catch fire. The effects leave steering and throttle unchanged.
 Press **E** to dive over water or step out on land. The Drowned Court is just
-ahead of the arrival point. **E** recalls the Raptor at your current position.
+ahead of the arrival point. **E** recalls your thopter at your current position.
 **T** toggles a storm, **X** resets to the arrival point and **R** returns to
 your departure spot on Arrakis. On touchscreens drag to steer and use the buttons.
+
+During a [storm](http://127.0.0.1:3001/?solo&caladan&storm), sustained
+powered flight above 30 m/s builds wing strain. At 100%, the thopter takes
+damage. Slow to a hover to unload the wings. In the Raptor, press **G** to cut
+power and glide on the storm wind, then **G** again to restore power. Steer
+into the crosswind to hold a line. Pitch down to gain speed or up to climb.
 
 The castle is to the left of the arch. Climb above the round landing pad and
 press **E** to land, or start on foot at [Caladan Spaceport](http://127.0.0.1:3001/?solo&caladan&harbour).
@@ -128,7 +141,7 @@ A raider has stolen cargo from a trade Lighter. Boost through the arch, follow
 the marker and keep the raider in view within 85 m for three seconds before
 it escapes. Ease off boost as you close in. On touchscreens, forward thrust
 boosts automatically at long range. **X** retries the chase and **E** returns
-to free flight. Your best capture time is saved in this browser.
+to free flight. Your best capture time is saved separately for each thopter in this browser.
 
 The flight zone is bounded. The castle interior is closed. The prototype does
 not transfer players, vehicles or items between servers.
@@ -254,8 +267,8 @@ and worm interactions remain shared.
 The Raptor Scout can climb to 450 m elevation. Hold **Space** on the approach
 to clear the Shield Wall. The same ceiling applies on both sides of the ridge.
 
-Each base also has a Dragonfly Thopter, which flies like the Raptor, and a Guild
-Lighter, which can reach orbit and dock in the Heighliner (`client/space.js`). Hold
+Each base also has a lighter, more agile Dragonfly Thopter with a steady hover
+and a Guild Lighter, which can reach orbit and dock in the Heighliner (`client/space.js`). Hold
 **Space + Shift** to climb to space. Up there the ship's nose goes wherever you
 look, even at rest: look at the planet and press **W** to fly home. Its belly jets
 burn only while climbing or settling, its main engines only while **W** or **Shift**

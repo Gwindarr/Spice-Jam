@@ -68,6 +68,31 @@ body.caladan-active > #caladan {
     24px/1.4 Georgia,
     serif;
 }
+.sea-gauges [data-wind]:not(:empty) {
+  display: inline-block;
+  background: #061826ba;
+  color: #bce8ff;
+  padding: 3px 9px;
+  margin-top: 7px;
+  border-radius: 3px;
+}
+.sea-gauges [data-wind].alert {
+  color: #ffba75;
+}
+.sea-start > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+#caladan [data-swap] {
+  font-weight: 500;
+  background-color: #08182785;
+}
+#caladan [data-swap]:hover {
+  color: #fff;
+  background-color: #0f4052;
+}
 .sea-start {
   position: absolute;
   bottom: 7%;

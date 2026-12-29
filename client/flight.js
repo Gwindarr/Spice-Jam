@@ -1,6 +1,7 @@
 // Raptor Scout ornithopters: the craft parked at each base, boarding, flight and the pilot's
 // prompt. The page supplies input and world queries; online, the server decides who is aboard.
 import * as THREE from "three";
+import { aircraft } from "./aircraft.js";
 import { createDamageTrail } from "./flight-damage.js";
 import { crashDamage, createBlast } from "./flight-impact.js";
 import { createRaptorScout } from "../assets/raptor-scout.js";
@@ -12,18 +13,10 @@ export const FLIGHT = {
   skidOffset: 1.58 * 2.5, // the model's origin sits this far above the bottom of its skids
   boardRange: 15,
   stepOut: 8.5,         // how far to the side the pilot gets out
-  cruiseSpeed: 48,
-  jetSpeed: 95,
-  climbSpeed: 22,
-  sinkSpeed: 18,
   hullHalfWidth: GameTuning.raptorHullHalfWidth,   // the hull as a box: solid to walk into, and what weapons hit
   hullHalfLength: GameTuning.raptorHullHalfLength,
   hullHeight: GameTuning.raptorHullHeight,
-  lighterCruiseSpeed: 76,
-  lighterJetSpeed: 164,
-  lighterClimbSpeed: 68,
   lighterOrbitalClimbSpeed: 112,
-  lighterSinkSpeed: 58,
   lighterHardCeiling: 2380, // orbital ceiling (server allows 2400)
   spaceFrom: 450,           // the lighter gains full control of its pitch between these heights
   spaceFull: 800,
@@ -105,7 +98,8 @@ export function createFlight(deps) {
       reentry: 0,
       spacePitch: 0,
       power: 0,
-      health: GameTuning.raptorHealth,
+      health: GameTuning.aircraftHealth[modelType],
+      maxHealth: GameTuning.aircraftHealth[modelType],
       down: false,
       downFor: 0,
       armed: modelType === "raptor", // only the Raptor carries guns and a thumper
@@ -294,11 +288,12 @@ export function createFlight(deps) {
     if (heading.lengthSq() < 1e-4) heading.set(0, 0, -1);
     heading.normalize();
     const previousYaw = craft.yaw;
+    const spec = aircraft[craft.modelType];
     const agile = craft.modelType === "dragonfly";
     const lighter = craft.modelType === "lighter";
     if (active && !landed) {
-      craft.yaw += wrap(Math.atan2(heading.x, heading.z) - craft.yaw) * (1 - Math.exp(-(agile ? 4.4 : (lighter ? 2.6 : 3.2)) * delta));
-      craft.yaw += input.turn * (agile ? 1.15 : (lighter ? 0.78 : 0.9)) * delta;
+      craft.yaw += wrap(Math.atan2(heading.x, heading.z) - craft.yaw) * (1 - Math.exp(-spec.turn * delta));
+      craft.yaw += input.turn * (agile ? 1.65 : (lighter ? 0.65 : 0.9)) * delta;
     } else if (active) {
       craft.yaw += input.turn * (agile ? 1.0 : 0.8) * delta;
     }
@@ -309,14 +304,16 @@ export function createFlight(deps) {
     const jet = active && !landed && input.jet && !brake;
     const forward = active && input.forward > 0.2 && !brake;
     const back = brake || (active && input.forward < -0.2);
-    const cruiseSpd = lighter ? FLIGHT.lighterCruiseSpeed : FLIGHT.cruiseSpeed;
-    const jetSpd = lighter ? FLIGHT.lighterJetSpeed : FLIGHT.jetSpeed;
+    const { cruise: cruiseSpd, boost: jetSpd } = spec;
     let targetSpeed = 0;
     if (!landed) {
       if (jet) targetSpeed = back ? cruiseSpd : jetSpd;
       else if (forward) targetSpeed = cruiseSpd * Math.min(1, input.forward);
     }
-    speed = THREE.MathUtils.damp(speed, targetSpeed, back ? 3.2 : (jet ? 2.0 : 2.6), delta);
+    const slowing = back || (!forward && !jet && (agile || lighter));
+    const response = slowing ? spec.brake : spec.throttle * (jet ? 0.77 : 1);
+    speed = THREE.MathUtils.damp(speed, targetSpeed, response, delta);
+    if (agile && !targetSpeed && speed < 0.1) speed = 0;
 
     // Up and down. Pulling back at a standstill also descends, so a touch stick can land.
     let climb = active ? input.climb : 0;
@@ -348,12 +345,13 @@ export function createFlight(deps) {
       nose = climb === 0 && active && speed > 3 ? viewNose : 0;
       craft.spacePitch = active ? viewNose : craft.pitch;
       api.space = space;
-      const climbSpd = lighter ? (jet ? FLIGHT.lighterOrbitalClimbSpeed : FLIGHT.lighterClimbSpeed) : FLIGHT.climbSpeed;
-      const sinkSpd = lighter ? FLIGHT.lighterSinkSpeed : FLIGHT.sinkSpeed;
+      const climbSpd = lighter && jet ? FLIGHT.lighterOrbitalClimbSpeed : spec.climb;
+      const sinkSpd = spec.descent;
       const targetVy = climb > 0 ? climbSpd : climb < 0 ? -sinkSpd
         : nose !== 0 ? speed * Math.sin(nose)
-        : space > 0 || (altitude < 6 && speed < 3) ? 0 : -0.6;
-      vy = THREE.MathUtils.damp(vy, targetVy, agile ? 4.6 : (lighter ? 2.8 : 3.5), delta);
+        : agile || space > 0 || (altitude < 6 && speed < 3) ? 0 : -0.6;
+      vy = THREE.MathUtils.damp(vy, targetVy, agile ? 8 : (lighter ? 2.8 : 3.5), delta);
+      if (agile && !targetVy && Math.abs(vy) < 0.1) vy = 0;
       // A little lift while cruising low, so the craft rides over dune crests.
       if (climb === 0 && nose >= 0 && speed > 6 && altitude < 8) vy = Math.max(vy, 1.5);
     }
@@ -384,7 +382,7 @@ export function createFlight(deps) {
       }
       if (shove) {
         pos.addScaledVector(side, THREE.MathUtils.clamp(shove, -45 * delta, 45 * delta));
-        speed = THREE.MathUtils.damp(speed, Math.min(speed, FLIGHT.cruiseSpeed * 0.5), 4, delta); // scraping rock is slow
+        speed = THREE.MathUtils.damp(speed, Math.min(speed, spec.cruise * 0.5), 4, delta); // scraping rock is slow
       }
       if (step > 0) {
         let clear = Infinity;
@@ -489,11 +487,13 @@ export function createFlight(deps) {
       prompt = pilot.mode === "landed"
         ? `${pilot.label} · Space or W take off · E get out`
         : `${Math.abs(speed).toFixed(0)} m/s · W speed · S slow · ${api.space > 0.5 ? "Look where you want to fly" : "Look up / down to climb / dive"} · Space / C straight up / down${orbitHint}${pilot.armed ? ` · Click guns${pilot.thumper ? " · Q thumper" : ""}` : ""}`;
-      if (pilot.health < GameTuning.raptorHealth) prompt += ` · Hull ${Math.max(1, Math.round((pilot.health / GameTuning.raptorHealth) * 100))}%`;
+      if (pilot.health < pilot.maxHealth) prompt += ` · Hull ${Math.max(1, Math.round((pilot.health / pilot.maxHealth) * 100))}%`;
     } else if (!wasPiloting && !pending && !blocked()) {
       const craft = nearestFree();
       if (craft) {
-        prompt = `Press E to board the ${craft.label}`;
+        const role = craft.modelType === "dragonfly" ? "Tight turns · Stable hover · Light hull"
+          : craft.modelType === "lighter" ? "Heavy transport · Orbital flight" : "High speed · Armoured · Nose guns";
+        prompt = `Press E to board the ${craft.label} · ${role}`;
         if (pressed) requestBoard(craft);
       }
     }
@@ -505,7 +505,7 @@ export function createFlight(deps) {
     for (const craft of crafts) {
       // Solo play: a destroyed craft comes back on its pad by itself.
       if (craft.down && !online() && (craft.downFor -= delta) <= 0) {
-        Object.assign(craft, { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, health: GameTuning.raptorHealth, thumper: craft.armed });
+        Object.assign(craft, { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, health: craft.maxHealth, thumper: craft.armed });
         setDown(craft, false);
       }
       if (craft === pilot || craft.down) continue;

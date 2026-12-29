@@ -306,7 +306,7 @@ test('craft: weapons, crashes and mid-air collisions destroy it, and it comes ba
 
   // A new round puts both back at once, and the old timers then do nothing.
   v.reset([a, b]);
-  assert.ok(v.state().every(c => !c.down && c.health === Tuning.raptorHealth));
+  assert.ok(v.state().every(c => !c.down && c.health === Tuning.aircraftHealth[c.model]));
   v.board({ ...player('c', padA.x + 3, padA.z) }, padA.id);
   timers.forEach(t => t.fn());
   assert.equal(state().occupant, 'c', 'a stale timer does not take a craft from its new pilot');
@@ -399,6 +399,10 @@ test('dragonfly thopter pads: board, fly, exit, and return to pad cleanly alongs
   assert.ok(dfPad, 'a dragonfly pad exists');
   const dfState = v.state().find(c => c.id === dfPad.id);
   assert.equal(dfState.model, 'dragonfly');
+  assert.equal(dfState.health, Tuning.aircraftHealth.dragonfly);
+  assert.ok(dfState.health < Tuning.raptorHealth, 'the Dragonfly has a lighter hull');
+  assert.ok(Rules.crashDamage(78) >= dfState.health && Rules.crashDamage(78) < Tuning.raptorHealth,
+    'an impact at Dragonfly boost speed destroys a Dragonfly and a full Raptor survives');
 
   // Verify spacing from the Raptor pad at the same base so the two craft never overlap
   const raptorPad = World.RAPTOR_PADS.find(p => p.model === 'raptor' && p.id === dfPad.id.replace('-dragonfly', ''));

@@ -1,6 +1,7 @@
 // Solo Guild passage. Keep the desert scene and pilot exactly where the trip
 // started. Its simulation and gameplay inputs are suspended during the visit.
 import * as THREE from "three";
+import { aircraft } from "./aircraft.js";
 import { createCaladanFlight } from "./caladan-flight.js";
 import { playFoldspaceChord } from "./space.js";
 
@@ -9,9 +10,10 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
   shell.id = "caladan";
   shell.innerHTML = `
     <div class="sea-heading"><span>✧ &nbsp; WESTERN ARCHIPELAGO</span><h1>Caladan</h1></div>
-    <div class="sea-gauges"><span data-place></span><span data-gauge></span></div>
+    <div class="sea-gauges"><span data-place></span><span data-gauge></span><span data-wind></span></div>
     <div class="sea-start">
       <div><button type="button" data-start>Launch Raptor</button>
+        <button type="button" data-swap hidden></button>
         <button type="button" data-patrol hidden>Pirate pursuit</button></div>
       <span>Fly through the Needle or dive into the ruins below</span>
     </div>
@@ -19,7 +21,7 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
     <div class="sea-keys"></div>
     <div class="sea-touch">
       <div><button data-hold="KeyW">▲</button><button data-hold="KeyS">▼</button></div>
-      <div><button data-hold="Space">＋</button><button data-hold="KeyC">−</button></div>
+      <div><button data-action="KeyG" hidden>Glide</button><button data-hold="Space">＋</button><button data-hold="KeyC">−</button></div>
       <div><button data-action="KeyE">Dive</button><button data-action="KeyT">Weather</button>
       <button data-action="KeyX">Home</button><button data-action="KeyR">Arrakis</button></div>
     </div>
@@ -42,6 +44,9 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
     if (node.textContent !== text) node.textContent = text;
   };
   const start = shell.querySelector("[data-start]");
+  const wind = shell.querySelector("[data-wind]");
+  const glide = shell.querySelector('[data-action="KeyG"]');
+  const swap = shell.querySelector("[data-swap]");
   const pursuit = shell.querySelector("[data-patrol]");
   const caption = shell.querySelector(".sea-start span");
   const resetButton = shell.querySelector('[data-action="KeyX"]');
@@ -138,6 +143,7 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
     if (!active || transit >= 0 || !controls.isLocked) return;
     if (code === "KeyR") passage(false);
     if (code === "KeyT") flight.toggleWeather();
+    if (code === "KeyG") flight.toggleGlide();
     if (flight.patrol) {
       if (code === "KeyX") startPatrol();
       if (code === "KeyE") {
@@ -158,6 +164,12 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
     if (active && !controls.isLocked) controls.lock();
   };
   start.onclick = resume;
+  swap.onclick = () => {
+    if (controls.isLocked || !active) return;
+    flight.selectThopter(flight.thopter === "dragonfly" ? "raptor" : "dragonfly");
+    if (flight.patrol) startPatrol();
+    else flight.reset(camera);
+  };
   pursuit.onclick = () => {
     startPatrol();
     resume();
@@ -240,8 +252,23 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
         }
       : null;
     flight.draw(dt, camera, input);
-    if (entered) write(start, "Resume");
-    if (!running) pursuit.hidden = !!flight.patrol || flight.place !== "Caladan Spaceport";
+    if (!running) {
+      swap.hidden = flight.mode !== "flight";
+      pursuit.hidden = !!flight.patrol || flight.place !== "Caladan Spaceport";
+      if (!swap.hidden) {
+        const spec = aircraft[flight.thopter];
+        const dragonfly = flight.thopter === "dragonfly";
+        write(start, entered ? "Resume" : flight.patrol ? "Launch pursuit" : "Launch " + spec.name);
+        write(swap, "Switch to " + (dragonfly ? "Raptor" : "Dragonfly"));
+        if (!flight.patrol) {
+          const role = dragonfly ? "Stable hover · Tight turns · Light hull" : "Storm glide · Strong hull";
+          write(
+            caption,
+            spec.name + " · " + spec.boost + " m/s boost · " + role + (entered ? " · Switching restarts flight" : "")
+          );
+        }
+      } else if (entered) write(start, "Resume");
+    }
     const y = flight.height;
     if (gauge.dataset.damage !== String(flight.damage)) gauge.dataset.damage = flight.damage;
     const label = flight.patrol ? "Free flight" : flight.action;
@@ -251,7 +278,7 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
       flight.mode === "lighter"
         ? "GUILD LIGHTER"
         : flight.mode === "flight"
-          ? "RAPTOR"
+          ? flight.name.toUpperCase()
           : y < 0
             ? "DIVING"
             : flight.mode === "swim"
@@ -270,6 +297,25 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
         (flight.hull < 100 ? "   /   HULL " + flight.hull + "%" : "")
     );
     write(interact, label);
+    glide.hidden = !flight.canGlide;
+    write(glide, flight.gliding ? "Power" : "Glide");
+    let windText = "";
+    if (flight.storm && flight.mode === "flight" && !flight.crashed && !flight.patrol?.result) {
+      if (flight.gliding) windText = "Storm glide · " + (mobile ? "Tap Power" : "G to power up");
+      else {
+        const advice = flight.canGlide
+          ? mobile
+            ? "Tap Glide"
+            : "G to glide"
+          : flight.speed < 1
+            ? "Hover locked"
+            : "Slow to hover";
+        windText = "Wing strain " + flight.strain + "% · " + advice;
+      }
+    }
+    write(wind, windText);
+    wind.classList.toggle("alert", flight.strain > 65 && !flight.gliding);
+
     if (flight.patrol) {
       const moveHelp = flight.patrol.result
         ? ""
@@ -296,14 +342,20 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
     if (prompt.hidden === near) prompt.hidden = !near;
     if (near && interact) passage(true);
   }
-  function preview(startAtHarbour = false, patrol = false) {
+  function preview(params) {
+    const startAtHarbour = params.has("harbour");
     if (startAtHarbour) {
       write(start, "Explore spaceport");
       write(caption, "Walk to the keep, board the Guild Lighter or chase a raider in the Raptor.");
     }
     document.body.classList.add("caladan-active");
     changeWorld(true, startAtHarbour);
-    if (patrol) startPatrol();
+    if (params.has("dragonfly")) {
+      flight.selectThopter("dragonfly");
+      flight.reset(camera, startAtHarbour);
+    }
+    if (params.has("storm") && !flight.storm) flight.toggleWeather();
+    if (params.has("patrol")) startPatrol();
   }
   return { update, checkPort, preview, depart: () => passage(true) };
 }

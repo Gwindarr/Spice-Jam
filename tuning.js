@@ -6,6 +6,7 @@
   else root.GameTuning = factory();
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
+  const aircraftHealth = Object.freeze({ raptor: 150, dragonfly: 110, lighter: 150 });
   return Object.freeze({
     // Moving
     playerSpeed: 16.5,
@@ -117,7 +118,8 @@
     wormRideDuration: 50,
     // Raptor Scout
     raptorMaxElevation: 450,    // world height, with room to clear the Shield Wall from the lowlands
-    raptorHealth: 150,            // weapons do the same damage to a craft as to a player
+    aircraftHealth,
+    raptorHealth: aircraftHealth.raptor,
     raptorRespawnSeconds: 30,     // a destroyed craft is back on its pad after this long
     raptorCrashSafeSpeed: 30,     // hitting rock slower than this does nothing
     raptorCrashDamagePerSpeed: 2.4, // cruise speed head-on costs about a third; jet speed destroys it

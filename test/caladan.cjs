@@ -171,6 +171,29 @@ async function checkCaladan() {
     await page.keyboard.up("Space");
     await page.keyboard.press("e");
     await page.waitForSelector("#caladanGate");
+    await page.goto(base + "/?solo&caladan&storm&seed=abcdef");
+    await page.click("[data-swap]");
+    await gauge(/DRAGONFLY/);
+    await page.click("[data-start]");
+    await atSea();
+    await page.keyboard.press("g");
+    await page.keyboard.down("Shift");
+    await page.keyboard.down("w");
+    await gauge(/DRAGONFLY.*78 m\/s/);
+    await page.keyboard.up("w");
+    await page.keyboard.up("Shift");
+    await page.waitForFunction(() => document.querySelector("[data-wind]").textContent.includes("Hover locked"));
+    await gauge(/DRAGONFLY.* 0 m\/s/);
+    await page.goto(base + "/?solo&caladan&storm&seed=abcdef");
+    await page.click("[data-start]");
+    await atSea();
+    await page.keyboard.press("g");
+    await page.waitForFunction(() => document.querySelector("[data-wind]").textContent.includes("Storm glide"));
+    await gauge(/RAPTOR.*4[0-9] m\/s/);
+    await page.keyboard.press("g");
+    await gauge(/RAPTOR.* 0 m\/s/);
+    console.log("Dragonfly selection, boost, hover lock and Raptor storm glide passed");
+
     await page.goto(base + "/?solo&caladan&patrol&seed=abcdef");
     await page.waitForSelector("#caladan.on-patrol");
     const results = await page.evaluate(async () => {
@@ -202,7 +225,7 @@ async function checkCaladan() {
       for (let i = 0; i < 1000; i++) run.update(0.05, pilot, nose, false);
       return [blocked, caught, lost, run.result];
     });
-    assert.deepEqual(results, [0, "Raider captured", "Raptor destroyed", "Raider escaped"]);
+    assert.deepEqual(results, [0, "Raider captured", "Aircraft lost", "Raider escaped"]);
     console.log("Pursuit line of sight, capture, crash and timeout passed");
     await page.close();
     console.log("Raptor landing, Guild Lighter boarding, docking, ascent and return passed");
@@ -226,6 +249,9 @@ async function checkCaladan() {
     await touch.tap('[data-action="KeyX"]');
     await touch.tap('[data-action="KeyE"]');
     await touch.waitForSelector("#caladan.running:not(.on-patrol)");
+    await touch.tap('[data-action="KeyT"]');
+    await touch.tap('[data-action="KeyG"]');
+    await touch.waitForFunction(() => document.querySelector("[data-wind]").textContent.includes("Storm glide"));
     await touch.close();
     console.log("Touch launch, dive, return, boarding, docking and pursuit passed");
     assert.deepEqual(errors, []);

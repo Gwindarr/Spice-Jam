@@ -4,7 +4,7 @@
 const PRESETS = {
   glide:  { fold: 0,    sweep: 0.06, freq: 12.0, amp: 0.25, dihedral: 0.14, jet: 0, pitch: -0.02, bob: 0.12, alt: 15, gear: 0 },
   jet:    { fold: 0.72, sweep: 1.02, freq: 26.0, amp: 0.028, dihedral: -0.03, jet: 1, pitch: -0.06, bob: 0.03, alt: 11, gear: 0 },
-  hover:  { fold: 0,    sweep: 0.0,  freq: 18.0, amp: 0.45, dihedral: 0.18, jet: 0, pitch: -0.07, bob: 0.18, alt: 6.5, gear: 0 },
+  hover:  { fold: 0,    sweep: 0.0,  freq: 18.0, amp: 0.45, dihedral: 0.18, jet: 0, pitch: 0.0,   bob: 0.012, alt: 6.5, gear: 0 },
   landed: { fold: 1,    sweep: 1.24, freq: 0.0,  amp: 0.0,  dihedral: 0.08, jet: 0, pitch: 0.0,   bob: 0.0,  alt: 1.58, gear: 1 },
 };
 

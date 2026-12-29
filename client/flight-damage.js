@@ -7,8 +7,8 @@ const exhaust = {
   lighter: [0.92, 0.68, -5.75],
 };
 
-export function damageStage(health) {
-  const fraction = health / GameTuning.raptorHealth;
+export function damageStage(health, type = "raptor") {
+  const fraction = health / GameTuning.aircraftHealth[type];
   if (!(fraction > 0) || fraction > 0.75) return 0;
   return fraction > 0.5 ? 1 : fraction > 0.25 ? 2 : 3;
 }
@@ -112,7 +112,7 @@ export function createDamageTrail(scene, model, type) {
   }
 
   return function update(dt, health) {
-    const stage = damageStage(health);
+    const stage = damageStage(health, type);
     if (!stage || !model.group.visible) {
       if (plume) plume.mesh.visible = false;
       return;

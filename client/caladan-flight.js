@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { aircraft } from "./aircraft.js";
+import { createDragonflyThopter } from "../assets/dragonfly-thopter.js";
 import { createRaptorScout } from "../assets/raptor-scout.js";
 import { createDamageTrail, damageStage } from "./flight-damage.js";
 import { crashDamage, createBlast } from "./flight-impact.js";
@@ -93,16 +95,33 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
   fill.shadow.normalBias = 0.18;
   scene.add(fill.target);
   scene.add(ambience, sun, fill);
-  const scout = createRaptorScout(THREE, { shadows: false, particles: false });
-  const ship = scout.group;
-  ship.scale.setScalar(1.29);
-  scene.add(ship);
+  const hangar = {};
+  let type = "raptor";
+  function selectThopter(next) {
+    if (hangar[type]) {
+      hangar[type].model.group.visible = false;
+      hangar[type].updateDamage(0, 0);
+    }
+    type = next;
+    if (hangar[type]) return;
+    const create = type === "dragonfly" ? createDragonflyThopter : createRaptorScout;
+    const model = create(THREE, { shadows: false, particles: false });
+    model.group.scale.setScalar(type === "dragonfly" ? 1.54 : 1.29);
+    scene.add(model.group);
+    hangar[type] = { model, updateDamage: createDamageTrail(scene, model, type) };
+  }
+  selectThopter(type);
   const particles = weatherEffects(scene);
   const blast = createBlast(scene);
-  const scoutDamage = createDamageTrail(scene, scout, "raptor");
   const lighterDamage = createDamageTrail(scene, harbour.lighter, "lighter");
   let patrol;
-  const health = { flight: GameTuning.raptorHealth, lighter: GameTuning.raptorHealth };
+  const health = {};
+  const modelType = () => (mode === "lighter" ? "lighter" : type);
+  let gliding = false,
+    strain = 0,
+    strainTick = 0,
+    lastHit = "";
+  const canGlide = () => storm && !down && mode === "flight" && type === "raptor" && !patrol?.result;
   let down = 0,
     hitWait = 0;
   const fog = (scene.fog = new THREE.FogExp2(0x91adca, 0.0016));
@@ -137,7 +156,10 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
   }
 
   function reset(view, startAtHarbour = false) {
-    health.flight = health.lighter = GameTuning.raptorHealth;
+    health.flight = GameTuning.aircraftHealth[type];
+    health.lighter = GameTuning.aircraftHealth.lighter;
+    strain = strainTick = 0;
+    gliding = false;
     down = hitWait = 0;
     blast.clear();
     v.set(0, 0, 0);
@@ -155,6 +177,7 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
   // Use one interaction for the pad, the Lighter and the Raptor. On land
   // outside the boarding area the Raptor can be recalled at any time.
   function interact(view) {
+    gliding = false;
     v.set(0, 0, 0);
     bank = pitch = lift = 0;
     boom = 1;
@@ -196,28 +219,53 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
     const normalSpeed = (v.x * dx + v.z * dz - v.y * 3) / hypot(dx, dz, 3);
     const closing = overhead ? -normalSpeed : normalSpeed;
     // Match the Arrakis nose collision allowance for steep, uneven rock.
-    const damage = crashDamage(Math.min(speed, closing + (hypot(dx, dz) > 3 ? speed * 0.15 : 0)));
-    if (!damage) return;
+    damageHull(crashDamage(Math.min(speed, closing + (hypot(dx, dz) > 3 ? speed * 0.15 : 0))), "Impact");
+  }
+
+  function damageHull(damage, cause) {
+    if (!damage || down) return;
+    lastHit = cause;
     hitWait = 0.6;
     health[mode] = Math.max(0, health[mode] - damage);
     if (health[mode] === 0) {
+      gliding = false;
       down = recoveryTime;
       blast.at(p);
       v.set(0, 0, 0);
-    } else v.multiplyScalar(0.5);
+    } else if (cause === "Impact") v.multiplyScalar(0.5);
     onImpact(down > 0);
+  }
+
+  // Powered wingbeats at speed in a squall load the spars. Slowing
+  // down or spreading the Raptor wings to glide sheds that load.
+  function updateStorm(dt) {
+    if (mode !== "flight" || !storm || down) {
+      strain = strainTick = 0;
+      return;
+    }
+    const pressure = clamp((v.length() - 30) / 55, -0.55, 1);
+    const rate = gliding ? -0.42 : pressure < 0 ? pressure * 0.6 : (pressure * weather) / 9;
+    strain = clamp(strain + rate * dt, 0, 1);
+    if (strain < 1) strainTick = 0;
+    else if ((strainTick -= dt) <= 0) {
+      damageHull(12, "Wing strain");
+      strainTick = 1;
+    }
   }
 
   function move(dt, view, input) {
     const pilotingLighter = mode === "lighter";
     const flying = mode === "flight" || pilotingLighter;
+    const profile = aircraft[modelType()];
+    const agile = mode === "flight" && type === "dragonfly";
     const forward = input.forward,
       side = input.side;
-    const speed = pilotingLighter ? (input.fast ? 164 : 76) : flying ? (input.fast ? 95 : 48) : input.fast ? 24 : 12;
+    const speed = flying ? (input.fast ? profile.boost : profile.cruise) : input.fast ? 24 : 12;
     const heading = view.rotation.y,
       angle = view.rotation.x;
     const turn = Math.atan2(sin(heading - yaw), cos(heading - yaw));
-    yaw += turn * (1 - Math.exp(-6.8 * dt));
+    const steering = gliding ? 2.6 : flying ? profile.turn * 2.125 : 6.8;
+    yaw += turn * (1 - Math.exp(-steering * dt));
     bank = damp(bank, clamp(turn * 0.94 - side * 0.3, -0.65, 0.65), 5, dt);
     const climb = clamp(angle + 0.084, -1.1, 1.1);
     const nose = mode === "walk" ? 0 : climb;
@@ -228,13 +276,28 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
       -cos(dir) * forward * cos(nose) - sin(dir) * side
     );
     desired.clampLength(0, 1).multiplyScalar(speed);
-    if (input.vertical) desired.y = input.vertical * (pilotingLighter ? 68 : flying ? 36 : 11);
+    if (input.vertical) desired.y = input.vertical * (flying ? profile.seaClimb : 11);
+    if (gliding) {
+      // Trade height for speed. The squall blows across the channel in
+      // the same direction as the rain. Bank into it to hold a line.
+      const trim = clamp(nose + input.vertical * 0.32, -0.88, 0.6);
+      const glideSpeed = 47 - 24 * trim;
+      const wind = weather * (8 + 3 * sin(time * 0.83));
+      desired.set(
+        -sin(dir) * glideSpeed + wind + cos(dir) * side * 9,
+        sin(trim) * glideSpeed + weather * (2 + 3 * sin(time * 1.3)) - 2,
+        -cos(dir) * glideSpeed - sin(dir) * side * 9
+      );
+    }
     if (mode === "walk") {
       if (input.vertical > 0 && lift === 0) lift = 10;
       lift -= 26 * dt;
       desired.y = lift;
     }
-    v.lerp(desired, 1 - Math.exp(-(flying ? 4.3 : 8) * dt));
+    const hold = agile && !forward && !side && !input.vertical;
+    const response = !flying ? 8 : gliding ? 1.45 : hold ? 13 : profile.throttle * 1.65;
+    v.lerp(desired, 1 - Math.exp(-response * dt));
+    if (hold && v.lengthSq() < 0.01) v.set(0, 0, 0);
     if (mode === "walk") v.y = lift;
     pitch = damp(pitch, clamp(v.y * 0.009 - forward * 0.07, -0.41, 0.38), 5, dt);
     // Test short segments so even a boosted pass cannot tunnel through a
@@ -299,19 +362,23 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
       if (down) {
         down = Math.max(0, down - dt);
         if (!down) reset(view);
-      } else if (!patrol?.active || !patrol.result) move(dt, view, input);
-      else v.set(0, 0, 0);
+      } else if (!patrol?.active || !patrol.result) {
+        move(dt, view, input);
+        updateStorm(dt);
+      } else v.set(0, 0, 0);
     }
     blast.update(input ? dt : 0);
     const pilotingLighter = mode === "lighter";
     const flying = mode === "flight" || pilotingLighter;
+    const { model: scout, updateDamage: scoutDamage } = hangar[type];
+    const ship = scout.group;
     ship.visible = mode === "flight";
     const craft = pilotingLighter ? harbour.lighter.group : ship;
     if (flying) {
       craft.position.copy(p);
       craft.rotation.y = yaw + PI;
     }
-    const highSpeed = input?.fast && v.length() > 46;
+    const highSpeed = !gliding && input?.fast && v.length() > 46;
     if (pilotingLighter) {
       harbour.lighter.update(dt, {
         mode: highSpeed ? "jet" : "hover",
@@ -323,7 +390,9 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
       });
     } else if (flying) {
       scout.update(dt, {
-        mode: highSpeed ? "jet" : v.length() > 6 ? "glide" : "hover",
+        mode: highSpeed ? "jet" : gliding || v.length() > 6 ? "glide" : "hover",
+        flapSpeed: gliding ? 0 : 1,
+        jetPower: gliding ? 0 : undefined,
         bank,
         pitch,
         fold: highSpeed ? 0.78 : 0,
@@ -387,10 +456,29 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
     draw,
     interact,
     canFold,
+    selectThopter,
+    get thopter() {
+      return type;
+    },
+    get name() {
+      return aircraft[type].name;
+    },
+    get gliding() {
+      return gliding;
+    },
+    get canGlide() {
+      return canGlide();
+    },
+    get strain() {
+      return Math.round(strain * 100);
+    },
+    toggleGlide() {
+      if (canGlide()) gliding = !gliding;
+    },
     startPatrol(view, shell) {
       reset(view);
       patrol ??= createPatrol(scene, island, shell);
-      patrol.start();
+      patrol.start(type);
     },
     get patrol() {
       return patrol?.active ? patrol : null;
@@ -399,23 +487,25 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
       return down > 0;
     },
     get damage() {
-      return damageStage(health[mode]);
+      return damageStage(health[mode], modelType());
     },
     get hull() {
-      return Math.ceil(((health[mode] ?? GameTuning.raptorHealth) / GameTuning.raptorHealth) * 100);
+      return health[mode] === undefined
+        ? 100
+        : Math.ceil((100 * health[mode]) / GameTuning.aircraftHealth[modelType()]);
     },
     get action() {
       if (down) return "Restart";
       if (canFold()) return "Passage to Arrakis";
       if (mode === "lighter") return atPort() ? "Dock" : "Return to port";
       if (canBoard()) return "Board Guild Lighter";
-      if (mode !== "flight") return "Recall Raptor";
+      if (mode !== "flight") return "Recall " + this.name;
       if (atPort()) return "Land at spaceport";
       return island.ground(p.x, p.z, p.y) < 0 ? "Dive" : "Land";
     },
     get hint() {
-      if (down) return (mode === "lighter" ? "Guild Lighter" : "Raptor") + " destroyed · Returning to Court Shoals";
-      if (hitWait > 0) return "Impact · Hull " + this.hull + "%";
+      if (down) return aircraft[modelType()].name + " destroyed · Returning to Court Shoals";
+      if (hitWait > 0) return lastHit + " · Hull " + this.hull + "%";
       if (mode === "flight" && p.y < harbour.deck && harbour.onApron(p.x, p.z, 40))
         return "Climb above the landing pad to land";
       if (mode === "lighter" && !canFold()) return "Climb to " + passageHeight + " m for passage to Arrakis";
@@ -424,6 +514,8 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
     },
     toggleWeather() {
       storm = !storm;
+      gliding = false;
+      strain = strainTick = 0;
     },
     get mode() {
       return mode;

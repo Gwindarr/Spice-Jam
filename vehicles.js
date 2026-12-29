@@ -16,7 +16,7 @@ function createVehicles({ terrain, broadcast, onDestroyed = () => {}, later = (f
   const crafts = World.RAPTOR_PADS.map(pad => ({ pad, id: pad.id, occupant: null, mode: 'landed',
     armed: pad.model === 'raptor' })); // only the Raptor carries guns and a thumper
   const toPad = craft => Object.assign(craft, { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, mode: 'landed',
-    health: Tuning.raptorHealth, down: null, thumper: craft.armed, heat: 0, jammed: false, shots: [] });
+    health: Tuning.aircraftHealth[craft.pad.model], down: null, thumper: craft.armed, heat: 0, jammed: false, shots: [] });
   crafts.forEach(toPad);
 
   // y is null while a craft sits on its pad: each page seats it on its own copy of the rock.
