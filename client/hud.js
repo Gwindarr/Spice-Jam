@@ -236,8 +236,10 @@ export function refreshDeathFeedback() {
   if (state.holtzmanDeathTimer > 0) {
     const flash = 0.5 + (0.5 * Math.sin(state.elapsed * 28));
     ui.deathFlash.style.opacity = `${(0.55 + flash * 0.12).toFixed(3)}`;
-    ui.deathText.textContent = state.deathByFall ? "Fallen" : "Atomized";
-    ui.deathHint.textContent = state.deathByFall
+    ui.deathText.textContent = state.deathByStorm ? "Lost in the storm" : state.deathByFall ? "Fallen" : "Atomized";
+    ui.deathHint.textContent = state.deathByStorm
+      ? "The storm caught you in the open"
+      : state.deathByFall
       ? "You hit the ground too hard"
       : "Holtzman interaction — you were within the blast radius";
     return;

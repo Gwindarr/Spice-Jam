@@ -3,6 +3,8 @@
 import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { createAdminPanel } from "./admin.js";
+import { createStormSystem } from "./storm.js";
+import { insideFloor } from "./sietch-site.js";
 import { buildArrakeen } from "./arrakeen.js";
 import { createSfxBank } from "./audio.js";
 import { renderCamera, updateCameraRig } from "./camera.js";
@@ -384,6 +386,22 @@ export const spaceSystem = createSpaceSystem({
 // The Heighliner is solid exactly where it is drawn: its hull, hold and cargo join the world collider.
 heighlinerCollider = spaceSystem.heighliner.collider;
 placeSietch();
+// The Coriolis storm (storm.js): called from the admin panel, or online with the server's key.
+export const stormSystem = createStormSystem({
+  scene, camera, player, sun, hemiLight, skyDome, atmosphere, state, audioState, terrain,
+  raycast: (origin, direction, distance) => raycastWorldCollision(origin, direction, distance),
+  online: () => mp.connected,
+  emit: (event, data) => mp.emit(event, data),
+  piloting: () => flight.piloting,
+  flying: () => flight.piloting && flight.mode !== "landed",
+  indoors: () => {
+    const site = terrain.overlook?.site;
+    return Boolean(site && Number.isFinite(insideFloor(site, player.position.x, player.position.z))
+      && player.position.y < insideFloor(site, player.position.x, player.position.z) + 16);
+  },
+  groundAt: (x, z) => samplePlayerGroundHeight(x, z),
+  adminKey: queryParams.get("stormkey"),
+});
 export const thumper = createThumper();
 export const raptorWeapons = createRaptorWeapons();
 export const spiceObjective = createSpiceObjective();
@@ -472,6 +490,7 @@ const adminPanel = createAdminPanel({
   ],
   monuments: rockMonuments,
   setDayTime: (value) => { state.adminDayTime = value; },
+  storm: stormSystem,
   callWorm: () => {
     const p = player.position;
     worm.state = "retreat";
@@ -549,6 +568,7 @@ function animate() {
     interact: keyState.KeyE && !state.paused && controls.isLocked,
     locked: controls.isLocked,
   });
+  stormSystem.update(delta); // after the sky and space have set this frame's fog and light
   arrakeen?.update(sun.intensity);
   updateWormUiTimers(delta);
   updateShieldSystem(delta);

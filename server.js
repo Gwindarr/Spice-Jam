@@ -4,6 +4,8 @@ const World = require("./world");
 const Rules = require("./game-rules");
 const Tuning = require("./tuning");
 const Race = require("./race");
+const Storm = require("./storm");
+const crypto = require("node:crypto");
 const staticFiles = require("./static-files");
 const { createVehicles } = require("./vehicles");
 const { createRaptorWeapons } = require("./raptor-weapons");
@@ -293,6 +295,7 @@ function getWorldSnapshot() {
       targetHotspot: worm.targetHotspot ? { ...worm.targetHotspot } : null,
       worldTime: getWorldTimeSeconds(),
     },
+    storm: stormState(),
   };
 }
 
@@ -307,6 +310,8 @@ function emitDeathEvent(victimId, killerId, cause = "combat", respawnSeconds = 3
     ? `${victimName} was devoured by the worm`
     : cause === "fall"
       ? `${victimName} fell to their death`
+    : cause === "storm"
+      ? `${victimName} was lost in the storm`
     : cause === "crash"
       ? `${victimName} went down with their Raptor Scout`
     : cause === "ram"
@@ -1337,6 +1342,53 @@ setInterval(() => {
   }
 }, POISON_TICK_MS);
 
+// ── Coriolis storm ───────────────────────────────────────────────────────────
+// Storms never start by themselves. Someone holding the server's STORM_ADMIN_KEY calls one;
+// without that setting there are no storms online. Clients work the storm out from the record
+// sent here, so only its start and end are announced.
+
+const STORM_ADMIN_KEY = process.env.STORM_ADMIN_KEY || "";
+const STORM_TICK_MS = 250;
+let storm = null, stormStartedAt = 0, stormCount = 0;
+const stormSample = {};
+function stormState() {
+  return storm ? { storm, age: (Date.now() - stormStartedAt) / 1000 } : null;
+}
+function setStorm(next, age = 0) {
+  storm = next;
+  stormStartedAt = Date.now() - age * 1000;
+  io.emit("storm", stormState());
+  console.log(next ? `[storm] called (age ${age.toFixed(0)} s)` : "[storm] cleared");
+}
+function stormControl(player, action) {
+  if (action === "clear") return setStorm(null);
+  const next = Storm.sweep({ id: ++stormCount });
+  // "peak" puts the thick of the storm over the caller at once.
+  setStorm(next, action === "peak" ? Math.max(0, Storm.ageAtPeak(next, player.x, player.z)) : 0);
+}
+setInterval(() => {
+  if (!storm) return;
+  const age = (Date.now() - stormStartedAt) / 1000;
+  if (age > Storm.lifetime(storm)) return setStorm(null);
+  for (const p of players.values()) {
+    // A craft's hull keeps its pilot safe; the wind is the pilot's problem, not the sand.
+    if (p.health <= 0 || p.vehicle || isSpawnProtected(p)) continue;
+    const { intensity } = Storm.sample(storm, p.x, p.y, p.z, age, stormSample);
+    const rate = Storm.damageRate(intensity);
+    if (rate <= 0 || Storm.sheltered(storm, World, terrain, p.x, p.y, p.z)) continue;
+    p.health = Math.max(0, p.health - rate * STORM_TICK_MS / 1000);
+    io.emit("playerDamaged", { id: p.id, health: p.health, attackerId: p.id, attackType: "storm" });
+    if (p.health <= 0) {
+      dropPlayerCarriedSpice(p);
+      clearPlayerTransientState(p, { clearCarry: true });
+      emitPlayerCarry(p);
+      io.emit("playerKilled", { id: p.id, killerId: p.id });
+      emitDeathEvent(p.id, p.id, "storm");
+      schedulePlayerRespawn(p.id, 3000);
+    }
+  }
+}, STORM_TICK_MS);
+
 // ── Socket.io ─────────────────────────────────────────────────────────────────
 
 // The page asks for the map seed before it builds anything, so it builds the right desert first time.
@@ -1453,11 +1505,11 @@ io.on("connection", (socket) => {
   if (!race) race = Race.start(getWorldTimeSeconds());
   players.set(socket.id, player);
   // Drop malformed and excessive events before any handler dereferences input.
-  const objectEvents = new Set(["move", "wormSteer", "noiseHotspot", "holtzmanDetonation", "harvestNode", "beginHarvest", "hitPlayer", "weaponFired", "equipWeapon", "boardRaptor", "hitRaptor", "raptorCrash", "raptorFire", "raptorHit", "raptorThumper", "fallDamage"]);
+  const objectEvents = new Set(["stormControl", "move", "wormSteer", "noiseHotspot", "holtzmanDetonation", "harvestNode", "beginHarvest", "hitPlayer", "weaponFired", "equipWeapon", "boardRaptor", "hitRaptor", "raptorCrash", "raptorFire", "raptorHit", "raptorThumper", "fallDamage"]);
   const limits = new Map();
   socket.use(([event, data], next) => {
     if (objectEvents.has(event) && !Rules.record(data)) return;
-    if (![...objectEvents, "spiceDeposited", "pickupSpiceDrop", "cancelHarvest", "wormMount", "wormDismount", "exitRaptor"].includes(event)) return;
+    if (![...objectEvents, "spiceDeposited", "pickupSpiceDrop", "cancelHarvest", "wormMount", "wormDismount", "exitRaptor", "stormControl"].includes(event)) return;
     const now = Date.now();
     let limit = limits.get(event);
     if (!limit || now - limit.at >= 1000) { limit = { at: now, count: 0 }; limits.set(event, limit); }
@@ -1609,6 +1661,17 @@ io.on("connection", (socket) => {
   });
 
   // A hard landing. The client reports its impact speed; the damage is worked out here.
+  // Calling or clearing a storm needs the server's admin key.
+  socket.on("stormControl", (data) => {
+    const p = players.get(socket.id);
+    const key = Buffer.from(typeof data?.key === "string" ? data.key : ""), wanted = Buffer.from(STORM_ADMIN_KEY);
+    if (!p || !wanted.length || key.length !== wanted.length || !crypto.timingSafeEqual(key, wanted)) {
+      socket.emit("stormRefused");
+      return;
+    }
+    if (["call", "peak", "clear"].includes(data.action)) stormControl(p, data.action);
+  });
+
   socket.on("fallDamage", (data) => {
     const p = players.get(socket.id);
     if (!p || p.health <= 0 || worm.riderId === socket.id) return;
