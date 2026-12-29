@@ -296,10 +296,12 @@ its pilot with it and is back on its pad 30 seconds later. The numbers are in `t
 
 ### Thopter combat and outfitting
 
-The small, striped **Dragonfly Solo** sits next to the midsize **Dragonfly** at the
-outer end of each flight line. The Solo accelerates and turns fastest. It has a
+At the outer end of each flight line, look for the **Dragonfly Solo** with swept
+ivory wings, blue glass and a short V-tail. The **Dragonfly Midsize** beside it
+has a raised cabin and four broad, orange-banded wings. The flight HUD names
+your aircraft above the ammo count. The Solo accelerates and turns fastest. It has a
 shorter range, lighter armor and room for just the pilot and their personal bag.
-The Dragonfly can take a cabin with two passengers or a 20-spice hold. The Raptor
+The Midsize can take two passengers or a 20-spice hold. The Raptor
 has a third bay and the longest range.
 
 | Guns only, full fuel | Solo | Dragonfly | Raptor |

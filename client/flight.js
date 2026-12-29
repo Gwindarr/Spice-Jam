@@ -86,7 +86,7 @@ export function createFlight(deps) {
       id: pad.id,
       modelType,
       frame,
-      label: frame.label,
+      label: modelType === "dragonfly" ? "Dragonfly Midsize" : frame.label,
       skidOffset: FLIGHT.skidOffset * frame.size,
       model,
       x: pad.x,
@@ -580,7 +580,7 @@ export function createFlight(deps) {
       const craft = nearestFree();
       if (craft) {
         prompt = craft.occupant ? "E · Ride in the " + craft.label + " as a passenger"
-          : craft.weapon === "cargo" ? "E · Board and load spice · Hold " + craft.cargo + "/" + ThopterKit.hold(craft.modelType, craft.thumper)
+          : craft.weapon === "cargo" ? "E · Board " + craft.label + " and load spice · Hold " + craft.cargo + "/" + ThopterKit.hold(craft.modelType, craft.thumper)
           : `Press E to board the ${craft.label}`;
         if (pressed) requestBoard(craft);
       }

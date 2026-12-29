@@ -25,6 +25,7 @@ export const ui = {
   hudSpeed: document.getElementById("hudSpeed"),
   hudPos: document.getElementById("hudPos"),
   hudSurface: document.getElementById("hudSurface"),
+  hudCraft: document.getElementById("hudCraft"),
   hudCargo: document.getElementById("hudCargo"),
   hudWeapon: document.getElementById("hudWeapon"),
   hudScore: document.getElementById("hudScore"),

@@ -121,6 +121,7 @@ const path = require('node:path');
     await admin('Solo');
     await admin('Arrakeen field');
     await page.waitForSelector('#thopterRack.solo:not([hidden])');
+    assert.equal(await page.locator('#hudCraft:visible').textContent(), 'Dragonfly Solo');
     assert.equal(await page.locator('#thopterRack button:visible').count(), 4);
     assert.match(await option('missile').innerText(), /×3/);
     await page.keyboard.press('Digit2');
@@ -129,6 +130,7 @@ const path = require('node:path');
     await admin('Dragonfly');
     await admin('Arrakeen field');
     await page.waitForSelector('#thopterRack [data-kit="transport"]:visible');
+    assert.equal(await page.locator('#hudCraft:visible').textContent(), 'Dragonfly Midsize');
     assert.ok(await page.evaluate(() => {
       const { pilot, crafts } = cargoTest.flight;
       return crafts.every(c => c === pilot || Math.hypot(c.x - pilot.x, c.z - pilot.z) >= 32);

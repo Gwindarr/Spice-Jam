@@ -49,6 +49,11 @@ export function refreshHud() {
   const runActive = shiftActive && !crouchActive;
   const moveMode = glider.active ? "Glide" : crouchActive ? "Crouch" : runActive ? "Run" : "Walk";
   const craft = flight.pilot?.armed ? flight.pilot : null;
+  if (ui.hudCraft.dataset.model !== (craft?.modelType || "")) {
+    ui.hudCraft.dataset.model = craft?.modelType || "";
+    ui.hudCraft.textContent = craft?.label || "";
+    ui.hudCraft.hidden = !craft;
+  }
   const shieldChargePercent = craft ? Math.ceil(craft.fuel) : Math.round(state.shieldCharge * 100);
   const shieldMeter = getShieldHotspotStrength(
     state.surfaceType,

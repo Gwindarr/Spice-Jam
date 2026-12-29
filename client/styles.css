@@ -121,6 +121,33 @@ canvas {
   color: var(--muted);
 }
 
+#hudCraft:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 7px 2px;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+#hudCraft::before {
+  content: "";
+  width: 3px;
+  height: 10px;
+  background: currentColor;
+  transform: skew(-24deg);
+}
+
+#hudCraft[data-model="dragonfly-solo"] { color: #8be7f3; }
+#hudCraft[data-model="dragonfly"] { color: #ffa665; }
+#hudCraft[data-model="dragonfly"]::before {
+  box-shadow: 5px 0 currentColor;
+  margin-right: 5px;
+}
+
 .player-strip {
   display: flex;
   align-items: center;
@@ -936,6 +963,11 @@ body.gliding #mobile-controls-root :is(.mc-attack, .mc-interact, .mc-thumper, .m
 
 body.spice-mobile-ui #playerHud .player-strip {
   gap: 4px;
+}
+
+body.spice-mobile-ui #hudCraft:not([hidden]) + .player-strip .hud-tag {
+  padding-inline: 5px;
+  letter-spacing: 0.02em;
 }
 
 body.spice-mobile-ui #playerHud .hud-tag {
