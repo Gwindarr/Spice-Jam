@@ -540,26 +540,27 @@ export function buildRockField({
     shadows: CONFIG.shadowEnabled,
   }));
 
-  // Monuments: the far landmark patches carry a towering sandstone formation (spires or an
-  // arch) built from the patch seed, so every client gets the same shape and collision.
+  // Monuments: the far landmark patches carry a towering sandstone formation (a wall, spires,
+  // a horseshoe, an arch, a mesa, a pinnacle, an outcrop or stacks) built from the patch seed, so every client gets the same shape and collision.
   const monuments = [];
-  let monumentIndex = 0;
   for (let patchIndex = 2; patchIndex < ROCK_PATCHES.length; patchIndex += 1) {
     const patch = ROCK_PATCHES[patchIndex];
-    if (!patch.major || patch.radius < 26) continue;
-    const archetype = monumentIndex % 2 === 0 ? "spires" : "arch";
-    monumentIndex += 1;
+    if (!patch.formation) continue;
+    // world.js chose the formation, so the server knows the same thing.
+    const { kind: archetype, radius, height, facing } = patch.formation;
     const formation = buildRockPatch(patch, {
       groundHeight: sampleGroundHeight,
       archetype,
-      heightScale: archetype === "arch" ? 1.5 : 1.25,
+      radius,
+      facing,
+      heightScale: (archetype === "arch" ? 1.5 : 1.25) * height,
       material: createSandstoneMaterial({ seed: patch.seed }),
     });
     formation.mesh.matrixAutoUpdate = false;
     formation.mesh.updateMatrix();
     visualGroup.add(formation.mesh);
     collisionGeometries.push(formation.collisionGeometry);
-    monuments.push({ x: patch.x, z: patch.z, radius: patch.radius, archetype, height: formation.maxHeight });
+    monuments.push({ x: patch.x, z: patch.z, radius, archetype, height: formation.maxHeight });
   }
 
   const fallbackGeometry = new THREE.BoxGeometry(0.1, 0.1, 0.1);

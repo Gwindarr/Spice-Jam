@@ -93,10 +93,15 @@
     for (const reach of [8, 16, 26, 38]) {
       if (world.groundHeight(terrain, x - wind.x * reach, z - wind.z * reach) > feet + 5 + reach * 0.4) return true;
     }
-    // A rock formation upwind: its spires are not in the height map.
+    // Rock upwind. A patch of low rock breaks the wind close in. A landmark formation does
+    // only if it is a solid one (a wall, a horseshoe, a mesa or an outcrop): the wind goes
+    // straight through spires, arches, needles and stacks. Inside a horseshoe is always calm.
     for (const p of terrain.rockPatches || []) {
+      const f = p.formation;
+      if (f && !f.shelter) continue;
       const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
-      if (d < p.radius + 22 && dx * wind.x + dz * wind.z < -d * 0.35) return true;
+      if (f && f.kind === "horseshoe" && d < f.radius * 0.5) return true;
+      if (d < (f ? f.radius + 34 : p.radius + 22) && dx * wind.x + dz * wind.z < -d * 0.35) return true;
     }
     const c = terrain.city;
     return Boolean(c && Math.abs(x - c.x) < c.halfX && Math.abs(z - c.z) < c.halfZ);

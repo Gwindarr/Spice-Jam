@@ -222,8 +222,50 @@ function createRockPatches() {
 	        }
 	      }
 
+	      nameFormations(patches);
 	      return patches;
 	    }
+
+    // The big landmark patches each carry a sandstone formation. Which one, how large and
+    // which way it faces is decided here, from the patch's own seed, so the server knows as
+    // well as the page which of them break the wind. No two neighbours in the list match.
+    const FORMATIONS = ["wall", "horseshoe", "arch", "mesa", "pinnacle", "outcrop", "stacks"];
+    const FORMATION_SHELTER = new Set(["wall", "horseshoe", "mesa", "outcrop"]);
+    const WIND_ANGLE = Math.atan2(0.39, 0.92); // the prevailing wind, as in storm.js
+    function nameFormations(patches) {
+      // The first landmark is always full-size spires (the climbing checks are measured on
+      // it); the rest take the other shapes in turn, starting from a different one on each map.
+      const turn = patches[0].seed % FORMATIONS.length;
+      const order = ["spires", ...FORMATIONS.slice(turn), ...FORMATIONS.slice(0, turn)];
+      let count = 0;
+      for (let i = 2; i < patches.length; i += 1) {
+        const patch = patches[i];
+        if (!patch.major || patch.radius < 26) continue;
+        const r = mulberry32(patch.seed ^ 0x51ed27);
+        const kind = order[count % order.length], first = count === 0;
+        count += 1;
+        // Broad ones fill their patch, and take a bigger patch where there is room for it;
+        // needles and stacks stand small in theirs.
+        const broad = kind === "wall" || kind === "horseshoe" || kind === "mesa";
+        if (broad) {
+          const wanted = patch.radius * randomRange(1.2, 1.6, r), edge = CONFIG.raceSize * 0.5 - 90 - wanted;
+          const room = Math.abs(patch.x) < edge && Math.abs(patch.z) < edge
+            && patches.every(o => o === patch || Math.hypot(o.x - patch.x, o.z - patch.z) > o.radius + wanted + 18);
+          if (room) patch.radius = wanted;
+        }
+        const scale = broad ? randomRange(0.85, 1, r)
+          : kind === "pinnacle" || kind === "stacks" ? randomRange(0.4, 0.65, r) : first ? 1 : randomRange(0.55, 1, r);
+        patch.formation = {
+          kind,
+          radius: patch.radius * scale,
+          height: broad ? randomRange(0.65, 1.05, r) : first ? 1 : randomRange(0.75, 1.45, r),
+          // A wall lies across the wind and a horseshoe opens downwind, so both have a lee.
+          facing: kind === "wall" ? WIND_ANGLE + Math.PI / 2 + randomRange(-0.3, 0.3, r)
+            : kind === "horseshoe" ? WIND_ANGLE + randomRange(-0.3, 0.3, r) : patch.approachAngle,
+          shelter: FORMATION_SHELTER.has(kind),
+        };
+      }
+    }
     const baseSand = BASES.map(b => duneField(phases, b.x, b.z));
     return { atlas: Atlas.create(seed, chart), phases, baseSand, rockPatches: createRockPatches() };
   }

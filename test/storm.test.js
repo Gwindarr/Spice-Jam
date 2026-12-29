@@ -71,3 +71,29 @@ test('rock and the city shelter; open dunes do not', () => {
   terrain.city = city;
   assert.equal(at(city.x, city.z), true);
 });
+
+test('landmark formations differ, and only the solid ones break the wind', () => {
+  const storm = Storm.cell();
+  for (const seed of [0xabcdef, 42, 7]) {
+    const terrain = World.createTerrain(seed);
+    const marked = terrain.rockPatches.filter(p => p.formation);
+    assert.ok(marked.length >= 6 && marked.length <= 14, `${marked.length} formations on the map`);
+    assert.ok(new Set(marked.map(p => p.formation.kind)).size >= 6, 'at least six different shapes');
+    const sizes = marked.map(p => p.formation.radius);
+    assert.ok(Math.max(...sizes) > Math.min(...sizes) * 1.5, 'sizes differ');
+    marked.forEach((p, i) => assert.notEqual(p.formation.kind, marked[i + 1]?.formation.kind));
+    assert.ok(marked.some(p => p.formation.shelter) && marked.some(p => !p.formation.shelter));
+    // The same map gives the same formations, so the server and every page agree.
+    assert.deepEqual(World.createTerrain(seed).rockPatches.map(p => p.formation), terrain.rockPatches.map(p => p.formation));
+    for (const p of marked) {
+      // Just downwind of it, with every other patch taken away so only this one counts.
+      const alone = { ...terrain, rockPatches: [p] };
+      const x = p.x + storm.dirX * (p.radius + 18), z = p.z + storm.dirZ * (p.radius + 18);
+      const feet = World.groundHeight(terrain, x, z);
+      // The rock the formation stands on can be a cliff in its own right, whatever stands on it.
+      const cliff = [8, 16, 26, 38].some(reach => World.groundHeight(terrain, x - storm.dirX * reach, z - storm.dirZ * reach) > feet + 5 + reach * 0.4);
+      assert.equal(Storm.sheltered(storm, World, alone, x, feet, z), p.formation.shelter || cliff, `${p.formation.kind} lee`);
+      if (p.formation.kind === 'horseshoe') assert.equal(Storm.sheltered(storm, World, alone, p.x, World.groundHeight(terrain, p.x, p.z), p.z), true);
+    }
+  }
+});
