@@ -10,6 +10,7 @@ import { triggerHoltzmanDetonation } from "./shield.js";
 import { mp, state } from "./state.js";
 import { hitTarget } from "./targets.js";
 import { sampleGroundHeight } from "./terrain.js";
+import { CONFIG } from "./config.js";
 
 const kit = ThopterKit;
 const forward = new THREE.Vector3(0, 0, 1);
@@ -84,8 +85,20 @@ export function createOrdnance() {
   }
   const racks = flight.crafts.filter(c => c.armed).map(c => {
     const mount = rack.clone();
-    c.model.body.add(mount);
-    return { craft: c, mount, tips: mount.children.filter(m => m.name === "Emitter") };
+    const cabin = new THREE.Group(), lamps = [];
+    const count = kit.bays(c.modelType);
+    for (let i = 0; i < count; i++) {
+      const section = new THREE.Group();
+      section.position.set(0, -0.58, (i - (count - 1) / 2) * 0.94);
+      for (const side of [-1, 1]) {
+        part(section, new THREE.BoxGeometry(0.7, 0.74, 0.88), steel, side * 1.12);
+        part(section, new THREE.BoxGeometry(0.74, 0.78, 0.1), trim, side * 1.12, 0, 0.31);
+        lamps.push(part(section, new THREE.BoxGeometry(0.045, 0.28, 0.54), trim, side * 1.48, 0.06, -0.05));
+      }
+      cabin.add(section);
+    }
+    c.model.body.add(mount, cabin);
+    return { craft: c, mount, cabin, lamps, tips: mount.children.filter(m => m.name === "Emitter") };
   });
 
   const lock = document.createElement("div");
@@ -98,14 +111,10 @@ export function createOrdnance() {
   const title = document.createElement("strong");
   menu.appendChild(title);
   let allWeapons = false;
-  const options = kit.choices.map((weapon, index) => {
+  const options = [...kit.choices, "thumper"].map((weapon, index) => {
     const button = document.createElement("button");
-    const spec = kit.weapons[weapon];
-    button.textContent = (index + 1) + "  " + spec.name + (spec.capacity ? " ×" + spec.capacity : "");
-    const stats = document.createElement("small");
-    stats.textContent = spec.capacity ? "Speed −" + Math.round(100 - spec.speed * 100) +
-      "% · Burn +" + Math.round(spec.burn * 100 - 100) + "%" : "Full speed · Best range";
-    button.appendChild(stats);
+    button.dataset.kit = weapon;
+    button.append(document.createElement("span"), document.createElement("small"));
     button.addEventListener("pointerdown", event => {
       event.preventDefault();
       event.stopPropagation();
@@ -116,17 +125,52 @@ export function createOrdnance() {
   });
   document.body.appendChild(menu);
 
+  // Compare complete loads at the same fuel level, even when the actual hold is empty.
+  let menuKey;
+  function updateMenu(craft) {
+    const next = [craft.modelType, craft.weapon, craft.thumper, flight.workshop].join("/");
+    if (menuKey === next) return;
+    menuKey = next;
+    title.textContent = (flight.workshop ? "Arrakeen · Free" : "Admin") + " · " + craft.modelType + " · Full load";
+    options.forEach((button, i) => {
+      const weapon = button.dataset.kit;
+      const [name, stats] = button.children;
+      if (weapon === "thumper") {
+        button.hidden = !craft.thumperRack;
+        name.textContent = "7  " + (craft.thumper ? "Remove" : "Add") + " thumper";
+        stats.textContent = "1 bay · " + kit.thumperKg + " kg";
+        button.setAttribute("aria-pressed", String(craft.thumper));
+        return;
+      }
+      const spec = kit.weapons[weapon];
+      const cargo = weapon === "cargo" ? kit.hold(craft.modelType, craft.thumper) : 0;
+      const riders = weapon === "transport" ? kit.bays(craft.modelType, craft.thumper) : 0;
+      const preview = kit.performance({ ...craft, mode: "glide", weapon, cargo, bags: 0, passengers: Array(riders),
+        payload: spec.capacity, ammo: kit.rounds, fuel: 100 });
+      const fuel = Math.round((preview.burn - 1) * 100);
+      name.textContent = (i + 1) + "  " + spec.name + (cargo ? " · " + cargo + " spice" :
+        riders ? " · " + riders + (riders === 1 ? " seat" : " seats") : spec.capacity ? " ×" + spec.capacity : "");
+      stats.textContent = Math.round(preview.boost) + " m/s · " + (fuel ? "Fuel +" + fuel + "%" : "Best range");
+      button.setAttribute("aria-pressed", String(craft.weapon === weapon));
+    });
+  }
+
   function fit(index) {
-    const craft = flight.pilot, weapon = kit.choices[index];
-    if (!craft?.armed || state.paused || !weapon) return;
+    const craft = flight.gunner, weapon = kit.choices[index];
+    const rack = index === kit.choices.length;
+    if (!craft || state.paused || (!weapon && !rack)) return;
     if (!flight.workshop && !(allWeapons && !mp.connected)) {
-      flight.say("Fit weapons for free at the Arrakeen landing field");
+      flight.say("Change loadout at the Arrakeen landing field");
       return;
     }
+    if (rack && !craft.thumperRack) return flight.say("Only the Raptor has a thumper rack");
+    if (rack && !craft.thumper && !kit.canFitThumper(craft)) return flight.say("Free one bay before loading a thumper");
+    if (!rack && kit.refitBlocked(craft, weapon)) return flight.say(kit.refitBlocked(craft, weapon));
     if (mp.connected) {
       sendMoveUpdate();
-      mp.emit("thopterFit", { weapon });
-    } else if (flight.workshop) kit.service(craft, weapon);
+      mp.emit("thopterFit", rack ? { thumper: !craft.thumper } : { weapon });
+    } else if (rack) craft.thumper = !craft.thumper;
+    else if (flight.workshop) kit.service(craft, weapon);
     else if (craft.weapon !== weapon) Object.assign(craft, { weapon, payload: kit.weapons[weapon].capacity });
     sfx.maulaReload.play();
   }
@@ -134,7 +178,7 @@ export function createOrdnance() {
   function fire(craft, direction) {
     if (!craft || state.paused) return;
     if (craft.mode === "landed") { flight.say("Take off to fire"); return; }
-    if (craft.weapon === "scout") { flight.say("Guns only · Fit a secondary at Arrakeen"); return; }
+    if (!kit.weapons[craft.weapon].capacity) { flight.say("Guns only · Fit a secondary at Arrakeen"); return; }
     if (!craft.fuel || craft.cooldown > 0) return;
     if (!craft.payload) { flight.say("Empty · Land on a home pad to reload"); return; }
     craft.cooldown = kit.weapons[craft.weapon].interval;
@@ -188,14 +232,22 @@ export function createOrdnance() {
   }
 
   function update(dt, craft, muzzle, direction) {
-    for (const { craft: c, mount, tips } of racks) {
+    for (const { craft: c, mount, tips, cabin, lamps } of racks) {
       c.cooldown = Math.max(0, (c.cooldown || 0) - dt);
-      mount.visible = c.weapon !== "scout";
+      mount.visible = Boolean(kit.weapons[c.weapon].capacity);
+      cabin.visible = c.weapon === "cargo" || c.weapon === "transport";
+      if (cabin.visible) {
+        const seats = c.weapon === "transport";
+        const filled = seats ? c.passengers.length : Math.ceil(c.cargo / CONFIG.spiceMaxCarry);
+        cabin.children.forEach((section, i) => {
+          section.visible = i < kit.bays(c.modelType, c.thumper);
+          lamps[i * 2].material = lamps[i * 2 + 1].material = i < filled ? (seats ? cyan : flame) : (seats ? steel : trim);
+        });
+      }
       for (const tip of tips) tip.material = !c.payload ? steel : c.weapon === "mine" ? red : c.weapon === "lasgun" ? cyan : flame;
     }
     menu.hidden = !craft || (!flight.workshop && !(allWeapons && !mp.connected)) || state.paused;
-    if (!menu.hidden) title.textContent = flight.workshop ? "Arrakeen · Free outfitting" : "Admin · All weapons";
-    if (!menu.hidden) options.forEach((el, i) => el.setAttribute("aria-pressed", String(craft.weapon === kit.choices[i])));
+    if (!menu.hidden) updateMenu(craft);
     const seek = craft?.weapon === "missile" && craft.payload && craft.mode !== "landed" && !state.paused;
     const list = seek || active.size ? targets() : [];
     const target = seek && kit.lock(muzzle, direction, list, craft.id);

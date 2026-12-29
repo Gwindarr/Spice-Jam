@@ -382,7 +382,7 @@ test('a new race round takes pilots out of their craft and returns every craft t
   a.s.emit('move',{x:spawn.x,z:spawn.z,y:ground(spawn.x,spawn.z)+260,rotY:0,equipped:'knife',vehicleMode:'jet'});await corrected;
 });
 
-test('a pilot shoots someone on foot through the server, shields stop the darts, and a dropped thumper works where it lands', {timeout:90000}, async t=>{
+test('a pilot shoots someone on foot through the server, shields stop the darts, and a fitted thumper works where it lands', {timeout:140000}, async t=>{
   const f=await fixture(t);const a=await f.connect(),b=await f.connect(),c=await f.connect();
   const mate=[b,c].find(p=>p.w.team===a.w.team);assert.ok(mate,'three players: two share a team');
   const pad=World.RAPTOR_PADS.find(p=>p.id===a.w.team);
@@ -437,6 +437,21 @@ test('a pilot shoots someone on foot through the server, shields stop the darts,
     a.s.emit('move',{x:pos.x,z:pos.z,y:y(pos.x,pos.z)+110,rotY:0,equipped:'knife',vehicleMode:'glide'});
     a.s.emit('raptorFire',{shot,direction:{x:g.x/gl,y:g.y/gl,z:g.z/gl}});await delay(130);}
   assert.ok(hunted,'gunfire brings the worm');t.diagnostic(`the worm came after ${((Date.now()-began)/1000).toFixed(1)} s of fire`);
+  const empty=event(a.s,'raptorThumperRefused');
+  a.s.emit('raptorThumper',{x:out.x,z:out.z});
+  assert.equal((await empty).reason,'empty');
+  const {field}=require('../client/thopter-kit');
+  terrain.city=World.CONFIG.arrakeen;
+  await go(field.x,field.z,{up:170,step:12,vehicleMode:'jet'});
+  await go(field.x,field.z,{up:4,vehicleMode:'landed'});
+  const rack=event(a.s,'thopterStores');
+  a.s.emit('thopterFit',{thumper:true});
+  assert.equal((await rack).thumper,true);
+  await go(field.x,field.z,{up:150,vehicleMode:'hover'});
+  for (let r=200;r<=900;r+=30) {
+    if (!onRock(field.x+r,field.z)) {out={x:field.x+r,z:field.z};break;}
+  }
+  await go(out.x,out.z,{up:110,step:12,vehicleMode:'jet'});
   const dropped=event(mate.s,'raptorThumperDropped'),landed=event(mate.s,'raptorThumperLanded');
   const lured=new Promise(r=>mate.s.on('playerMoved',p=>{if(p.id===a.s.id&&p.thumper)r(p.thumper);}));
   a.s.emit('raptorThumper',{x:out.x,z:out.z});

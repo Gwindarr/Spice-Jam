@@ -389,8 +389,18 @@ animate();
     assert.ok(await solo.evaluate(() => window.__t.sawArmorHit), 'sparks and scorch before destruction');
     assert.ok(await solo.evaluate(() => window.__t.scene.getObjectByName('Craft fire and smoke').visible),
       'the blast survives the hull disappearing');
+    assert.equal((await armament(solo)).thumper, false, 'the starting Raptor has no canister');
+    await solo.evaluate(() => __t.raptorWeapons.ordnance.toggleWeapons());
+    await tap(solo, 'Digit7');
+    await solo.evaluate(() => __t.raptorWeapons.ordnance.toggleWeapons());
     assert.ok((await armament(solo)).thumper);
-    await tap(solo, 'KeyQ');
+    const sight = () => solo.evaluate(() => [!document.querySelector('#reticle').hidden,
+      document.querySelector('#raptorSight').classList.contains('show'), __t.raptorWeapons.aimingDrop]);
+    assert.deepEqual(await sight(), [false, true, false]);
+    await solo.keyboard.down('KeyQ');
+    await solo.waitForFunction(() => !document.querySelector('#raptorSight').classList.contains('show'));
+    assert.deepEqual(await sight(), [false, false, true]);
+    await solo.keyboard.up('KeyQ');
     assert.equal((await armament(solo)).thumper, false, 'the thumper leaves the craft');
     for (const end = Date.now() + 6000; !(await armament(solo)).planted;) { assert.ok(Date.now() < end, 'the thumper lands and starts'); await solo.waitForTimeout(60); }
     await tap(solo, 'KeyQ');
@@ -400,7 +410,7 @@ animate();
     await until(solo, 'sets down on the pad', s => s.mode === 'landed');
     await solo.keyboard.up('KeyC');
     await solo.waitForTimeout(200);
-    assert.ok((await armament(solo)).thumper, 'the pad loads another thumper');
+    assert.equal((await armament(solo)).thumper, false, 'home pads cannot replace a spent thumper');
     await tap(solo, 'KeyE');
     await until(solo, 'gets out after the weapons check', s => !s.piloting);
     await solo.evaluate(() => { window.__t.flight.crafts[1].downFor = 0; window.__t.state.noiseHotspots.length = 0; });

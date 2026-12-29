@@ -165,6 +165,27 @@ export function isNearDepot(depot = homeDepot()) {
   return Math.hypot(player.position.x - depot.worldPos.x, player.position.z - depot.worldPos.z) <= depot.depositRadius;
 }
 
+export function showCargoDelivery(amount, bonus = 0) {
+  state.depositToastTimer = 3;
+  state.depositToastMessage = "Cargo delivered · " + amount + " spice banked" + (bonus ? " · First plume +" + bonus : "");
+  ui.depositToast.classList.remove("show");
+  homeDepot().triggerDeposit();
+}
+
+export function loadSoloCargo(craft) {
+  ThopterKit.load(craft, state);
+  if (!craft.cargo || !ThopterKit.padAt(player.position, GameWorld.RAPTOR_PADS, "fremen")) return;
+  state.spiceScore += craft.cargo;
+  showCargoDelivery(craft.cargo);
+  craft.cargo = craft.plumeCargo = 0;
+}
+
+export function spillSoloCargo(craft) {
+  if (!craft.cargo) return;
+  spawnDroppedSpice(craft.x, craft.z, craft.cargo);
+  craft.cargo = craft.plumeCargo = 0;
+}
+
 export function updateSpiceObjective(delta) {
   const pulseTime = state.elapsed * 1.8;
   const horizontalSpeed = Math.hypot(player.userData.velocity.x, player.userData.velocity.z);
@@ -1178,7 +1199,7 @@ export function updateDroppedSpice(delta) {
     drop.mat.emissiveIntensity = 0.7 + Math.sin(state.elapsed * 3.5) * 0.4;
 
     // Pickup — if player has bag space
-    if (state.spiceCarry < CONFIG.spiceMaxCarry && drop.timer > 0 && (!mp.connected || !mp.race || mp.race.phase === "run")) {
+    if (!flight.piloting && state.spiceCarry < CONFIG.spiceMaxCarry && drop.timer > 0 && (!mp.connected || !mp.race || mp.race.phase === "run")) {
       const dx = player.position.x - drop.mesh.position.x;
       const dz = player.position.z - drop.mesh.position.z;
       if (dx * dx + dz * dz <= DROPPED_SPICE_PICKUP_RADIUS_SQ) {
@@ -1198,6 +1219,8 @@ export function updateDroppedSpice(delta) {
           setSpiceCargoVisual(player, state.spiceCarry > 0);
           triggerSpicePickupNumber(take);
           broadcastWormRadio("Spice recovered from fallen warrior.");
+          drop.amount -= take;
+          if (drop.amount) continue;
           scene.remove(drop.mesh);
           drop.mat.dispose();
           droppedSpicePickups.splice(i, 1);

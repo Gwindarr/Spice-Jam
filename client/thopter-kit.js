@@ -6,28 +6,67 @@
   "use strict";
   const rounds = 192;
   const weapons = {
-    missile: { name: "Missiles", capacity: 6, speed: 0.85, burn: 1.30, interval: 1.25, hull: 84, foot: 80, radius: 21, life: 3.2, velocity: 188 },
-    lasgun: { name: "Lasgun", capacity: 18, speed: 0.92, burn: 1.20, interval: 0.42, hull: 42, foot: 55, radius: 0, life: 0 },
-    mine: { name: "Mines", capacity: 5, speed: 0.95, burn: 1.10, interval: 1.5, hull: 120, foot: 95, radius: 27, life: 40, armTime: 0.9 },
-    scout: { name: "Guns only", capacity: 0, speed: 1, burn: 1 },
+    missile: { name: "Missiles", capacity: 6, mountKg: 52, roundKg: 32, drag: 0.25, interval: 1.25, hull: 84, foot: 80, radius: 21, life: 3.2, velocity: 188 },
+    lasgun: { name: "Lasgun", capacity: 18, mountKg: 122, roundKg: 0.7, drag: 0.12, interval: 0.42, hull: 42, foot: 55, radius: 0, life: 0 },
+    mine: { name: "Mines", capacity: 5, mountKg: 27, roundKg: 14, drag: 0.08, interval: 1.5, hull: 120, foot: 95, radius: 27, life: 40, armTime: 0.9 },
+    scout: { name: "Guns only", capacity: 0, mountKg: 0, roundKg: 0, drag: 0 },
+    cargo: { name: "Cargo", capacity: 0, mountKg: 38, roundKg: 0, drag: 0.12 },
+    transport: { name: "Transport", capacity: 0, mountKg: 45, roundKg: 0, drag: 0.08 },
   };
   const choices = Object.keys(weapons);
+  // Each bay fits one passenger seat or one full spice bag. The pilot sits up front.
+  const bays = (model, thumper = false) => model === "raptor" ? (thumper ? 2 : 3) : model === "dragonfly" ? 1 : 0;
+  const hold = (model, thumper) => bays(model, thumper) * Tuning.spiceMaxCarry;
+  const thumperKg = 65;
+  function canFitThumper(craft) {
+    return craft.thumperRack && craft.cargo <= hold(craft.pad.model, true) && craft.passengers.length <= bays(craft.pad.model, true);
+  }
+  function refitBlocked(craft, weapon) {
+    if (craft.weapon === weapon) return "";
+    if (craft.cargo) return "Deliver spice to a home pad before refitting";
+    if (craft.passengers?.length) return "Passengers must disembark before refitting";
+    return "";
+  }
+  function load(craft, player) {
+    if (craft.weapon !== "cargo" || craft.mode !== "landed" || !player.spiceCarry) return 0;
+    const amount = Math.min(hold(craft.pad.model, craft.thumper) - craft.cargo, player.spiceCarry);
+    if (amount <= 0) return 0;
+    const plume = Math.min(player.plumeCarry || 0, amount);
+    player.spiceCarry -= amount;
+    if (plume) player.plumeCarry -= plume;
+    craft.cargo += amount;
+    craft.plumeCargo += plume;
+    return amount;
+  }
   const city = World.CONFIG.arrakeen;
   const field = { x: city.x + city.field.x, y: city.y + city.field.height, z: city.z + city.field.z };
   function atField(p) {
     return Math.abs(p.y - field.y) <= 2 && Math.hypot(p.x - field.x, p.z - field.z) < city.field.radius;
   }
-  function speedLimit(model, weapon, jet) {
-    const base = model === "dragonfly" ? (jet ? 94 : 52) : (jet ? 108 : 58);
-    return base * weapons[weapon].speed;
+  // Game masses in kg. Reference mass includes pilot, full fuel and gun belts.
+  // Fixed wing area: induced hover power scales with mass^1.5, drag power with speed^3.
+  function performance(craft) {
+    const dragonfly = craft.pad.model === "dragonfly";
+    const ref = dragonfly ? 1250 : 1750;
+    const w = weapons[craft.weapon];
+    const load = w.mountKg + w.roundKg * craft.payload + (craft.thumper ? thumperKg : 0)
+      + (craft.cargo + (craft.bags || 0)) * 10 + craft.passengers.length * 95;
+    const kg = ref + load - (100 - craft.fuel) * (dragonfly ? 1.1 : 1.6) - (rounds - craft.ammo) * 0.14;
+    const lift = (kg / ref) ** 1.5;
+    const drag = 1 + w.drag + (craft.thumper ? 0.04 : 0);
+    // At clean top speed 34% of the available power supports the aircraft.
+    const speed = Math.cbrt(Math.max(0.1, 1 - 0.34 * lift) / (0.66 * drag));
+    const share = craft.mode === "hover" ? 1 : craft.mode === "jet" ? 0.34 : 0.55;
+    return { kg, load, response: ref / kg, burn: share * lift + (1 - share) * drag,
+      cruise: speed * (dragonfly ? 52 : 58), boost: speed * (dragonfly ? 94 : 108) };
   }
   function supplies(model) {
     if (model !== "raptor" && model !== "dragonfly") return {};
     const weapon = model === "raptor" ? "missile" : "lasgun";
-    return { weapon, ammo: rounds, payload: weapons[weapon].capacity, fuel: 100 };
+    return { weapon, ammo: rounds, payload: weapons[weapon].capacity, fuel: 100, cargo: 0, bags: 0, plumeCargo: 0, passengers: [], thumper: false };
   }
   function service(craft, weapon = craft.weapon) {
-    if (!craft.armed || !choices.includes(weapon)) return false;
+    if (!craft.armed || !choices.includes(weapon) || refitBlocked(craft, weapon)) return false;
     const payload = weapons[weapon].capacity;
     if (craft.weapon === weapon && craft.ammo === rounds && craft.fuel === 100 && craft.payload === payload) return false;
     Object.assign(craft, { weapon, ammo: rounds, payload, fuel: 100, heat: 0, jammed: false });
@@ -40,7 +79,7 @@
   function burn(craft, dt) {
     if (!craft.armed || craft.mode === "landed") return;
     const rate = craft.mode === "jet" ? 1.1 : craft.mode === "hover" ? 0.3 : 0.43;
-    craft.fuel = Math.max(0, craft.fuel - rate * weapons[craft.weapon].burn * dt);
+    craft.fuel = Math.max(0, craft.fuel - rate * performance(craft).burn * dt);
   }
 
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -142,5 +181,6 @@
     return Math.round(full * Math.max(0, 1 - distance(p, target) / kit.radius));
   }
 
-  return { rounds, weapons, choices, supplies, service, padAt, field, atField, speedLimit, burn, lock, launch, guide, advance, damage };
+  return { rounds, weapons, choices, supplies, service, padAt, field, atField, performance, burn, lock, launch, guide, advance, damage,
+    bays, hold, load, refitBlocked, thumperKg, canFitThumper };
 });

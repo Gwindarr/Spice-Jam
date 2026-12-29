@@ -156,6 +156,6 @@
     raptorThumperGravity: 45,
     raptorThumperScatter: 0.2,    // misses its mark by up to this share of the height it fell
     raptorThumperSeconds: 24,
-    raptorRearmRange: 26,         // landed this close to the team's pad, the craft takes on a new one
+    raptorRearmRange: 26,         // home pad radius for ammunition, fuel and cargo delivery
   });
 });

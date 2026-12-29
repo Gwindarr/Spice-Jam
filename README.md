@@ -299,6 +299,7 @@ its pilot with it and is back on its pad 30 seconds later. The numbers are in `t
 The Raptor carries more speed into a pass. The Dragonfly can turn tighter, slide
 sideways faster and change height faster. Look to steer, use **A/D** to strafe without
 turning away from the target, **Shift** to boost, **S** to brake, and **Space/C** to rise or dive.
+Release the controls to hold altitude. Holding **S** past a stop begins a descent after 0.85 seconds.
 On touchscreens, hold **Up** to launch, push the stick past the forward edge of its ring
 to boost, and pull it back to slow down and land.
 
@@ -308,28 +309,63 @@ they overheat. Darts take time to arrive. Nine hits bring down a full-health air
 one second of sustained fire. Seven hits kill someone on foot, though shields stop the
 darts. Strafing the sand can draw the worm to the target. Firing also makes a low craft louder.
 
-Land on the circular field east of Arrakeen to refit for free. Press **1–4** or tap a
+Land on the circular field east of Arrakeen to refit for free. Press **1–6** or tap a
 loadout. The Raptor starts with missiles and the Dragonfly starts with a lasgun.
 Press **F**, right click, or tap the secondary weapon button to fire once.
 
-| Key | Loadout | Speed | Fuel use | Strength and tradeoff |
+| Key | Loadout | Raptor | Dragonfly | Use |
 |---|---|---:|---:|---|
-| 1 | 6 guided missiles | −15% | +30% | Two hits destroy an aircraft. Watch for LOCK before firing. Sharp turns can break tracking. |
-| 2 | 18 lasgun pulses | −8% | +20% | Instant precision hits. Hitting a shield causes a Holtzman detonation. |
-| 3 | 5 proximity mines | −5% | +10% | Leave a trap behind you. It arms after 0.9 s and lasts 40 s. Forward attacks rely on the guns. |
-| 4 | Guns only | Full | Normal | Best speed and range. No secondary weapon. |
+| 1 | Guided missiles | 6 | 6 | Watch for LOCK. Sharp turns can break tracking. |
+| 2 | Lasgun pulses | 18 | 18 | Instant hits. Striking a shield triggers a Holtzman detonation. |
+| 3 | Proximity mines | 5 | 5 | Drop a trap behind you. It arms after 0.9 s and lasts 40 s. |
+| 4 | Guns only | 108 m/s | 94 m/s | Fastest boost and best range at full fuel. |
+| 5 | Cargo | 30 spice | 10 spice | Bank the hold by landing on either home thopter pad. |
+| 6 | Transport | 3 seats | 1 seat | Take teammates along in multiplayer. The pilot has a separate seat. |
+
+**Cargo.** Harvest on foot, then press **E** to board. Your bag transfers to the hold
+until it fills. Get out and collect more while the cargo stays with the craft. Carry
+the load home before changing kits. A destroyed craft spills its cargo for recovery.
+The first plume delivery can earn the usual race bonus.
+
+**Transport.** The pilot boards first. Teammates press **E** beside the parked
+transport to ride. They can look around and leave with **E** after landing. Everyone
+gets out when the pilot does. A destroyed aircraft takes everyone aboard with it.
+
+**Optional thumper.** A Raptor starts with an empty rack. Press **7** at Arrakeen
+to add or remove one 65 kg canister. It takes a bay, leaving room for 20 spice or
+two passengers. Hold **Q** or the touch thumper button to replace the gunsight with
+the predicted landing ring. Release to drop. The ring widens with altitude and turns
+red over rock, which breaks the thumper. A drop frees the bay. Refit at Arrakeen
+to carry another.
 
 Land at a home thopter pad or the Arrakeen field to refuel and reload. A home pad
-keeps the chosen weapon. Boost uses fuel fastest. An empty tank forces a descent.
+keeps the chosen weapon and leaves the thumper rack as it is. Boost uses fuel fastest. An empty tank forces a descent.
 Get out after landing to return the stranded craft to its pad.
 
 For solo testing, **Admin → All weapons** lets you switch kits in flight.
 **Admin → Arrakeen field** takes you to the outfitter. The shared rules and balance
 values live in `client/thopter-kit.js`.
 
-The Raptor also carries a thumper. Press **Q** to drop it. The ring on the sand shows where
-it may land and widens with altitude. It breaks on rock. Landing on the team's own pad
-loads another. The Guild Lighter is unarmed. See `raptor-weapons.js` for the server checks
+### Flight balance
+
+The outfitter estimates boost speed and cruise fuel use at full load, relative to
+the same airframe with guns alone. The simulation recalculates performance as you
+spend ammunition, burn fuel, board passengers and transfer spice.
+
+These are gameplay estimates. The reference Raptor weighs 1,750 kg and the Dragonfly
+1,250 kg, including the pilot, gun belts and a full tank. Each passenger adds 95 kg,
+plus the weight of their bag. Each spice unit weighs 10 kg. One gun round weighs
+0.14 kg. The Raptor carries 160 kg of fuel and the Dragonfly 110 kg.
+
+For mass ratio `r = current kg / reference kg`, acceleration and turn rate scale with
+`1/r`. The lift power factor is `L = r^1.5`. External hardware adds drag, giving a
+drag factor `D` of 1 for a clean craft or 1.12 for cargo panniers. At cruise, fuel
+use scales with `0.55L + 0.45D`. At boost the split is 34/66. Hover uses lift alone.
+With drag power proportional to speed cubed, the speed multiplier at fixed power is
+`cbrt((1 - 0.34L) / (0.66D))`. A full Raptor cargo hold and its mounting hardware
+add 338 kg, bringing boost down to about 98 m/s and raising cruise burn by 22%.
+
+The Guild Lighter remains unarmed. See `raptor-weapons.js` for the server checks
 and `client/raptor-weapons.js` for aiming and effects.
 
 See [Vultr deployment](deploy/README.md) for the service layout and rollback procedure.

@@ -8,6 +8,7 @@ const Storm = require("./storm");
 const crypto = require("node:crypto");
 const staticFiles = require("./static-files");
 const { createVehicles } = require("./vehicles");
+const Kit = require("./client/thopter-kit");
 const { createRaptorWeapons } = require("./raptor-weapons");
 
 const PORT = process.env.PORT || 3001;
@@ -840,7 +841,7 @@ function consumePlayerThumper(player) {
 }
 
 function spawnSpiceDrop(x, z, amount, plumeCarry) {
-  amount = clamp(Math.floor(Number(amount) || 0), 0, SPICE_MAX_CARRY);
+  amount = clamp(Math.floor(Number(amount) || 0), 0, Kit.hold("raptor"));
   if (amount <= 0) return;
   const id = nextDropId++;
   spiceDrops.set(id, { id, x, z, amount, plumeCarry, timer: SPICE_DROP_LIFETIME });
@@ -1408,8 +1409,28 @@ const io = new Server(httpServer, {
   transports: ["websocket", "polling"],
 });
 
-// Raptor Scout ornithopters (vehicles.js): one per base pad.
-const vehicles = createVehicles({ terrain, broadcast: (event, data) => io.emit(event, data), onDestroyed: killRaptorPilot });
+const vehicles = createVehicles({
+  terrain, broadcast: (event, data) => io.emit(event, data),
+  onLoaded: emitPlayerCarry,
+  onSpill: spawnSpiceDrop,
+  onDelivery(player, amount, plume) {
+    if (!race || race.phase === "results" || getWorldTimeSeconds() >= race.endsAt) return false;
+    const bonus = Race.deposit(race, scores, { name: player.name, team: player.team, spiceCarry: amount, plumeCarry: plume });
+    io.emit("raceSync", race);
+    io.emit("scoreUpdate", scores);
+    io.to(player.id).emit("thopterDelivered", { amount, bonus });
+    return true;
+  },
+  onPassengerExit(p) {
+    p.surfaceType = surfaceAt(p.x, p.z);
+    io.to(p.id).emit("raptorExited", { x: p.x, y: p.y, z: p.z });
+    io.emit("playerMoved", movedPayload(p));
+  },
+  onDestroyed(event) {
+    killRaptorPilot(event);
+    for (const pilotId of event.passengerIds) killRaptorPilot({ ...event, pilotId });
+  },
+});
 
 // The craft's guns and thumper (raptor-weapons.js).
 const raptorWeapons = createRaptorWeapons({
@@ -1608,7 +1629,7 @@ io.on("connection", (socket) => {
     next();
   });
   socket.on("wormMount", () => {
-    if (player.health <= 0 || !isWormMountable() || World.isOnBasePlatform(player.x, player.z)) return;
+    if (player.health <= 0 || player.vehicle || !isWormMountable() || World.isOnBasePlatform(player.x, player.z)) return;
     if (!isPlayerInMountReach(player)) return;
     beginWormRide(player);
   });
@@ -1627,10 +1648,16 @@ io.on("connection", (socket) => {
   socket.on("boardRaptor", ({ id }) => {
     const refused = worm.riderId === socket.id ? "dead" : vehicles.board(player, id);
     if (refused) socket.emit("raptorRejected", { reason: refused });
-    else socket.emit("raptorBoarded", { id });
+    else {
+      const passenger = player.vehicle === "passenger";
+      socket.emit("raptorBoarded", { id, passenger });
+      if (passenger) socket.broadcast.emit("playerMoved", movedPayload(player));
+    }
   });
   socket.on("exitRaptor", () => {
-    socket.emit(vehicles.exit(player) ? "raptorExited" : "raptorExitRejected");
+    const passenger = player.vehicle === "passenger";
+    if (!vehicles.exit(player)) socket.emit("raptorExitRejected");
+    else if (!passenger) socket.emit("raptorExited");
   });
   socket.on("weaponFired", (data) => {
     if (player.vehicle) return; // both hands are on the controls
@@ -1667,7 +1694,7 @@ io.on("connection", (socket) => {
   // ── Position updates (high frequency) ──
   socket.on("move", (data) => {
     const p = players.get(socket.id);
-    if (!p || p.health <= 0) return;
+    if (!p || p.health <= 0 || p.vehicle === "passenger") return;
     if (worm.riderId === socket.id) return; // the worm carries its rider; their own moves wait
     // The client can send one last walking position while the boarding
     // acknowledgement is in flight. It must never move the hull to the pilot.
@@ -1698,8 +1725,12 @@ io.on("connection", (socket) => {
 	    p.rotY = data.rotY;
 	    p.equipped = data.equipped;
     p.surfaceType = vehicles.onMove(p, data) ? "air" : p.raptorSupport ? "rock" : surfaceAt(x, z);
+    // The pilot's movement is sufficient to render everyone in the cabin.
+    // Passengers send no moves, but still need the same fuel snapshots as the pilot.
     if (p.vehicle === "raptor" && nowSec >= (p.syncFuelAt || 0)) {
-      sendStores(vehicles.craftOf(p));
+      const craft = vehicles.craftOf(p);
+      sendStores(craft);
+      for (const rider of craft.passengers) io.to(rider.id).emit("thopterStores", { id: craft.id, ...vehicles.stores(craft) });
       p.syncFuelAt = nowSec + 1;
     }
     p.shieldActive = Rules.shield(p, Boolean(data.shieldActive) && !p.vehicle);
@@ -1740,7 +1771,7 @@ io.on("connection", (socket) => {
 
   socket.on("fallDamage", (data) => {
     const p = players.get(socket.id);
-    if (!p || p.health <= 0 || worm.riderId === socket.id) return;
+    if (!p || p.health <= 0 || p.vehicle || worm.riderId === socket.id) return;
     const now = Date.now();
     if (now - (p.lastFallAt || 0) < 800) return;
     p.lastFallAt = now;
@@ -1803,7 +1834,7 @@ io.on("connection", (socket) => {
     if (!data) return;
     const p = players.get(socket.id);
     const now = Date.now();
-    if (!p || p.health <= 0 || p.equipped !== "lasgun") return;
+    if (!p || p.health <= 0 || p.vehicle || p.equipped !== "lasgun") return;
     const shieldTarget = players.get(data.targetId);
     if (!shieldTarget || shieldTarget === p || !shieldTarget.shieldActive || shieldTarget.health <= 0) return;
     if (now - (p.lastHoltzmanAt || 0) < HOLTZMAN_EVENT_COOLDOWN_MS) return;
@@ -1867,7 +1898,7 @@ io.on("connection", (socket) => {
       tickRace();
 	    const p = players.get(socket.id);
 	    if (!p || p.health <= 0) return;
-	    if (race.phase === "results" || !isPlayerNearSpiceDepot(p)) {
+	    if (p.vehicle || race.phase === "results" || !isPlayerNearSpiceDepot(p)) {
 	      emitPlayerCarry(p, socket);
 	      socket.emit("spiceDepositRejected", {
 	        reason: race.phase === "results" ? "round_over" : "not_at_depot",
@@ -1940,7 +1971,7 @@ io.on("connection", (socket) => {
     const damage = Rules.hit(attacker, target, attackType, terrain);
     if (!damage) return;
     if (target.vehicle) { // the hull takes it, not the pilot
-      vehicles.damage(vehicles.craftOf(target), damage, socket.id, attackType);
+      vehicles.damage(vehicles.craftOf(target) || vehicles.passengerCraft(target), damage, socket.id, attackType);
       return;
     }
     if (attackType === "lasgun" && target.shieldActive) {
@@ -1975,8 +2006,8 @@ io.on("connection", (socket) => {
   function sendStores(craft) {
     if (craft?.armed) socket.emit("thopterStores", { id: craft.id, ...vehicles.stores(craft) });
   }
-  socket.on("thopterFit", ({ weapon }) => {
-    if (typeof weapon === "string") vehicles.refit(player, weapon);
+  socket.on("thopterFit", ({ weapon, thumper }) => {
+    if (typeof weapon === "string" || typeof thumper === "boolean") vehicles.refit(player, weapon, thumper);
     sendStores(vehicles.craftOf(player));
   });
   socket.on("thopterFire", ({ direction }) => {

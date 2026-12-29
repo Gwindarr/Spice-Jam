@@ -132,9 +132,10 @@ export function createRaptorWeapons() {
   const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
   const matrix = new THREE.Matrix4(), unit = new THREE.Vector3(1, 1, 1);
   const bombMark = { x: 0, z: 0, sand: false };
+  let aimingDrop = null;
   let held = false, wait = 0, shotId = 0, hadThumper = true, lastCraft = null, soloDrops = 0;
 
-  const pilotCraft = () => (flight.pilot?.armed ? flight.pilot : null);
+  const pilotCraft = () => flight.gunner;
   const ready = () => controls.isLocked && !state.paused;
   const loudness = (position) => clamp(140 / (40 + camera.position.distanceTo(position)), 0.05, 1);
 
@@ -311,9 +312,9 @@ export function createRaptorWeapons() {
   // ── The thumper ──
   // Where it would land if let go now, for the sight.
   function updateMark(craft) {
-    const show = Boolean(craft && craft.thumper && craft.mode !== "landed" && !state.paused);
+    const show = Boolean(craft && craft === aimingDrop && craft.thumper && craft.mode !== "landed" && ready());
     mark.visible = cross.visible = show;
-    if (!show) return;
+    if (!show) { aimingDrop = null; return; }
     const p = player.position;
     let ground = sampleGroundHeight(p.x, p.z), x = p.x, z = p.z;
     for (let i = 0; i < 3; i += 1) {
@@ -330,11 +331,22 @@ export function createRaptorWeapons() {
     mark.material.color.setHex(bombMark.sand ? 0xffd27a : 0xff5a3c);
   }
 
-  function dropThumper() {
+  function aimThumper() {
     const craft = pilotCraft();
     if (!craft?.thumperRack || !ready()) { if (flight.piloting && ready()) flight.say("This craft carries no thumper"); return false; }
     if (craft.mode === "landed") { flight.say("Take off to drop the thumper"); return false; }
-    if (!craft.thumper) { flight.say("No thumper · land on your pad for another"); return false; }
+    if (!craft.thumper) { flight.say("No thumper · Add one at Arrakeen"); return false; }
+    aimingDrop = craft;
+    return true;
+  }
+
+  function releaseThumper(cancel = false) {
+    const craft = pilotCraft();
+    if (cancel || !craft || craft !== aimingDrop) { aimingDrop = null; return false; }
+    updateMark(craft); // even a quick tap can finish between frames
+    if (!aimingDrop) return false;
+    aimingDrop = null;
+    mark.visible = cross.visible = false;
     if (mp.connected) {
       sendMoveUpdate();
       mp.emit("raptorThumper", { x: bombMark.x, z: bombMark.z, vy: player.userData.velocity.y });
@@ -424,19 +436,18 @@ export function createRaptorWeapons() {
       craft.model.group.updateWorldMatrix(true, true);
       if (armed) aim(craft);
       else turnGuns(craft, gunDir.set(Math.sin(craft.yaw), 0, Math.cos(craft.yaw)));
-      if (held && armed && ready() && craft.fuel && craft.ammo && !craft.jammed && wait <= 0) {
+      if (held && armed && !aimingDrop && ready() && craft.fuel && craft.ammo && !craft.jammed && wait <= 0) {
         wait += 1 / CONFIG.raptorGunRate;
         shoot(craft);
       }
       if (craft.thumper && !hadThumper) flight.say("Thumper loaded");
       hadThumper = craft.thumper;
     }
-    ordnance.update(delta, craft, muzzle, gunDir);
+    updateMark(craft);
+    ordnance.update(delta, aimingDrop ? null : craft, muzzle, gunDir);
     updateDarts(delta);
     updateFalling(delta);
-    updateMark(craft);
-
-    sight.classList.toggle("show", armed);
+    sight.classList.toggle("show", armed && !aimingDrop);
     ui.hitMarker.classList.toggle("guns", armed);
     if (!armed && ui.hitMarker.style.left) {
       ui.hitMarker.style.left = ui.hitMarker.style.top = "";
@@ -452,16 +463,20 @@ export function createRaptorWeapons() {
 
   return {
     update,
-    dropThumper,
+    aimThumper,
+    releaseThumper,
+    get aimingDrop() { return Boolean(aimingDrop); },
+    dropThumper() { return aimThumper() && releaseThumper(); },
     ordnance,
     get cooldown() { return flight.pilot?.cooldown || 0; },
     secondary() {
       const craft = pilotCraft();
-      if (!craft || !ready()) return;
+      if (!craft || !ready() || aimingDrop) return;
       if (craft.mode !== "landed") aim(craft);
       ordnance.fire(craft, gunDir);
     },
     pull() {
+      if (flight.passenger) return false;
       const craft = pilotCraft();
       if (!craft || !ready()) { if (flight.piloting && ready()) flight.say("This craft is unarmed"); return false; }
       if (craft.mode === "landed") { flight.say("Take off to fire"); return false; }
@@ -490,7 +505,7 @@ export function createRaptorWeapons() {
     landed(data) { land(data, data.id === mp.socket?.id); },
     refused(reason) {
       if (reason === "busy") flight.say("Your last thumper is still working");
-      else if (reason === "empty") flight.say("No thumper · land on your pad for another");
+      else if (reason === "empty") flight.say("No thumper · Add one at Arrakeen");
     },
   };
 }

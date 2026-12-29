@@ -598,7 +598,7 @@ test('the Dragonfly damages other craft with its guns and never takes on a thump
   assert.equal(craft.thumper, false);
   v.reset([pilot]);
   assert.equal(craft.thumper, false);
-  assert.equal(target.thumper, true);
+  assert.equal(target.thumper, false, 'even a fresh Raptor starts with an empty rack');
 });
 
 test('the Guild Lighter remains unarmed in flight', () => {
@@ -626,6 +626,8 @@ test('raptor thumper: one per trip, dropped from the air, less exact from higher
   craft.mode = 'landed';
   assert.equal(w.drop(pilot, mark, 1000).refused, 'landed');
   craft.mode = 'glide';
+  assert.equal(w.drop(pilot, mark, 1000).refused, 'empty');
+  craft.thumper = true;
   assert.equal(w.drop({ ...pilot, thumperUntil: 5000 }, mark, 1000).refused, 'busy');
   const spread = height => {
     let worst = 0;
@@ -645,14 +647,15 @@ test('raptor thumper: one per trip, dropped from the air, less exact from higher
   assert.ok(far.seconds > 1 && far.seconds < 4);
   craft.thumper = true;
   assert.ok(w.drop(pilot, { ...mark, vy: -40 }, 1000, () => 0).seconds < far.seconds * 0.8, 'a dive throws it down');
-  // Setting down on the team's pad loads another; anywhere else does not.
+  // Neither sand nor the home pad gives the craft another canister.
   Object.assign(pilot, { y: ground });
   v.onMove(pilot, { vehicleMode: 'landed' });
   assert.equal(craft.thumper, false);
   const home = World.RAPTOR_PADS.find(p => p.id === pilot.team);
   Object.assign(pilot, { x: home.x, z: home.z, y: World.groundHeight(terrain, home.x, home.z) });
   v.onMove(pilot, { vehicleMode: 'landed' });
-  assert.equal(craft.thumper, true);
+  assert.equal(craft.thumper, false);
+  craft.thumper = true;
   const patch = terrain.rockPatches[5];
   Object.assign(pilot, { x: patch.x, z: patch.z, y: World.groundHeight(terrain, patch.x, patch.z) + 40 });
   v.onMove(pilot, { vehicleMode: 'glide' });

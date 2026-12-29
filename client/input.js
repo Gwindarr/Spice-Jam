@@ -144,6 +144,7 @@ export async function initMobileControlScheme() {
   return initMobileControls({
     controls,
     isPiloting: () => flight.piloting,
+    isPassenger: () => flight.passenger,
     thopter: () => flight.pilot?.armed ? flight.pilot : null,
     onSecondary: raptorWeapons.secondary,
     onMove: setMobileMoveInput,
@@ -167,8 +168,10 @@ export async function initMobileControlScheme() {
     },
     onDeployThumper: () => {
       enableAudio();
-      tryDeployThumper();
+      if (flight.piloting) raptorWeapons.aimThumper();
+      else tryDeployThumper();
     },
+    onReleaseThumper: raptorWeapons.releaseThumper,
   });
 }
 
@@ -197,10 +200,11 @@ export function bindEvents() {
     }
 
     if (event.code === "KeyQ" && !event.repeat) {
-      tryDeployThumper();
+      if (flight.piloting) raptorWeapons.aimThumper();
+      else tryDeployThumper();
     }
-    if (flight.pilot?.armed && !event.repeat && controls.isLocked && !state.paused) {
-      if (/^Digit[1234]$/.test(event.code)) {
+    if (flight.gunner && !event.repeat && controls.isLocked && !state.paused) {
+      if (/^Digit[1-7]$/.test(event.code)) {
         raptorWeapons.ordnance.fit(Number(event.code[5]) - 1);
         return;
       }
@@ -228,6 +232,7 @@ export function bindEvents() {
     keyState.Control = event.ctrlKey;
 
     if (event.code === "Space") setJumpHeld(false);
+    if (event.code === "KeyQ") raptorWeapons.releaseThumper();
     if (event.code in keyState) {
       keyState[event.code] = false;
     }
@@ -307,6 +312,7 @@ export function bindEvents() {
 }
 
 function clearMovementInput() {
+  raptorWeapons.releaseThumper(true);
   glider.hold = -1;
   glider.touchDive = false;
   wormRide.mountBuffer = 0;

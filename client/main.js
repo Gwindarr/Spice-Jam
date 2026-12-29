@@ -53,7 +53,7 @@ import { createSpaceSystem } from "./space.js";
 import { placePlayerOnGround } from "./spawn.js";
 import {
   cancelHarvest, createSpiceDepot, createSpiceObjective, updateDroppedSpice, updatePlumeEvent,
-  updateSpiceObjective,
+  updateSpiceObjective, loadSoloCargo, spillSoloCargo,
 } from "./spice.js";
 import { glider, keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";
 import { createTrainingDummy, updateShieldedDummy, updateTrainingDummy } from "./targets.js";
@@ -275,6 +275,9 @@ export const breachStyle = { kind: "rise", dirX: 1, dirZ: 0, lean: 0 };
 export const flight = createFlight({
   scene, camera, player,
   touch: IS_MOBILE,
+  loadCargo: loadSoloCargo,
+  bag: () => state.spiceCarry,
+  spill: spillSoloCargo,
   pads: GameWorld.aircraftPads(terrain),
   shadows: CONFIG.shadowEnabled,
   groundAt: (x, z) => sampleGroundHeight(x, z),
@@ -295,6 +298,7 @@ export const flight = createFlight({
     craftFX.shock(0.3);
   },
   onDestroyed: (position, craft, wasOurs) => {
+    if (!mp.connected) spillSoloCargo(craft);
     craftFX.explode(position);
     sfx.craftBlast.play({ volumeMultiplier: Math.min(1, 240 / (60 + camera.position.distanceTo(position))) });
     if (wasOurs && !mp.connected) { // solo: the pilot goes down with the craft

@@ -143,7 +143,7 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0, crafts = [
   const craft = player.vehicle === 'raptor' && crafts.find(c => c.occupant === player.id);
   let limit = isLighter ? LIGHTER_SPEED : (flying ? RAPTOR_SPEED : FOOT_SPEED + carry);
   if (craft?.armed) {
-    limit = Math.min(RAPTOR_SPEED, Kit.speedLimit(craft.pad.model, craft.weapon, true) + 10);
+    limit = Math.min(RAPTOR_SPEED, Kit.performance(craft).boost + 10);
     if (craft.fuel === 0) {
       if (craft.mode === 'landed' && data.vehicleMode !== 'landed') return false;
       // Leave room for the last second of momentum and uneven ground during auto-landing.

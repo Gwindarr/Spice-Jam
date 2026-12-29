@@ -91,6 +91,33 @@ const path = require('node:path');
     await page.waitForSelector('#thopterRack:not([hidden])');
     await page.keyboard.press('Digit2');
     assert.deepEqual(await kit(), ['lasgun', 18, carry]);
+    const option = name => page.locator('#thopterRack [data-kit="' + name + '"]');
+    await page.keyboard.press('Digit6');
+    await page.waitForFunction(() => document.querySelector('[data-kit="transport"]').getAttribute('aria-pressed') === 'true');
+    assert.match(await option('transport').innerText(), /3 seats/i);
+    await page.keyboard.press('Digit7');
+    await page.waitForFunction(() => document.querySelector('[data-kit="thumper"]').getAttribute('aria-pressed') === 'true');
+    assert.match(await option('cargo').innerText(), /20 spice/i);
+    assert.match(await option('transport').innerText(), /2 seats/i);
+    await page.evaluate(async () => {
+      window.cargoTest = { flight: (await import('/client/main.js')).flight, state: (await import('/client/state.js')).state };
+      cargoTest.state.spiceCarry = 8;
+    });
+    await page.keyboard.press('Digit5');
+    await page.waitForFunction(() => cargoTest.flight.pilot.cargo === 8);
+    await page.keyboard.press('Digit1');
+    assert.deepEqual(await kit(), ['cargo', 0, 0], 'changing kits must not discard cargo');
+    const score = await page.evaluate(async () => {
+      const { state } = await import('/client/state.js');
+      const { player, flight, terrain } = await import('/client/main.js');
+      const pad = GameWorld.RAPTOR_PADS.find(p => p.id === "fremen");
+      const y = GameWorld.groundHeight(terrain, pad.x, pad.z);
+      player.position.set(pad.x + 19, y, pad.z);
+      flight.pilot.mode = 'landed';
+      return state.spiceScore;
+    });
+    await page.waitForFunction(() => cargoTest.flight.pilot.cargo === 0 && cargoTest.state.depositToastTimer > 0);
+    assert.equal(await page.evaluate(async () => (await import('/client/state.js')).state.spiceScore), score + 8);
     assert.deepEqual(errors, []);
     console.log('Arrakeen gate, Residency steps, wall stairs, house climb, landing field and take-off passed');
   } finally {

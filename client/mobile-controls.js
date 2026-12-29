@@ -1,7 +1,7 @@
 export function initMobileControls(options = {}) {
   const {
     controls,
-    isPiloting, thopter, onSecondary,
+    isPiloting, isPassenger, thopter, onSecondary,
     onMove,
     onLookDelta,
     onJump,
@@ -12,7 +12,7 @@ export function initMobileControls(options = {}) {
     onInteractChange,
     onEquipWeapon,
     onToggleShield,
-    onDeployThumper,
+    onDeployThumper, onReleaseThumper,
   } = options;
 
   if (!controls || document.getElementById("mobile-controls-root")) return;
@@ -524,10 +524,13 @@ export function initMobileControls(options = {}) {
     if (!controls.isLocked) return;
     stop(event);
     thumperBtn.classList.add("active");
+    thumperBtn.setPointerCapture(event.pointerId);
     onDeployThumper?.();
   });
-  thumperBtn.addEventListener("pointerup", () => thumperBtn.classList.remove("active"));
-  thumperBtn.addEventListener("pointercancel", () => thumperBtn.classList.remove("active"));
+  for (const type of ["pointerup", "pointercancel"]) thumperBtn.addEventListener(type, () => {
+    thumperBtn.classList.remove("active");
+    onReleaseThumper?.(type === "pointercancel");
+  });
 
   for (const btn of weaponButtons) {
     btn.addEventListener("pointerdown", (event) => {
@@ -549,14 +552,17 @@ export function initMobileControls(options = {}) {
   let lastKit = "";
   function syncFlightButtons() {
     const c = thopter();
-    const key = c ? c.weapon + c.mode + c.thumper : "";
+    const passenger = isPassenger();
+    const key = c ? c.weapon + c.mode + c.thumper + passenger : "";
     if (key !== lastKit) {
       lastKit = key;
       shieldBtn.textContent = c ? ThopterKit.weapons[c.weapon].name : "Shield";
-      shieldBtn.hidden = c?.weapon === "scout";
+      shieldBtn.hidden = passenger || Boolean(c && !ThopterKit.weapons[c.weapon].capacity);
+      jumpBtn.hidden = attackBtn.hidden = passenger;
+      stickWrap.style.display = passenger ? "none" : "";
       stickTag.textContent = !c ? "Move" : c.mode === "jet" ? "Boost" : "Fly";
       jumpBtn.textContent = c ? "Up" : "Jump";
-      thumperBtn.hidden = Boolean(c && !c.thumper);
+      thumperBtn.hidden = passenger || Boolean(c && !c.thumper);
       weaponBar.style.display = c ? "none" : "";
       if (c) attackBtn.textContent = "Guns";
       else updateAttackButton();

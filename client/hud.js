@@ -27,7 +27,7 @@ export function pushKillFeedMessage(message) {
 
 export function refreshHud() {
   const onCliff = player.userData.cliff === "grip" && climbing.state.mode === "hands";
-  ui.reticle.hidden = onCliff || glider.active;
+  ui.reticle.hidden = onCliff || glider.active || flight.piloting;
   ui.ridgeHud.hidden = !glider.active || glider.ridgeLift < 0.1 || state.paused;
   if (!ui.ridgeHud.hidden) {
     const climb = player.userData.velocity.y;
@@ -70,7 +70,7 @@ export function refreshHud() {
   updateRaceHud({
     race: mp.connected && mp.race, team: mp.team, player, camera, state,
     nodes: spiceObjective.nodes, depot: homeDepot(), now: getSynchronizedWorldTimeSeconds(),
-    riding: wormRide.active, progress: harvestProgress,
+    riding: wormRide.active, progress: harvestProgress, cargo: craft?.cargo,
   });
   const maulaReloadProgress = Math.round(
     (1 - (state.maulaReloadTimer / CONFIG.maulaReloadDuration)) * 100
@@ -87,6 +87,12 @@ export function refreshHud() {
     const light = craft.weapon === "scout";
     ui.hudCargo.textContent = light ? "Scout" : ThopterKit.weapons[craft.weapon].name + " " + craft.payload;
     ui.hudScore.textContent = light ? "Light" : raptorWeapons.cooldown > 0 ? raptorWeapons.cooldown.toFixed(1) + "s" : craft.payload ? "Ready" : "Empty";
+    if (craft.weapon === "cargo" || craft.weapon === "transport") {
+      ui.hudCargo.textContent = craft.weapon === "cargo"
+        ? "Hold " + craft.cargo + "/" + ThopterKit.hold(craft.modelType, craft.thumper)
+        : "Seats " + craft.passengers.length + "/" + ThopterKit.bays(craft.modelType, craft.thumper);
+      ui.hudScore.textContent = Math.round(ThopterKit.performance(craft).kg) + " kg";
+    }
   }
   const activePlume = spiceObjective.nodes.find(n => n.type === "plume" && n.active);
   ui.hudPlume.textContent = activePlume
@@ -95,7 +101,7 @@ export function refreshHud() {
   if (glider.active) {
     ui.hudWeapon.textContent = Math.round(glider.speed) + " m/s";
   } else if (flight.piloting) {
-    ui.hudWeapon.textContent = craft ? "Guns " + craft.ammo : flight.pilot.label;
+    ui.hudWeapon.textContent = flight.passenger ? "Passenger" : craft ? "Guns " + craft.ammo : flight.pilot.label;
   } else if (state.equippedWeapon === "maula") {
     const maulaTotal = state.maulaReserveAmmo + (state.maulaLoaded ? 1 : 0);
     if (state.maulaReloadTimer > 0) {
@@ -110,7 +116,7 @@ export function refreshHud() {
   } else {
     ui.hudWeapon.textContent = "Knife";
   }
-  ui.hudCargo.classList.toggle("active", craft ? Boolean(craft.payload) : state.spiceCarry > 0);
+  ui.hudCargo.classList.toggle("active", craft ? Boolean(craft.payload || craft.cargo || craft.passengers.length) : state.spiceCarry > 0);
   ui.hudCargo.classList.toggle("harvesting", Boolean(state.harvestNode));
   const noiseHue = Math.round(170 - state.noiseLevel * 170);
   const signHue = Math.round(42 - state.signLevel * 42);
@@ -144,7 +150,7 @@ export function refreshHud() {
     ui.hudContextValue.textContent = Math.round(glider.height) + "m";
     ui.hudContextFill.style.width = Math.min(100, glider.height / 2) + "%";
     ui.hudContextFill.style.backgroundColor = glider.height < 15 ? "#ffc777" : "#9edde2";
-  } else if (flight.piloting && !flight.pilot.armed) {
+  } else if (flight.piloting && !flight.gunner) {
     ui.hudContextMeter.style.display = "none";
   } else if (flight.piloting) {
     const { heat, jammed } = raptorWeapons.status;
@@ -183,15 +189,19 @@ export function refreshHud() {
   ui.wormFill.style.backgroundColor = `hsl(${wormHue}, 92%, 52%)`;
   if (craft) {
     const field = ThopterKit.field;
-    const base = GameWorld.RAPTOR_PADS.find(p => p.id === mp.team) || craft.pad;
+    const base = GameWorld.RAPTOR_PADS.find(p => p.id === (mp.team || "fremen"));
     const range = p => Math.hypot(p.x - player.position.x, p.z - player.position.z);
-    const home = craft.fuel <= 20 && range(base) < range(field);
+    const home = craft.cargo > 0 || (craft.fuel <= 20 && range(base) < range(field));
     const dest = home ? base : field;
     const angle = craft.yaw - Math.atan2(dest.x - player.position.x, dest.z - player.position.z);
     const arrow = "↑↗→↘↓↙←↖"[(Math.round(angle * 4 / Math.PI) % 8 + 8) % 8];
     const metres = range(dest);
     const distance = metres >= 1000 ? (metres / 1000).toFixed(1) + " km" : Math.round(metres) + " m";
-    ui.hudStatus.textContent = flight.workshop ? "Arrakeen · Choose a loadout"
+    ui.hudStatus.textContent = raptorWeapons.aimingDrop ? "Release to drop · Red breaks on rock"
+      : craft.cargo ? arrow + " Deliver at home pad · " + distance
+      : craft.weapon === "cargo" && craft.mode === "landed" ? "Board with spice to load the hold"
+      : craft.weapon === "transport" && craft.mode === "landed" ? (mp.connected ? "Teammates board with E" : "Passenger seats · Multiplayer")
+      : flight.workshop ? "Arrakeen · Choose a loadout"
       : arrow + (home ? " Home pad · " : " Arrakeen outfitter · ") + distance;
   } else if (glider.active) {
     const flare = glider.height < 16 && glider.age > 0.6 && player.userData.velocity.y < 0;

@@ -16,7 +16,7 @@ import { isShieldOperational, triggerHoltzmanDetonation } from "./shield.js";
 import { respawnAtBase } from "./spawn.js";
 import {
   applyNetworkSpiceNodeState, cancelHarvest, droppedSpicePickups, removeDropById, setDropAmountById,
-  setSpiceCargoVisual, setSpiceNodeActive, spawnDroppedSpice, triggerSpicePickupNumber,
+  setSpiceCargoVisual, setSpiceNodeActive, spawnDroppedSpice, triggerSpicePickupNumber, showCargoDelivery,
 } from "./spice.js";
 import { mp, pendingRemoteCarry, remotePlayers, state, ui, wormRide } from "./state.js";
 import { triggerDamageNumberAtPosition, triggerRemoteShieldBlockFeedback } from "./targets.js";
@@ -148,6 +148,7 @@ function applyDepositAccepted({ amount, spiceCarry, scores, health, bonus }) {
 // Send position to server at ~20hz
 const aimDir = new THREE.Vector3();
 export function sendMoveUpdate() {
+  if (flight.passenger) return;
   camera.getWorldDirection(aimDir);
   mp.emit("move", {
     x: player.position.x,
@@ -247,6 +248,7 @@ function connectMultiplayer(serverUrl) {
   });
 
   socket.on("disconnect", (reason, details) => {
+    if (flight.passenger) flight.forceExit();
     raptorWeapons.ordnance.reset();
     wormRide.riderId = null;
     stopLocalRide(NaN, NaN, "lost");
@@ -344,7 +346,8 @@ function connectMultiplayer(serverUrl) {
   });
 
   socket.on("raptorState", (list) => flight.applyState(list));
-  socket.on("raptorBoarded", ({ id }) => flight.boarded(id));
+  socket.on("raptorBoarded", ({ id, passenger }) => flight.boarded(id, passenger));
+  socket.on("thopterDelivered", ({ amount, bonus }) => showCargoDelivery(amount, bonus));
   socket.on("raptorRejected", ({ reason }) => flight.rejected(reason));
   socket.on("thopterStores", flight.applyStores);
   socket.on("thopterLaunch", raptorWeapons.ordnance.launch);
@@ -353,7 +356,7 @@ function connectMultiplayer(serverUrl) {
   socket.on("raptorThumperDropped", (fall) => raptorWeapons.dropped(fall));
   socket.on("raptorThumperLanded", (landing) => raptorWeapons.landed(landing));
   socket.on("raptorThumperRefused", ({ reason }) => raptorWeapons.refused(reason));
-  socket.on("raptorExited", () => flight.exited());
+  socket.on("raptorExited", exit => flight.exited(exit));
   socket.on("raptorExitRejected", () => flight.exitRejected());
   socket.on("positionCorrection", ({ x, y, z }) => {
     if (![x, y, z].every(Number.isFinite)) return;
