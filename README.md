@@ -138,8 +138,8 @@ the foot of the climb from **X −347, Z −3114** facing west.
 
 Start at **Shield Wall 01** in the [solo atlas](http://127.0.0.1:3001/?solo&atlas&seed=abcdef).
 Face the gap and hold **Space** (touch **Jump**) through takeoff. Release
-when the wing opens. You can also tap Jump again in midair. If you use a
-lift belt, use the second tap so holding Jump can still power the belt.
+when the wing opens. You can also tap Jump again in midair. Only Fremen
+carry the wing: a Harkonnen has the lift belt instead and cannot glide.
 **G** remains a shortcut at a drop.
 
 Coast for about three seconds, then hold **D** for about a second and a
@@ -160,8 +160,8 @@ Diving or braking reduces how much of the updraft you catch.
 - **Space** or **Fold** closes the open wing. Tap Jump again to reopen.
   Allow room for the cloth to fill. A late opening can still hurt.
 
-The AGL meter shows height above the ground. The wing packs itself on
-touchdown and frees both hands.
+The AGL meter shows height above the ground. The wing folds away on
+touchdown and frees both hands. Nothing is worn on the back while it is stowed.
 
 ## Storm
 
