@@ -1,5 +1,7 @@
-// Spice Jam Colossal Spacing Guild Heighliner & Navigator Sanctum.
-// Zero-dependency ES module for Three.js: createHeighliner(THREE, config).
+// Spice Jam Guild Heighliner: a closed hull kilometres long, one lit docking bay,
+// a cargo hold of racked frigates and the Navigator's sealed tank.
+// ES module for Three.js: createHeighliner(THREE, config).
+import { buildHold } from "./heighliner-hold.js";
 
 function makeDeckTexture(THREE) {
   const c = document.createElement("canvas");
@@ -31,7 +33,6 @@ function makeDeckTexture(THREE) {
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3, 12);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -60,7 +61,6 @@ function makeHullTexture(THREE) {
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(6, 10);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -81,6 +81,23 @@ function makeSoftParticleTexture(THREE, inner, mid) {
   return tex;
 }
 
+// Concatenate non-indexed geometries into one.
+function mergeGeometries(THREE, geometries, names) {
+  const total = geometries.reduce((n, g) => n + g.attributes.position.count, 0);
+  const merged = new THREE.BufferGeometry();
+  for (const name of names) {
+    const size = name === "uv" ? 2 : 3;
+    const data = new Float32Array(total * size);
+    let at = 0;
+    for (const g of geometries) {
+      data.set(g.attributes[name].array, at);
+      at += g.attributes[name].array.length;
+    }
+    merged.setAttribute(name, new THREE.BufferAttribute(data, size));
+  }
+  return merged;
+}
+
 export function createHeighliner(THREE, cfg) {
   const disposables = [];
   const track = (x) => { disposables.push(x); return x; };
@@ -89,480 +106,230 @@ export function createHeighliner(THREE, cfg) {
   group.name = "GuildHeighliner";
   group.position.set(cfg.x, cfg.y, cfg.z);
 
-  const L = cfg.length;             // 440
-  const R_OUT = cfg.outerRadius;    // 68
-  const R_IN = cfg.innerRadius;     // 54
-  const deckY = cfg.deckY - cfg.y;  // -34
-  const sanctumY = cfg.sanctumY - cfg.y; // -30
+  // Everything below is in the ship's own frame: x to starboard, y up, z toward the bow.
+  const HALF = cfg.length / 2;            // 1500
+  const W = cfg.halfWidth;                // 300
+  const TOP = cfg.top - cfg.y;            // 430
+  const BOTTOM = cfg.bottom - cfg.y;      // -90
+  const deckY = cfg.deckY - cfg.y;        // -34
+  const bay = cfg.bay;                    // the one way in, through the port flank
+  const bayTop = deckY + bay.height;
 
   const hullTex = track(makeHullTexture(THREE));
   const deckTex = track(makeDeckTexture(THREE));
-
-  const outerHullMat = track(new THREE.MeshStandardMaterial({
-    map: hullTex,
-    color: 0x525c6e,
-    roughness: 0.44,
-    metalness: 0.72,
-  }));
-  const darkMetalMat = track(new THREE.MeshStandardMaterial({
-    color: 0x1b2029,
-    roughness: 0.52,
-    metalness: 0.76,
-  }));
-  const innerWallMat = track(new THREE.MeshStandardMaterial({
-    map: hullTex,
-    color: 0x2a313d,
-    roughness: 0.62,
-    metalness: 0.65,
-    side: THREE.BackSide,
-  }));
-  const ribMat = track(new THREE.MeshStandardMaterial({
-    color: 0x626e82,
-    roughness: 0.34,
-    metalness: 0.78,
-  }));
-  const brassMat = track(new THREE.MeshStandardMaterial({
-    color: 0xa48046,
-    roughness: 0.34,
-    metalness: 0.85,
-  }));
-  const deckMat = track(new THREE.MeshStandardMaterial({
-    map: deckTex,
-    color: 0x9aa3b2,
-    roughness: 0.55,
-    metalness: 0.58,
-  }));
-  const sanctumFloorMat = track(new THREE.MeshStandardMaterial({
-    color: 0x201c19,
-    roughness: 0.36,
-    metalness: 0.68,
-  }));
-  const amberGlowMat = track(new THREE.MeshBasicMaterial({
-    color: 0xffb85c,
-  }));
-  const warmStripMat = track(new THREE.MeshBasicMaterial({
-    color: 0xffcc7a,
-    transparent: true,
-    opacity: 0.9,
-  }));
-  const coolBeaconMat = track(new THREE.MeshBasicMaterial({
-    color: 0x8cc8ff,
-  }));
-
-  function add(geo, mat, parent = group, pos = null, rot = null) {
-    track(geo);
-    const m = new THREE.Mesh(geo, mat);
-    if (pos) m.position.set(pos[0], pos[1], pos[2]);
-    if (rot) m.rotation.set(rot[0], rot[1], rot[2]);
-    parent.add(m);
-    return m;
-  }
-
-  // ── 1. EXTERIOR COLOSSAL HOLLOW CYLINDER ─────────────────────────────
-  const outerCylGeo = new THREE.CylinderGeometry(R_OUT, R_OUT, L, 36, 1, true);
-  outerCylGeo.rotateX(Math.PI / 2);
-  add(outerCylGeo, outerHullMat);
-
-  // Inner vaulted cavern wall
-  const innerCylGeo = new THREE.CylinderGeometry(R_IN, R_IN, L, 36, 1, true);
-  innerCylGeo.rotateX(Math.PI / 2);
-  add(innerCylGeo, innerWallMat);
-
-  // Concentric brutalist exterior armor rings & interior structural arches
-  const ringCount = 11;
-  const outerRingGeo = track(new THREE.TorusGeometry(R_OUT + 1.4, 2.4, 8, 36));
-  const innerArchGeo = track(new THREE.TorusGeometry(R_IN - 0.8, 1.5, 8, 32));
-  const innerLightGeo = track(new THREE.TorusGeometry(R_IN - 2.3, 0.28, 6, 32));
-
-  for (let i = 0; i < ringCount; i++) {
-    const z = -L * 0.46 + (i / (ringCount - 1)) * (L * 0.92);
-    const oRing = new THREE.Mesh(outerRingGeo, i % 2 === 0 ? ribMat : darkMetalMat);
-    oRing.position.set(0, 0, z);
-    group.add(oRing);
-
-    const iArch = new THREE.Mesh(innerArchGeo, ribMat);
-    iArch.position.set(0, 0, z);
-    group.add(iArch);
-
-    if (i % 2 === 0) {
-      const strip = new THREE.Mesh(innerLightGeo, warmStripMat);
-      strip.position.set(0, 0, z);
-      group.add(strip);
-    }
-  }
-
-  // 8 longitudinal brutalist spine girders running the full length
-  const girderGeo = track(new THREE.BoxGeometry(5.5, 4.5, L + 6));
-  for (let i = 0; i < 8; i++) {
-    const angle = (i / 8) * Math.PI * 2;
-    const g = new THREE.Mesh(girderGeo, darkMetalMat);
-    g.position.set(Math.cos(angle) * (R_OUT + 1.2), Math.sin(angle) * (R_OUT + 1.2), 0);
-    g.rotation.z = angle;
-    group.add(g);
-  }
-
-  // Monumental chamfered end-collars framing the open front (+Z) & rear (-Z) mouths
-  const collarShape = new THREE.Shape();
-  collarShape.absarc(0, 0, R_OUT + 2.5, 0, Math.PI * 2, false);
-  const collarHole = new THREE.Path();
-  collarHole.absarc(0, 0, R_IN - 0.5, 0, Math.PI * 2, true);
-  collarShape.holes.push(collarHole);
-  const collarGeo = track(new THREE.ExtrudeGeometry(collarShape, {
-    depth: 10,
-    bevelEnabled: true,
-    bevelThickness: 2.2,
-    bevelSize: 2.2,
-    bevelSegments: 2,
-    curveSegments: 36,
-  }));
-
-  for (const end of [-1, 1]) {
-    const collar = new THREE.Mesh(collarGeo, ribMat);
-    collar.position.set(0, 0, end > 0 ? L * 0.5 - 10 : -L * 0.5);
-    group.add(collar);
-
-    // Glowing amber docking guide ring around each cavernous bay mouth
-    const guideRingGeo = new THREE.TorusGeometry(R_IN + 2.2, 0.75, 8, 36);
-    add(guideRingGeo, amberGlowMat, group, [0, 0, end * (L * 0.5 + 1.8)]);
-
-    // 12 exterior perimeter navigation beacons
-    const beaconGeo = track(new THREE.BoxGeometry(2.2, 2.2, 4.5));
-    for (let k = 0; k < 12; k++) {
-      const a = (k / 12) * Math.PI * 2;
-      const b = new THREE.Mesh(beaconGeo, k % 3 === 0 ? coolBeaconMat : amberGlowMat);
-      b.position.set(Math.cos(a) * (R_OUT + 3.2), Math.sin(a) * (R_OUT + 3.2), end * (L * 0.5 - 4));
-      group.add(b);
-    }
-  }
-
-  // Twin illuminated docking approach guide rails at the +Z mouth
-  for (const side of [-1, 1]) {
-    const railGeo = new THREE.BoxGeometry(1.2, 0.5, 58);
-    add(railGeo, amberGlowMat, group, [side * 24, deckY + 0.5, L * 0.5 - 6]);
-  }
-
-  // ── 2. MAGNETIC LANDING DECK & INTERIOR HOLD ─────────────────────────
-  const deckLength = cfg.deckHalfLength * 2;
-  const deckWidth = cfg.deckHalfWidth * 2;
-  const deckGeo = new THREE.BoxGeometry(deckWidth, 3.0, deckLength);
-  add(deckGeo, deckMat, group, [0, deckY - 1.5, 0]);
-
-  // Centerline illuminated docking guide strip leading toward the Sanctum
-  const centerStripGeo = new THREE.BoxGeometry(1.1, 0.14, deckLength - 70);
-  add(centerStripGeo, amberGlowMat, group, [0, deckY + 0.08, 32]);
-
-  // Illuminated landing pad brackets on the deck
-  for (const padZ of [75, -15]) {
-    const padRingGeo = new THREE.RingGeometry(16.5, 18.0, 32);
-    padRingGeo.rotateX(-Math.PI / 2);
-    add(padRingGeo, warmStripMat, group, [0, deckY + 0.12, padZ]);
-  }
-
-  // Perimeter deck safety curbs & side catwalks
-  for (const side of [-1, 1]) {
-    const curbGeo = new THREE.BoxGeometry(2.2, 1.4, deckLength);
-    add(curbGeo, darkMetalMat, group, [side * (cfg.deckHalfWidth - 1.1), deckY + 0.7, 0]);
-
-    const sideStripGeo = new THREE.BoxGeometry(0.45, 0.3, deckLength - 16);
-    add(sideStripGeo, amberGlowMat, group, [side * (cfg.deckHalfWidth - 2.4), deckY + 0.9, 0]);
-  }
-
-  // ── 3. THREE ANCHORED NPC HOUSE FRIGATES IN SIDE BAYS FOR SCALE ──────
-  function addHouseFrigate(x, y, z, yaw, scale, accentHex) {
-    const fg = new THREE.Group();
-    fg.position.set(x, y, z);
-    fg.rotation.y = yaw;
-    fg.scale.setScalar(scale);
-
-    const fHullMat = track(new THREE.MeshStandardMaterial({
-      color: accentHex,
-      roughness: 0.44,
-      metalness: 0.74,
-      flatShading: true,
-    }));
-    const bodyGeo = new THREE.BoxGeometry(9.5, 5.2, 26);
-    add(bodyGeo, fHullMat, fg, [0, 3.2, 0]);
-
-    const prowGeo = new THREE.ConeGeometry(6.8, 12, 4);
-    prowGeo.rotateY(Math.PI / 4);
-    prowGeo.rotateX(Math.PI / 2);
-    add(prowGeo, fHullMat, fg, [0, 3.0, 18]);
-
-    const bridgeGeo = new THREE.BoxGeometry(5.6, 2.2, 6.0);
-    add(bridgeGeo, darkMetalMat, fg, [0, 6.6, 3.5]);
-
-    const winGeo = new THREE.BoxGeometry(4.8, 0.55, 0.5);
-    add(winGeo, amberGlowMat, fg, [0, 6.6, 6.6]);
-
-    // Docking cradle struts
-    for (const sz of [-8, 8]) {
-      const strutGeo = new THREE.BoxGeometry(10.5, 1.4, 2.2);
-      add(strutGeo, ribMat, fg, [0, 0.7, sz]);
-    }
-    group.add(fg);
-  }
-
-  addHouseFrigate(-29, deckY,  105,  0.10, 1.05, 0x3a453e); // House Atreides frigate
-  addHouseFrigate( 30, deckY,   35, -0.10, 1.05, 0x343a48); // House Harkonnen frigate
-  addHouseFrigate(-29, deckY,  -45,  0.06, 0.95, 0x483f35); // Spacing Guild tender
-
-  // ── 4. NAVIGATOR SANCTUM & CEREMONIAL RAMP (FORWARD END) ─────────────
-  const sanctumMinLocalZ = cfg.sanctumMinZ - cfg.z; // -192
-  const sanctumMaxLocalZ = cfg.sanctumMaxZ - cfg.z; // -125
-  const rampMaxLocalZ = cfg.rampMaxZ - cfg.z;       // -105
-  const sanctumLen = sanctumMaxLocalZ - sanctumMinLocalZ; // 67
-  const sanctumW = cfg.sanctumHalfWidth * 2;              // 40
-
-  // Raised sanctum dais
-  const daisGeo = new THREE.BoxGeometry(sanctumW, 4.0, sanctumLen);
-  add(daisGeo, sanctumFloorMat, group, [0, sanctumY - 2.0, (sanctumMinLocalZ + sanctumMaxLocalZ) * 0.5]);
-
-  // Ceremonial ramp connecting deckY (-34) at z=-105 to sanctumY (-30) at z=-125
-  const rampLen = rampMaxLocalZ - sanctumMaxLocalZ; // 20
-  const rampRise = sanctumY - deckY;                // 4
-  const rampHyp = Math.hypot(rampLen, rampRise);
-  const rampAngle = Math.atan2(rampRise, rampLen);
-  const rampGeo = new THREE.BoxGeometry(16, 1.2, rampHyp);
-  add(rampGeo, sanctumFloorMat, group, [0, (deckY + sanctumY) * 0.5 - 0.55, (rampMaxLocalZ + sanctumMaxLocalZ) * 0.5], [rampAngle, 0, 0]);
-
-  // Amber strip lights framing the ceremonial ramp
-  for (const side of [-1, 1]) {
-    const rStripGeo = new THREE.BoxGeometry(0.4, 0.25, rampHyp);
-    add(rStripGeo, amberGlowMat, group, [side * 7.8, (deckY + sanctumY) * 0.5 + 0.15, (rampMaxLocalZ + sanctumMaxLocalZ) * 0.5], [rampAngle, 0, 0]);
-  }
-
-  // Six monumental Guild pillars flanking the Sanctum
-  for (const side of [-1, 1]) {
-    for (const pz of [-132, -155, -178]) {
-      const pGeo = new THREE.BoxGeometry(2.6, 26, 3.2);
-      add(pGeo, darkMetalMat, group, [side * 16.5, sanctumY + 13, pz], [0, 0, side * 0.08]);
-
-      const trimGeo = new THREE.BoxGeometry(0.5, 22, 0.5);
-      add(trimGeo, brassMat, group, [side * 15.1, sanctumY + 12, pz]);
-
-      const sconceGeo = new THREE.BoxGeometry(0.8, 3.4, 0.8);
-      add(sconceGeo, amberGlowMat, group, [side * 15.0, sanctumY + 6.5, pz]);
-    }
-  }
-
-  // ── 5. MELANGE SPICE-GAS CONTAINMENT TANK & GUILD NAVIGATOR ──────────
-  const navLocalZ = cfg.navigatorPos.z - cfg.z; // -166
-  const tankGroup = new THREE.Group();
-  tankGroup.position.set(0, sanctumY, navLocalZ);
-  group.add(tankGroup);
-
-  // Heavy obsidian-and-gold pedestal base & crown manifold
-  add(new THREE.CylinderGeometry(11.2, 12.6, 2.0, 24), darkMetalMat, tankGroup, [0, 1.0, 0]);
-  add(new THREE.CylinderGeometry(9.6, 10.6, 1.4, 24), brassMat, tankGroup, [0, 2.5, 0]);
-  add(new THREE.CylinderGeometry(9.8, 9.2, 2.4, 24), darkMetalMat, tankGroup, [0, 24.4, 0]);
-  add(new THREE.TorusGeometry(9.4, 0.65, 8, 28), brassMat, tankGroup, [0, 23.2, 0], [Math.PI / 2, 0, 0]);
-  add(new THREE.TorusGeometry(9.4, 0.55, 8, 28), amberGlowMat, tankGroup, [0, 3.25, 0], [Math.PI / 2, 0, 0]);
-
-  // 4 structural brass-and-obsidian tank cage ribs
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const colGeo = new THREE.BoxGeometry(0.95, 21.5, 1.1);
-    add(colGeo, ribMat, tankGroup, [Math.cos(a) * 9.05, 13.4, Math.sin(a) * 9.05], [0, -a, 0]);
-  }
-
-  // Armored glass cylinder
-  const glassMat = track(new THREE.MeshStandardMaterial({
-    color: 0xffb357,
-    emissive: 0x7c3305,
-    emissiveIntensity: 0.45,
-    roughness: 0.14,
-    metalness: 0.1,
-    transparent: true,
-    opacity: 0.24,
-    depthWrite: false,
-  }));
-  const glassGeo = track(new THREE.CylinderGeometry(8.5, 8.5, 20.2, 28, 1, true));
-  const glassMesh = new THREE.Mesh(glassGeo, glassMat);
-  glassMesh.position.set(0, 13.3, 0);
-  tankGroup.add(glassMesh);
-
-  // Swirling glowing amber-orange melange spice-gas volumetric shader cylinder
-  const spiceGasUniforms = {
-    uTime: { value: 0 },
-    uWarp: { value: 0 },
+  const standard = (options) => track(new THREE.MeshStandardMaterial(options));
+  const glow = (color, opacity = 1) => track(new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity }));
+  const mats = {
+    // A little light of its own keeps the night side readable as a shape against the stars.
+    hull: standard({ map: hullTex, color: 0x6a7282, roughness: 0.62, metalness: 0.55, side: THREE.DoubleSide, emissive: 0x0b0e14 }),
+    plate: standard({ map: hullTex, color: 0x4d5462, roughness: 0.6, metalness: 0.6, emissive: 0x10141c, side: THREE.DoubleSide }),
+    dark: standard({ color: 0x1b2029, roughness: 0.52, metalness: 0.76 }),
+    wall: standard({ map: hullTex, color: 0x59606c, roughness: 0.66, metalness: 0.5 }),
+    rib: standard({ color: 0x626e82, roughness: 0.4, metalness: 0.7 }),
+    brass: standard({ color: 0xa48046, roughness: 0.34, metalness: 0.85 }),
+    bronze: standard({ color: 0x3a2c1c, roughness: 0.42, metalness: 0.88, side: THREE.DoubleSide }),
+    deck: standard({ map: deckTex, color: 0x9aa3b2, roughness: 0.55, metalness: 0.58 }),
+    dais: standard({ color: 0x201c19, roughness: 0.36, metalness: 0.68 }),
+    shipA: standard({ color: 0x2c3530, roughness: 0.5, metalness: 0.7 }),
+    shipB: standard({ color: 0x272b36, roughness: 0.5, metalness: 0.7 }),
+    shipC: standard({ color: 0x3a3028, roughness: 0.5, metalness: 0.7 }),
+    green: standard({ color: 0x2f6b46, roughness: 0.5, metalness: 0.4 }),
+    red: standard({ color: 0x8a2f24, roughness: 0.5, metalness: 0.4 }),
+    ochre: standard({ color: 0xb08a3a, roughness: 0.5, metalness: 0.4 }),
+    amber: glow(0xffb85c),
+    strip: glow(0xffcc7a, 0.9),
+    cool: glow(0x8cc8ff),
+    engine: glow(0x5f86ff, 0.7),
   };
-  const spiceGasMat = track(new THREE.ShaderMaterial({
-    uniforms: spiceGasUniforms,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    vertexShader: `
-      varying vec2 vUv;
-      varying vec3 vNormal;
-      varying vec3 vViewDir;
-      void main() {
-        vUv = uv;
-        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-        vNormal = normalize(normalMatrix * normal);
-        vViewDir = normalize(-mvPos.xyz);
-        gl_Position = projectionMatrix * mvPos;
+
+  // Pieces are gathered by material and merged, so the whole ship is a handful of meshes.
+  // A piece marked solid also goes into the collider: what is drawn is what stops you.
+  const pieces = new Map(), solids = [];
+  function put(geometry, material, solid = true) {
+    const g = geometry.index ? geometry.toNonIndexed() : geometry;
+    if (g !== geometry) geometry.dispose();
+    if (!g.attributes.normal) g.computeVertexNormals();
+    if (!g.attributes.uv) g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    if (!pieces.has(material)) pieces.set(material, []);
+    pieces.get(material).push(g);
+    if (solid) solids.push(g);
+    return g;
+  }
+  // A box centred at (x, y, z). Textured boxes repeat their texture every `tile` metres.
+  function box(x, y, z, w, h, d, material, { solid = true, tile = 60, rotX = 0, rotY = 0, shape } = {}) {
+    const g = new THREE.BoxGeometry(w, h, d);
+    if (material.map) {
+      const uv = g.attributes.uv, spans = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+      for (let i = 0; i < uv.count; i++) {
+        const [su, sv] = spans[Math.floor(i / 4)];
+        uv.setXY(i, uv.getX(i) * su / tile, uv.getY(i) * sv / tile);
       }
-    `,
-    fragmentShader: `
-      uniform float uTime;
-      uniform float uWarp;
-      varying vec2 vUv;
-      varying vec3 vNormal;
-      varying vec3 vViewDir;
-      void main() {
-        float t = uTime * (0.45 + uWarp * 2.5);
-        float swirl1 = sin(vUv.x * 18.85 + t * 1.4 + sin(vUv.y * 7.0 - t)) * 0.5 + 0.5;
-        float swirl2 = cos(vUv.x * 12.56 - t * 1.1 + vUv.y * 11.0 + t * 0.8) * 0.5 + 0.5;
-        float cloud = mix(swirl1, swirl2, 0.5);
-        float edgeFade = smoothstep(0.0, 0.16, vUv.y) * smoothstep(1.0, 0.82, vUv.y);
-        float fresnel = pow(1.0 - abs(dot(vNormal, vViewDir)), 1.5);
-        vec3 deepAmber = vec3(0.95, 0.36, 0.04);
-        vec3 brightGold = vec3(1.0, 0.78, 0.28);
-        vec3 warpViolet = vec3(0.75, 0.45, 1.0);
-        vec3 col = mix(deepAmber, brightGold, cloud * 0.75 + fresnel * 0.35);
-        col = mix(col, warpViolet, uWarp * 0.45);
-        float alpha = (0.11 + cloud * 0.14 + fresnel * 0.28) * edgeFade;
-        gl_FragColor = vec4(col, alpha);
+    }
+    if (shape) {
+      const p = g.attributes.position, v = new THREE.Vector3();
+      for (let i = 0; i < p.count; i++) {
+        shape(v.fromBufferAttribute(p, i));
+        p.setXYZ(i, v.x, v.y, v.z);
       }
-    `,
-  }));
-  const spiceGasGeo = track(new THREE.CylinderGeometry(7.9, 7.9, 19.6, 28, 12, true));
-  const spiceGasMesh = new THREE.Mesh(spiceGasGeo, spiceGasMat);
-  spiceGasMesh.position.set(0, 13.3, 0);
-  tankGroup.add(spiceGasMesh);
-
-  // Inner core warm glow sphere
-  const coreMistGeo = track(new THREE.CylinderGeometry(5.6, 5.6, 17.8, 20, 1, true));
-  const coreMistMat = track(new THREE.MeshBasicMaterial({
-    color: 0xff8c24,
-    transparent: true,
-    opacity: 0.08,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  }));
-  const coreMist = new THREE.Mesh(coreMistGeo, coreMistMat);
-  coreMist.position.set(0, 13.3, 0);
-  tankGroup.add(coreMist);
-
-  // Swirling melange particles inside the tank
-  const pCount = 90;
-  const pPos = new Float32Array(pCount * 3);
-  const pSeed = new Float32Array(pCount * 3);
-  for (let i = 0; i < pCount; i++) {
-    const angle = Math.random() * Math.PI * 2;
-    const rad = 1.6 + Math.random() * 5.8;
-    const h = 4.0 + Math.random() * 18.2;
-    pPos[i * 3] = Math.cos(angle) * rad;
-    pPos[i * 3 + 1] = h;
-    pPos[i * 3 + 2] = Math.sin(angle) * rad;
-    pSeed[i * 3] = angle;
-    pSeed[i * 3 + 1] = rad;
-    pSeed[i * 3 + 2] = 0.25 + Math.random() * 0.65;
+      g.deleteAttribute("normal");
+    }
+    if (rotX) g.rotateX(rotX);
+    if (rotY) g.rotateY(rotY);
+    g.translate(x, y, z);
+    return put(g, material, solid);
   }
-  const pGeo = track(new THREE.BufferGeometry());
-  pGeo.setAttribute("position", new THREE.BufferAttribute(pPos, 3));
-  const pTex = track(makeSoftParticleTexture(THREE, "rgba(255,235,170,1)", "rgba(255,140,30,0.55)"));
-  const pMat = track(new THREE.PointsMaterial({
-    map: pTex,
-    size: 2.2,
-    transparent: true,
-    opacity: 0.48,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  }));
-  const spiceParticles = new THREE.Points(pGeo, pMat);
-  tankGroup.add(spiceParticles);
-
-  // ── 6. GUILD NAVIGATOR SILHOUETTE SUSPENDED INSIDE THE TANK ──────────
-  const navigatorGroup = new THREE.Group();
-  navigatorGroup.position.set(0, 12.8, 0);
-  tankGroup.add(navigatorGroup);
-
-  const navSkinMat = track(new THREE.MeshStandardMaterial({
-    color: 0x331d10,
-    emissive: 0x1a0b03,
-    emissiveIntensity: 0.42,
-    roughness: 0.42,
-    metalness: 0.15,
-  }));
-  const navFinMat = track(new THREE.MeshStandardMaterial({
-    color: 0x4f2c14,
-    emissive: 0x261004,
-    emissiveIntensity: 0.38,
-    roughness: 0.35,
-    metalness: 0.1,
-    transparent: true,
-    opacity: 0.78,
-    side: THREE.DoubleSide,
-  }));
-  const navEyeMat = track(new THREE.MeshBasicMaterial({
-    color: 0xaaf4ff,
-  }));
-
-  // Vaulted elongated cranium
-  const headGeo = new THREE.SphereGeometry(2.05, 16, 14);
-  headGeo.scale(0.88, 1.38, 1.25);
-  add(headGeo, navSkinMat, navigatorGroup, [0, 3.1, 0.35], [-0.15, 0, 0]);
-
-  // Sculpted brow ridge & mutated lower jaw / respiratory cleft
-  const browGeo = new THREE.SphereGeometry(1.4, 12, 10);
-  browGeo.scale(1.05, 0.55, 0.95);
-  add(browGeo, navSkinMat, navigatorGroup, [0, 2.55, 1.55]);
-
-  // Glowing pale-blue spice-saturated eyes
-  for (const side of [-1, 1]) {
-    const eyeGeo = new THREE.SphereGeometry(0.24, 10, 8);
-    add(eyeGeo, navEyeMat, navigatorGroup, [side * 0.62, 2.45, 2.42]);
+  // A cylinder along y, or along z when `along` is "z".
+  function drum(x, y, z, radius, height, material, { solid = true, along = "y", top = radius, sides = 20, open = false, start = 0, arc = Math.PI * 2 } = {}) {
+    const g = new THREE.CylinderGeometry(top, radius, height, sides, 1, open, start, arc);
+    if (along === "z") g.rotateX(Math.PI / 2);
+    g.translate(x, y, z);
+    return put(g, material, solid);
   }
+  let seed = 0x51ce7a3;
+  const random = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const between = (a, b) => a + (b - a) * random();
 
-  // Sinuous elongated aquatic-humanoid torso & rib mantle
-  const torsoGeo = new THREE.CylinderGeometry(1.35, 0.85, 5.2, 14);
-  add(torsoGeo, navSkinMat, navigatorGroup, [0, -0.5, -0.1], [0.12, 0, 0]);
-
-  // Undulating lower tail / vestigial aquatic fluke
-  const tailGroup = new THREE.Group();
-  tailGroup.position.set(0, -3.0, -0.3);
-  navigatorGroup.add(tailGroup);
-  const tailGeo = new THREE.ConeGeometry(0.95, 4.4, 10);
-  tailGeo.rotateX(Math.PI);
-  add(tailGeo, navSkinMat, tailGroup, [0, -2.0, -0.2], [0.18, 0, 0]);
-
-  // Translucent undulating dorsal & side mantle fins
-  const navFins = [];
-  for (const side of [-1, 1]) {
-    const finGeo = new THREE.PlaneGeometry(3.2, 6.4, 2, 4);
-    const fin = new THREE.Mesh(finGeo, navFinMat);
-    track(finGeo);
-    fin.position.set(side * 1.9, -0.6, -0.6);
-    fin.rotation.y = side * 0.65;
-    navigatorGroup.add(fin);
-    navFins.push({ mesh: fin, side });
-
-    // Slender webbed vestigial arms reaching gently forward
-    const armGeo = new THREE.CylinderGeometry(0.24, 0.16, 3.2, 8);
-    add(armGeo, navSkinMat, navigatorGroup, [side * 1.45, 0.2, 1.05], [0.75, 0, side * -0.45]);
-  }
-
-  // ── 7. INTERIOR LIGHTING (ENABLED WHEN NEAR / INSIDE HEIGHLINER) ─────
-  const interiorLights = [];
-  const lightSpecs = [
-    [0,  18,  140, 0xffc682, 4800, 260],
-    [0,  18,   30, 0xffb868, 4800, 260],
-    [0,  18,  -70, 0xffb868, 4800, 260],
-    [0,  -8, -135, 0xffaa44, 3400, 160],
-    [0, -14, -166, 0xff9426, 3600, 140], // Navigator tank amber radiance
+  // ── 1. THE HULL: a slab-sided prism, tapering to a blade at the bow ───
+  const MID = 170; // the height the hull narrows toward at its ends
+  const profile = [
+    [-200, BOTTOM], [-W, BOTTOM + 40], [-W, deckY], [-W, bayTop], [-W, 250], [-180, TOP],
+    [180, TOP], [W, 250], [W, BOTTOM + 40], [200, BOTTOM],
   ];
-  for (const [lx, ly, lz, color, intensity, distance] of lightSpecs) {
-    const pt = new THREE.PointLight(color, intensity, distance, 1.65);
-    pt.position.set(lx, ly, lz);
-    pt.visible = false;
-    group.add(pt);
-    interiorLights.push({ light: pt, baseIntensity: intensity });
+  const BAY_SEGMENT = 2; // profile[2] to profile[3] is the height of the bay mouth
+  const bayZ0 = bay.z - bay.halfWidth, bayZ1 = bay.z + bay.halfWidth;
+  const stations = [
+    [-HALF, 0.62, 0.62], [-HALF + 120, 0.9, 0.9], [-HALF + 350, 1, 1], [-800, 1, 1], [-420, 1, 1], [-200, 1, 1],
+    [bayZ0, 1, 1], [bayZ1, 1, 1], [420, 1, 1], [700, 1, 1], [HALF - 500, 1, 1], [HALF - 200, 0.6, 0.5], [HALF, 0.16, 0.1],
+  ];
+  const BODY_AFT = -HALF + 350, BODY_FORE = HALF - 500;
+  // Skin between stations. `grow` lifts a belt slightly proud of the hull around it.
+  function skin(rows, material, { grow = 1, hole = false, caps = "end" } = {}) {
+    const position = [], uv = [];
+    const at = ([z, sx, sy], [x, y]) => [x * sx * grow, MID + (y - MID) * sy * grow, z];
+    const girth = [0];
+    for (let j = 0; j < profile.length; j++) {
+      const a = profile[j], b = profile[(j + 1) % profile.length];
+      girth.push(girth[j] + Math.hypot(b[0] - a[0], b[1] - a[1]));
+    }
+    const tri = (a, b, c, ua, ub, uc) => { position.push(...a, ...b, ...c); uv.push(...ua, ...ub, ...uc); };
+    for (let i = 0; i + 1 < rows.length; i++) {
+      for (let j = 0; j < profile.length; j++) {
+        if (hole && j === BAY_SEGMENT && rows[i][0] === bayZ0) continue;
+        const p = profile[j], q = profile[(j + 1) % profile.length];
+        const a = at(rows[i], p), b = at(rows[i], q), c = at(rows[i + 1], q), d = at(rows[i + 1], p);
+        const u0 = rows[i][0] / 90, u1 = rows[i + 1][0] / 90, v0 = girth[j] / 90, v1 = girth[j + 1] / 90;
+        tri(a, b, c, [u0, v0], [u0, v1], [u1, v1]);
+        tri(a, c, d, [u0, v0], [u1, v1], [u1, v0]);
+      }
+    }
+    for (const row of [rows[0], rows[rows.length - 1]]) {
+      for (let j = 0; j < profile.length; j++) {
+        const p = profile[j], q = profile[(j + 1) % profile.length];
+        const a = at(row, p), b = at(row, q);
+        if (caps === "ring") {
+          // A belt closes onto the hull beneath it, not across the ship.
+          const flat = ([x, y]) => [x * row[1], MID + (y - MID) * row[2], row[0]];
+          const c = flat(q), d = flat(p);
+          tri(a, b, c, [0, 0], [1, 0], [1, 0.1]);
+          tri(a, c, d, [0, 0], [1, 0.1], [0, 0.1]);
+        } else {
+          tri([0, MID, row[0]], a, b, [0, 0], [a[0] / 90, a[1] / 90], [b[0] / 90, b[1] / 90]);
+        }
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    put(g, material);
   }
+  skin(stations, mats.hull, { hole: true });
+  // Raised belts round the hull.
+  for (const z of [-1000, -700, -420, -200, 420, 700, 950]) {
+    skin([[z - 9, 1, 1], [z + 9, 1, 1]], mats.plate, { grow: 1.012, caps: "ring" });
+  }
+  // Armour plates standing proud of the flanks, clear of the bay.
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 46; i++) {
+      const long = between(60, 220), high = between(18, 70);
+      const z = between(BODY_AFT + 130, BODY_FORE - 130), y = between(BOTTOM + 60, 215);
+      if (side === bay.side && z + long / 2 > bayZ0 - 40 && z - long / 2 < bayZ1 + 40 && y - high / 2 < bayTop + 30) continue;
+      box(side * (W + 1.5), y, z, 3, high, long, i % 3 ? mats.plate : mats.dark);
+    }
+  }
+  // A dorsal spine, deck houses along the roof and a keel under the belly.
+  box(0, TOP + 12, -50, 56, 24, 1700, mats.plate);
+  for (let i = 0; i < 26; i++) {
+    const w = between(30, 110), d = between(40, 160), h = between(6, 30);
+    const x = between(48, 150) * (i % 2 ? 1 : -1), z = between(BODY_AFT + 100, BODY_FORE - 100);
+    box(x, TOP + h / 2, z, w, h, d, i % 4 ? mats.plate : mats.dark);
+  }
+  box(0, TOP + 44, -420, 34, 40, 90, mats.dark);
+  box(0, TOP + 72, -420, 14, 16, 40, mats.plate);
+  for (const z of [-760, -260, 240, 700]) box(0, BOTTOM - 7, z, 150, 14, 260, mats.dark);
+  // Engines: six bells sunk into the stern, glowing faintly at rest.
+  for (const x of [-112, 0, 112]) {
+    for (const y of [MID - 76, MID + 76]) {
+      drum(x, y, -HALF - 22, 48, 60, mats.dark, { along: "z", top: 36, sides: 24 });
+      const disc = new THREE.CircleGeometry(40, 24).rotateY(Math.PI).translate(x, y, -HALF - 50);
+      put(disc, mats.engine, false);
+    }
+  }
+  // The bay mouth: a lit frame in the port flank and a tunnel through the hull's thickness.
+  const hold = cfg.deckHalfWidth, outer = bay.side * W, inner = bay.side * hold;
+  const tunnelX = (outer + inner) / 2, tunnelLong = Math.abs(outer - inner);
+  box(tunnelX, deckY - 3, bay.z, tunnelLong, 6, 2 * bay.halfWidth, mats.deck, { tile: 16 });
+  box(tunnelX, bayTop + 3, bay.z, tunnelLong, 6, 2 * bay.halfWidth + 12, mats.wall);
+  for (const z of [bayZ0 - 3, bayZ1 + 3]) box(tunnelX, (deckY + bayTop) / 2, z, tunnelLong, bay.height, 6, mats.wall);
+  const lip = outer + bay.side * 1.2;
+  box(lip, bayTop + 1.5, bay.z, 2.4, 3, 2 * bay.halfWidth + 6, mats.amber);
+  box(lip, deckY - 1.5, bay.z, 2.4, 3, 2 * bay.halfWidth + 6, mats.amber);
+  for (const z of [bayZ0 - 1.5, bayZ1 + 1.5]) box(lip, (deckY + bayTop) / 2, z, 2.4, bay.height + 6, 3, mats.amber);
+  for (let x = Math.min(outer, inner) + 20; x < Math.max(outer, inner); x += 34) {
+    box(x, bayTop - 0.3, bay.z, 3, 0.6, 2 * bay.halfWidth - 16, mats.strip, { solid: false });
+    for (const z of [bayZ0 + 0.3, bayZ1 - 0.3]) box(x, deckY + 7, z, 12, 1.2, 0.6, mats.strip, { solid: false });
+  }
+  box(tunnelX, deckY + 0.03, bay.z, tunnelLong, 0.06, 1.6, mats.amber, { solid: false });
 
-  // ── 8. FOLDSPACE WARP TUNNEL (ACTIVE DURING JUMP) ────────────────────
+  // Running lights: small points along the hull, for scale.
+  const lightPosition = [], lightColour = [];
+  for (let i = 0; i < 620; i++) {
+    const side = random() < 0.5 ? -1 : 1, z = between(BODY_AFT, BODY_FORE);
+    const onRoof = random() < 0.25;
+    const row = Math.floor(between(0, 6));
+    lightPosition.push(onRoof ? side * between(60, 176) : side * (W + 2.5), onRoof ? TOP + 1.5 : BOTTOM + 70 + row * 34, z);
+    const warm = random() < 0.7;
+    lightColour.push(warm ? 1 : 0.6, warm ? 0.78 : 0.82, warm ? 0.5 : 1);
+  }
+  const lightGeometry = track(new THREE.BufferGeometry());
+  lightGeometry.setAttribute("position", new THREE.Float32BufferAttribute(lightPosition, 3));
+  lightGeometry.setAttribute("color", new THREE.Float32BufferAttribute(lightColour, 3));
+  const runningLights = new THREE.Points(lightGeometry, track(new THREE.PointsMaterial({
+    size: 5, vertexColors: true, sizeAttenuation: true, transparent: true, opacity: 0.9, depthWrite: false, fog: false,
+    map: track(makeSoftParticleTexture(THREE, "rgba(255,255,255,1)", "rgba(255,255,255,0.5)")),
+  })));
+  group.add(runningLights);
+
+  // ── 2. THE HOLD, ITS SHIPS AND THE NAVIGATOR'S TANK ───────────────────
+  const interior = buildHold(THREE, { cfg, mats, box, drum, put, random, between, track, group, deckY, bayTop,
+    softTexture: () => track(makeSoftParticleTexture(THREE, "rgba(255,255,255,1)", "rgba(255,255,255,0.35)")) });
+
+  // Merge everything gathered above.
+  for (const [material, geometries] of pieces) {
+    const mesh = new THREE.Mesh(track(mergeGeometries(THREE, geometries, ["position", "normal", "uv"])), material);
+    group.add(mesh);
+  }
+  const collider = new THREE.Mesh(track(mergeGeometries(THREE, solids, ["position"])));
+  collider.name = "GuildHeighlinerCollider";
+  collider.position.copy(group.position);
+  for (const geometries of pieces.values()) geometries.forEach(g => g.dispose());
+
+  // ── 3. FOLDSPACE (ACTIVE DURING A JUMP) ───────────────────────────────
   const warpUniforms = {
     uTime: { value: 0 },
     uIntensity: { value: 0 },
@@ -598,55 +365,17 @@ export function createHeighliner(THREE, cfg) {
       }
     `,
   }));
-  const warpGeo = track(new THREE.CylinderGeometry(R_OUT + 18, R_OUT + 18, L + 340, 32, 1, true));
+  const warpGeo = track(new THREE.CylinderGeometry(W * 1.9, W * 1.9, cfg.length + 500, 40, 1, true));
   warpGeo.rotateX(Math.PI / 2);
+  warpGeo.translate(0, MID, 0);
   const warpMesh = new THREE.Mesh(warpGeo, warpMat);
   warpMesh.visible = false;
   group.add(warpMesh);
 
   let elapsed = 0;
-
-  function update(delta, { cameraPos, warpFactor = 0, nearFactor = 0 } = {}) {
+  function update(delta, { warpFactor = 0, nearFactor = 0 } = {}) {
     elapsed += delta;
-
-    // Enable interior lighting smoothly when approaching or inside the Heighliner
-    const lightsOn = nearFactor > 0.02;
-    for (let i = 0; i < interiorLights.length; i++) {
-      const entry = interiorLights[i];
-      entry.light.visible = lightsOn;
-      if (lightsOn) {
-        const pulse = i === interiorLights.length - 1
-          ? 1.0 + Math.sin(elapsed * 2.4) * 0.14 + warpFactor * 0.8
-          : 1.0;
-        entry.light.intensity = entry.baseIntensity * nearFactor * pulse;
-      }
-    }
-
-    // Animate Navigator & swirling melange spice gas
-    spiceGasUniforms.uTime.value = elapsed;
-    spiceGasUniforms.uWarp.value = warpFactor;
-
-    navigatorGroup.position.y = 12.8 + Math.sin(elapsed * 0.95) * 0.85;
-    navigatorGroup.rotation.y = Math.sin(elapsed * 0.42) * 0.22;
-    tailGroup.rotation.x = Math.sin(elapsed * 1.45) * 0.18;
-    for (const f of navFins) {
-      f.mesh.rotation.y = f.side * (0.62 + Math.sin(elapsed * 1.8 + f.side) * 0.24);
-    }
-
-    if (lightsOn) {
-      const attr = pGeo.attributes.position;
-      const speed = 1 + warpFactor * 4.5;
-      for (let i = 0; i < pCount; i++) {
-        const ang = pSeed[i * 3] + elapsed * pSeed[i * 3 + 2] * 0.55 * speed;
-        const rad = pSeed[i * 3 + 1];
-        let y = attr.getY(i) + delta * pSeed[i * 3 + 2] * 1.1 * speed;
-        if (y > 22.4) y = 4.0;
-        attr.setXYZ(i, Math.cos(ang) * rad, y, Math.sin(ang) * rad);
-      }
-      attr.needsUpdate = true;
-    }
-
-    // Foldspace warp tunnel
+    interior.update(elapsed, { warpFactor, nearFactor });
     warpMesh.visible = warpFactor > 0.01;
     if (warpMesh.visible) {
       warpUniforms.uTime.value = elapsed;
@@ -658,5 +387,5 @@ export function createHeighliner(THREE, cfg) {
     disposables.forEach((d) => d.dispose());
   }
 
-  return { group, update, dispose };
+  return { group, collider, update, dispose };
 }

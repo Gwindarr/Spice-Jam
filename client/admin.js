@@ -21,7 +21,7 @@ const STYLE = `
 `;
 
 // ctx: { available(), team(), setTeam(team), teleport(x, z, yaw), bases, monuments,
-//        setDayTime(t|null), callWorm(), restore() }
+//        setDayTime(t|null), callWorm(), restore(), storm: { control(action), describe() } }
 export function createAdminPanel(ctx) {
   const style = document.createElement("style");
   style.textContent = STYLE;
@@ -90,6 +90,13 @@ export function createAdminPanel(ctx) {
 
   const wormRow = group("Worm");
   button(wormRow, "Call a worm to ride", () => ctx.callWorm());
+  const stormRow = group("Storm");
+  button(stormRow, "Call storm", () => ctx.storm.control("call"));
+  button(stormRow, "Jump to peak", () => ctx.storm.control("peak"));
+  button(stormRow, "Clear", () => ctx.storm.control("clear"));
+  const stormLine = document.createElement("p");
+  panel.appendChild(stormLine);
+  setInterval(() => { if (panel.classList.contains("open")) stormLine.textContent = ctx.storm.describe(); }, 250);
   const selfRow = group("Me");
   button(selfRow, "Heal and refill", () => ctx.restore());
 

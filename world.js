@@ -33,49 +33,60 @@
   function craftWeapons(model) {
     return { armed: model === "raptor" || model === "dragonfly", thumperRack: model === "raptor" };
   }
-  // Colossal Spacing Guild Heighliner anchored in low Arrakis orbit.
+  // Guild Heighliner anchored in low Arrakis orbit: a closed hull three kilometres long.
+  // The cargo hold sits amidships; the only way in is the bay tunnel through the port flank.
   const HEIGHLINER = {
     x: 0,
     y: 1450,
     z: -320,
-    length: 440,
-    outerRadius: 68,
-    innerRadius: 54,
+    length: 3000,
+    halfWidth: 300,
+    top: 1880,           // the flat roof
+    bottom: 1360,
+    roofHalfWidth: 180,  // the roof is flat this far either side of the centreline...
+    roofAft: -1150,      // ...and between these distances along the hull from its middle
+    roofFore: 1000,
     deckY: 1416,
-    deckHalfWidth: 38,
-    deckHalfLength: 192,
+    deckHalfWidth: 110,
+    deckHalfLength: 420,
+    holdHeight: 150,
+    bay: { side: -1, z: 120, halfWidth: 50, height: 46 }, // z is along the hull from its middle
     sanctumY: 1420,
-    sanctumHalfWidth: 20,
-    sanctumMinZ: -512,
-    sanctumMaxZ: -445,
-    rampMaxZ: -425,
-    navigatorPos: { x: 0, y: 1420, z: -486 },
+    sanctumHalfWidth: 30,
+    sanctumMinZ: -740,
+    sanctumMaxZ: -650,
+    rampMaxZ: -630,
+    navigatorPos: { x: 0, y: 1420, z: -700 },
     orbitalCeiling: 2400,
   };
-  // Height of the Heighliner's magnetic landing deck / Navigator sanctum ramp at (x, z), or -Infinity.
+  // Height of the hold's deck, the bay tunnel's floor or the sanctum ramp at (x, z), or -Infinity.
   function heighlinerDeckHeight(x, z) {
-    const dx = Math.abs(x - HEIGHLINER.x);
-    if (dx > HEIGHLINER.deckHalfWidth) return -Infinity;
-    const minZ = HEIGHLINER.z - HEIGHLINER.deckHalfLength;
-    const maxZ = HEIGHLINER.z + HEIGHLINER.deckHalfLength;
-    if (z < minZ || z > maxZ) return -Infinity;
-    if (dx <= HEIGHLINER.sanctumHalfWidth && z >= HEIGHLINER.sanctumMinZ && z <= HEIGHLINER.rampMaxZ) {
+    const dx = x - HEIGHLINER.x, dz = z - HEIGHLINER.z, bay = HEIGHLINER.bay;
+    const inHold = Math.abs(dx) <= HEIGHLINER.deckHalfWidth && Math.abs(dz) <= HEIGHLINER.deckHalfLength;
+    const along = dx * bay.side;
+    const inTunnel = along >= HEIGHLINER.deckHalfWidth && along <= HEIGHLINER.halfWidth && Math.abs(dz - bay.z) <= bay.halfWidth;
+    if (!inHold && !inTunnel) return -Infinity;
+    if (inHold && Math.abs(dx) <= HEIGHLINER.sanctumHalfWidth && z >= HEIGHLINER.sanctumMinZ && z <= HEIGHLINER.rampMaxZ) {
       if (z <= HEIGHLINER.sanctumMaxZ) return HEIGHLINER.sanctumY;
       const t = (HEIGHLINER.rampMaxZ - z) / (HEIGHLINER.rampMaxZ - HEIGHLINER.sanctumMaxZ);
       return HEIGHLINER.deckY + (HEIGHLINER.sanctumY - HEIGHLINER.deckY) * t;
     }
     return HEIGHLINER.deckY;
   }
+  // The Heighliner surface someone at height y stands on: the deck inside, or the flat roof outside.
+  function heighlinerFloor(x, y, z) {
+    const deck = heighlinerDeckHeight(x, z);
+    if (deck > -Infinity && y >= deck - 4 && y <= deck + 48) return deck;
+    const dz = z - HEIGHLINER.z;
+    const onRoof = Math.abs(x - HEIGHLINER.x) <= HEIGHLINER.roofHalfWidth && dz >= HEIGHLINER.roofAft && dz <= HEIGHLINER.roofFore;
+    return onRoof && y >= HEIGHLINER.top - 4 && y <= HEIGHLINER.top + 80 ? HEIGHLINER.top : -Infinity;
+  }
   function isOnHeighlinerDeck(x, y, z) {
-    const floor = heighlinerDeckHeight(x, z);
-    if (floor === -Infinity) return false;
-    return y >= floor - 4 && y <= floor + 48;
+    return heighlinerFloor(x, y, z) > -Infinity;
   }
   function isInsideHeighliner(x, y, z) {
-    const halfLen = HEIGHLINER.length * 0.5;
-    if (Math.abs(z - HEIGHLINER.z) > halfLen + 4) return false;
-    const r = Math.hypot(x - HEIGHLINER.x, y - HEIGHLINER.y);
-    return r <= HEIGHLINER.outerRadius + 2;
+    return Math.abs(x - HEIGHLINER.x) <= HEIGHLINER.halfWidth + 2 && Math.abs(z - HEIGHLINER.z) <= HEIGHLINER.length / 2 + 4
+      && y >= HEIGHLINER.bottom - 2 && y <= HEIGHLINER.top + 80;
   }
   const BASE = CONFIG.playerStart;
   const BASES = [CONFIG.bases.fremen, CONFIG.bases.harkonnen];
@@ -393,5 +404,5 @@ function createRockPatches() {
     if (lead > maxLead) { lx *= maxLead / lead; lz *= maxLead / lead; }
     return { x: target.x + lx, z: target.z + lz };
   }
-  return {Atlas, CONFIG, isBedrock, isOnBasePlatform, wormAttackStyle, wormLeadPoint, wormRideSpeed, stepWormRide, RAPTOR_PADS, craftWeapons, HEIGHLINER, heighlinerDeckHeight, isOnHeighlinerDeck, isInsideHeighliner, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
+  return {Atlas, CONFIG, isBedrock, isOnBasePlatform, wormAttackStyle, wormLeadPoint, wormRideSpeed, stepWormRide, RAPTOR_PADS, craftWeapons, HEIGHLINER, heighlinerDeckHeight, heighlinerFloor, isOnHeighlinerDeck, isInsideHeighliner, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
 });

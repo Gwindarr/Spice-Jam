@@ -7,7 +7,7 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json',
   '.bin': 'application/octet-stream', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.wav': 'audio/wav',
 };
-const PAGES = new Set(['index.html', 'world.js', 'tuning.js']);
+const PAGES = new Set(['index.html', 'world.js', 'tuning.js', 'storm.js']);
 const FOLDERS = ['client', 'assets', 'vendor']; // everything in these is public
 
 function staticFiles(root) {

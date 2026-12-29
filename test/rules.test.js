@@ -503,10 +503,20 @@ test('guild lighter pads: orbital ceiling, Heighliner deck exit, on-foot sanctum
   pilot.lastMoveAt = clock + 2000;
   pilot.moveBudget = 3;
   assert.equal(Rules.move(pilot, { x: hl.x, y: hl.deckY, z: hl.z + 18, rotY: 0, equipped: 'knife' }, terrain, clock + 2500), true, 'can walk on Heighliner deck');
-  Object.assign(pilot, { x: hl.navigatorPos.x, y: hl.navigatorPos.y, z: hl.navigatorPos.z + 6 });
+  Object.assign(pilot, { x: hl.navigatorPos.x, y: hl.navigatorPos.y, z: hl.navigatorPos.z + 22 });
   pilot.lastMoveAt = clock + 3000;
   pilot.moveBudget = 3;
-  assert.equal(Rules.move(pilot, { x: hl.navigatorPos.x, y: hl.navigatorPos.y, z: hl.navigatorPos.z + 4, rotY: 0, equipped: 'maula' }, terrain, clock + 3500), true, 'can walk in Navigator Sanctum');
+  assert.equal(Rules.move(pilot, { x: hl.navigatorPos.x, y: hl.navigatorPos.y, z: hl.navigatorPos.z + 20, rotY: 0, equipped: 'maula' }, terrain, clock + 3500), true, 'can walk in Navigator Sanctum');
+
+  // The bay tunnel through the port flank is deck; solid hull beside it is not
+  const bayZ = hl.z + hl.bay.z, inTunnel = hl.x + hl.bay.side * (hl.deckHalfWidth + 80);
+  assert.equal(World.heighlinerDeckHeight(inTunnel, bayZ), hl.deckY, 'the bay tunnel has a floor');
+  assert.equal(World.heighlinerDeckHeight(inTunnel, bayZ + hl.bay.halfWidth + 5), -Infinity, 'no deck inside the hull wall');
+  assert.equal(World.heighlinerDeckHeight(-inTunnel, bayZ), -Infinity, 'no bay in the starboard flank');
+  // The flat roof carries walkers; open space beside the hull does not
+  assert.equal(World.heighlinerFloor(hl.x + 40, hl.top + 1, hl.z), hl.top, 'the roof is a floor');
+  assert.equal(World.isOnHeighlinerDeck(hl.x + hl.halfWidth + 40, hl.deckY, hl.z), false, 'nothing to stand on outside the hull');
+  assert.equal(World.isInsideHeighliner(hl.x, hl.deckY + 2, hl.z + 1200), true, 'Guild Peace covers the whole hull');
 
   // Guild Peace blocks combat inside the Heighliner
   pilot.equipped = 'maula';

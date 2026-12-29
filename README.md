@@ -163,6 +163,15 @@ Diving or braking reduces how much of the updraft you catch.
 The AGL meter shows height above the ground. The wing packs itself on
 touchdown and frees both hands.
 
+## Storm
+
+A storm never starts by itself. In solo play the Admin panel has **Call storm**, **Jump to peak** and **Clear**. Online, start the server with `STORM_ADMIN_KEY=<secret>` and open the page with `?stormkey=<secret>` to get the same three buttons (press Esc to free the mouse first); without that setting there are no storms online.
+
+- The storm is a wall of sand that crosses the whole map along the prevailing wind (north-west to south-east) in about three and a half minutes. A line at the top of the screen says where it is and how far off.
+- Inside it you can see about 70 m. On foot in the open you lose health, and die in about 14 seconds at its thickest. Shelter is the lee of a rock formation or cliff, a wall close upwind of you, the sietch, Arrakeen, or the Heighliner. An ordinary dune is no shelter.
+- A pilot takes no damage, but the craft is pushed downwind and buffeted. The storm is full strength up to 240 m and gone by 440 m, so it can be flown over.
+- `storm.js` is shared by the server and the page: it answers "how strong is the storm at this point now" for a sweeping storm and for a ring that closes on a point. The ring is not used in play yet.
+
 ## Worm riding
 
 When the worm leaves a breach it moves off slowly for a few seconds. Run to within 34
@@ -257,6 +266,15 @@ Lighter, which can reach orbit and dock in the Heighliner (`client/space.js`). H
 look, even at rest: look at the planet and press **W** to fly home. Its belly jets
 burn only while climbing or settling, its main engines only while **W** or **Shift**
 is held. No weapons work inside the Heighliner.
+
+The Heighliner is a closed hull three kilometres long, hanging over the middle of the
+map. The only way in is one lit bay in its port flank (the side facing the Fremen
+base); the beacon points at it. Fly in level, brake with **S** and settle with **C**
+on a berth in the cargo hold. The hold carries House frigates racked three high;
+ramps lead up to gantries along both sides and a bridge across the aisle. At the
+stern end stands the Navigator's sealed tank: press **E** beside it to fold space.
+The hull, the ships, the cargo and the tank are all solid, and you can land on the roof.
+Walking out of the bay mouth is a long fall.
 
 Every craft is solid exactly where it is drawn. Jump onto a parked Raptor, Dragonfly
 or Guild Lighter to walk on its hull, canopy or engine pods.

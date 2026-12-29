@@ -95,6 +95,8 @@ export function updateDesertFX(delta) {
   windGust = THREE.MathUtils.clamp(
     0.55 + (0.35 * Math.sin(t * 0.21)) + (0.2 * Math.sin((t * 0.67) + 1.3)), 0.12, 1
   );
+  // A storm overhead drives the sand far harder than any ordinary gust.
+  windGust += 1.5 * (state.stormLocal || 0);
   const sandUniforms = sandMaterial.userData.uniforms;
   sandUniforms.uTime.value = t % 3600;
   sandUniforms.uWind.value.copy(WIND);
