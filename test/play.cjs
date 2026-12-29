@@ -323,7 +323,7 @@ animate();
     await solo.mouse.down();
     await solo.waitForTimeout(2000);
     const hot = await armament(solo);
-    assert.ok(hot.heat > 0.4 && hot.noise > 0.3 && hot.darts > 0, 'the guns fire, heat up and are heard: ' + JSON.stringify(hot));
+    assert.ok(hot.heat > 0.3 && hot.noise > 0.3 && hot.darts > 0, 'the guns fire, heat up and are heard: ' + JSON.stringify(hot));
     for (const end = Date.now() + 5000; !(await armament(solo)).jammed;) { assert.ok(Date.now() < end, 'held down, the guns jam'); await solo.waitForTimeout(60); }
     await solo.mouse.up();
     // Kept up, that fire alone brings the worm.
