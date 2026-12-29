@@ -177,6 +177,8 @@ async function fly(browser, base, query, online) {
   if (!online) {
     await page.keyboard.press('KeyE', { delay: 120 });
     await page.waitForFunction(() => !__t.flight.piloting);
+    // The game reads E once a frame. Let it see the release before the next press.
+    await page.waitForTimeout(250);
     await page.keyboard.press('KeyE', { delay: 120 });
     await page.waitForFunction(() => __t.flight.isLighter);
     const reboarded = await read();
