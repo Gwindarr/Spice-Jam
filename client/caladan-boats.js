@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { waveHeight } from "./caladan-sea.js";
+import { swellHeight, waveHeight } from "./caladan-sea.js";
 
 const { sin, cos } = Math;
 const { clamp } = THREE.MathUtils;
@@ -67,13 +67,13 @@ function createWake(parent) {
   const dummy = new THREE.Object3D(),
     trail = [];
   let since = 0;
-  return (dt, time, weather, p, yaw, speed, scale) => {
+  return (dt, time, weather, p, yaw, speed, scale, landing) => {
     if (!dt) return;
     if (trail.length && trail[0].p.distanceToSquared(p) > 140 * 140) trail.length = 0;
     since += dt;
-    if (speed > 2 && since > 0.035) {
+    if (speed > 2 && (since > 0.035 || landing)) {
       since = 0;
-      trail.unshift({ p: p.clone(), yaw, age: 0, speed });
+      trail.unshift({ p: p.clone(), yaw, age: 0, speed, landing });
       if (trail.length > 30) trail.pop();
     }
     let count = 0;
@@ -83,14 +83,15 @@ function createWake(parent) {
       if (t >= 1) break;
       for (const side of [-1, 1])
         for (const bow of [true, false]) {
-          const x = side * (bow ? 3.1 + t * 12 : 1.6 + t * 3.2) * scale;
+          const splash = row.landing ? Math.sin(Math.min(1, t * 2) * Math.PI) : 0;
+          const x = side * ((bow ? 3.1 + t * 12 : 1.6 + t * 3.2) + 9 * splash) * scale;
           const z = (bow ? 2 : -9) * scale - row.age * 4;
           const px = row.p.x + x * cos(row.yaw) + z * sin(row.yaw),
             pz = row.p.z + z * cos(row.yaw) - x * sin(row.yaw);
           const size = (1 - t) * clamp(row.speed / 22, 0, 1) * scale;
           dummy.position.set(px, waveHeight(px, pz, time, weather) + 0.18, pz);
           dummy.rotation.y = row.yaw - (bow ? side * 0.3 : 0);
-          dummy.scale.set(size * (bow ? 1.6 : 2.5), size * 0.86, size * 4);
+          dummy.scale.set(size * ((bow ? 1.6 : 2.5) + splash * 3), size * (0.86 + splash * 3), size * 4);
           dummy.updateMatrix();
           foam.setMatrixAt(count++, dummy.matrix);
         }
@@ -209,16 +210,43 @@ export function createBoat(kind) {
   smoke.frustumCulled = false;
   const puff = new THREE.Object3D();
   body.add(smoke);
+  // Track the long swell separately from short chop. Once the surface
+  // drops away faster than gravity, the boat carries its launch velocity
+  // until the keel meets the next wave.
+  let previous = 0,
+    height = 0,
+    up = 0,
+    airborne = false;
+  function resetRide() {
+    previous = height = up = 0;
+    airborne = false;
+  }
   function update(dt, time, weather, p, yaw, speed, damage = 0, bank = 0) {
+    if (!dt && airborne) return;
     const water = (d) => waveHeight(p.x + d * sin(yaw), p.z + d * cos(yaw), time, weather);
-    body.position.set(p.x, 0.6 * water(0) + 0.2 * (water(-5) + water(5)), p.z);
-    body.rotation.set(
-      -Math.atan2(water(6) - water(-6), 12) - speed * 0.0011,
-      yaw,
-      0.04 * sin(time * 1.8) + bank,
-      "YXZ"
+    const surface = swellHeight(p.x, p.z, time, weather);
+    const flying = patrol && dt > 0 && (airborne || speed > 28);
+    const next = height + up * dt - 4.905 * dt * dt;
+    if (flying && next > surface) {
+      height = next;
+      up -= 9.81 * dt;
+    } else {
+      height = surface;
+      up = dt ? clamp((surface - previous) / dt, -13, 13) : 0;
+    }
+    previous = surface;
+    const free = THREE.MathUtils.smoothstep(height - surface, 0, 1.2);
+    const landing = airborne && free <= 0.25;
+    airborne = free > 0.25;
+    const chop = 0.6 * water(0) + 0.2 * (water(-5) + water(5)) - surface;
+    body.position.set(p.x, height + chop * (1 - free), p.z);
+    const tilt = THREE.MathUtils.lerp(
+      Math.atan2(water(6) - water(-6), 12),
+      Math.atan2(up, Math.max(25, speed)),
+      free
     );
-    wake(dt, time, weather, p, yaw, speed, scale);
+    body.rotation.set(-tilt - speed * 0.0011, yaw, 0.04 * sin(time * 1.8) + bank, "YXZ");
+    wake(dt, time, weather, p, yaw, airborne ? 0 : speed, scale, landing);
     smoke.count = damage < 0.4 ? 0 : damage >= 1 ? 12 : 5;
     for (let i = 0; i < smoke.count; i++) {
       const t = (time * 0.55 + i / smoke.count) % 1;
@@ -229,5 +257,17 @@ export function createBoat(kind) {
     }
     smoke.instanceMatrix.needsUpdate = true;
   }
-  return { group, body, update, setCargo };
+  return {
+    group,
+    body,
+    update,
+    setCargo,
+    resetRide,
+    get airborne() {
+      return airborne;
+    },
+    get height() {
+      return height;
+    },
+  };
 }

@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { buildHarbour } from "./caladan-harbour.js";
 import { noise } from "./caladan-sea.js";
 import { buildCoasts } from "./caladan-routes.js";
+import { buildOuterCoast, sailingRadius, shelteredRadius } from "./caladan-coast.js";
 import { mulberry32 } from "./seed.js";
 
 const { sin, cos, hypot, PI } = Math;
@@ -11,10 +12,11 @@ const { smoothstep } = THREE.MathUtils;
 const TAU = PI * 2;
 const archZ = -86;
 export const ruins = { x: 0, z: 244, y: -25 };
-export const sailingRadius = 4600;
+export { sailingRadius };
 
 export function buildIslands(scene, mobile) {
   const rand = mulberry32(0x5eacca);
+  const distant = mulberry32(0xc0a57);
   const rock = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true });
   const waterTime = { value: 0 };
   function weathered(material) {
@@ -47,8 +49,9 @@ export function buildIslands(scene, mobile) {
         if(w.y<0.) {
           vec2 q=w.xz*.29+w.y*.13;
           float caustic = abs(n(q+waterTime*.4)-n(q*1.4-waterTime*.32));
-          diffuseColor.rgb += vec3(.07,.28,.24)*(1.-smoothstep(.0,.09,caustic));
-          diffuseColor.rgb *= vec3(.17,.96,1.14);
+          float submerged = smoothstep(0.,6.,-w.y);
+          diffuseColor.rgb += vec3(.07,.28,.24)*(1.-smoothstep(.0,.09,caustic))*submerged;
+          diffuseColor.rgb *= mix(vec3(1.),vec3(.17,.96,1.14),submerged);
         }`
         );
     };
@@ -100,6 +103,7 @@ export function buildIslands(scene, mobile) {
     island(r * sin(a), r * cos(a), 65 + outer() * 135, 75 + outer() * 155, 65 + outer() * 240);
   }
   buildCoasts(island, mulberry32(0x5a11));
+  buildOuterCoast(island);
 
   // The water depth map, projectiles and flight probes sample this often.
   // Index the complete irregular shoreline, including the submerged shelf.
@@ -116,7 +120,8 @@ export function buildIslands(scene, mobile) {
     }
   }
   function island(x, z, w, d, h) {
-    const data = { x, z, w, d, h, phase: rand() * TAU };
+    const phase = (hypot(x, z) > shelteredRadius ? distant() : rand()) * TAU;
+    const data = { x, z, w, d, h, phase };
     islands.push(data);
     return data;
   }
@@ -146,6 +151,7 @@ export function buildIslands(scene, mobile) {
     return y;
   }
   function patch(x, z, width, depth, count, height, under = false) {
+    const scatter = hypot(x, z) > shelteredRadius ? distant : rand;
     const g = new THREE.PlaneGeometry(width, depth, count, count);
     g.rotateX(-PI / 2);
     const points = g.attributes.position,
@@ -166,7 +172,7 @@ export function buildIslands(scene, mobile) {
       const moss = smoothstep(slope, 0.48, 0.93) * smoothstep(h, 2, 17);
       const bands = sin(h * 1.7 + 0.17 * u + 0.08 * v) + 0.65 * sin(h * 0.63 + sin(u * 0.104));
       color.set(under ? 0x638a81 : h < 4 ? 0x354549 : 0x535653);
-      color.lerp(grass, moss).multiplyScalar(0.83 + 0.18 * rand() + 0.1 * bands + 0.14 * sin(0.11 * u + 0.04 * v));
+      color.lerp(grass, moss).multiplyScalar(0.83 + 0.18 * scatter() + 0.1 * bands + 0.14 * sin(0.11 * u + 0.04 * v));
       if (v < -2500 && h > 205)
         color.lerp(snow, smoothstep(h + bands * 15, 205, 280) * smoothstep(slope, 0.15, 0.65));
       if (h < 1) color.multiplyScalar(0.68);
@@ -175,13 +181,13 @@ export function buildIslands(scene, mobile) {
         !under &&
         slope > 0.83 &&
         h > 7 &&
-        rand() < 0.31 &&
+        scatter() < 0.31 &&
         (hypot(x, z) < 790 || (x > 2500 && h < 130)) &&
         hypot(u - keep.x, v - keep.z) > 124 &&
         Math.abs(u - falls.x) > 10
       ) {
-        const scale = 2 + rand() * 7;
-        conifers.push([u, h - 1, v, scale * 0.38, scale, scale * 0.38, rand() > 0.6 ? 0x264235 : 0x1c392f]);
+        const scale = 2 + scatter() * 7;
+        conifers.push([u, h - 1, v, scale * 0.38, scale, scale * 0.38, scatter() > 0.6 ? 0x264235 : 0x1c392f]);
       }
     }
     g.setAttribute("color", new THREE.BufferAttribute(colors, 3));

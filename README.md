@@ -165,10 +165,17 @@ Choose **Patrol boat** before launch or [start at sea](http://127.0.0.1:3001/?so
 **B** also boards a boat from the spaceport or while swimming in deep water.
 Steer with **A/D**, use **W/S** for forward and reverse, and hold **Shift**
 to boost. **E** lets you dive off the boat away from supply stops. The archipelago
-extends 4.6 km from the centre. A spaceport marker guides you back from the outer islands.
+extends 9.2 km from the centre. A spaceport marker guides you back from the outer islands.
+
+Choose **Launch at West Sound** with the boat selected or [start on the west coast](http://127.0.0.1:3001/?solo&caladan&coast).
+Head between the two rock stacks into a winding 7.35 km channel. Choose either
+side of the islands at the forks or slip out to open sea. Boost into the swells
+to jump. Set your direction before the crest because the hull carries its
+momentum until it touches down. **T** brings rougher water. **X** restarts
+at West Sound when launched there. The inner waters stay sheltered.
 
 Pick a **Target** and launch **Pirate pursuit** in either thopter or the boat.
-Each chase starts by a raided freighter in the outer archipelago. Recover its
+Each chase starts by a raided freighter in the trade lanes. Recover its
 cargo to reopen that shipping lane. The status panel shows how far the pirate
 has left to go before escaping.
 

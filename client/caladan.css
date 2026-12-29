@@ -423,6 +423,10 @@ body.caladan-active > #caladan {
     width: 30px;
     height: 30px;
   }
+  #caladan:not(.on-patrol) .sea-course {
+    top: 4vh;
+    right: calc(50% - 15px);
+  }
 }
 .sea-sight.limited {
   color: #ff9a62;

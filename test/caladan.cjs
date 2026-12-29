@@ -272,6 +272,32 @@ async function checkCaladan() {
       const { createIntercept, createCounterfire, escapeRoute, raids } = await import("/client/caladan-patrol.js");
       const { buildIslands, sailingRadius } = await import("/client/caladan-islands.js");
       const islands = buildIslands(new Scene(), false);
+      const { westernSound } = await import("/client/caladan-coast.js");
+      const { createBoat } = await import("/client/caladan-boats.js");
+      const { swellHeight } = await import("/client/caladan-sea.js");
+      for (const sound of [westernSound(), westernSound(true)]) {
+        if (sailingRadius < 9000 || sound.getLength() < 7000) throw Error("Outer coast too small");
+        const boat = createBoat("patrol");
+        const steps = Math.ceil((sound.getLength() * 30) / 65);
+        let jumps = 0,
+          landings = 0;
+        for (let i = 0; i <= steps; i++) {
+          const p = sound.getPointAt(i / steps);
+          const dir = sound.getTangentAt(i / steps);
+          if (p.length() < 4600 || p.length() > sailingRadius - 100) throw Error("Sound outside outer waters");
+          for (const offset of [-24, 0, 24]) {
+            if (islands.ground(p.x - dir.z * offset, p.z + dir.x * offset, 2) > -2)
+              throw Error("West Sound channel obstructed");
+          }
+          const flying = boat.airborne;
+          boat.update(i ? 1 / 30 : 0, i / 30, 0, p, Math.atan2(dir.x, dir.z), 65);
+          if (!flying && boat.airborne) jumps++;
+          if (flying && !boat.airborne) landings++;
+          if (!(boat.height >= swellHeight(p.x, p.z, i / 30, 0))) throw Error("Hull sank below swell");
+        }
+        if (jumps < 2 || landings < 2) throw Error("Missing wave launches or landings");
+      }
+      if (swellHeight(3100, 1720, 1, 1) !== 0) throw Error("Ocean swells reached patrols");
       // Test steady flight, breaking course after the warning and cover after launch.
       for (const mode of ["straight", "turn", "cover"]) {
         const source = new Vector3(0, 4, 0),
@@ -446,6 +472,19 @@ async function checkCaladan() {
     await page.waitForFunction(() => document.querySelector("[data-place]").textContent === "East Narrows");
     await gauge(/PATROL BOAT/);
     console.log("Sea lanes, three pirate types, shooting, salvage, boat recall and leaving in place passed");
+    await page.goto(base + "/?solo&caladan&boat&seed=abcdef");
+    await page.click("[data-west]");
+    await atSea();
+    await page.waitForFunction(() => document.querySelector("[data-place]").textContent === "West Sound");
+    await page.keyboard.down("Shift");
+    await page.keyboard.down("w");
+    await gauge(/BOAT\s+\/\s+6[0-5] m\/s/);
+    await page.keyboard.up("w");
+    await page.keyboard.up("Shift");
+    await page.keyboard.press("x");
+    await gauge(/BOAT\s+\/\s+0 m\/s/);
+    assert.equal(await page.locator("[data-place]").textContent(), "West Sound");
+    console.log("West Sound launch, open channel, wave jumps and local restart passed");
     await page.close();
 
     const touch = await makePage({ hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } });

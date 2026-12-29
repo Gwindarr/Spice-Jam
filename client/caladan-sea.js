@@ -1,6 +1,7 @@
 // Ocean, cloud deck and reflections for Caladan. The mirrored camera only sees
 // geometry above the mean waterline. The sea itself never enters that pass.
 import * as THREE from "three";
+import { sailingRadius, shelteredRadius } from "./caladan-coast.js";
 
 export const noise = `
   float hash(vec2 p) {
@@ -62,10 +63,25 @@ const swells = [
   [0.98, 0.2, 0.22, 0.32],
   [-0.28, -0.96, 0.39, 0.13],
 ];
-export function waveHeight(x, z, time, weather) {
+// Long waves arrive from the north. The inner archipelago shelters the
+// harbour and all three patrols. Keep the same phases on the CPU and GPU.
+const rollers = [
+  [0.28, 0.96, 0.031, 3.75],
+  [-0.8, 0.6, 0.048, 1.35],
+];
+const offshore = sailingRadius - 500;
+function sampleWaves(waves, x, z, time) {
   let h = 0;
-  for (const [dx, dz, k, a] of swells) h += a * Math.sin(k * (dx * x + dz * z) - time * Math.sqrt(9.81 * k));
-  return h * (1 + weather * 0.9);
+  for (const [dx, dz, k, a] of waves) h += a * Math.sin(k * (dx * x + dz * z) - time * Math.sqrt(9.81 * k));
+  return h;
+}
+export function swellHeight(x, z, time, weather) {
+  if (x * x + z * z <= shelteredRadius * shelteredRadius) return 0;
+  const exposure = THREE.MathUtils.smoothstep(Math.hypot(x, z), shelteredRadius, offshore);
+  return exposure * (1 + weather * 0.65) * sampleWaves(rollers, x, z, time);
+}
+export function waveHeight(x, z, time, weather) {
+  return sampleWaves(swells, x, z, time) * (1 + weather * 0.9) + swellHeight(x, z, time, weather);
 }
 
 export function createSea(scene, light, shore, mobile, radius) {
@@ -123,7 +139,7 @@ export function createSea(scene, light, shore, mobile, radius) {
   // Keep the dense grid around the camera even at the far end of a patrol.
   // Shore depth stays in world coordinates as the water mesh moves.
   const span = 2 * (radius + 512);
-  const size = mobile ? 768 : 1280;
+  const size = mobile ? 1280 : 2048;
   const depths = new Uint8Array(size * size);
   for (let j = 0; j < size; j++) {
     for (let i = 0; i < size; i++) {
@@ -177,6 +193,8 @@ export function createSea(scene, light, shore, mobile, radius) {
         vec2 slope = vec2(0.);
         float scale = (1.+storm*.9)*(.45+.55*smoothstep(0.,14.,-bottom));
         ${swells.map(([x, z, k, a]) => `wave(vec2(${x},${z}),${k},${a}*scale,p,slope);`).join("\n")}
+        scale=(1.+storm*.65)*smoothstep(${shelteredRadius}.0,${offshore}.0,length(p.xz));
+        ${rollers.map(([x, z, k, a]) => `wave(vec2(${x},${z}),${k},${a}*scale,p,slope);`).join("\n")}
         waveNormal = vec3(-slope.x,1.,-slope.y);
         depth = p.y-bottom;
         world = p;
@@ -216,6 +234,7 @@ export function createSea(scene, light, shore, mobile, radius) {
         float froth = n(p*.92+flow)*.58 + n(p*.39-flow)*.42;
         float surf = 1.-smoothstep(-.2,6.,depth + froth*7.-4.);
         float crest = smoothstep(.76,1.,froth)*smoothstep(.45,1.1,world.y);
+        crest += smoothstep(2.,4.6,world.y)*smoothstep(.42,.85,froth);
         col = mix(col, vec3(.83,.95,1.),min(.92,surf+.81*crest));
         col *= 1.-storm*.51;
         col += flash*.17;

@@ -31,6 +31,7 @@ export function createCaladan({
       <div><button type="button" data-start>Launch Raptor</button>
         <button type="button" data-swap hidden></button>
         <button type="button" data-boat hidden>Patrol boat</button>
+        <button type="button" data-west hidden>Launch at West Sound</button>
         <button type="button" data-raid hidden></button>
         <button type="button" data-deploy hidden></button>
         <button type="button" data-patrol hidden>Pirate pursuit</button></div>
@@ -75,6 +76,7 @@ export function createCaladan({
   const swap = shell.querySelector("[data-swap]");
   const pursuit = shell.querySelector("[data-patrol]");
   const boatButton = shell.querySelector("[data-boat]");
+  const west = shell.querySelector("[data-west]");
   const chooseRaid = shell.querySelector("[data-raid]");
   const deploy = shell.querySelector("[data-deploy]");
   const trade = shell.querySelector("[data-trade]");
@@ -216,9 +218,7 @@ export function createCaladan({
       return;
     }
     if (code === "KeyX" || (code === "KeyE" && flight.crashed)) {
-      const afloat = flight.mode === "boat";
-      flight.reset(camera);
-      if (afloat) flight.boardBoat(camera);
+      flight.restart(camera);
       return;
     }
     if (code === "KeyE") {
@@ -254,6 +254,10 @@ export function createCaladan({
   };
   deploy.onclick = () => {
     flight.launchRoute(camera, raid);
+    resume();
+  };
+  west.onclick = () => {
+    flight.launchWest(camera);
     resume();
   };
   controls.addEventListener("unlock", clear);
@@ -380,6 +384,7 @@ export function createCaladan({
         afloat || flight.mode === "flight" || (flight.place === "Caladan Spaceport" && flight.mode === "walk");
       swap.hidden = flight.mode !== "flight" && !afloat;
       boatButton.hidden = chooseRaid.hidden = !inHangar;
+      west.hidden = !afloat || !!flight.patrol || flight.westStart;
       write(boatButton, afloat ? "Switch to " + flight.name : "Patrol boat");
       write(chooseRaid, "Target · " + raids[raid].name + " ›");
       deploy.hidden = !inHangar || !!flight.patrol || !flight.routeOpen(raid);
@@ -393,7 +398,14 @@ export function createCaladan({
           entered ? "Resume" : flight.patrol ? "Launch pursuit" : "Launch " + (afloat ? "patrol boat" : spec.name)
         );
         write(swap, "Switch to " + (dragonfly ? "Raptor" : "Dragonfly"));
-        if (afloat && !flight.patrol)
+        if (afloat && flight.westStart)
+          write(
+            caption,
+            mobile
+              ? "Slide ▲ to steer · Boost over the swells"
+              : "W to accelerate · A/D to steer · Hold Shift to jump the swells"
+          );
+        else if (afloat && !flight.patrol)
           write(
             caption,
             mobile ? "Slide ▲ sideways to steer · Drag Guns to aim" : "A/D steer · Mouse aims · Q centres the camera"
@@ -474,7 +486,7 @@ export function createCaladan({
     const point = running && flight.waypoint;
     marker.hidden = !point;
     if (point) {
-      marker.style.left = point.x + "%";
+      marker.style.left = "clamp(92px, " + point.x + "%, 100% - 92px)";
       marker.style.top = point.y + "%";
       marker.classList.toggle("edge", point.edge);
       marker.style.setProperty("--angle", point.angle + "rad");
@@ -559,7 +571,8 @@ export function createCaladan({
       flight.reset(camera, startAtHarbour);
     }
     if (params.has("storm") && !flight.storm) flight.toggleWeather();
-    if (params.has("boat")) {
+    if (params.has("coast")) flight.launchWest(camera);
+    else if (params.has("boat")) {
       flight.reset(camera);
       flight.boardBoat(camera);
     }

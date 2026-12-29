@@ -6,12 +6,13 @@ import { createDamageTrail, damageStage } from "./flight-damage.js";
 import { crashDamage, createBlast } from "./flight-impact.js";
 import { mulberry32 } from "./seed.js";
 import { buildIslands, ruins, sailingRadius } from "./caladan-islands.js";
+import { outerRegion, westLaunch } from "./caladan-coast.js";
 import { createBoat } from "./caladan-boats.js";
 import { createCaladanGuns } from "./caladan-guns.js";
 import { createPatrol } from "./caladan-patrol.js";
 import { raids } from "./caladan-routes.js";
 import { createShipping, slowAlongside } from "./caladan-trade.js";
-import { createSea } from "./caladan-sea.js";
+import { createSea, swellHeight } from "./caladan-sea.js";
 import { createCaladanOrbit } from "./caladan-orbit.js";
 import { FLIGHT } from "./flight.js";
 
@@ -160,7 +161,8 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     bank = 0,
     pitch = 0,
     lift = 0;
-  let atEdge = false,
+  let westStart = false,
+    atEdge = false,
     boom = 1;
   let helmRate = 0,
     lookTime = 0,
@@ -194,6 +196,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
   }
 
   function reset(view, startAtHarbour = false) {
+    westStart = false;
     inbound = levelOff = false;
     fuel = 100;
     if (!down || patrol?.active) lossTime = 0;
@@ -227,6 +230,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
       view.rotation.y = -2.23;
     } else if (mode !== "swim" && mode !== "flight") return;
     mode = "boat";
+    boat.resetRide();
     helmRate = lookTime = 0;
     yaw = view.rotation.y;
     p.y = 2;
@@ -236,6 +240,20 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     view.rotation.x = -0.12;
     previousLook = yaw;
     previousTilt = view.rotation.x;
+  }
+
+  function launchWest(view) {
+    reset(view);
+    westStart = true;
+    p.set(westLaunch.x, 2, westLaunch.z);
+    boardBoat(view);
+  }
+
+  function restart(view) {
+    if (westStart) return launchWest(view);
+    const afloat = mode === "boat";
+    reset(view);
+    if (afloat) boardBoat(view);
   }
 
   function arriveInOrbit(view) {
@@ -407,7 +425,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     const speed = input.forward * (input.forward < 0 ? 15 : input.fast ? 65 : 43);
     desired.set(-sin(yaw) * speed, 0, -cos(yaw) * speed);
     const reversing = desired.dot(v) < 0;
-    v.lerp(desired, 1 - Math.exp(-(reversing ? 5.8 : input.forward ? 3.4 : 1.8) * dt));
+    if (!boat.airborne) v.lerp(desired, 1 - Math.exp(-(reversing ? 5.8 : input.forward ? 3.4 : 1.8) * dt));
     if (patrol?.active) patrol.limitApproach(p, v);
     else if (shipping.nearest) slowAlongside(p, v, shipping.nearest.position, 35);
     // Test the bow and both chines so the boat can reverse off a shoal.
@@ -502,7 +520,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     const floor = (x, z) => {
       let h = island.ground(x, z, p.y);
       if (!pilotingLighter && harbour.nearHull(x, z, flying ? 4 : 0.5)) h = Math.max(h, harbour.deck + 12);
-      return Math.max(flying ? 0 : -Infinity, h) + margin;
+      return Math.max(flying ? Math.max(0, swellHeight(x, z, time, weather)) : -Infinity, h) + margin;
     };
     const maxHeight = pilotingLighter ? FLIGHT.lighterHardCeiling : 450;
     const ceiling = (x, z) =>
@@ -571,11 +589,8 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
       hitWait = Math.max(0, hitWait - dt);
       if (patrol?.active && patrol.result) v.set(0, 0, 0);
       else if (down) {
-        if (down <= dt) {
-          const afloat = mode === "boat";
-          reset(view);
-          if (afloat) boardBoat(view);
-        } else down -= dt;
+        if (down <= dt) restart(view);
+        else down -= dt;
       } else {
         lossTime = Math.max(0, lossTime - dt);
         if (steering()) steer(dt, view, input);
@@ -633,9 +648,14 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     if (flying || afloat) {
       camera.rotation.z = bank * (steering() ? 0.045 : 0.13) + 0.045 * hitWait * sin(time * 53);
       const pullback = down ? 22 * (1 - Math.exp(-4 * (recoveryTime - down))) : 0;
-      const distance = clamp(48 / aspect, 29, 61) * (pilotingLighter ? 2.4 : afloat ? 1.36 : 1) + pullback;
+      // Leave the lower deck clear of the landscape touch controls.
+      const boatDistance = mobile && aspect > 1.5 ? 1.62 : 1.36;
+      const distance = clamp(48 / aspect, 29, 61) * (pilotingLighter ? 2.4 : afloat ? boatDistance : 1) + pullback;
       camera.getWorldDirection(chase).multiplyScalar(-distance);
       chase.y += (pilotingLighter ? 15 : afloat ? 10.5 : patrol?.active ? 8.2 : 5.8) + pullback * 0.16;
+      if (afloat) chase.y += boat.height * 0.65;
+      const swell = swellHeight(p.x + chase.x, p.z + chase.z, time, weather);
+      if (swell > 0) chase.y = Math.max(chase.y, swell + 4 - p.y);
       if (steering()) chase.y = Math.max(chase.y, 4 - p.y);
       // Stop the boom before a wall, or before the camera dives underwater.
       let f = 1;
@@ -706,6 +726,11 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
   }
   return {
     reset,
+    restart,
+    launchWest,
+    get westStart() {
+      return westStart;
+    },
     arriveInOrbit,
     draw,
     interact,
@@ -837,7 +862,9 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     get hint() {
       if (down)
         return (
-          (mode === "boat" ? "Patrol boat" : aircraft[modelType()].name) + " destroyed · Returning to Court Shoals"
+          (mode === "boat" ? "Patrol boat" : aircraft[modelType()].name) +
+          " destroyed · Returning to " +
+          (westStart ? "West Sound" : "Court Shoals")
         );
       if (hitWait > 0) return lastHit + " · Hull " + this.hull + "%";
       if (serviced > 0) return "Resupplied · " + (raptor() ? "Hull and fuel restored" : "Hull restored");
@@ -885,6 +912,8 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
       if (p.y > 450) return "Stratosphere";
       if (atPort()) return "Caladan Spaceport";
       if (atEdge) return "Outer shoals · Turn inland";
+      const region = outerRegion(p.x, p.z);
+      if (region) return region;
       if (p.z < -2450) return raids.corsair.region;
       if (p.x > 2450) return raids.skiff.region;
       if (p.x < -2450) return raids.air.region;
