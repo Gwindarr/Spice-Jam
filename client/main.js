@@ -36,6 +36,7 @@ import { createRaceHud } from "./race-hud.js";
 import { createSandstoneMaterial } from "./scenery.js";
 import { wallOverlook } from "./sietch-site.js";
 import { buildSietch } from "./sietch.js";
+import { createSietchDoors } from "./sietch-doors.js";
 import { mulberry32, readStoredServerSeed } from "./seed.js";
 import {
   createHoltzmanExplosion, createShieldVisual, updateHoltzmanDeath, updateHoltzmanExplosion,
@@ -223,12 +224,13 @@ const arrakeen = terrain.city ? buildArrakeen(terrain.city, { shadows: CONFIG.sh
 if (arrakeen) scene.add(arrakeen.group);
 export let worldCollisionMesh;
 let sietch;
+export const sietchDoors = createSietchDoors({ player, radius: CONFIG.playerCollisionRadius });
 function placeSietch() {
   if (queryParams.has("solo")) {
     terrain.overlook = Object.assign(terrain.overlook ?? {}, wallOverlook(terrain));
   }
   const site = terrain.overlook?.site;
-  if (site) sietch ??= buildSietch(sandMaterial.userData.uniforms.uNoise);
+  if (site) sietch ??= buildSietch(sandMaterial.userData.uniforms.uNoise, sandMaterial.userData.uniforms.uSietchOpen);
   if (sietch) {
     const origin = sandMaterial.userData.uniforms.uSietch.value;
     if (site) origin.set(site.x, site.y, site.z);
@@ -246,6 +248,7 @@ function placeSietch() {
   const shapes = new THREE.Group().add(rockCollisionMesh);
   if (arrakeen) shapes.add(arrakeen.collisionMesh);
   if (site) shapes.add(sietch.collider);
+  sietchDoors.attach(site ? sietch : null, site);
   worldCollisionMesh = generateCollisionBVH(shapes);
 }
 placeSietch();
@@ -548,6 +551,8 @@ function animate() {
   if (flight.piloting) updateFlight(delta);
   else if (glider.active || glider.wormLeap || !updateWormRide(delta)) updateMovement(delta);
   flight.update(delta, { interact: keyState.KeyE && !state.paused && controls.isLocked });
+  sietchDoors.update(delta, keyState.KeyE && !state.paused && controls.isLocked && !flight.piloting);
+  if (sietchDoors.prompt && !flight.piloting) flight.say(sietchDoors.prompt, 0.12);
   raptorWeapons.update(delta);
   updateKnifeCombat(delta);
   updateMaulaCombat(delta);

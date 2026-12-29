@@ -1,18 +1,26 @@
-// A lantern-lit hall and its back stair. Local +Z faces out of the Wall.
+// A hidden sietch: a lantern-lit hall behind a rock door, a back stair, a lookout,
+// quarters and a water cache. Local +Z faces out of the Wall.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { LOWER, rampY } from "./sietch-site.js";
+import { DOORS, LOWER, rampY } from "./sietch-site.js";
+import { addSietchRooms } from "./sietch-rooms.js";
 
 // Reuse the terrain noise for grain. Bake pools of lamplight in local
 // coordinates so they don't add a pass or per-light cost to the desert.
-function stoneMaterial(noise) {
+const MAX_LAMPS = 40;
+function stoneMaterial(noise, lamps, open) {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.89 });
+  const list = Array.from({ length: MAX_LAMPS }, (_, i) => lamps[i] || new THREE.Vector3(0, -1e5, 0));
   material.onBeforeCompile = shader => {
     shader.uniforms.uStoneNoise = noise;
+    shader.uniforms.uLamps = { value: list };
+    shader.uniforms.uOpen = open;
     shader.vertexShader = 'varying vec3 sietchPos;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\n sietchPos = transformed;');
     shader.fragmentShader = `varying vec3 sietchPos;
       uniform sampler2D uStoneNoise;
+      uniform vec3 uLamps[${MAX_LAMPS}];
+      uniform vec2 uOpen;
       float pool(vec3 d) { return 1.0 / (1.0 + 0.32 * dot(d,d)); }
     ` + shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
@@ -22,14 +30,13 @@ function stoneMaterial(noise) {
       float stratum = texture2D(uStoneNoise, vec2(uv.x * 0.006, p.y * 0.052 + uv.y * 0.007)).r;
       diffuseColor.rgb *= 0.54 + 0.32 * grit + 0.37 * stratum + 0.27 * texture2D(uStoneNoise, uv * 0.05).r;
     `).replace('#include <opaque_fragment>', `
-      float doorway = p.x > 24.0 ? 48.0 : 0.0;
-      float daylight = smoothstep(-8.0, 2.5, p.z - doorway);
-      float lamps = pool(vec3(abs(p.x) - 7.6, p.y - 4.2, p.z - 2.6))
-        + pool(vec3(abs(p.x) - 9.2, p.y - 4.5, mod(p.z + 2.0, 10.0) - 5.0)) * step(-32.0,p.z) * step(p.z,-3.0)
-        + pool(vec3(p.x, p.y - 4.0, p.z + 29.0))
-        + pool(vec3(p.x - 22.0, p.y - 4.0, p.z + 30.92));
-      float stepZ = clamp(floor((p.z + 20.0) / 10.0) * 10.0 - 15.0, -15.0, 45.0);
-      lamps += pool(vec3(p.x - 29.2, p.y + 1.3125 * min(64.0, stepZ + 20.0) - 4.5, p.z - stepZ));
+      // Daylight reaches in only through an open door, and a little through the lookout slit.
+      float lowerSide = step(24.0, p.x) * step(p.x, 44.0) * step(0.0, p.z);
+      float daylight = smoothstep(-8.0, 2.5, p.z - 48.0 * lowerSide) * mix(uOpen.x, uOpen.y, lowerSide)
+        * step(-12.5, p.x);
+      daylight = max(daylight, 0.3 * step(p.x, -13.0) * smoothstep(-9.0, -1.0, p.z) * step(10.0, p.y));
+      float lamps = pool(vec3(p.x, p.y - 4.0, p.z + 29.0));
+      for (int i = 0; i < ${MAX_LAMPS}; i++) lamps += pool(p - uLamps[i]);
       outgoingLight = mix(diffuseColor.rgb * vec3(0.051,0.058,0.082), outgoingLight, daylight);
       vec3 n = inverseTransformDirection(normal,viewMatrix);
       float relief = 0.76 + 0.24 * dot(n,normalize(vec3(0.5,1.0,0.25)));
@@ -40,10 +47,10 @@ function stoneMaterial(noise) {
   return material;
 }
 
-export function buildSietch(noise) {
+export function buildSietch(noise, open) {
   const model = new THREE.Group();
   model.name = "Shield Wall sietch";
-  const solid = [], lit = [], masonry = [];
+  const solid = [], lit = [], masonry = [], lamps = [];
   const stone = 0x886f5a, sand = 0xb8a180, umber = 0x523f33, iron = 0x312827;
   const brass = 0xc8924d, indigo = 0x244654, coal = 0x1e1816, rust = 0x743425;
   const sides = [-1, 1];
@@ -69,6 +76,7 @@ export function buildSietch(noise) {
     return shape(new THREE.CylinderGeometry(top,r,h,16), color, x,y,z, glow);
   }
   function lamp(x,y,z) {
+    lamps.push(new THREE.Vector3(x,y,z));
     drum(x,y,z,0.29,1.1,0xffa345,true);
     for (const side of sides) {
       drum(x,y + side * 0.61,z,0.42,0.18,iron);
@@ -94,24 +102,25 @@ export function buildSietch(noise) {
   box(0,-0.19,-16,24,0.42,36,stone);
   box(0,16.4,-16.5,26,2,35,umber,true);
   box(0,8,-34,25,16.5,1.5,stone,true);
-  box(-12,8,-16,1,16.5,34,stone,true);
+  // The left wall, with the doorway to the lookout stair near the back.
+  box(-12,8,-14.25,1,16.5,30.5,stone,true);
+  box(-12,8,-32.9,1,16.5,0.8,stone,true);
+  box(-12,11.25,-31,1,10,3,stone,true);
   box(12,8,-9.5,1,16.5,21.5,stone,true);
   box(12,8,-33,1,16.5,2.5,stone,true);
   for (const side of sides) {
     const x = side*10.65;
     box(x,8,-1.3,9.4,16.5,4.8,stone,true);
-    box(side*6.15,6,1.28,0.64,12,0.6,iron,true);
-    box(side*10.6,7.9,1.42,2.8,15.9,2.4,umber,true);
-    box(side*10.6,1.25,1.9,3.7,2.55,2.9,stone,true);
-    for (const h of [2.55,12.9,13.4]) box(side*10.6,h,2.0,3.12,0.25,2.1,sand);
-    // Recessed slots in the buttress.
-    for (const dx of [-0.56,0,0.56]) {
-      box(x+dx,9.7,2.66,0.39,4.9,0.22,coal);
-      box(x+dx,9.6,2.79,0.11,4.35,0.04,0xfc892f,false,true);
-    }
-    box(side*7.6,3.9,1.86,1.55,5.8,0.75,umber);
-    box(side*7.6,4.2,2.28,0.68,3.6,0.20,iron);
-    lamp(side*7.6,4.2,2.6);
+    // Nothing shows outside. The front is filled in around a cleft just wide enough to walk.
+    const gap = DOORS[0].half;
+    box(side*(gap+5.95)/2,5.5,-2.1,5.95-gap,11,3.2,stone,true);
+    box(side*(gap+0.55),4,-2.4,1.1,8,2.6,umber,true);
+    lamp(side*5.2,4.4,-4.6);
+    // Jambs of the cleft through the rock face, leaning back with it so none of them shows.
+    const jamb = new THREE.BoxGeometry(1.4,7.4,3.1);
+    const jp = jamb.attributes.position;
+    for (let i=0;i<jp.count;i++) if (jp.getZ(i) > 0) jp.setZ(i,1.0 - 0.12*(jp.getY(i)+3.7));
+    solid.push(shape(jamb,umber,side*(gap+0.7),3.7,1.9));
     for (const z of [-7,-17,-27]) {
       if (side > 0 && z === -27) continue;
       solid.push(drum(side*9.2,1.76,z,0.64,3.6,iron,false,0.23));
@@ -120,13 +129,11 @@ export function buildSietch(noise) {
   }
   box(0,14.2,-1.4,30,6.4,5.2,stone,true);
   box(0,18.8,-1.8,31,3.9,5.2,umber,true);
-  for (const y of [15.3,16.45,17.25]) box(0,y,1.3,28,0.35,1.55,sand);
-  arch(0,0,1.5,15.7,14.4,1.8,1.95,umber);
-  arch(0,0,2.5,15.3,14.1,0.22,0.28,sand);
-  arch(0,0,1.97,13.35,12.73,0.84,0.96,sand);
-  arch(0,0,1.86,12.2,11.95,0.25,0.3,brass);
-  arch(0,0,0.7,11.6,11.55,0.55,2.6,iron);
-  arch(0,0,2.05,11.73,11.62,0.075,0.09,0xffaf53,true);
+  // Over the cleft: the lintel inside and the rock above the door.
+  box(0,8.9,-2.1,2*DOORS[0].half,4.2,3.2,stone,true);
+  box(0,8.4,0.7,2*DOORS[0].half+2.8,3.2,2.2,umber,true);
+  box(0,-0.23,1.0,2*DOORS[0].half+0.6,0.42,3,stone);
+  arch(0,0,-3.9,5.4,7.6,0.5,0.5,brass);
   for (const z of [-6,-16,-31]) {
     arch(0,0,z,21.8,15.1,1.5,1.85,umber);
     arch(0,0,z+0.94,21.7,15,0.22,0.1,sand);
@@ -138,7 +145,7 @@ export function buildSietch(noise) {
       shape(g,col,x,y,z,size===0.5);
     }
   }
-  seal(0,14.8,2.76,1.78);
+  seal(0,9.2,-3.82,0.9);
   // Bedding, sealed water jars and indigo hangings on the sheltered side.
   function jar(x,z,r) {
     const profile = [[0,0],[0.68,0],[0.94,0.42],[1,1.03],[0.86,1.61],
@@ -167,8 +174,8 @@ export function buildSietch(noise) {
     shape(cloth.rotateY(pi),indigo,-11.04,7.85,z);
     for (const dz of [-2.6,2.6]) box(-10.7,8.6,z+dz,0.10,7.96,0.12,brass);
   }
-  jar(-8.4,-29.5,1.05);
-  jar(-7.1,-28.4,0.64);
+  jar(6.6,-31.6,1.05);
+  jar(8.2,-30.9,0.64);
   jar(9.1,-10.4,0.85);
   jar(9.85,-12.1,1.1);
   jar(8.51,-13.44,0.66);
@@ -206,7 +213,9 @@ export function buildSietch(noise) {
   box(34,13,-20,12,2.7,1,umber,true);
   box(26,6,-32,28,12,1,stone,true);
   box(20,6,-20,16,12,1,stone,true);
-  box(40,6,-26,1,12,12,stone,true);
+  // The far end of the gallery opens on the passage to the quarters.
+  for (const side of sides) box(40,6,-26+side*4,1,12,4,stone,true);
+  box(40,9.25,-26,1,5.5,4,stone,true);
   // Wall lanterns leave the length of the passage clear.
   box(22,4,-31.35,1.6,4.2,0.5,umber);
   lamp(22,4,-30.92);
@@ -232,16 +241,21 @@ export function buildSietch(noise) {
     lamp(29.2,y+4.5,z);
   }
   const { x, z, drop } = LOWER;
-  box(x,-drop-0.18,z-1,12,0.4,6,stone);
-  box(x,12.6-drop,z-2,14,4.4,6,umber,true);
+  box(x,-drop-0.18,z-4.2,12,0.4,4,stone);
+  box(x,-drop-0.21,z-1.6,2*DOORS[1].half+0.6,0.42,1.6,stone);
+  box(x,14.5-drop,z-6,14,4.4,4,umber,true);
   for (const side of sides) {
-    box(x+side*5.8,6-drop,z-1.8,3.8,13,6,stone,true);
-    box(x+side*4.6,5-drop,z+1.2,1.75,10.6,2.3,umber,true);
+    const gap = DOORS[1].half;
+    box(x+side*(gap+6.5)/2,6-drop,z-4.5,6.5-gap,13,2,stone,true);
+    const jamb = new THREE.BoxGeometry(1.4,7.4,2.1);
+    const jp = jamb.attributes.position;
+    for (let i=0;i<jp.count;i++) if (jp.getZ(i) > 0) jp.setZ(i,0.95 - 0.2*(jp.getY(i)+3.7));
+    solid.push(shape(jamb,umber,x+side*(gap+0.7),3.7-drop,z-1.35));
   }
-  arch(x,-drop,z+1.3,8.4,10.8,1.25,1.2,stone);
-  arch(x,-drop,z+1.9,7.95,10.2,0.2,0.3,brass);
-  seal(x,11.7-drop,z+2.13,0.92);
-  lamp(x-4.6,4.5-drop,z+2.5);
+  box(x,8.4-drop,z-3.45,2*DOORS[1].half+2.8,3.2,2.1,umber,true);
+  arch(x,-drop,z-5.8,5.4,7.6,0.5,0.5,brass);
+  seal(x,9.2-drop,z-5.7,0.9);
+  lamp(x-4.6,4.5-drop,z-7.5);
 
   // Small stone cairns pick out the two handholds when seen from below.
   for (const [u,y,v] of [[x+4.4,-drop,62.4],[x-4.3,-drop-50,76.6]]) {
@@ -249,12 +263,39 @@ export function buildSietch(noise) {
       const rock = new THREE.DodecahedronGeometry(1,0).scale(1.2-i*0.2,0.42,0.8-i*0.12);
       shape(rock.rotateY(1.3*i),i===2 ? sand : umber,u+Math.sin(i)*0.2,y+0.24+i*0.56,v);
     }
-    box(u,1.12+y,v+0.55,0.31,1.72,0.095,indigo);
   }
 
-  model.add(new THREE.Mesh(mergeGeometries(masonry),stoneMaterial(noise)));
+  const extras = addSietchRooms({ box, drum, lamp, arch, jar, shape, solid,
+    colors: { stone, sand, umber, iron, brass, indigo, coal, rust } });
+
+  // The two door seals: rough slabs the colour of the wall, slid aside by hand.
+  const doors = DOORS.map((door, index) => {
+    const slab = new THREE.BoxGeometry(2 * door.half + 2.2, door.height + 1.6, 0.9, 9, 12, 1);
+    const sp = slab.attributes.position;
+    for (let i = 0; i < sp.count; i++) {
+      const a = sp.getX(i), b = sp.getY(i);
+      const bump = 0.22 * Math.sin(a * 2.1 + index) * Math.cos(b * 1.7) + 0.16 * Math.sin(a * 5.3 + b * 3.1);
+      if (sp.getZ(i) > 0) sp.setZ(i, sp.getZ(i) + bump);
+    }
+    slab.computeVertexNormals();
+    const tint = new THREE.Color(0x6f5a45);
+    const colour = new Float32Array(sp.count * 3);
+    for (let i = 0; i < sp.count; i++) {
+      const shade = 0.82 + 0.3 * Math.abs(Math.sin(sp.getY(i) * 1.9 + sp.getX(i) * 0.4));
+      colour.set([tint.r * shade, tint.g * shade, tint.b * shade], i * 3);
+    }
+    slab.setAttribute('color', new THREE.BufferAttribute(colour, 3));
+    const mesh = new THREE.Mesh(slab, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
+    mesh.name = "Sietch door seal";
+    mesh.position.set(door.u, door.y + door.height / 2 + 0.3, door.v);
+    model.add(mesh);
+    return { ...door, mesh, open: 0, target: 0 };
+  });
+
+  model.add(new THREE.Mesh(mergeGeometries(masonry),stoneMaterial(noise, lamps, open)));
   model.add(new THREE.Mesh(mergeGeometries(lit),new THREE.MeshBasicMaterial({vertexColors:true})));
+  for (const extra of extras) model.add(extra);
   const collider = new THREE.Mesh(mergeGeometries(solid));
   collider.rotation.y = model.rotation.y = pi/2;
-  return {model,collider};
+  return {model,collider,doors,open};
 }

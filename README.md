@@ -114,10 +114,20 @@ go online, the server needs to know about its buildings for height limits and li
 
 ## Shield Wall sietch (solo)
 
-At **Shield Wall 01**, turn around from the launch ledge and walk through
-the lit arch. Just before the closed inner doors, turn right into the side
-passage, then right again to descend the stairs. The lower entrance opens
-onto a small cliff shelf 84 m below the upper one.
+The sietch is hidden: nothing in the game points to it. At **Shield Wall 01**,
+turn around from the launch ledge and walk up to the rock face behind you.
+A hairline seam in the stone marks the door seal. From within a few metres,
+press **E** to slide it aside; it shuts again once you have gone.
+
+Inside, the hall leads to:
+
+- **Lookout and wind trap**: the doorway in the hall's left wall, near the back.
+  A stair climbs to a room with a slit over the pass.
+- **Quarters**: before the closed inner doors, turn right into the side passage
+  and go straight on at its end. Four cells open off a short spine.
+- **Water cache**: carry on past the cells and down the stair to the basin.
+- **Lower entrance**: from the side passage, turn right again to descend the
+  stairs. A second door seal opens onto a small cliff shelf 84 m below the upper one.
 
 To find the way up from the pass, look for stacked stones on the ledges.
 With hand climbing, jump toward the rock, hold **W** to climb and rest

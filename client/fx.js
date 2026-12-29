@@ -113,6 +113,7 @@ export function createSandMaterial({ detail = 1 } = {}) {
   const { ripple, noise } = createSandTextures();
   const uniforms = {
     uSietch: { value: new THREE.Vector3(1e6, 0, 0) },
+    uSietchOpen: { value: new THREE.Vector2(0, 0) }, // how far each door seal has slid aside
     uRippleMap: { value: ripple },
     uNoise: { value: noise },
     uGlint: { value: 1 },
@@ -153,6 +154,7 @@ export function createSandMaterial({ detail = 1 } = {}) {
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
         uniform vec3 uSietch;
+        uniform vec2 uSietchOpen;
         uniform float uGlint;
         uniform float uRippleStrength;
         uniform float uTime;
@@ -204,8 +206,17 @@ export function createSandMaterial({ detail = 1 } = {}) {
       .replace("#include <color_fragment>", `#include <color_fragment>
         // Cut only the two mouths. The heightfield above is the roof.
         vec3 cave = vSandPos - uSietch;
-        if ((abs(cave.z) < 10.0 && abs(cave.x + 3.0) < 3.1 && cave.y < 15.0) ||
-            (abs(cave.z + 34.0) < 5.5 && abs(cave.x - 45.0) < 3.1 && cave.y < -71.0)) discard;
+        // Each cleft narrows towards its top, and the lookout slit is a thin dark line.
+        // The rock face itself is each door. Shut, only a hairline seam shows; the face
+        // opens as the seal slides aside. The lookout slit is a thin dark line.
+        vec2 doorAt = cave.x > 30.0 ? vec2(-34.0, -84.0) : vec2(0.0, 0.0);
+        float doorOpen = cave.x > 30.0 ? uSietchOpen.y : uSietchOpen.x;
+        vec2 door = vec2(abs(cave.z - doorAt.x), cave.y - doorAt.y);
+        float jamb = 2.1 - 0.15 * max(0.0, door.y);
+        bool inDoor = door.x < jamb && door.y > 0.12 && door.y < 6.8 &&
+          (cave.x > 30.0 ? cave.x > 43.0 && cave.x < 50.0 : cave.x > -1.0 && cave.x < 7.0);
+        if (inDoor && (doorOpen > 0.03 || door.x > jamb - 0.05 || door.y > 6.74)) discard;
+        if (abs(cave.z - 18.75) < 3.6 && cave.x > -2.0 && cave.x < 14.0 && cave.y > 12.5 && cave.y < 13.4) discard;
         vec2 sp = vSandPos.xz;
         vec2 windSide = vec2(-uWind.y, uWind.x);
         vec2 windPos = vec2(dot(sp, uWind), dot(sp, windSide));

@@ -115,8 +115,9 @@ async function checkDescent(page) {
 // repositioning is the start of each run, at the foot of the scramble.
 async function checkSietch(page) {
   await page.evaluate(async () => {
-    const { player, terrain, camera, climbing, scene } = await import('/client/main.js');
+    const { player, terrain, camera, climbing, scene, sietchDoors } = await import('/client/main.js');
     const { state, keyState } = await import('/client/state.js');
+    const { DOORS } = await import('/client/sietch-site.js');
     const { sampleGroundHeight } = await import('/client/terrain.js');
     const { updateMovement } = await import('/client/movement.js');
     const { position, userData } = player;
@@ -133,7 +134,32 @@ async function checkSietch(page) {
       userData.grounded = true;
       userData.jumpBuffer = 0;
     };
+    // Nothing outside may give the sietch away, and both seals start shut.
+    if (/sietch/i.test(terrain.overlook.note || '')) throw Error('The overlook note points at the sietch');
+    if (sietchDoors.doors.length !== 2 || sietchDoors.doors.some(d => d.open)) throw Error('Door seals should start shut');
+    const setDoors = (open) => {
+      sietchDoors.doors.forEach((door, i) => { sietchDoors.setOpen(i, open); door.open = open ? 1 : 0; });
+    };
     for (const fps of [20, 60, 144]) {
+      // Walking at a shut seal goes nowhere, from either side.
+      function stopped(angle, door, inside) {
+        camera.rotation.y = angle;
+        keyState.KeyW = true;
+        for (let i = 0; i < 2.5 * fps; i++) updateMovement(1 / fps);
+        keyState.KeyW = false;
+        for (let i = 0; i < 0.38 * fps; i++) updateMovement(1 / fps);
+        if (inside ? out() > door.v - 0.4 : out() < door.v + 0.4) {
+          throw Error('Walked through a shut door seal at ' + fps + ' FPS at ' + position.toArray());
+        }
+      }
+      // Press E beside a seal and wait for it to slide.
+      function press(door, open) {
+        sietchDoors.update(1 / fps, false);
+        if (!/door seal/.test(sietchDoors.prompt)) throw Error('No door prompt at ' + position.toArray());
+        sietchDoors.update(1 / fps, true);
+        for (let i = 0; i < 1.4 * fps; i++) sietchDoors.update(1 / fps, false);
+        if (door.open !== (open ? 1 : 0)) throw Error('Door seal did not ' + (open ? 'open' : 'close') + ' at ' + fps + ' FPS');
+      }
       function walk(angle, arrived, level, jump = false) {
         camera.rotation.y = angle;
         keyState.KeyW = true;
@@ -151,7 +177,8 @@ async function checkSietch(page) {
         for (let i = 0; i < 0.38 * fps; i++) updateMovement(1 / fps);
         if (!arrived() || !userData.grounded || Math.abs(position.y - site.y - level) > 1 ||
             state.playerHealth !== 100 || climbed !== jump) {
-          throw Error('Sietch traversal failed at ' + fps + ' FPS on level ' + level + ' at ' + position.toArray());
+          throw Error('Sietch traversal failed at ' + fps + ' FPS on level ' + level + ' at across ' + across().toFixed(2) +
+            ', out ' + out().toFixed(2) + ', height ' + (position.y - site.y).toFixed(2) + (userData.grounded ? '' : ', airborne'));
         }
       }
       position.set(site.x + 90, 0, site.z - 34);
@@ -159,19 +186,51 @@ async function checkSietch(page) {
       reset();
       walk(Math.PI / 2, () => out() < 76.7, -134, true);
       walk(Math.PI / 2, () => out() < 59, -84, true);
+      const [upper, lower] = sietchDoors.doors;
+      setDoors(false);
+      sietchDoors.update(1 / fps, false);
+      if (sietchDoors.prompt) throw Error('Door prompt shows from ' + (out() - lower.v).toFixed(1) + ' m away');
+      stopped(Math.PI / 2, lower, false);
+      press(lower, true);
       walk(Math.PI / 2, () => out() < -24, 0);
-      walk(Math.PI, () => across() < 1.5, 0);
+      // The seal shuts itself once its opener has gone.
+      sietchDoors.update(1 / fps, false);
+      for (let i = 0; i < 1.4 * fps; i++) sietchDoors.update(1 / fps, false);
+      if (lower.open) throw Error('Lower door seal stayed open');
+      walk(Math.PI, () => across() < 1, 0);
       if (sampleGroundHeight(position.x, position.z) < position.y + 16) throw Error('Missing rock above the hall');
+      // Out through the upper seal and back in.
+      walk(-Math.PI / 2, () => out() > -3, 0);
+      stopped(-Math.PI / 2, upper, true);
+      press(upper, true);
       walk(-Math.PI / 2, () => out() > 19, 0);
-      walk(Math.PI / 2, () => out() < -24.5, 0);
-      walk(0, () => across() > 32.6, 0);
+      walk(Math.PI / 2, () => out() < -31, 0);
+      // The lookout: through the hall's side door and up its stair.
+      walk(Math.PI, () => across() < -15.4, 0);
+      walk(-Math.PI / 2, () => out() > -4, 11);
+      if (sampleGroundHeight(position.x, position.z) < position.y + 5) throw Error('Missing rock above the lookout');
+      walk(Math.PI / 2, () => out() < -31, 0);
+      walk(0, () => across() > -6, 0);
+      walk(-Math.PI / 2, () => out() > -27.6, 0);
+      // The quarters: along the spine and into a cell.
+      walk(0, () => across() > 49.9, 0);
+      walk(-Math.PI / 2, () => out() > -21.5, 0);
+      if (sampleGroundHeight(position.x, position.z) < position.y + 5) throw Error('Missing rock above the quarters');
+      walk(Math.PI / 2, () => out() < -24.6, 0);
+      // The water cache: down its stair to the edge of the basin.
+      walk(0, () => across() > 97, -14);
+      if (sampleGroundHeight(position.x, position.z) < position.y + 12) throw Error('Missing rock above the water cache');
+      walk(Math.PI, () => across() < 36, 0);
+      setDoors(true);
       walk(-Math.PI / 2, () => out() > 55, -84);
+      setDoors(false);
     }
+    sietchDoors.update(0, false);
     position.copy(rim);
     camera.rotation.y = yaw;
     reset();
   });
-  console.log('Sietch climbs, both entrances and stair traversal passed at 20, 60 and 144 FPS');
+  console.log('Sietch climbs, door seals, lookout, quarters, water cache and stair traversal passed at 20, 60 and 144 FPS');
 }
 
 // Fly the same route through the pass with the actual movement and input

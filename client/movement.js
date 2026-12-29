@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { playSurfaceFootstep, updateFootstepAudio } from "./audio.js";
 import { resolveCliff } from "./cliff-motion.js";
+import { insideFloor } from "./sietch-site.js";
 import { flyGlider, foldGlider } from "./glider.js";
 import { updateGlideInput } from "./input.js";
 import { fallDamage } from "./climbing.js";
@@ -9,7 +10,7 @@ import {
   carryOnRaptor, getPlayerSurfaceType, resolveDummyCollision, resolveRaptorCollisions, resolveRockCollisions, updateRaptorSupport,
 } from "./collision.js";
 import { CONFIG, IS_MOBILE, randomRange } from "./config.js";
-import { audioState, camera, climbing, controls, flight, mobileInput, offlineTeam, player, spaceSystem, terrain } from "./main.js";
+import { audioState, camera, climbing, controls, flight, mobileInput, offlineTeam, player, sietchDoors, spaceSystem, terrain } from "./main.js";
 import { emitNoiseImpulse, updateNoiseSystem } from "./noise.js";
 import { tempForward, tempRight, tempUp } from "./scratch.js";
 import { glider, keyState, mp, state, wormRide } from "./state.js";
@@ -241,6 +242,7 @@ function finishMovement(delta, wasGrounded, lowering, runActive, crouchActive) {
   const incomingY = velocity.y;
   const rockY = resolveRockCollisions(delta, velocity, true);
   resolveDummyCollision(velocity);
+  sietchDoors.block(stepStart, player.position, velocity);
   const hull = resolveRaptorCollisions(flight.crafts, stepStart, velocity, delta);
   const supportY = Math.max(rockY, hull.y);
   const onHull = hull.craft && hull.y === supportY;
@@ -328,7 +330,11 @@ function resolveFooting(velocity) {
   // the normal ground-snap to miss steep ramps at sprint speed.
   // Cap of 4.5 units prevents snapping to a platform far above the player.
   {
-    const trueGroundY = samplePlayerGroundHeight(player.position.x, player.position.z, Infinity, 0) + CONFIG.playerStandHeight;
+    // Inside the sietch the rock overhead is not ground: keep the feet's own level there.
+    const site = terrain.overlook?.site;
+    const indoors = site && Number.isFinite(insideFloor(site, player.position.x, player.position.z));
+    const trueGroundY = samplePlayerGroundHeight(player.position.x, player.position.z,
+      indoors ? player.position.y : Infinity, 0) + CONFIG.playerStandHeight;
     const buried = player.position.y < trueGroundY - CONFIG.playerGroundSnapEpsilon;
     const reachable = trueGroundY - player.position.y < 4.5;
     if (buried && reachable) {
