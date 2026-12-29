@@ -88,7 +88,7 @@ export function createStormSystem(deps) {
   hud.id = "stormHud";
   document.body.appendChild(hud);
 
-  let storm = null, startedAt = 0, count = 0;
+  let storm = null, startedAt = 0, age = 0, count = 0;
   const now = () => performance.now() / 1000;
   const here = {}, wind = {}, origin = new THREE.Vector3(), upwind = new THREE.Vector3();
   const status = { active: false, intensity: 0, wall: Infinity, sheltered: false, exposed: false };
@@ -163,7 +163,8 @@ export function createStormSystem(deps) {
 
   function set(next) {
     storm = next?.storm || null;
-    startedAt = now() - (next?.age || 0);
+    age = next?.age || 0;
+    startedAt = now() - age;
     if (!storm) {
       group.visible = false;
       Object.assign(status, { active: false, intensity: 0, wall: Infinity, sheltered: false, exposed: false });
@@ -200,7 +201,10 @@ export function createStormSystem(deps) {
       hud.classList.remove("show");
       return;
     }
-    const age = now() - startedAt;
+    // Solo play can be paused (the Admin panel pauses it), and the storm must wait with the
+    // rest of the world. Online the world never pauses, so the clock is the real one.
+    if (!deps.online()) startedAt = now() - (age + delta);
+    age = now() - startedAt;
     if (age > Storm.lifetime(storm)) return set(null);
 
     // Place the wall on the storm's front, lying across the wind.
@@ -314,11 +318,14 @@ export function createStormSystem(deps) {
   return {
     set, control, update, status,
     get storm() { return storm; },
-    get age() { return storm ? now() - startedAt : 0; },
+    get age() { return storm ? age : 0; },
     describe() {
       if (!storm) return "No storm";
-      const wall = status.wall > 0 ? `wall ${Math.round(status.wall)} m away` : `wall passed ${Math.round(-status.wall)} m ago`;
-      return `Intensity ${status.intensity.toFixed(2)} · ${wall} · ${status.sheltered ? "sheltered" : status.exposed ? "exposed" : "safe"}`;
+      // Worked out here, not read from the last frame: the panel is read while the game is paused.
+      const p = player.position, at = Storm.sample(storm, p.x, p.y, p.z, age, {});
+      const wall = at.wall > 0 ? `wall ${Math.round(at.wall)} m away` : `wall passed ${Math.round(-at.wall)} m ago`;
+      const state = at.intensity < 0.02 ? "clear here" : sheltered() ? "sheltered" : Storm.damageRate(at.intensity) > 0 ? "exposed" : "safe";
+      return `Intensity ${at.intensity.toFixed(2)} · ${wall} · ${state}${deps.online() ? "" : " · resume to let it move"}`;
     },
   };
 }
