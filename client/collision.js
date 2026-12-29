@@ -150,16 +150,20 @@ export function generateCollisionBVH(mesh) {
 }
 
 export function raycastWorldCollision(origin, direction, maxDistance, minDistance = 0) {
-  if (!worldCollisionMesh?.geometry?.boundsTree || maxDistance <= minDistance) return null;
+  return raycastCollider(worldCollisionMesh, origin, direction, maxDistance, minDistance);
+}
 
-  tempCollisionMatrix.copy(worldCollisionMesh.matrixWorld).invert();
+function raycastCollider(mesh, origin, direction, maxDistance, minDistance = 0) {
+  if (!mesh?.geometry?.boundsTree || maxDistance <= minDistance) return null;
+
+  tempCollisionMatrix.copy(mesh.matrixWorld).invert();
   tempStaticRay.origin.copy(origin).addScaledVector(direction, minDistance).applyMatrix4(tempCollisionMatrix);
   tempStaticRay.direction.copy(direction).transformDirection(tempCollisionMatrix);
 
-  const hit = worldCollisionMesh.geometry.boundsTree.raycastFirst(tempStaticRay, THREE.DoubleSide);
+  const hit = mesh.geometry.boundsTree.raycastFirst(tempStaticRay, THREE.DoubleSide);
   if (!hit) return null;
 
-  hit.point.applyMatrix4(worldCollisionMesh.matrixWorld);
+  hit.point.applyMatrix4(mesh.matrixWorld);
   hit.distance = origin.distanceTo(hit.point);
   return hit.distance <= maxDistance ? hit : null;
 }
@@ -345,13 +349,13 @@ function setPlayerCapsule(out = tempPlayerCapsule) {
   return out;
 }
 
-export function intersectWorldCapsule(capsule, out = tempCapsuleHit, margin = 0) {
-  if (!worldCollisionMesh?.geometry?.boundsTree) return null;
+export function intersectWorldCapsule(capsule, out = tempCapsuleHit, margin = 0, mesh = worldCollisionMesh) {
+  if (!mesh?.geometry?.boundsTree) return null;
 
   out.depth = 0;
   out.normal.set(0, 0, 0);
 
-  tempCollisionMatrix.copy(worldCollisionMesh.matrixWorld).invert();
+  tempCollisionMatrix.copy(mesh.matrixWorld).invert();
   tempCollisionSegment.start.copy(capsule.start).applyMatrix4(tempCollisionMatrix);
   tempCollisionSegment.end.copy(capsule.end).applyMatrix4(tempCollisionMatrix);
 
@@ -361,10 +365,10 @@ export function intersectWorldCapsule(capsule, out = tempCapsuleHit, margin = 0)
   tempCollisionBox.min.addScalar(-capsule.radius - margin);
   tempCollisionBox.max.addScalar(capsule.radius + margin);
 
-  tempCollisionNormalMatrix.getNormalMatrix(worldCollisionMesh.matrixWorld);
+  tempCollisionNormalMatrix.getNormalMatrix(mesh.matrixWorld);
   let foundHit = false;
 
-  worldCollisionMesh.geometry.boundsTree.shapecast({
+  mesh.geometry.boundsTree.shapecast({
     intersectsBounds: (box) => box.intersectsBox(tempCollisionBox),
     intersectsTriangle: (triangle) => {
       const distance = triangle.closestPointToSegment(
@@ -383,13 +387,14 @@ export function intersectWorldCapsule(capsule, out = tempCapsuleHit, margin = 0)
 
       tempCollisionWorldNormal.copy(tempCollisionLocalNormal).applyMatrix3(tempCollisionNormalMatrix).normalize();
 
-      // Ignore downward-facing contacts (buried rock base geometry pushes player into terrain)
-      if (tempCollisionWorldNormal.y < -0.1) return false;
+      // Buried rock bases have no ceiling. The underside of a raised hull does.
+      if (mesh === worldCollisionMesh && tempCollisionWorldNormal.y < -0.1) return false;
 
       // Project wall contacts to horizontal so player is pushed sideways, not floated upward.
       // Only project if the XZ magnitude is large enough — if it's near-zero the normal is
       // almost purely vertical and the floor-contact filter below should handle it instead.
-      if (tempCollisionWorldNormal.y > 0 && tempCollisionWorldNormal.y < 0.6) {
+      const side = mesh === worldCollisionMesh ? tempCollisionWorldNormal.y > 0 : tempCollisionWorldNormal.y > -0.6;
+      if (side && tempCollisionWorldNormal.y < 0.6) {
         const hLenSq = tempCollisionWorldNormal.x * tempCollisionWorldNormal.x
           + tempCollisionWorldNormal.z * tempCollisionWorldNormal.z;
         if (hLenSq > 1e-6) {
@@ -453,4 +458,200 @@ export function resolveRockCollisions(delta, velocity, onFoot = false) {
 
   player.userData.collisionNormal.copy(tempCollisionAccumulatedNormal).normalize();
   return supported ? player.position.y : -Infinity;
+}
+
+// Every craft of one kind shares one rigid mesh. Bake its scale so the same player
+// capsule and contact depths work here and on rock. Only the pose changes per craft.
+const hullMeshes = new Map();
+const hullBounds = new THREE.Box3();
+const playerSweep = new THREE.Box3();
+const hullStep = new THREE.Vector3();
+
+function getHullMesh(craft) {
+  const model = craft.model;
+  const key = craft.modelType || "raptor";
+  let hullMesh = hullMeshes.get(key);
+  if (!hullMesh) {
+    // Each rigid part sits directly in the craft's body, so its own matrix places it there.
+    const scale = model.group.scale.x;
+    const parts = model.hullMeshes.map((part) => {
+      part.updateMatrix();
+      const flat = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry.clone();
+      return flat.applyMatrix4(part.matrix).getAttribute("position").array;
+    });
+    const positions = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
+    let offset = 0;
+    for (const p of parts) { positions.set(p, offset); offset += p.length; }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geometry.scale(scale, scale, scale);
+    geometry.computeBoundingBox();
+    geometry.boundsTree = new MeshBVH(geometry);
+    geometry.computeBoundingSphere();
+    hullMesh = {
+      geometry,
+      matrixWorld: new THREE.Matrix4(),
+      reach: geometry.boundingSphere.radius + geometry.boundingSphere.center.length(),
+    };
+    hullMeshes.set(key, hullMesh);
+  }
+  const body = model.hullMeshes[0].parent;
+  body.updateWorldMatrix(true, false);
+  hullMesh.matrixWorld.extractRotation(body.matrixWorld).copyPosition(body.matrixWorld);
+  return hullMesh;
+}
+
+// Reproject a foot contact, in game units, onto this client's rigid body.
+// This keeps a remote walker from trailing a rising hull between updates.
+export function raptorFootPosition(crafts, support, out) {
+  const craft = crafts.find(c => c.id === support.id && !c.down);
+  if (!craft) return false;
+  out.copy(support).applyMatrix4(getHullMesh(craft).matrixWorld);
+  return true;
+}
+
+const lastFoot = new THREE.Vector3();
+const footDelta = new THREE.Vector3();
+const carryVelocity = new THREE.Vector3();
+const hullStart = new THREE.Vector3();
+const hullContact = { craft: null, y: -Infinity };
+
+export function carryOnRaptor(crafts, delta) {
+  const { position, userData: data } = player;
+  if (!data.raptorSupport || delta <= 0) return;
+  // A respawn or server correction breaks contact. Never follow a craft
+  // teleported to its pad when its pilot leaves.
+  if (position.distanceToSquared(lastFoot) > 0.25) {
+    data.raptorSupport = null;
+    return;
+  }
+  if (!raptorFootPosition(crafts, data.raptorSupport, footDelta) ||
+      footDelta.sub(lastFoot).length() > 5 + 115 * delta) return;
+  // The roof pushes up directly. Friction can only accelerate loose feet
+  // so fast, so a hard launch moves the deck out from under them.
+  position.y += footDelta.y;
+  const dx = footDelta.x / delta - carryVelocity.x;
+  const dz = footDelta.z / delta - carryVelocity.z;
+  const grip = Math.min(1, 24 * delta / Math.max(1e-6, Math.hypot(dx, dz)));
+  carryVelocity.x += dx * grip;
+  carryVelocity.z += dz * grip;
+  const limit = Math.min(1, CONFIG.raptorFootGripSpeed / Math.max(1e-6, Math.hypot(carryVelocity.x, carryVelocity.z)));
+  carryVelocity.x *= limit;
+  carryVelocity.z *= limit;
+  position.x += carryVelocity.x * delta;
+  position.z += carryVelocity.z * delta;
+}
+
+// Recheck the actual contact every step. A jump or a walk off the edge
+// inherits the motion once, then goes back to ordinary airborne physics.
+export function updateRaptorSupport(standingCraft) {
+  const { position, userData: data } = player;
+  const previous = data.raptorSupport;
+  if (standingCraft) {
+    if (previous?.id !== standingCraft.id) carryVelocity.set(0, 0, 0);
+    carryVelocity.y = standingCraft.hullVy;
+    const pose = getHullMesh(standingCraft).matrixWorld;
+    lastFoot.copy(position);
+    footDelta.copy(position).applyMatrix4(tempCollisionMatrix.copy(pose).invert());
+    const { x, y, z } = footDelta;
+    data.raptorSupport = { id: standingCraft.id, x, y, z };
+    data.raptorContact = true;
+    return false;
+  }
+  data.raptorSupport = null;
+  if (!previous || data.grounded) return false;
+  data.velocity.add(carryVelocity);
+  return Math.hypot(carryVelocity.x, carryVelocity.z) > 0.5;
+}
+
+// The camera shares the walkable geometry. Combat uses flight.hitTest.
+export function raptorObstruction(crafts, origin, direction, limit) {
+  let nearest = Infinity;
+  for (const craft of crafts) {
+    if (craft.down) continue;
+    const reach = hullMeshes.get(craft.modelType || "raptor")?.reach;
+    if (reach && origin.distanceToSquared(craft.model.group.position) > (limit + reach) ** 2) continue;
+    const hit = raycastCollider(getHullMesh(craft), origin, direction, limit);
+    if (hit) nearest = Math.min(nearest, hit.distance);
+  }
+  return nearest;
+}
+
+// Run during movement, before grounding and fall damage. Substep only near
+// a hull, so even a fast descent cannot skip a thin canopy or engine cover.
+export function resolveRaptorCollisions(crafts, start, velocity, delta) {
+  const pos = player.position;
+  const data = player.userData;
+  const height = THREE.MathUtils.lerp(CONFIG.playerCollisionHeight, CONFIG.playerCrouchCollisionHeight, data.crouchAmount);
+  data.raptorContact = false;
+  hullContact.craft = null;
+  hullContact.y = -Infinity;
+  playerSweep.set(start, start).expandByPoint(pos);
+  playerSweep.max.y += height;
+  playerSweep.expandByScalar(CONFIG.playerCollisionRadius);
+  for (const craft of crafts) {
+    const origin = craft.model.group.position;
+    const dy = origin.y - (craft.lastHullY ?? origin.y);
+    craft.lastHullY = origin.y;
+    // Estimate the actual climb rate across network updates. Ignore a
+    // trip back to the pad and keep cosmetic wing bob out of fall damage.
+    const moving = !craft.down && craft.occupant && delta > 0 && Math.abs(dy) < 5 + 22 * delta;
+    craft.hullVy = moving
+      ? THREE.MathUtils.clamp(THREE.MathUtils.damp(craft.hullVy || 0, dy / delta, 10, delta), -18, 25) : 0;
+    const reach = hullMeshes.get(craft.modelType || "raptor")?.reach;
+    if (craft.down || (reach && playerSweep.distanceToPoint(origin) > reach)) continue;
+    const mesh = getHullMesh(craft);
+    hullBounds.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+    if (!playerSweep.intersectsBox(hullBounds)) continue;
+
+    const landed = craft.mode === "landed";
+    let surfaceY = -Infinity;
+    // Sweep relative to the rising roof. A jumper can be caught while
+    // still moving upward in world space. A supported foot already moved.
+    hullStart.copy(start);
+    if (moving && !data.grounded && !data.raptorSupport) hullStart.y += dy;
+    const steps = Math.max(1, Math.ceil(hullStart.distanceTo(pos) / (CONFIG.playerCollisionRadius * 0.5)));
+    hullStep.subVectors(pos, hullStart).divideScalar(steps);
+    const canStand = velocity.y <= 0 || hullStep.y < 0;
+    pos.copy(hullStart);
+    for (let i = 0; i < steps; i++) {
+      pos.add(hullStep);
+      const follow = canStand && (data.grounded || surfaceY > -Infinity);
+      surfaceY = -Infinity;
+      for (let pass = 0; pass < 5; pass++) {
+        const hit = intersectWorldCapsule(setPlayerCapsule(), tempCapsuleHit,
+          follow ? CONFIG.playerGroundSnapEpsilon : 0, mesh);
+        if (!hit) break;
+        const { normal, depth } = hit;
+        if (normal.y >= 0.6) {
+          if (!canStand) break;
+          pos.y += (depth + 0.001) / normal.y;
+          surfaceY = pos.y;
+          hullStep.y = 0;
+          if (depth <= 0.001) break;
+          continue;
+        }
+        if (depth <= 0.0001) break;
+        if (normal.y < 0) {
+          if (velocity.y > 0) {
+            pos.y -= depth / -normal.y;
+            hullStep.y = velocity.y = 0;
+          }
+          break;
+        }
+        pos.addScaledVector(normal, depth + 0.001);
+        const into = velocity.dot(normal);
+        if (into < 0) velocity.addScaledVector(normal, -into);
+        if (landed && velocity.y >= -CONFIG.safeFallSpeed) {
+          data.collisionNormal.copy(normal);
+          data.raptorContact = true;
+        }
+      }
+    }
+    if (surfaceY > hullContact.y) {
+      hullContact.y = surfaceY;
+      hullContact.craft = craft;
+    }
+  }
+  return hullContact;
 }

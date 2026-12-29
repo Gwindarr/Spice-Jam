@@ -125,9 +125,13 @@
     raptorCrashDamagePerSpeed: 2.4, // cruise speed head-on costs about a third; jet speed destroys it
     raptorRamRange: 9,            // two craft this close, with one of them flying, destroy each other
     raptorRamHeight: 6,
+    raptorSkidOffset: 1.58 * 2.5, // height of the model origin above its skids
+    raptorFootGripSpeed: 12,     // maximum horizontal speed transferred to loose footing
     raptorHullHalfWidth: 5.5,
     raptorHullHalfLength: 11.5,
     raptorHullHeight: 7.5,
+    lighterHullHalfWidth: 7.2,   // the Guild Lighter's footprint, for footing checks
+    lighterHullHalfLength: 15.5,
     raptorWormReach: 90,          // a craft lower than this over sand is within the worm's reach
     // Its nose guns: darts that take time to arrive
     raptorGunRate: 8,             // darts a second

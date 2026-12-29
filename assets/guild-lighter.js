@@ -147,6 +147,10 @@ export function createGuildLighter(THREE, options = {}) {
     side: THREE.DoubleSide,
   }));
 
+  // Rigid parts a player can stand on or climb. Gear, plumes and lights are left out.
+  const hullMeshes = [];
+  const solid = (mesh) => { hullMeshes.push(mesh); return mesh; };
+
   function addMesh(geo, mat, parent = body, pos = null, rot = null) {
     track(geo);
     const m = new THREE.Mesh(geo, mat);
@@ -179,16 +183,16 @@ export function createGuildLighter(THREE, options = {}) {
     { z:  4.4, ring: makeOct(1.02, 1.65, 1.15,  0.72,  0.04, -0.62) }, // beveled prow
     { z:  5.8, ring: makeOct(0.45, 0.72, 0.50,  0.24, -0.08, -0.36) }, // blunt monolithic nose
   ]);
-  addMesh(hullGeo, hullMat);
+  solid(addMesh(hullGeo, hullMat));
 
   // 2. Sculpted armored side sponsons / thruster chines
   for (const side of [-1, 1]) {
     const sponsonGeo = new THREE.BoxGeometry(0.85, 0.78, 7.4);
-    addMesh(sponsonGeo, darkArmorMat, body, [side * 2.38, -0.18, -0.9], [0, side * 0.04, side * -0.16]);
+    solid(addMesh(sponsonGeo, darkArmorMat, body, [side * 2.38, -0.18, -0.9], [0, side * 0.04, side * -0.16]));
 
     // Upper angled chine armor strip
     const chineGeo = new THREE.BoxGeometry(0.55, 0.28, 6.2);
-    addMesh(chineGeo, ribMat, body, [side * 2.15, 0.52, -0.8], [0, side * 0.03, side * -0.32]);
+    solid(addMesh(chineGeo, ribMat, body, [side * 2.15, 0.52, -0.8], [0, side * 0.03, side * -0.32]));
 
     // Brass Guild insignia rail along each flank
     const railGeo = new THREE.BoxGeometry(0.08, 0.14, 5.0);
@@ -204,18 +208,18 @@ export function createGuildLighter(THREE, options = {}) {
 
   // 3. Recessed dorsal spine ribs & command deck ridge
   const spineGeo = new THREE.BoxGeometry(1.5, 0.64, 6.6);
-  addMesh(spineGeo, darkArmorMat, body, [0, 1.17, -0.9]);
+  solid(addMesh(spineGeo, darkArmorMat, body, [0, 1.17, -0.9]));
 
   for (let i = 0; i < 6; i++) {
     const zPos = -4.1 + i * 1.18;
     const ribWidth = 2.6 - Math.abs(i - 2.5) * 0.18;
     const ribGeo = new THREE.BoxGeometry(ribWidth, 0.62, 0.32);
-    addMesh(ribGeo, ribMat, body, [0, 1.24, zPos]);
+    solid(addMesh(ribGeo, ribMat, body, [0, 1.24, zPos]));
   }
 
   // Forward armored bridge brow + illuminated warm-amber viewport slit
   const browGeo = new THREE.BoxGeometry(2.3, 0.42, 1.6);
-  addMesh(browGeo, darkArmorMat, body, [0, 1.05, 2.85], [0.16, 0, 0]);
+  solid(addMesh(browGeo, darkArmorMat, body, [0, 1.05, 2.85], [0.16, 0, 0]));
 
   const slitGeo = new THREE.BoxGeometry(1.92, 0.18, 0.22);
   const slit = new THREE.Mesh(slitGeo, bridgeMat);
@@ -232,7 +236,7 @@ export function createGuildLighter(THREE, options = {}) {
   const rearPlumes = [];
   for (const side of [-1, 1]) {
     const bellGeo = new THREE.CylinderGeometry(0.56, 0.76, 1.05, 10);
-    addMesh(bellGeo, darkArmorMat, body, [side * 0.92, 0.02, -5.55], [Math.PI / 2, 0, 0]);
+    solid(addMesh(bellGeo, darkArmorMat, body, [side * 0.92, 0.02, -5.55], [Math.PI / 2, 0, 0]));
 
     const collarGeo = new THREE.TorusGeometry(0.68, 0.08, 8, 12);
     addMesh(collarGeo, brassMat, body, [side * 0.92, 0.02, -5.95]);
@@ -430,5 +434,5 @@ export function createGuildLighter(THREE, options = {}) {
   }
 
   update(0, { mode: options.mode || "landed" });
-  return { group, body, update, getStats, dispose };
+  return { group, body, update, getStats, dispose, hullMeshes };
 }

@@ -1,5 +1,5 @@
 // Plays the game in a real browser: climbing, holstering, weapons, worm riding and flight in solo
-// play, then two connected players. Run with npm run test:play. Prints the frame rate it saw.
+// play, then connected players. Run with npm run test:play. Prints the frame rate it saw.
 const { chromium } = require('playwright');
 const { spawn } = require('node:child_process');
 const assert = require('node:assert/strict');
@@ -77,13 +77,14 @@ animate();
       }
     };
     // Board the craft the player is standing beside, take off, fly, land and get out.
-    async function flyAndLand(page) {
+    async function flyAndLand(page, checkHover) {
       await tap(page, 'KeyE');
       await until(page, 'boards the craft', s => s.piloting);
       await tap(page, 'Space', 1500);
       const high = await until(page, 'takes off', s => s.mode !== 'landed' && s.up > 10);
       await tap(page, 'KeyE');
       assert.ok((await read(page)).piloting, 'cannot step out in the air');
+      if (checkHover) await checkHover();
       await page.keyboard.down('KeyW');
       await until(page, 'reaches cruise speed', s => s.speed > 40);
       // The nose follows the view: look up to climb, look down to dive, level holds height.
@@ -547,12 +548,41 @@ animate();
         await page.waitForTimeout(100);
       }
     };
-    await walkToCraft(a);
-    await a.waitForTimeout(500);
-    const flying = flyAndLand(a);
-    const inAir = await untilSeen('B sees A\'s craft fly', s => s.occupied && !s.visible && s.craft.y > 60, 15000);
+    // With one player on each team, the next joins A at the same base.
+    // Drop onto the roof before A boards, then watch the same takeoff from
+    // the roof, the cockpit and the other team's base.
+    const walker = await open('');
+    await walker.waitForFunction(() => window.__t.mp.connected);
+    await Promise.all([walkToCraft(a), walkToCraft(walker)]);
+    await walker.waitForTimeout(500);
+    const walkerId = await walker.evaluate(() => {
+      const t = window.__t, g = t.flight.crafts.find(c => c.id === t.mp.team).model.group.position;
+      t.player.position.set(g.x, g.y + 6, g.z);
+      t.player.userData.velocity.set(0, 0, 0);
+      window.__corrections = 0;
+      t.mp.socket.on('positionCorrection', () => { window.__corrections++; });
+      return t.mp.socket.id;
+    });
+    await walker.waitForFunction(() => window.__t.player.userData.raptorSupport);
+    const roof = await read(walker);
+    const checkHover = async () => {
+      const lifted = await until(walker, 'A lifts the walker', s => s.grounded && !s.piloting && s.y > roof.y + 12);
+      assert.ok(Math.hypot(lifted.x - roof.x, lifted.z - roof.z) < 0.1, 'no sideways shift on boarding');
+      await a.waitForFunction(id => {
+        const t = window.__t, rp = t.remotePlayers.get(id);
+        const g = t.flight.crafts.find(c => c.id === t.mp.team).model.group.position;
+        return rp?.mesh.visible && rp.data.raptorSupport && Math.abs(rp.mesh.position.y - g.y - 2.5) < 1;
+      }, walkerId);
+    };
+    const [out, inAir] = await Promise.all([
+      flyAndLand(a, checkHover),
+      untilSeen('B sees A fly', s => s.occupied && !s.visible && s.craft.y > 60, 15000),
+      until(walker, 'acceleration slides the walker off', s => !s.grounded && s.y > roof.y + 5),
+    ]);
     assert.ok(Math.hypot(inAir.craft.x - inAir.x, inAir.craft.z - inAir.z) < 2, 'the craft follows its pilot');
-    const out = await flying;
+    await until(walker, 'walker falls back to the ground', s => s.grounded && s.y < roof.y);
+    assert.equal(await walker.evaluate(() => window.__corrections), 0, 'no corrections during takeoff or fall');
+    await walker.context().close();
     const landed = await untilSeen('B sees A get out', s => s.visible && !s.occupied);
     const steps = untilSeen('B sees A walk', s => s.stride > 0.4);
     // The craft must still be there after its pilot walks off.
@@ -592,7 +622,7 @@ animate();
     assert.deepEqual([await teamCraft(a, teamA), await teamCraft(b, teamA)], [{ down: true, shown: false }, { down: true, shown: false }]);
     await until(a, 'A respawns', s => s.hp === 100 && !s.piloting);
     assert.deepEqual(errors, [], 'no browser errors');
-    console.log(JSON.stringify({ solo: 'ok', twoPlayers: 'ok', fps, errors }, null, 2));
+    console.log(JSON.stringify({ solo: 'ok', twoPlayers: 'ok', roofTakeoff: 'ok', fps, errors }, null, 2));
   } catch (e) {
     if (errors.length) console.error('Browser errors:', errors);
     throw e;

@@ -10,10 +10,10 @@ import { createGuildLighter } from "../assets/guild-lighter.js";
 
 export const FLIGHT = {
   scale: 2.5,           // the model is built at human size; players here are about 5 units tall
-  skidOffset: 1.58 * 2.5, // the model's origin sits this far above the bottom of its skids
+  skidOffset: GameTuning.raptorSkidOffset,
   boardRange: 15,
   stepOut: 8.5,         // how far to the side the pilot gets out
-  hullHalfWidth: GameTuning.raptorHullHalfWidth,   // the hull as a box: solid to walk into, and what weapons hit
+  hullHalfWidth: GameTuning.raptorHullHalfWidth,   // flight clearance and weapon hits only
   hullHalfLength: GameTuning.raptorHullHalfLength,
   hullHeight: GameTuning.raptorHullHeight,
   lighterOrbitalClimbSpeed: 112,
@@ -151,34 +151,6 @@ export function createFlight(deps) {
     craft.model.group.rotation.y = craft.yaw;
   }
 
-  // A craft is solid: walking into its hull slides the player around it.
-  function blockPlayer(craft) {
-    if (craft.down) return;
-    const g = craft.model.group.position;
-    const pos = player.position;
-    if (pos.y > g.y - FLIGHT.skidOffset + FLIGHT.hullHeight) return;
-    const yaw = craft.model.group.rotation.y;
-    const dx = pos.x - g.x;
-    const dz = pos.z - g.z;
-    const along = (dx * Math.sin(yaw)) + (dz * Math.cos(yaw));
-    const across = (dx * Math.cos(yaw)) - (dz * Math.sin(yaw));
-    const halfL = craft.modelType === "lighter" ? 14.5 : FLIGHT.hullHalfLength;
-    const halfW = craft.modelType === "lighter" ? 7.2 : FLIGHT.hullHalfWidth;
-    const overAlong = halfL - Math.abs(along);
-    const overAcross = halfW - Math.abs(across);
-    if (overAlong <= 0 || overAcross <= 0) return;
-    // Push out through the nearer side.
-    if (overAcross < overAlong) {
-      const push = Math.sign(across || 1) * overAcross;
-      pos.x += Math.cos(yaw) * push;
-      pos.z -= Math.sin(yaw) * push;
-    } else {
-      const push = Math.sign(along || 1) * overAlong;
-      pos.x += Math.sin(yaw) * push;
-      pos.z += Math.cos(yaw) * push;
-    }
-  }
-
   function say(text, seconds = 2.2) {
     notice = text;
     noticeTime = seconds;
@@ -211,6 +183,8 @@ export function createFlight(deps) {
     const g = craft.model.group.position;
     craft.yaw = craft.model.group.rotation.y;
     player.visible = false;
+    player.userData.raptorContact = false;
+    player.userData.raptorSupport = null;
     velocity.set(0, 0, 0);
     player.position.set(g.x, g.y - FLIGHT.skidOffset, g.z);
     player.rotation.y = craft.yaw;
@@ -470,7 +444,22 @@ export function createFlight(deps) {
     };
   }
 
-  // Every frame: the interact key, other pilots' craft, wing animation and the prompt.
+  // Move other pilots' craft before resolving footsteps. On boarding, wait
+  // for the first seated pose so the craft never snaps to the pilot's feet.
+  function syncRemoteCrafts() {
+    for (const craft of crafts) {
+      if (craft.down || craft === pilot || !craft.occupant) continue;
+      const rp = remotePlayers.get(craft.occupant);
+      if (!rp?.data.vehicle) continue;
+      const m = rp.mesh.position;
+      craft.model.group.position.set(m.x, m.y + FLIGHT.skidOffset, m.z);
+      craft.model.group.rotation.y = rp.mesh.rotation.y;
+      craft.mode = rp.data.vehicleMode || craft.mode;
+      rp.mesh.visible = false;
+    }
+  }
+
+  // Every frame: the interact key, wing animation and the prompt.
   function update(delta, input) {
     const pressed = input.interact && !interactWasDown;
     interactWasDown = input.interact;
@@ -510,16 +499,7 @@ export function createFlight(deps) {
         setDown(craft, false);
       }
       if (craft === pilot || craft.down) continue;
-      if (!pilot) blockPlayer(craft);
-      const rp = craft.occupant ? remotePlayers.get(craft.occupant) : null;
-      if (rp) {
-        // Another pilot: the craft goes where they go, and they are inside it.
-        const m = rp.mesh.position;
-        craft.model.group.position.set(m.x, m.y + FLIGHT.skidOffset, m.z);
-        craft.model.group.rotation.y = rp.mesh.rotation.y;
-        craft.mode = rp.data.vehicleMode || craft.mode;
-        rp.mesh.visible = false;
-      } else if (!craft.occupant) {
+      if (!craft.occupant) {
         craft.mode = "landed";
         if (craft.y === null) seat(craft); // rock under a pad may not exist yet on the first frames
       }
@@ -692,6 +672,7 @@ export function createFlight(deps) {
       noticeTime = 0; // Show the current deck or flight controls immediately.
     },
     fly,
+    syncRemoteCrafts,
     update,
     applyState,
     hitTest,

@@ -165,6 +165,7 @@ export function sendMoveUpdate() {
     aimYaw: Math.atan2(aimDir.x, aimDir.z),
     swing: state.knifeSwings,
     vehicleMode: flight.piloting ? flight.mode : undefined,
+    raptorSupport: !wormRide.active && player.userData.grounded ? player.userData.raptorSupport : undefined,
     beamEnd: state.lasgunBeamTimer > 0
       ? { x: state.lasgunBeamEnd.x, y: state.lasgunBeamEnd.y, z: state.lasgunBeamEnd.z }
       : null,
@@ -364,6 +365,10 @@ function connectMultiplayer(serverUrl) {
   socket.on("playerMoved", (data) => {
     const rp = remotePlayers.get(data.id);
     if (rp) {
+      if (!rp.data.vehicle && data.vehicle) {
+        rp.mesh.position.set(data.x, data.y, data.z);
+        rp.mesh.rotation.y = data.rotY;
+      }
       Object.assign(rp.data, data);
       if (Number.isFinite(Number(data.spiceCarry))) {
         setSpiceCargoVisual(rp.mesh, Number(data.spiceCarry) > 0);

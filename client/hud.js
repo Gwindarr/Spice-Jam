@@ -220,7 +220,8 @@ export function refreshHud() {
   } else if (state.canHarvest) {
     ui.hudStatus.textContent = "Hold E to harvest";
   } else {
-    ui.hudStatus.textContent = state.surfaceType === "rock" ? "Rock is safe" : "Open sand";
+    ui.hudStatus.textContent = player.userData.raptorContact && state.surfaceType === "rock"
+      ? "Craft hull" : state.surfaceType === "rock" ? "Rock is safe" : "Open sand";
   }
 }
 

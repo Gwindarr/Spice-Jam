@@ -270,11 +270,14 @@ boundary at jet speed, compares browser and server heights, and tests painting,
 undo, link reload, reset and touch controls.
 
 The traversal check walks over a spire at 30, 60 and 120 FPS and checks
-camera clearance, footing, and jumps from the tip, wall and vault.
+camera clearance, footing, and jumps from the tip, wall and vault. It also
+checks the Raptor hull, canopy, engines, moving deck and flyover clearance at 20, 60 and 144 FPS,
+and that the Dragonfly and Guild Lighter are solid exactly where they are drawn.
 
 The play check covers climbing, holstering, weapon switching, worm riding and flight in solo
-play, then connects two players and checks what one sees of the other. It prints the frame
-rate. Set `UNCAPPED=1` to lift the display's limit and see how much room is left.
+play, then checks multiplayer interactions, including a pilot taking off with another
+player on the roof and a third watching. It prints the frame rate. Set `UNCAPPED=1`
+to lift the display's limit and see how much room is left.
 
 ## Multiplayer rules
 
@@ -296,6 +299,14 @@ and a Guild Lighter, which can reach orbit and dock in the Heighliner (`client/s
 look, even at rest: look at the planet and press **W** to fly home. Its belly jets
 burn only while climbing or settling, its main engines only while **W** or **Shift**
 is held. No weapons work inside the Heighliner.
+
+Every craft is solid exactly where it is drawn. Jump onto a parked Raptor, Dragonfly
+or Guild Lighter to walk on its hull, canopy or engine pods.
+With hand climbing, jump against a side and hold **W** to pull yourself up.
+A vertical takeoff lifts anyone standing on top. You can move or jump freely,
+but hard acceleration can slide you off the back. You keep some of the craft's
+momentum when you leave the roof, and normal fall damage applies.
+Moving wings and landing gear do not provide footing. Combat uses a separate hitbox.
 
 The Raptor Scout has health, kept by the server (`vehicles.js`). Weapons do the same
 damage to its hull as to a player, and a pilot aboard is not hurt while the hull holds.
