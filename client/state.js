@@ -128,6 +128,7 @@ export const state = {
   paused: true,
   depositKeyConsumed: false,
   depositQueued: false,
+  flightInteractQueued: false,
   depositToastTimer: 0,
   damageFlashTimer: 0,
   directHitNoticeTimer: 0,

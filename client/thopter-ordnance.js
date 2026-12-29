@@ -131,7 +131,10 @@ export function createOrdnance() {
     const next = [craft.modelType, craft.weapon, craft.thumper, flight.workshop].join("/");
     if (menuKey === next) return;
     menuKey = next;
-    title.textContent = (flight.workshop ? "Arrakeen · Free" : "Admin") + " · " + craft.modelType + " · Full load";
+    const { frame, modelType } = craft;
+    menu.classList.toggle("solo", !frame.bays);
+    title.textContent = (flight.workshop ? "Arrakeen · Free" : "Admin") + " · " +
+      (modelType === "raptor" ? "Raptor" : frame.label) + " · Full load";
     options.forEach((button, i) => {
       const weapon = button.dataset.kit;
       const [name, stats] = button.children;
@@ -142,14 +145,17 @@ export function createOrdnance() {
         button.setAttribute("aria-pressed", String(craft.thumper));
         return;
       }
+      button.hidden = kit.needsBay(weapon) && !frame.bays;
+      if (button.hidden) return;
       const spec = kit.weapons[weapon];
+      const payload = kit.capacity(modelType, weapon);
       const cargo = weapon === "cargo" ? kit.hold(craft.modelType, craft.thumper) : 0;
       const riders = weapon === "transport" ? kit.bays(craft.modelType, craft.thumper) : 0;
       const preview = kit.performance({ ...craft, mode: "glide", weapon, cargo, bags: 0, passengers: Array(riders),
-        payload: spec.capacity, ammo: kit.rounds, fuel: 100 });
+        payload, ammo: frame.rounds, fuel: 100 });
       const fuel = Math.round((preview.burn - 1) * 100);
       name.textContent = (i + 1) + "  " + spec.name + (cargo ? " · " + cargo + " spice" :
-        riders ? " · " + riders + (riders === 1 ? " seat" : " seats") : spec.capacity ? " ×" + spec.capacity : "");
+        riders ? " · " + (riders + 1) + " seats" : payload ? " ×" + payload : "");
       stats.textContent = Math.round(preview.boost) + " m/s · " + (fuel ? "Fuel +" + fuel + "%" : "Best range");
       button.setAttribute("aria-pressed", String(craft.weapon === weapon));
     });
@@ -171,7 +177,7 @@ export function createOrdnance() {
       mp.emit("thopterFit", rack ? { thumper: !craft.thumper } : { weapon });
     } else if (rack) craft.thumper = !craft.thumper;
     else if (flight.workshop) kit.service(craft, weapon);
-    else if (craft.weapon !== weapon) Object.assign(craft, { weapon, payload: kit.weapons[weapon].capacity });
+    else if (craft.weapon !== weapon) Object.assign(craft, { weapon, payload: kit.capacity(craft.modelType, weapon) });
     sfx.maulaReload.play();
   }
 

@@ -240,7 +240,7 @@ undo, link reload, reset and touch controls.
 The traversal check walks over a spire at 30, 60 and 120 FPS and checks
 camera clearance, footing, and jumps from the tip, wall and vault. It also
 checks the Raptor hull, canopy, engines, moving deck and flyover clearance at 20, 60 and 144 FPS,
-and that the Dragonfly and Guild Lighter are solid exactly where they are drawn.
+and that both Dragonflies and the Guild Lighter are solid exactly where they are drawn.
 
 The play check covers climbing, holstering, weapon switching, worm riding and flight in solo
 play, then checks multiplayer interactions, including a pilot taking off with another
@@ -261,8 +261,8 @@ and worm interactions remain shared.
 The Raptor Scout can climb to 450 m elevation. Hold **Space** on the approach
 to clear the Shield Wall. The same ceiling applies on both sides of the ridge.
 
-Each base also has a Dragonfly Thopter, which turns and strafes faster, and a Guild
-Lighter, which can reach orbit and dock in the Heighliner (`client/space.js`). Hold
+Each base also has two Dragonflies and a Guild Lighter. The Lighter can reach orbit
+and dock in the Heighliner (`client/space.js`). Hold
 **Space + Shift** to climb to space. Up there the ship's nose goes wherever you
 look, even at rest: look at the planet and press **W** to fly home. Its belly jets
 burn only while climbing or settling, its main engines only while **W** or **Shift**
@@ -296,31 +296,44 @@ its pilot with it and is back on its pad 30 seconds later. The numbers are in `t
 
 ### Thopter combat and outfitting
 
-The Raptor carries more speed into a pass. The Dragonfly can turn tighter, slide
-sideways faster and change height faster. Look to steer, use **A/D** to strafe without
+The small, striped **Dragonfly Solo** sits next to the midsize **Dragonfly** at the
+outer end of each flight line. The Solo accelerates and turns fastest. It has a
+shorter range, lighter armor and room for just the pilot and their personal bag.
+The Dragonfly can take a cabin with two passengers or a 20-spice hold. The Raptor
+has a third bay and the longest range.
+
+| Guns only, full fuel | Solo | Dragonfly | Raptor |
+|---|---:|---:|---:|
+| Cruise | 66 m/s | 52 m/s | 58 m/s |
+| Boost | 118 m/s | 94 m/s | 108 m/s |
+| Hull | 108 | 150 | 150 |
+| Gun rounds | 128 | 192 | 192 |
+| Tank | 55 kg | 110 kg | 160 kg |
+
+Look to steer, use **A/D** to strafe without
 turning away from the target, **Shift** to boost, **S** to brake, and **Space/C** to rise or dive.
 Release the controls to hold altitude. Holding **S** past a stop begins a descent after 0.85 seconds.
 On touchscreens, hold **Up** to launch, push the stick past the forward edge of its ring
 to boost, and pull it back to slow down and land.
 
-Both thopters have twin nose guns and 192 rounds. Take off and hold **left click**
+All three thopters have twin nose guns. Take off and hold **left click**
 or the **Guns** button to fire. The guns turn a little to follow the sight and jam if
-they overheat. Darts take time to arrive. Nine hits bring down a full-health aircraft in
-one second of sustained fire. Seven hits kill someone on foot, though shields stop the
+they overheat. Darts take time to arrive. Six hits bring down a Solo and nine bring
+down a Dragonfly or Raptor. Seven hits kill someone on foot, though shields stop the
 darts. Strafing the sand can draw the worm to the target. Firing also makes a low craft louder.
 
 Land on the circular field east of Arrakeen to refit for free. Press **1–6** or tap a
-loadout. The Raptor starts with missiles and the Dragonfly starts with a lasgun.
+loadout. The Raptor starts with missiles, the Dragonfly with a lasgun and the Solo with guns alone.
 Press **F**, right click, or tap the secondary weapon button to fire once.
 
-| Key | Loadout | Raptor | Dragonfly | Use |
-|---|---|---:|---:|---|
-| 1 | Guided missiles | 6 | 6 | Watch for LOCK. Sharp turns can break tracking. |
-| 2 | Lasgun pulses | 18 | 18 | Instant hits. Striking a shield triggers a Holtzman detonation. |
-| 3 | Proximity mines | 5 | 5 | Drop a trap behind you. It arms after 0.9 s and lasts 40 s. |
-| 4 | Guns only | 108 m/s | 94 m/s | Fastest boost and best range at full fuel. |
-| 5 | Cargo | 30 spice | 10 spice | Bank the hold by landing on either home thopter pad. |
-| 6 | Transport | 3 seats | 1 seat | Take teammates along in multiplayer. The pilot has a separate seat. |
+| Key | Loadout | Solo | Dragonfly | Raptor | Use |
+|---|---|---:|---:|---:|---|
+| 1 | Guided missiles | 3 | 6 | 6 | Watch for LOCK. Sharp turns can break tracking. |
+| 2 | Lasgun pulses | 9 | 18 | 18 | Instant hits. Striking a shield triggers a Holtzman detonation. |
+| 3 | Proximity mines | 2 | 5 | 5 | Drop a trap behind you. It arms after 0.9 s and lasts 40 s. |
+| 4 | Guns only | 118 m/s | 94 m/s | 108 m/s | Fastest boost and best range at full fuel. |
+| 5 | Cargo | — | 20 spice | 30 spice | Bank the hold by landing on any home thopter pad. |
+| 6 | Transport | — | 3 seats | 4 seats | Seats include the pilot. Take teammates along in multiplayer. |
 
 **Cargo.** Harvest on foot, then press **E** to board. Your bag transfers to the hold
 until it fills. Get out and collect more while the cargo stays with the craft. Carry
@@ -342,7 +355,8 @@ Land at a home thopter pad or the Arrakeen field to refuel and reload. A home pa
 keeps the chosen weapon and leaves the thumper rack as it is. Boost uses fuel fastest. An empty tank forces a descent.
 Get out after landing to return the stranded craft to its pad.
 
-For solo testing, **Admin → All weapons** lets you switch kits in flight.
+For solo testing, **Admin → Board thopter** lets you pick a craft while on foot or parked.
+**Admin → All weapons** lets you switch kits in flight.
 **Admin → Arrakeen field** takes you to the outfitter. The shared rules and balance
 values live in `client/thopter-kit.js`.
 
@@ -352,10 +366,12 @@ The outfitter estimates boost speed and cruise fuel use at full load, relative t
 the same airframe with guns alone. The simulation recalculates performance as you
 spend ammunition, burn fuel, board passengers and transfer spice.
 
-These are gameplay estimates. The reference Raptor weighs 1,750 kg and the Dragonfly
-1,250 kg, including the pilot, gun belts and a full tank. Each passenger adds 95 kg,
+These are gameplay estimates. The Solo weighs 850 kg, the Dragonfly 1,250 kg and
+the Raptor 1,750 kg, including the pilot, gun belts and a full tank. Each passenger adds 95 kg,
 plus the weight of their bag. Each spice unit weighs 10 kg. One gun round weighs
-0.14 kg. The Raptor carries 160 kg of fuel and the Dragonfly 110 kg.
+0.14 kg. The Solo uses 1.4 times as much of its tank per second at the same
+relative power. Continuous guns-only boost lasts about 66 seconds on the Solo
+and 93 seconds on the larger craft.
 
 For mass ratio `r = current kg / reference kg`, acceleration and turn rate scale with
 `1/r`. The lift power factor is `L = r^1.5`. External hardware adds drag, giving a

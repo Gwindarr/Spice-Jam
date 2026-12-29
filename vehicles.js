@@ -16,10 +16,10 @@ function createVehicles({ terrain, broadcast, onDestroyed = () => {}, onPassenge
     onLoaded = () => {}, onDelivery = () => false, onSpill = () => {},
     later = (fn, ms) => { setTimeout(fn, ms).unref(); } }) {
   const crafts = World.aircraftPads(terrain).map(pad => ({ pad, id: pad.id, occupant: null, mode: 'landed',
-    ...World.craftWeapons(pad.model) }));
+    frame: Kit.frames[pad.model], ...World.craftWeapons(pad.model) }));
   const toPad = craft => Object.assign(craft, { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, mode: 'landed',
     ...Kit.supplies(craft.pad.model), nextSpecial: 0, nextDartAt: 0, fuelAt: null,
-    health: Tuning.raptorHealth, down: null, thumper: false, heat: 0, jammed: false, shots: [] });
+    health: craft.frame.hp, down: null, thumper: false, heat: 0, jammed: false, shots: [] });
   crafts.forEach(toPad);
 
   // y is null while a craft sits on its pad: each page seats it on its own copy of the rock.
@@ -185,7 +185,9 @@ function createVehicles({ terrain, broadcast, onDestroyed = () => {}, onPassenge
       if (other === craft || other.down) continue;
       if (craft.mode === 'landed' && !(other.occupant && other.mode !== 'landed')) continue;
       const otherY = other.y ?? World.groundHeight(terrain, other.x, other.z);
-      if (Math.hypot(craft.x - other.x, craft.z - other.z) > Tuning.raptorRamRange || Math.abs(craft.y - otherY) > Tuning.raptorRamHeight) continue;
+      const size = (craft.frame.size + other.frame.size) / 2;
+      if (Math.hypot(craft.x - other.x, craft.z - other.z) > Tuning.raptorRamRange * size ||
+          Math.abs(craft.y - otherY) > Tuning.raptorRamHeight * size) continue;
       const otherPilot = other.occupant;
       destroy(other, player.id, 'ram');
       destroy(craft, otherPilot || player.id, 'ram');
@@ -204,9 +206,10 @@ function createVehicles({ terrain, broadcast, onDestroyed = () => {}, onPassenge
     const sin = Math.sin(craft.yaw), cos = Math.cos(craft.yaw), y = heightOf(craft);
     const dx = attacker.x - craft.x, dz = attacker.z - craft.z;
     const clamp = (v, limit) => Math.max(-limit, Math.min(limit, v));
-    const along = clamp(dx * sin + dz * cos, Tuning.raptorHullHalfLength);
-    const across = clamp(dx * cos - dz * sin, Tuning.raptorHullHalfWidth);
-    const points = [[along, across], [0, 0], [-10, 0], [-5, 0], [5, 0], [10, 0]];
+    const size = craft.frame.size;
+    const along = clamp(dx * sin + dz * cos, Tuning.raptorHullHalfLength * size);
+    const across = clamp(dx * cos - dz * sin, Tuning.raptorHullHalfWidth * size);
+    const points = [[along, across], [0, 0], [-10 * size, 0], [-5 * size, 0], [5 * size, 0], [10 * size, 0]];
     for (const [a, c] of points) {
       const target = { id: `raptor:${craft.id}`, health: 1, x: craft.x + sin * a + cos * c, y, z: craft.z + cos * a - sin * c };
       const damage = Rules.hit(attacker, target, type, terrain, now);

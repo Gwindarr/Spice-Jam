@@ -88,13 +88,14 @@ function hullContact(player, data, crafts) {
   const craft = crafts.find(c => c.id === id);
   // The Guild Lighter is the larger hull; the Dragonfly fits inside the Raptor's limits.
   const lighter = craft?.pad?.model === 'lighter';
-  if (![x, y, z].every(finite) || Math.abs(x) > (lighter ? Tuning.lighterHullHalfWidth : Tuning.raptorHullHalfWidth) + 1.5 ||
-      Math.abs(z) > (lighter ? Tuning.lighterHullHalfLength : Tuning.raptorHullHalfLength) + 2 || y < -1.5 || y > 5) return null;
+  const size = craft?.frame?.size ?? 1;
+  if (![x, y, z].every(finite) || Math.abs(x) > (lighter ? Tuning.lighterHullHalfWidth : Tuning.raptorHullHalfWidth * size) + 1.5 ||
+      Math.abs(z) > (lighter ? Tuning.lighterHullHalfLength : Tuning.raptorHullHalfLength * size) + 2 || y < -1.5 || y > 5 * size) return null;
   if (!craft?.occupant || craft.occupant === player.id || craft.down || !finite(craft.y)) return null;
   const sin = Math.sin(craft.yaw), cos = Math.cos(craft.yaw);
   const dx = data.x - craft.x - (x * cos + z * sin);
   const dz = data.z - craft.z - (z * cos - x * sin);
-  if (Math.hypot(dx, dz) > 8 || Math.abs(data.y - craft.y - Tuning.raptorSkidOffset - y) > 6 ||
+  if (Math.hypot(dx, dz) > 8 || Math.abs(data.y - craft.y - Tuning.raptorSkidOffset * size - y) > 6 ||
       data.y > player.y + 7) return null;
   return { id, x, y, z };
 }
@@ -143,7 +144,8 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0, crafts = [
   const craft = player.vehicle === 'raptor' && crafts.find(c => c.occupant === player.id);
   let limit = isLighter ? LIGHTER_SPEED : (flying ? RAPTOR_SPEED : FOOT_SPEED + carry);
   if (craft?.armed) {
-    limit = Math.min(RAPTOR_SPEED, Kit.performance(craft).boost + 10);
+    // The server's own loadout determines the limit, including the faster Solo.
+    limit = Kit.performance(craft).boost + 10;
     if (craft.fuel === 0) {
       if (craft.mode === 'landed' && data.vehicleMode !== 'landed') return false;
       // Leave room for the last second of momentum and uneven ground during auto-landing.

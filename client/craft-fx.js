@@ -176,7 +176,7 @@ export function createCraftFX({ scene, camera, dustFX, noise, groundAt }) {
 
   function updateDamage(craft, delta) {
     const { group, hullMeshes } = craft.model;
-    const health = craft.down ? 1 : clamp(craft.health / GameTuning.raptorHealth, 0, 1);
+    const health = craft.down ? 1 : clamp(craft.health / craft.frame.hp, 0, 1);
     let d = damage.get(craft);
     if (!d) {
       if (health === 1) return;

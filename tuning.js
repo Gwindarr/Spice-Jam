@@ -117,7 +117,7 @@
     wormRideDuration: 50,
     // Raptor Scout
     raptorMaxElevation: 450,    // world height, with room to clear the Shield Wall from the lowlands
-    raptorHealth: 150,            // full hull health for each aircraft
+    raptorHealth: 150,            // standard hull health, light airframes override it
     raptorRespawnSeconds: 30,     // a destroyed craft is back on its pad after this long
     raptorCrashSafeSpeed: 30,     // hitting rock slower than this does nothing
     raptorCrashDamagePerSpeed: 2.4, // cruise speed head-on costs about a third; jet speed destroys it

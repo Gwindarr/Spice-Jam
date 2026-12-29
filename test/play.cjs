@@ -334,6 +334,26 @@ animate();
     await tap(solo, 'KeyE');
     await until(solo, 'exits the Dragonfly', s => !s.piloting);
 
+    const lightPad = await solo.evaluate(() => __t.flight.crafts.find(c => c.modelType === 'dragonfly-solo').pad);
+    await place(solo, lightPad.x + 8, lightPad.z, Math.PI / 2);
+    // Both edges of a short tap can arrive between animation frames.
+    await solo.evaluate(() => {
+      for (const type of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(type, { code: 'KeyE' }));
+    });
+    await until(solo, 'boards the Solo', s => s.piloting);
+    assert.deepEqual(await supplies(), { weapon: 'scout', ammo: 128, payload: 0, fuel: 100 });
+    assert.equal(await solo.evaluate(() => __t.flight.pilot.model.group.scale.x < __t.flight.crafts[1].model.group.scale.x), true);
+    await tap(solo, 'Space', 1050);
+    await until(solo, 'Solo clears the pad', s => s.up > 10);
+    await solo.keyboard.down('ShiftLeft');
+    await until(solo, 'Solo outpaces the Raptor', s => s.mode === 'jet' && s.speed > 115);
+    await solo.keyboard.up('ShiftLeft');
+    await solo.keyboard.down('KeyS');
+    await until(solo, 'Solo lands', s => s.mode === 'landed');
+    await solo.keyboard.up('KeyS');
+    await tap(solo, 'KeyE');
+    await until(solo, 'exits the Solo', s => !s.piloting);
+
     const pad = await solo.evaluate(() => { const g = window.__t.flight.crafts[0].model.group.position; return { x: g.x, z: g.z }; });
     await place(solo, pad.x + 9, pad.z, Math.PI / 2);
     await solo.waitForTimeout(400);
@@ -509,7 +529,9 @@ animate();
     await until(solo, 'boards again', s => s.piloting);
     await solo.evaluate(([x, z]) => {
       const t = window.__t, c = t.flight.crafts[0], o = new t.THREE.Vector3(), d = new t.THREE.Vector3();
-      t.player.position.set(x - 30, t.sampleGroundHeight(x - 30, z - 150) + 12, z - 150);
+      // This line clips the right edge of the formation with the wing.
+      // Six metres farther left puts the fuselage directly into a rock.
+      t.player.position.set(x - 24, t.sampleGroundHeight(x - 24, z - 150) + 12, z - 150);
       c.yaw = 0.3; c.mode = 'hover';
       t.camera.rotation.set(-0.28, c.yaw + Math.PI, 0);
       t.deepest = 0;
@@ -533,7 +555,9 @@ animate();
 
     // Straight into the same rock at jet speed: the craft is destroyed and its pilot with it.
     const craftNow = (page, i) => page.evaluate(i => { const c = window.__t.flight.crafts[i]; return { down: c.down, shown: c.model.group.visible, health: c.health }; }, i);
-    assert.ok((await read(solo)).piloting && !(await craftNow(solo, 0)).down, 'a scrape does not destroy it');
+    const scraped = await craftNow(solo, 0);
+    assert.ok((await read(solo)).piloting && !scraped.down && scraped.health > 0 && scraped.health < 150,
+      'a scrape damages the hull without destroying it');
     await solo.evaluate(([x, z]) => {
       const t = window.__t, c = t.flight.crafts[0];
       t.player.position.set(x, t.sampleGroundHeight(x, z - 150) + 12, z - 150);

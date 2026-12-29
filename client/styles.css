@@ -677,6 +677,8 @@ body.spice-mobile-landing .panel .cta {
 #thopterRack strong {
   grid-column: 1 / -1;
   text-align: center;
+  white-space: normal;
+  text-wrap: balance;
   color: #ffd17d;
   text-transform: uppercase;
   letter-spacing: 0.13em;
@@ -705,8 +707,10 @@ body.spice-mobile-landing .panel .cta {
 #thopterRack [aria-pressed="true"] { background: #ffd17d; color: #331f0b; }
 #thopterRack [data-kit="thumper"] { grid-column: 1 / -1; padding-block: 6px; }
 #thopterRack [data-kit="thumper"] small { display: inline; margin-left: 10px; }
+#thopterRack.solo:not([hidden]) { grid-template-columns: repeat(2, 1fr); }
 @media (min-width: 1550px) {
   #thopterRack:not([hidden]) { grid-template-columns: repeat(6, 1fr); }
+  #thopterRack.solo:not([hidden]) { grid-template-columns: repeat(4, 1fr); }
 }
 #thopterLock:not([hidden]) {
   position: fixed;
@@ -730,6 +734,7 @@ body.spice-mobile-landing .panel .cta {
   #thopterRack:not([hidden]) { grid-template-columns: repeat(2, 1fr); }
 }
 body.spice-mobile-ui #thopterRack:not([hidden]) { bottom: 232px; }
+body.spice-mobile-ui #thopterRack.solo:not([hidden]) { min-width: min(300px, 94vw); }
 body.spice-mobile-ui #thopterRack button { padding: 10px 6px; font-size: 10px; }
 body.spice-mobile-ui #thopterRack strong { font-size: 10px; letter-spacing: 0.08em; }
 body.spice-mobile-ui #flightPrompt.flying {

@@ -37,6 +37,8 @@ const AMBER_EYE  = [1.0,  0.64, 0.20];
 const BLADE_SPAR = [0.25, 0.26, 0.25];
 const BLADE_RIB  = [0.42, 0.40, 0.36];
 const BLADE_WEB  = [0.17, 0.18, 0.18];
+const SOLO_STRIPE = [0.92, 0.83, 0.61];
+const SOLO_BLUE   = [0.14, 0.43, 0.50];
 
 const soup = () => ({ pos: [], nrm: [], col: [], kind: [] });
 
@@ -145,7 +147,7 @@ function carapaceRing(rx, yTop, yShoulder, yMid, yBelly, yKeel) {
   ];
 }
 
-function buildHull() {
+function buildHull(solo) {
   const solid = soup();
   const glass = soup();
 
@@ -179,7 +181,8 @@ function buildHull() {
     const z = mix(1.55, -0.45, i / 2);
     const w = mix(1.56, 1.32, i / 2);
     const y = mix(0.56, 0.52, i / 2);
-    box(solid, [0, y, z], w * 0.72, 0.14, 0.58, i === 1 ? CARAPACE_L : CARAPACE);
+    const plate = solo ? (i === 1 ? SOLO_STRIPE : SOLO_BLUE) : (i === 1 ? CARAPACE_L : CARAPACE);
+    box(solid, [0, y, z], w * 0.72, 0.14, 0.58, plate);
   }
   for (const s of [-1, 1]) {
     // Swept armored shoulder fairings housing the 4 wing roots (NOT a helicopter mast)
@@ -269,11 +272,9 @@ function buildHull() {
   ];
   for (const [a, b] of ribs) tube(solid, a, b, 0.032, 0.032, 6, GUNMETAL);
 
-  // Interior cockpit tub + dual low-reclined pilot seats + glowing amber flight console
+  // The pilot sits on the centreline. The larger frame takes a removable cabin aft.
   box(solid, [0, 0.02, 2.38], 1.24, 0.44, 0.16, GUNMETAL);
-  for (const s of [-0.30, 0.30]) {
-    box(solid, [s, 0.04, 2.66], 0.34, 0.36, 0.14, CARAPACE_D);
-  }
+  box(solid, [0, 0.04, 2.66], 0.46, 0.36, 0.14, CARAPACE_D);
   box(solid, [0, -0.06, 3.45], 0.84, 0.10, 0.34, GUNMETAL);
   box(solid, [0,  0.00, 3.48], 0.66, 0.04, 0.12, AMBER_EYE, 2);
 
@@ -301,7 +302,7 @@ function buildHull() {
     const r1 = radiusAt(t1) * 0.90; // tucked trailing edge
     const h0 = r0 * 0.76;
     const h1 = r1 * 0.74;
-    const colA = i % 2 === 0 ? CARAPACE : CARAPACE_L;
+    const colA = solo ? (i === 4 ? SOLO_STRIPE : SOLO_BLUE) : (i % 2 === 0 ? CARAPACE : CARAPACE_L);
     const colB = i % 2 === 0 ? CARAPACE_D : CHITIN_RIB;
 
     const segLoft = [
@@ -319,18 +320,19 @@ function buildHull() {
     }
   }
 
-  // FORKED HORIZONTAL DRAGONFLY TAIL PINCERS / FLARED TWIN HORIZONTAL RUDDER VANES (NO vertical chopper tail!)
+  // The Solo's swept vanes cant upward into a V behind the folded wings.
   const tailY = 0.02;
   for (const s of [-1, 1]) {
+    const tip = solo ? [s * 0.86, 0.85, -5.98] : [s * 1.18, tailY + 0.10, -5.78];
     // Outer horizontal flared dragonfly rudder vane
     fin(solid,
       [s * 0.10, tailY + 0.04, -5.05],
       [s * 0.08, tailY + 0.03, -5.65],
-      [s * 1.18, tailY + 0.10, -5.78],
-      [s * 0.92, tailY + 0.06, -6.28],
-      0.055, CARAPACE_L);
+      tip,
+      solo ? [s * 0.68, 0.64, -6.38] : [s * 0.92, tailY + 0.06, -6.28],
+      0.055, solo ? SOLO_STRIPE : CARAPACE_L);
     // Titanium leading rib on horizontal vane
-    tube(solid, [s * 0.10, tailY + 0.05, -5.05], [s * 1.18, tailY + 0.10, -5.78], 0.030, 0.016, 6, TITANIUM);
+    tube(solid, [s * 0.10, tailY + 0.05, -5.05], tip, 0.030, 0.016, 6, TITANIUM);
     // Inner forked insect tail pincer (cerci)
     tube(solid, [s * 0.07, tailY, -5.58], [s * 0.28, tailY - 0.03, -6.18], 0.045, 0.016, 6, GUNMETAL);
   }
@@ -377,7 +379,7 @@ function buildLegGeometry(THREE, side, hip, knee, ankle, footCenter) {
 }
 
 // Build one sleek tapered dragonfly composite wing blade extending along +X (side = +1) or -X (side = -1).
-function buildWingGeometry(THREE, side, length, chord) {
+function buildWingGeometry(THREE, side, length, chord, solo) {
   const s = soup();
   const segs = 12;
   for (let i = 0; i < segs; i++) {
@@ -406,7 +408,7 @@ function buildWingGeometry(THREE, side, length, chord) {
     quad(s, [x0, th0, leZ0], [x1, th1, leZ1], [x1, -th1, leZ1], [x0, -th0, leZ0], TITANIUM, 0, mid);
 
     // Subtle dark-veined composite trailing membrane
-    const webCol = i % 2 === 0 ? BLADE_WEB : CARAPACE;
+    const webCol = solo && (i === 7 || i === 9) ? SOLO_STRIPE : i % 2 === 0 ? BLADE_WEB : CARAPACE;
     quad(s, [x0, th0 * 0.68, sparZ0], [x1, th1 * 0.68, sparZ1], [x1, 0.004, teZ1], [x0, 0.004, teZ0], webCol, 0, mid);
     quad(s, [x0, -th0 * 0.68, sparZ0], [x1, -th1 * 0.68, sparZ1], [x1, -0.004, teZ1], [x0, -0.004, teZ0], CARAPACE_D, 0, mid);
 
@@ -526,8 +528,9 @@ function updateParticles(pData, time, jet, wash, groundY) {
  */
 export function createDragonflyThopter(THREE, options = {}) {
   const shadows = options.shadows !== false;
+  const solo = Boolean(options.solo);
   const group = new THREE.Group();
-  group.name = "DragonflyThopter";
+  group.name = solo ? "DragonflySolo" : "DragonflyThopter";
   const body = new THREE.Group();
   body.rotation.order = "YXZ";
   group.add(body);
@@ -537,7 +540,7 @@ export function createDragonflyThopter(THREE, options = {}) {
   const shadowed = (m) => { m.castShadow = shadows; m.receiveShadow = shadows; return m; };
 
   // Armored dragonfly carapace hull + emissive console/optics + dark smoky compound-eye canopy glass
-  const hull = buildHull();
+  const hull = buildHull(solo);
   const hullMat = keep(new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: 0.44, metalness: 0.28, flatShading: true,
   }));
@@ -549,8 +552,8 @@ export function createDragonflyThopter(THREE, options = {}) {
   ));
 
   const glassMat = keep(new THREE.MeshStandardMaterial({
-    color: 0x3b2a18,
-    emissive: 0x331904,
+    color: solo ? 0x123645 : 0x3b2a18,
+    emissive: solo ? 0x05425b : 0x331904,
     emissiveIntensity: 0.45,
     roughness: 0.08,
     metalness: 0.72,
@@ -598,11 +601,16 @@ export function createDragonflyThopter(THREE, options = {}) {
   ];
 
   const wings = wingDefs.map((def) => {
+    if (solo) {
+      def.chord *= 0.87;
+      def.baseSweep += 0.14;
+      def.restSweep += 0.08;
+    }
     const pivot = new THREE.Group();
     pivot.name = def.name;
     pivot.position.set(def.pos[0], def.pos[1], def.pos[2]);
     pivot.rotation.order = "YZX";
-    const blade = shadowed(new THREE.Mesh(keep(buildWingGeometry(THREE, def.side, def.len, def.chord)), wingMat));
+    const blade = shadowed(new THREE.Mesh(keep(buildWingGeometry(THREE, def.side, def.len, def.chord, solo)), wingMat));
     pivot.add(blade);
     const blur = new THREE.Mesh(keep(buildBlurArcGeometry(THREE, def.side, def.len)), blurMat);
     blur.renderOrder = 3;

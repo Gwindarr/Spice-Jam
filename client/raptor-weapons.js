@@ -1,4 +1,4 @@
-// Both thopters have nose guns. The Raptor also carries a thumper under its hull.
+// All thopters have nose guns. The Raptor also carries a thumper under its hull.
 // This handles aiming, darts in flight, impacts, the bomb sight and drops. Online the server
 // checks every shot and hit and decides where a thumper lands (raptor-weapons.js in the root).
 import * as THREE from "three";
@@ -66,7 +66,7 @@ export function createRaptorWeapons() {
   for (const craft of flight.crafts.filter((c) => c.armed)) {
     const { body } = craft.model;
     // The Dragonfly's chin sits higher above the gun pivots.
-    if (craft.modelType === "dragonfly") body.add(mesh(parts.bracket, steel, 0, -0.78, PIVOT.z - 0.09));
+    if (craft.modelType === "dragonfly" || craft.modelType === "dragonfly-solo") body.add(mesh(parts.bracket, steel, 0, -0.78, PIVOT.z - 0.09));
     const guns = [-1, 1].map((side) => {
       const pivot = new THREE.Group();
       pivot.position.set(side * MUZZLE_X, PIVOT.y, PIVOT.z);

@@ -127,6 +127,8 @@ function startPrimaryAttack() {
 }
 
 function setInteractPressed(pressed) {
+  // Preserve a quick tap even when the key is already up on the next frame.
+  if (pressed && !state.paused && controls.isLocked) state.flightInteractQueued = true;
   if (pressed && !wormRide.active && !glider.active && !flight.piloting && !state.paused && controls.isLocked) {
     // An E tap can begin and end between frames. Never queue a ride from either bank platform.
     state.depositQueued = state.spiceCarry > 0 && isNearDepot();
@@ -318,6 +320,7 @@ function clearMovementInput() {
   wormRide.mountBuffer = 0;
   wormRide.leapQueued = false;
   state.depositQueued = false;
+  state.flightInteractQueued = false;
   for (const code of Object.keys(keyState)) {
     keyState[code] = false;
   }

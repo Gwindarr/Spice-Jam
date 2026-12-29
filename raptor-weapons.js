@@ -55,10 +55,11 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map()
     if (craft.heat >= 1) craft.jammed = true;
     craft.firedAt = craft.heatAt = now;
     player.gunsAt = now;
+    const forward = Tuning.raptorGunForward * craft.frame.size;
     const shot = {
       id: data.shot, at: now, direction: { x: d.x, y: d.y, z: d.z },
-      x: craft.x + Math.sin(craft.yaw) * Tuning.raptorGunForward, y: craft.y + Tuning.raptorGunHeight,
-      z: craft.z + Math.cos(craft.yaw) * Tuning.raptorGunForward,
+      x: craft.x + Math.sin(craft.yaw) * forward, y: craft.y + Tuning.raptorGunHeight * craft.frame.size,
+      z: craft.z + Math.cos(craft.yaw) * forward,
     };
     craft.shots = [...(craft.shots || []), shot].slice(-SHOTS_KEPT);
     return shot;
@@ -91,9 +92,10 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map()
 
   function hitCraft(player, target, shotId, now = Date.now()) {
     if (!target || target.down || target === vehicles.craftOf(player)) return 0;
-    const y = (target.y ?? World.groundHeight(terrain, target.x, target.z)) + Tuning.raptorHullHeight / 2;
-    const points = [-10, -5, 0, 5, 10].map(a => ({ x: target.x + Math.sin(target.yaw) * a, y, z: target.z + Math.cos(target.yaw) * a }));
-    return reaches(player, shotId, points, 10, now) ? Tuning.raptorGunHullDamage : 0;
+    const size = target.frame.size;
+    const y = (target.y ?? World.groundHeight(terrain, target.x, target.z)) + Tuning.raptorHullHeight * size / 2;
+    const points = [-10, -5, 0, 5, 10].map(a => ({ x: target.x + Math.sin(target.yaw) * a * size, y, z: target.z + Math.cos(target.yaw) * a * size }));
+    return reaches(player, shotId, points, 10 * size, now) ? Tuning.raptorGunHullDamage : 0;
   }
 
   // Where a dart meets the ground, or null when it runs out of range first.
@@ -159,7 +161,7 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map()
     for (const c of vehicles.crafts) {
       if (c.down) continue;
       const floor = c.y ?? (c.id === 'arrakeen' ? Kit.field.y : ground(c.x, c.z));
-      list.push({ id: c.id, hull: c, x: c.x, y: floor + Tuning.raptorHullHeight / 2, z: c.z, yaw: c.yaw });
+      list.push({ id: c.id, hull: c, x: c.x, y: floor + Tuning.raptorHullHeight * c.frame.size / 2, z: c.z, yaw: c.yaw });
     }
     for (const p of players.values()) {
       if (!p.vehicle && p.health > 0) list.push({ id: p.id, player: p, x: p.x, y: p.y + 2.6, z: p.z });

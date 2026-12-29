@@ -17,7 +17,7 @@ import {
 import { CONFIG, DAY_NIGHT_KEYS, IS_MOBILE, MOON_RENDER_LAYER, PAGE_PARAMS } from "./config.js";
 import { updateDesertFX } from "./desert-fx.js";
 import { foldGlider } from "./glider.js";
-import { createFlight, FLIGHT } from "./flight.js";
+import { createFlight } from "./flight.js";
 import {
   createBlowingSand, createDustSystem, createFootprints, createPostFX, createSandMaterial, createWormBody,
   createWormMaterials, installAtmosphere,
@@ -316,9 +316,9 @@ export const flight = createFlight({
 function updateSurfaceVisibility() {
   const site = terrain.city;
   if (arrakeen) arrakeen.group.visible = isTerrainVisibleAt(site.x, site.z, site.halfX, site.halfZ);
-  for (const { model, mode, down } of flight.crafts) {
+  for (const { model, mode, down, skidOffset } of flight.crafts) {
     const { x, y, z } = model.group.position;
-    const parked = mode === "landed" && !GameWorld.isOnHeighlinerDeck(x, y - FLIGHT.skidOffset, z);
+    const parked = mode === "landed" && !GameWorld.isOnHeighlinerDeck(x, y - skidOffset, z);
     const inCity = arrakeen && Math.abs(x - site.x) <= site.halfX && Math.abs(z - site.z) <= site.halfZ;
     model.group.visible = !down && (!parked || (inCity ? arrakeen.group.visible : isTerrainVisibleAt(x, z)));
   }
@@ -506,6 +506,18 @@ const adminPanel = createAdminPanel({
   storm: stormSystem,
   allWeapons: () => raptorWeapons.ordnance.allWeapons,
   toggleWeapons: () => raptorWeapons.ordnance.toggleWeapons(),
+  boardThopter: id => {
+    if (mp.connected || isPlayerDown() || wormRide.active) return;
+    const craft = flight.crafts.find(c => c.id === id);
+    if (!craft || craft === flight.pilot) return;
+    if (craft.down) return flight.say("Waiting for " + craft.label + " to respawn");
+    if (flight.piloting && flight.mode !== "landed") return flight.say("Land before switching thopters");
+    if (flight.piloting) flight.exited();
+    foldGlider();
+    climbing.reset();
+    flight.boarded(id);
+    syncMobileLookFromCamera();
+  },
   visitField: () => {
     if (mp.connected) return;
     if (flight.pilot?.armed) {
@@ -608,7 +620,8 @@ function animate() {
   flight.syncRemoteCrafts();
   if (flight.piloting) updateFlight(delta);
   else if (glider.active || glider.wormLeap || !updateWormRide(delta)) updateMovement(delta);
-  flight.update(delta, { interact: keyState.KeyE && !state.paused && controls.isLocked });
+  flight.update(delta, { interact: state.flightInteractQueued && !state.paused && controls.isLocked });
+  state.flightInteractQueued = false;
   syncFlightButtons?.();
   sietchDoors.update(delta, keyState.KeyE && !state.paused && controls.isLocked && !flight.piloting);
   if (sietchDoors.prompt && !flight.piloting) flight.say(sietchDoors.prompt, 0.12);

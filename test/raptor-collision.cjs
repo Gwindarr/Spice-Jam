@@ -175,10 +175,10 @@ module.exports = async function checkRaptor() {
 
     // Every other kind of craft is solid where it is drawn and nowhere else.
     const up = new THREE.Vector3(0, 1, 0);
-    for (const type of ['dragonfly', 'lighter']) {
+    for (const type of ['dragonfly', 'dragonfly-solo', 'lighter']) {
       const other = flight.crafts.find(c => c.modelType === type);
       const at = other.model.group.position.clone();
-      const base = at.y - FLIGHT.skidOffset;
+      const base = at.y - other.skidOffset;
       const heading = other.model.group.rotation.y;
       const point = (x, y, z) => new THREE.Vector3(x, y, z).applyAxisAngle(up, heading).add(at).setY(base + y);
       const drop = (x, z, y) => {
@@ -248,5 +248,20 @@ module.exports = async function checkRaptor() {
       advance(0.25);
       check(position.distanceTo(free) < 0.01, type + ' has an invisible corner wall');
     }
+
+    // Starting boost from a hover should follow the nose even when the old
+    // heading was different and the first acceleration step is large.
+    const solo = flight.crafts.find(c => c.modelType === 'dragonfly-solo');
+    flight.boarded(solo.id);
+    position.y += 125;
+    solo.mode = 'hover';
+    solo.yaw = 0.3;
+    camera.rotation.set(-0.18, solo.yaw + Math.PI, 0);
+    const start = position.clone();
+    flight.fly(1 / fps, { active: true, forward: 1, turn: 0, climb: 0, brake: false, jet: true });
+    const step = position.clone().sub(start).setY(0).normalize();
+    check(step.dot(new THREE.Vector3(Math.sin(solo.yaw), 0, Math.cos(solo.yaw))) > 0.999,
+      'Solo drifts on the first frame of boost');
+    flight.forceExit();
   }
 };

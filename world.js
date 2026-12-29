@@ -19,8 +19,7 @@
     arrakeen: { x: 1290, z: -2190, halfX: 430, halfZ: 165, y: 24, blend: 58,
       field: { x: 296, z: -28, radius: 88, height: 4 } },
   };
-  // Each team's base mesa has three craft parked on the sand: the classic Raptor Scout,
-  // the newer-model 4-wing Dragonfly Thopter, and an orbital-capable Guild Lighter shuttle.
+  // Both teams have a Raptor, the two Dragonflies and a Guild Lighter.
   const RAPTOR_PADS = [
     { id: "fremen", model: "raptor", x: CONFIG.bases.fremen.x - 2, z: CONFIG.bases.fremen.z + 52, yaw: Math.PI },
     { id: "fremen-dragonfly", model: "dragonfly", x: CONFIG.bases.fremen.x + 28, z: CONFIG.bases.fremen.z + 48, yaw: Math.PI },
@@ -28,6 +27,8 @@
     { id: "harkonnen", model: "raptor", x: CONFIG.bases.harkonnen.x + 2, z: CONFIG.bases.harkonnen.z - 52, yaw: 0 },
     { id: "harkonnen-dragonfly", model: "dragonfly", x: CONFIG.bases.harkonnen.x - 28, z: CONFIG.bases.harkonnen.z - 48, yaw: 0 },
     { id: "harkonnen-lighter", model: "lighter", x: CONFIG.bases.harkonnen.x + 36, z: CONFIG.bases.harkonnen.z - 56, yaw: 0 },
+    { id: "fremen-dragonfly-solo", model: "dragonfly-solo", x: CONFIG.bases.fremen.x + 58, z: CONFIG.bases.fremen.z + 44, yaw: Math.PI },
+    { id: "harkonnen-dragonfly-solo", model: "dragonfly-solo", x: CONFIG.bases.harkonnen.x - 58, z: CONFIG.bases.harkonnen.z - 44, yaw: 0 },
   ];
   function aircraftPads(terrain) {
     const city = terrain.city;
@@ -38,7 +39,7 @@
   }
   // Fixed equipment shared by solo play and the server. A rack can be empty after a drop.
   function craftWeapons(model) {
-    return { armed: model === "raptor" || model === "dragonfly", thumperRack: model === "raptor" };
+    return { armed: model === "raptor" || model === "dragonfly" || model === "dragonfly-solo", thumperRack: model === "raptor" };
   }
   // Guild Heighliner anchored in low Arrakis orbit: a closed hull three kilometres long.
   // The cargo hold sits amidships; the only way in is the bay tunnel through the port flank.

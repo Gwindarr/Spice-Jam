@@ -90,7 +90,7 @@ export function refreshHud() {
     if (craft.weapon === "cargo" || craft.weapon === "transport") {
       ui.hudCargo.textContent = craft.weapon === "cargo"
         ? "Hold " + craft.cargo + "/" + ThopterKit.hold(craft.modelType, craft.thumper)
-        : "Seats " + craft.passengers.length + "/" + ThopterKit.bays(craft.modelType, craft.thumper);
+        : "Seats " + (craft.passengers.length + 1) + "/" + (ThopterKit.bays(craft.modelType, craft.thumper) + 1);
       ui.hudScore.textContent = Math.round(ThopterKit.performance(craft).kg) + " kg";
     }
   }
@@ -124,7 +124,7 @@ export function refreshHud() {
   ui.healthLabel.textContent = craft ? "Hull" : "HP";
   ui.shieldLabel.textContent = craft ? "Fuel" : "Shd";
   ui.shieldFill.style.backgroundColor = craft && craft.fuel <= 20 ? "#ff6544" : "#85cfff";
-  const hpFraction = craft ? craft.health / CONFIG.raptorHealth : state.playerHealth / CONFIG.playerMaxHealth;
+  const hpFraction = craft ? craft.health / craft.frame.hp : state.playerHealth / CONFIG.playerMaxHealth;
   const hpHue = Math.round(hpFraction * 120);
   ui.hudHealthValue.textContent = `${Math.round(hpFraction * 100)}%`;
   ui.healthFill.style.width = `${(hpFraction * 100).toFixed(1)}%`;

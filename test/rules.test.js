@@ -245,16 +245,32 @@ test('flight limits need a server-side boarding; claiming a vehicle in the move 
   assert.equal(at(aboard, 200, 0, {}, 2000), false, 'aboard: no teleporting');
 });
 
+test('only the light Dragonfly can sustain its 118 m/s boost on the server', () => {
+  const { createVehicles } = require('../vehicles');
+  const v = createVehicles({ terrain, broadcast() {} });
+  for (const model of ['dragonfly-solo', 'dragonfly', 'raptor']) {
+    const pad = World.RAPTOR_PADS.find(p => p.model === model);
+    const p = player(model, pad.x, pad.z);
+    assert.equal(v.board(p, pad.id), null);
+    p.moveBudget = 0;
+    const atSpeed = { x: pad.x, y: p.y + 35, z: pad.z - 11.8, rotY: pad.yaw, equipped: 'knife', vehicleMode: 'jet' };
+    assert.equal(Rules.move(p, atSpeed, terrain, 1100, 0, v.crafts), model === 'dragonfly-solo');
+    p.moveBudget = 0;
+    assert.equal(Rules.move(p, { ...atSpeed, z: pad.z - 15 }, terrain, 1200, 0, v.crafts), false);
+  }
+});
+
 test('craft: boarding rules, exit only where a player could stand, and it stays where it is left', () => {
   const { createVehicles } = require('../vehicles');
   const v = createVehicles({ terrain, broadcast() {} });
   const pad = World.RAPTOR_PADS[0];
   const pilot = { ...player('p', pad.x + 3, pad.z), team: 'fremen' };
   const other = { ...player('q', pad.x - 3, pad.z), team: 'fremen' };
-  assert.equal(World.RAPTOR_PADS.length, 6);
+  assert.equal(World.RAPTOR_PADS.length, 8);
   assert.equal(World.RAPTOR_PADS.filter(p => p.model === 'lighter').length, 2);
   assert.equal(World.RAPTOR_PADS.filter(p => p.model === 'raptor').length, 2);
   assert.equal(World.RAPTOR_PADS.filter(p => p.model === 'dragonfly').length, 2);
+  assert.equal(World.RAPTOR_PADS.filter(p => p.model === 'dragonfly-solo').length, 2);
   assert.equal(v.board({ ...pilot, x: pad.x + 40 }, 'fremen'), 'far');
   assert.equal(createVehicles({ terrain, broadcast() {} }).board({ ...pilot, spiceCarry: 2 }, 'fremen'), null, 'spice can be flown');
   assert.equal(v.board({ ...pilot, health: 0 }, 'fremen'), 'dead');
@@ -345,7 +361,7 @@ test('craft: weapons, crashes and mid-air collisions destroy it, and it comes ba
 
   // A new round puts both back at once, and the old timers then do nothing.
   v.reset([a, b]);
-  assert.ok(v.state().every(c => !c.down && c.health === Tuning.raptorHealth));
+  assert.ok(v.state().every(c => !c.down && c.health === (c.model === 'dragonfly-solo' ? 108 : Tuning.raptorHealth)));
   v.board({ ...player('c', padA.x + 3, padA.z) }, padA.id);
   timers.forEach(t => t.fn());
   assert.equal(state().occupant, 'c', 'a stale timer does not take a craft from its new pilot');
