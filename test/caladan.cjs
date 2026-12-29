@@ -66,6 +66,29 @@ async function checkCaladan() {
     await page.waitForFunction(() => document.querySelector("[data-place]").textContent === "Western Reach");
     await page.keyboard.up("w");
     await page.keyboard.up("Shift");
+    assert.doesNotMatch(await page.locator("[data-gauge]").textContent(), /HULL/, "Clean arch pass");
+    // Aim at the western pillar of the same arch. Cruise damages the
+    // Raptor, while a full-speed nose impact destroys it and clears input.
+    for (const boost of [false, true]) {
+      await page.keyboard.press("x");
+      await page.evaluate(async () => {
+        const { camera } = await import("/client/main.js");
+        camera.rotation.y = 0.19;
+      });
+      if (boost) await page.keyboard.down("Shift");
+      await page.keyboard.down("w");
+      await page.waitForFunction(() => document.querySelector("[data-gauge]").textContent.includes("HULL"));
+      const readout = await page.locator("[data-gauge]").textContent();
+      if (boost) {
+        assert.match(readout, /HULL 0%/);
+        await page.waitForFunction(() => !document.querySelector("[data-gauge]").textContent.includes("HULL"));
+        assert.equal(await page.locator("[data-place]").textContent(), "Court Shoals");
+        assert.match(await page.locator("[data-gauge]").textContent(), /RAPTOR.* 0 m\/s/);
+      } else assert.match(readout, /HULL [1-9]\d?%/);
+      await page.keyboard.up("w");
+      await page.keyboard.up("Shift");
+    }
+    console.log("Clean arch pass, cruise impact, crash and recovery passed");
     await page.keyboard.press("x");
     await page.keyboard.press("e");
     await page.waitForFunction(() => document.querySelector("[data-gauge]").textContent.includes("DIVING"));

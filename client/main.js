@@ -454,7 +454,7 @@ if (queryParams.has("solo")) {
   const { createCaladan } = await import("./caladan.js");
   const port = guildPort(terrain.city);
   caladan = createCaladan({
-    renderer, camera, player, controls, port, mobile: IS_MOBILE, clearInput: clearMovementInput,
+    renderer, camera, player, controls, port, sfx, mobile: IS_MOBILE, clearInput: clearMovementInput,
   });
   if (queryParams.has("port") || queryParams.has("caladan")) {
     player.position.set(port.x, port.y + CONFIG.playerStandHeight, port.z);

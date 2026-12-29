@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { createCaladanFlight } from "./caladan-flight.js";
 import { playFoldspaceChord } from "./space.js";
 
-export function createCaladan({ renderer, camera, controls, player, port, mobile, clearInput }) {
+export function createCaladan({ renderer, camera, controls, player, port, sfx, mobile, clearInput }) {
   const shell = document.createElement("section");
   shell.id = "caladan";
   shell.innerHTML = `
@@ -60,7 +60,12 @@ export function createCaladan({ renderer, camera, controls, player, port, mobile
     active = arrive;
     if (arrive) {
       savedLook.copy(camera.rotation);
-      flight ??= createCaladanFlight(renderer, mobile);
+      flight ??= createCaladanFlight(renderer, mobile, (crashed) => {
+        if (crashed) {
+          clear();
+          sfx.spiceBlow.play({ playbackRate: 1.5 });
+        } else sfx.maulaImpact.play({ playbackRate: 1.2 });
+      });
       flight.reset(camera, startAtHarbour);
     } else camera.rotation.copy(savedLook);
   }
@@ -112,7 +117,8 @@ export function createCaladan({ renderer, camera, controls, player, port, mobile
     if (code === "KeyT") flight.toggleWeather();
     if (code === "KeyX") flight.reset(camera);
     if (code === "KeyE") {
-      if (flight.canFold()) passage(false);
+      if (flight.crashed) flight.reset(camera);
+      else if (flight.canFold()) passage(false);
       else flight.interact(camera);
     }
   }
@@ -221,7 +227,8 @@ export function createCaladan({ renderer, camera, controls, player, port, mobile
         " m/s   /   " +
         Math.round(Math.abs(y)) +
         " m " +
-        (y < 0 ? "deep" : "alt")
+        (y < 0 ? "deep" : "alt") +
+        (flight.hull < 100 ? "   /   HULL " + flight.hull + "%" : "")
     );
     write(interact, label);
     const hint = "E  " + label;

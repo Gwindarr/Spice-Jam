@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { createRaptorScout } from "../assets/raptor-scout.js";
+import { crashDamage, createBlast } from "./flight-impact.js";
 import { mulberry32 } from "./seed.js";
 import { buildIslands, ruins } from "./caladan-islands.js";
 import { createSea } from "./caladan-sea.js";
@@ -10,6 +11,7 @@ const V = THREE.Vector3;
 const spawn = new V(0, 41, ruins.z + 23);
 const radius = 850;
 const passageHeight = 350;
+const recoveryTime = 2.5;
 
 function weatherEffects(scene) {
   const random = mulberry32(4911);
@@ -63,7 +65,7 @@ function weatherEffects(scene) {
   };
 }
 
-export function createCaladanFlight(renderer, mobile) {
+export function createCaladanFlight(renderer, mobile, onImpact) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(56, 1, 0.18, 4600);
   const island = buildIslands(scene, mobile);
@@ -94,6 +96,10 @@ export function createCaladanFlight(renderer, mobile) {
   ship.scale.setScalar(1.29);
   scene.add(ship);
   const particles = weatherEffects(scene);
+  const blast = createBlast(scene);
+  const health = { flight: GameTuning.raptorHealth, lighter: GameTuning.raptorHealth };
+  let down = 0,
+    hitWait = 0;
   const fog = (scene.fog = new THREE.FogExp2(0x91adca, 0.0016));
   const fair = new THREE.Color(0x99b8cc),
     grey = new THREE.Color(0x597587);
@@ -126,6 +132,9 @@ export function createCaladanFlight(renderer, mobile) {
   }
 
   function reset(view, startAtHarbour = false) {
+    health.flight = health.lighter = GameTuning.raptorHealth;
+    down = hitWait = 0;
+    blast.clear();
     v.set(0, 0, 0);
     yaw = bank = pitch = lift = 0;
     boom = 1;
@@ -144,6 +153,7 @@ export function createCaladanFlight(renderer, mobile) {
     v.set(0, 0, 0);
     bank = pitch = lift = 0;
     boom = 1;
+    hitWait = 0;
     if (mode === "lighter" || (mode === "flight" && atPort())) return arrive(view);
     if (canBoard()) {
       mode = "lighter";
@@ -168,6 +178,29 @@ export function createCaladanFlight(renderer, mobile) {
       view.rotation.x = -0.084;
       yaw = view.rotation.y;
     }
+  }
+
+  // Find the velocity into the surface before the slide/clamp removes it.
+  // Sample both sides of the contact so a diagonal cliff behaves the same
+  // as an axis-aligned wall. Level skimming contributes no impact speed.
+  function impact(surface, overhead = false) {
+    const speed = v.length();
+    if (hitWait > 0 || speed <= GameTuning.raptorCrashSafeSpeed) return;
+    const dx = surface(p.x + 1.5, p.z) - surface(p.x - 1.5, p.z);
+    const dz = surface(p.x, p.z + 1.5) - surface(p.x, p.z - 1.5);
+    const normalSpeed = (v.x * dx + v.z * dz - v.y * 3) / hypot(dx, dz, 3);
+    const closing = overhead ? -normalSpeed : normalSpeed;
+    // Match the Arrakis nose collision allowance for steep, uneven rock.
+    const damage = crashDamage(Math.min(speed, closing + (hypot(dx, dz) > 3 ? speed * 0.15 : 0)));
+    if (!damage) return;
+    hitWait = 0.6;
+    health[mode] = Math.max(0, health[mode] - damage);
+    if (health[mode] === 0) {
+      down = recoveryTime;
+      blast.at(p);
+      v.set(0, 0, 0);
+    } else v.multiplyScalar(0.5);
+    onImpact(down > 0);
   }
 
   function move(dt, view, input) {
@@ -214,18 +247,22 @@ export function createCaladanFlight(renderer, mobile) {
       for (const axis of ["x", "z"]) {
         const old = p[axis];
         p[axis] += (v[axis] * dt) / steps;
-        if (
-          floor(p.x, p.z) > p.y + (flying ? 1.6 : 0.8) ||
-          ceiling(p.x, p.z) < p.y ||
-          island.inRuins(p.x, p.y, p.z)
-        ) {
+        const blocked = floor(p.x, p.z) > p.y + (flying ? 1.6 : 0.8);
+        const overhead = !blocked && ceiling(p.x, p.z) < p.y;
+        if (blocked || overhead || island.inRuins(p.x, p.y, p.z)) {
+          if (flying) impact(overhead ? ceiling : floor, overhead);
           p[axis] = old;
           v[axis] = 0;
+          if (down) return;
         }
       }
       const bottom = floor(p.x, p.z);
       const top = ceiling(p.x, p.z);
-      const nextY = clamp(p.y + (v.y * dt) / steps, bottom, top);
+      const targetY = p.y + (v.y * dt) / steps;
+      if (flying && targetY < bottom) impact(floor);
+      if (flying && targetY > top && top < 450) impact(ceiling, true);
+      if (down) return;
+      const nextY = clamp(targetY, bottom, top);
       if (island.inRuins(p.x, nextY, p.z)) v.y = 0;
       else p.y = nextY;
       if (p.y === bottom || p.y === top) {
@@ -252,7 +289,14 @@ export function createCaladanFlight(renderer, mobile) {
 
   function draw(dt, view, input) {
     time += dt;
-    if (input) move(dt, view, input);
+    if (input) {
+      hitWait = Math.max(0, hitWait - dt);
+      if (down) {
+        down = Math.max(0, down - dt);
+        if (!down) reset(view);
+      } else move(dt, view, input);
+    }
+    blast.update(input ? dt : 0);
     const pilotingLighter = mode === "lighter";
     const flying = mode === "flight" || pilotingLighter;
     ship.visible = mode === "flight";
@@ -285,10 +329,11 @@ export function createCaladanFlight(renderer, mobile) {
     camera.updateProjectionMatrix();
     camera.rotation.copy(view.rotation);
     if (flying) {
-      camera.rotation.z = bank * 0.13;
-      const distance = clamp(48 / aspect, 29, 61) * (pilotingLighter ? 1.85 : 1);
+      camera.rotation.z = bank * 0.13 + 0.085 * hitWait * sin(time * 53);
+      const pullback = down ? 22 * (1 - Math.exp(-4 * (recoveryTime - down))) : 0;
+      const distance = clamp(48 / aspect, 29, 61) * (pilotingLighter ? 1.85 : 1) + pullback;
       camera.getWorldDirection(chase).multiplyScalar(-distance);
-      chase.y += pilotingLighter ? 11 : 5.8;
+      chase.y += (pilotingLighter ? 11 : 5.8) + pullback * 0.16;
       // Stop the boom before a wall, or before the camera dives underwater.
       let f = 1;
       for (let i = 1; i <= 20; i++) {
@@ -304,7 +349,7 @@ export function createCaladanFlight(renderer, mobile) {
       // Retract straight away, ease back out after clearing the obstruction.
       boom = Math.min(f, damp(boom, f, 6, dt));
       camera.position.copy(p).addScaledVector(chase, boom);
-      craft.visible = boom * distance > (pilotingLighter ? 20 : 8);
+      craft.visible = !down && boom * distance > (pilotingLighter ? 20 : 8);
     } else camera.position.copy(p);
     const underwater = camera.position.y < 0;
     weather = damp(weather, storm ? 1 : 0, 1.5, dt);
@@ -333,7 +378,14 @@ export function createCaladanFlight(renderer, mobile) {
     draw,
     interact,
     canFold,
+    get crashed() {
+      return down > 0;
+    },
+    get hull() {
+      return Math.ceil(((health[mode] ?? GameTuning.raptorHealth) / GameTuning.raptorHealth) * 100);
+    },
     get action() {
+      if (down) return "Restart";
       if (canFold()) return "Passage to Arrakis";
       if (mode === "lighter") return atPort() ? "Dock" : "Return to port";
       if (canBoard()) return "Board Guild Lighter";
@@ -342,6 +394,8 @@ export function createCaladanFlight(renderer, mobile) {
       return island.ground(p.x, p.z, p.y) < 0 ? "Dive" : "Land";
     },
     get hint() {
+      if (down) return (mode === "lighter" ? "Guild Lighter" : "Raptor") + " destroyed · Returning to Court Shoals";
+      if (hitWait > 0) return "Impact · Hull " + this.hull + "%";
       if (mode === "flight" && p.y < harbour.deck && harbour.onApron(p.x, p.z, 40))
         return "Climb above the landing pad to land";
       if (mode === "lighter" && !canFold()) return "Climb to " + passageHeight + " m for passage to Arrakis";

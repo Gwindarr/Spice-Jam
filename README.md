@@ -108,6 +108,8 @@ aboard the Guild Heighliner. The desert simulation waits for you during the visi
 
 Aim with the mouse and hold **W** to fly through the arch straight ahead.
 **A/D** strafe, **S** reverses, **Shift** boosts and **Space/C** change height.
+Hard impacts damage the hull. A head-on collision at full boost can destroy
+the craft and return you to Court Shoals after 2.5 seconds.
 Press **E** to dive over water or step out on land. The Drowned Court is just
 ahead of the arrival point. **E** recalls the Raptor at your current position.
 **T** toggles a storm, **X** resets to the arrival point and **R** returns to
