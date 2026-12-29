@@ -3,6 +3,7 @@ import { createRaptorScout } from "../assets/raptor-scout.js";
 import { crashDamage, createBlast } from "./flight-impact.js";
 import { mulberry32 } from "./seed.js";
 import { buildIslands, ruins } from "./caladan-islands.js";
+import { createPatrol } from "./caladan-patrol.js";
 import { createSea } from "./caladan-sea.js";
 
 const { clamp, damp } = THREE.MathUtils;
@@ -97,6 +98,7 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
   scene.add(ship);
   const particles = weatherEffects(scene);
   const blast = createBlast(scene);
+  let patrol;
   const health = { flight: GameTuning.raptorHealth, lighter: GameTuning.raptorHealth };
   let down = 0,
     hitWait = 0;
@@ -294,7 +296,8 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
       if (down) {
         down = Math.max(0, down - dt);
         if (!down) reset(view);
-      } else move(dt, view, input);
+      } else if (!patrol?.active || !patrol.result) move(dt, view, input);
+      else v.set(0, 0, 0);
     }
     blast.update(input ? dt : 0);
     const pilotingLighter = mode === "lighter";
@@ -364,6 +367,7 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
       fog.color.setHex(0x024969);
       fog.density = 0.029;
     }
+    patrol?.update(input ? dt : 0, p, camera, down > 0);
     island.update(time, underwater);
     particles(dt, camera.position, underwater, weather);
     if (fill.shadow.autoUpdate !== pilotingLighter) {
@@ -378,6 +382,14 @@ export function createCaladanFlight(renderer, mobile, onImpact) {
     draw,
     interact,
     canFold,
+    startPatrol(view, shell) {
+      reset(view);
+      patrol ??= createPatrol(scene, island, shell);
+      patrol.start();
+    },
+    get patrol() {
+      return patrol?.active ? patrol : null;
+    },
     get crashed() {
       return down > 0;
     },

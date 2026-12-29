@@ -160,6 +160,39 @@ async function checkCaladan() {
     await page.keyboard.up("Space");
     await page.keyboard.press("e");
     await page.waitForSelector("#caladanGate");
+    await page.goto(base + "/?solo&caladan&patrol&seed=abcdef");
+    await page.waitForSelector("#caladan.on-patrol");
+    const results = await page.evaluate(async () => {
+      const { Vector3 } = await import("three");
+      const { createIntercept, escapeRoute } = await import("/client/caladan-patrol.js");
+      const route = escapeRoute();
+      let wall = 120;
+      const run = createIntercept(route, { ground: () => wall });
+      const nose = new Vector3(0, 0, -1);
+      const pilot = new Vector3();
+      // Stay close behind the raider. A wall must prevent a lock.
+      function follow(frames) {
+        for (let i = 0; i < frames; i++) {
+          pilot.copy(run.position);
+          pilot.z += 40;
+          run.update(1 / 60, pilot, nose, false);
+        }
+      }
+      follow(180);
+      const blocked = run.lock;
+      wall = 0;
+      follow(180);
+      const caught = run.result;
+      run.reset();
+      run.update(0, pilot, nose, true);
+      const lost = run.result;
+      run.reset();
+      pilot.set(0, 41, 267);
+      for (let i = 0; i < 1000; i++) run.update(0.05, pilot, nose, false);
+      return [blocked, caught, lost, run.result];
+    });
+    assert.deepEqual(results, [0, "Raider captured", "Raptor destroyed", "Raider escaped"]);
+    console.log("Pursuit line of sight, capture, crash and timeout passed");
     await page.close();
     console.log("Raptor landing, Guild Lighter boarding, docking, ascent and return passed");
 
@@ -176,8 +209,14 @@ async function checkCaladan() {
     await touch.waitForFunction(() => document.querySelector("[data-gauge]").textContent.includes("GUILD LIGHTER"));
     await touch.tap('[data-action="KeyE"]');
     await touch.waitForFunction(() => document.querySelector("[data-gauge]").textContent.includes("ON FOOT"));
+    await touch.goto(base + "/?solo&caladan&harbour&seed=abcdef");
+    await touch.tap("[data-patrol]");
+    await touch.waitForSelector("#caladan.running .patrol");
+    await touch.tap('[data-action="KeyX"]');
+    await touch.tap('[data-action="KeyE"]');
+    await touch.waitForSelector("#caladan.running:not(.on-patrol)");
     await touch.close();
-    console.log("Touch launch, dive, return, boarding and docking passed");
+    console.log("Touch launch, dive, return, boarding, docking and pursuit passed");
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

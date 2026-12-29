@@ -211,3 +211,126 @@ body.caladan-active > #caladan {
     letter-spacing: 0.03em;
   }
 }
+
+#caladan:not(.running) .patrol,
+#caladan.running.on-patrol .sea-heading {
+  display: none;
+}
+.patrol {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: #fff4da;
+  font: 600 13px/1.4 system-ui;
+  text-shadow: 0 1px 4px #00111f;
+  --signal: #ffb05a;
+}
+.patrol.tracking,
+.patrol.won {
+  --signal: #64ffde;
+}
+.patrol-status {
+  position: absolute;
+  top: 4vh;
+  left: 4vw;
+  width: min(300px, 42vw);
+  background: linear-gradient(105deg, #001627da, #00162777);
+  border-left: 2px solid var(--signal);
+  padding: 12px 16px;
+}
+.patrol-line {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.patrol b {
+  font:
+    normal 23px/1.2 Georgia,
+    serif;
+}
+.patrol time {
+  white-space: nowrap;
+  font:
+    14px/1.3 ui-monospace,
+    monospace;
+  color: var(--signal);
+}
+.patrol-bar {
+  margin: 10px 0 6px;
+  height: 3px;
+  background: #ffffff47;
+}
+.patrol-bar i {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  background: var(--signal);
+}
+.patrol.finished .patrol-bar {
+  visibility: hidden;
+  margin: 3px 0;
+}
+.patrol.finished .patrol-status {
+  left: 50%;
+  top: 20%;
+  transform: translateX(-50%);
+  width: min(300px, 80vw);
+}
+.patrol-target {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 1px 2px #00111f);
+}
+.patrol-target i {
+  display: block;
+  width: 48px;
+  height: 32px;
+  border: 2px solid var(--signal);
+  clip-path: polygon(
+    0 0,
+    24% 0,
+    24% 16%,
+    76% 16%,
+    76% 0,
+    100% 0,
+    100% 100%,
+    76% 100%,
+    76% 84%,
+    24% 84%,
+    24% 100%,
+    0 100%
+  );
+}
+.patrol-target.edge i {
+  width: 18px;
+  height: 18px;
+  clip-path: none;
+  border-width: 3px 3px 0 0;
+  transform: rotate(calc(var(--angle) + 45deg));
+}
+.patrol-target span {
+  position: absolute;
+  bottom: calc(100% + 3px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font:
+    600 13px ui-monospace,
+    monospace;
+}
+@media (max-width: 650px) {
+  .patrol-status {
+    padding: 8px;
+  }
+  .patrol-line {
+    flex-wrap: wrap;
+  }
+  .patrol b {
+    font-size: 17px;
+  }
+  .on-patrol .sea-gauges {
+    max-width: 40vw;
+    white-space: normal;
+  }
+}

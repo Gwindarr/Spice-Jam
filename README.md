@@ -121,6 +121,13 @@ Walk across the causeway to the castle courtyard or press **E** beside the Guild
 Lighter to board. Hold **Space** to climb to 350 m, then press **E** for passage
 to Arrakis. Below 350 m, **E** returns the Lighter to the pad.
 
+Choose **Pirate pursuit** at the spaceport or [launch the chase](http://127.0.0.1:3001/?solo&caladan&patrol).
+A raider has stolen cargo from a trade Lighter. Boost through the arch, follow
+the marker and keep the raider in view within 85 m for three seconds before
+it escapes. Ease off boost as you close in. On touchscreens, forward thrust
+boosts automatically at long range. **X** retries the chase and **E** returns
+to free flight. Your best capture time is saved in this browser.
+
 The flight zone is bounded. The castle interior is closed. The prototype does
 not transfer players, vehicles or items between servers.
 

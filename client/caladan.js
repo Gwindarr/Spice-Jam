@@ -11,7 +11,8 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
     <div class="sea-heading"><span>✧ &nbsp; WESTERN ARCHIPELAGO</span><h1>Caladan</h1></div>
     <div class="sea-gauges"><span data-place></span><span data-gauge></span></div>
     <div class="sea-start">
-      <button type="button" data-start>Launch Raptor</button>
+      <div><button type="button" data-start>Launch Raptor</button>
+        <button type="button" data-patrol hidden>Pirate pursuit</button></div>
       <span>Fly through the Needle or dive into the ruins below</span>
     </div>
     <div class="sea-hint"></div>
@@ -41,6 +42,9 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
     if (node.textContent !== text) node.textContent = text;
   };
   const start = shell.querySelector("[data-start]");
+  const pursuit = shell.querySelector("[data-patrol]");
+  const caption = shell.querySelector(".sea-start span");
+  const resetButton = shell.querySelector('[data-action="KeyX"]');
   const savedLook = new THREE.Euler();
   const held = new Set();
   let flight,
@@ -67,7 +71,10 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
         } else sfx.maulaImpact.play({ playbackRate: 1.2 });
       });
       flight.reset(camera, startAtHarbour);
-    } else camera.rotation.copy(savedLook);
+    } else {
+      stopPatrol();
+      camera.rotation.copy(savedLook);
+    }
   }
   function passage(toSea) {
     if (transit >= 0) return;
@@ -111,10 +118,35 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
     }
     ctx.restore();
   }
+  function startPatrol() {
+    clear();
+    flight.startPatrol(camera, shell);
+    shell.classList.add("on-patrol");
+    pursuit.hidden = true;
+    write(start, "Launch pursuit");
+    write(caption, "A pirate hit a trade Lighter. Keep the raider in sight within 85 m for 3 seconds.");
+    write(resetButton, "Retry");
+  }
+  function stopPatrol() {
+    if (!flight.patrol) return;
+    flight.patrol.stop();
+    shell.classList.remove("on-patrol");
+    write(resetButton, "Home");
+    write(caption, "Fly through the Needle or dive into the ruins below");
+  }
   function action(code) {
     if (!active || transit >= 0 || !controls.isLocked) return;
     if (code === "KeyR") passage(false);
     if (code === "KeyT") flight.toggleWeather();
+    if (flight.patrol) {
+      if (code === "KeyX") startPatrol();
+      if (code === "KeyE") {
+        clear();
+        stopPatrol();
+        flight.reset(camera);
+      }
+      return;
+    }
     if (code === "KeyX") flight.reset(camera);
     if (code === "KeyE") {
       if (flight.crashed) flight.reset(camera);
@@ -126,6 +158,10 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
     if (active && !controls.isLocked) controls.lock();
   };
   start.onclick = resume;
+  pursuit.onclick = () => {
+    startPatrol();
+    resume();
+  };
   controls.addEventListener("unlock", clear);
   window.addEventListener("blur", clear);
   for (const type of ["keydown", "keyup"])
@@ -199,14 +235,16 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
           forward: key("KeyW") - key("KeyS"),
           side: key("KeyD") - key("KeyA"),
           vertical: key("Space") - Math.max(key("KeyC"), key("ControlLeft")),
-          fast: held.has("ShiftLeft") || held.has("ShiftRight"),
+          fast:
+            held.has("ShiftLeft") || held.has("ShiftRight") || (mobile && held.has("KeyW") && flight.patrol?.boost),
         }
       : null;
     flight.draw(dt, camera, input);
     if (entered) write(start, "Resume");
+    if (!running) pursuit.hidden = !!flight.patrol || flight.place !== "Caladan Spaceport";
     const y = flight.height;
-    const label = flight.action;
-    const help = flight.hint;
+    const label = flight.patrol ? "Free flight" : flight.action;
+    const help = flight.patrol ? "" : flight.hint;
     write(guidance, help === label ? (mobile ? "" : "E   ·   " + help) : help);
     const mode =
       flight.mode === "lighter"
@@ -231,6 +269,13 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
         (flight.hull < 100 ? "   /   HULL " + flight.hull + "%" : "")
     );
     write(interact, label);
+    if (flight.patrol) {
+      const moveHelp = flight.patrol.result
+        ? ""
+        : "WASD  Move     ·     Shift  Boost     ·     Space / C  Up / down     ·     ";
+      write(keys, moveHelp + "X  Retry     ·     E  Free flight     ·     R  Arrakis");
+      return true;
+    }
     const hint = "E  " + label;
     write(
       keys,
@@ -250,13 +295,14 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
     if (prompt.hidden === near) prompt.hidden = !near;
     if (near && interact) passage(true);
   }
-  function preview(startAtHarbour = false) {
+  function preview(startAtHarbour = false, patrol = false) {
     if (startAtHarbour) {
       write(start, "Explore spaceport");
-      write(shell.querySelector(".sea-start span"), "Cross the causeway to the keep or board the Guild Lighter");
+      write(caption, "Walk to the keep, board the Guild Lighter or chase a raider in the Raptor.");
     }
     document.body.classList.add("caladan-active");
     changeWorld(true, startAtHarbour);
+    if (patrol) startPatrol();
   }
   return { update, checkPort, preview, depart: () => passage(true) };
 }
