@@ -413,6 +413,7 @@ export const stormSystem = createStormSystem({
       && player.position.y < insideFloor(site, player.position.x, player.position.z) + 16);
   },
   groundAt: (x, z) => samplePlayerGroundHeight(x, z),
+  spaceFactor: () => spaceSystem.spaceFactor,
   adminKey: queryParams.get("stormkey"),
 });
 export const thumper = createThumper();
@@ -488,7 +489,12 @@ frameTimer.reset();
 const adminPanel = createAdminPanel({
   available: () => !mp.connected,
   team: () => (offlineTeam === "harkonnen" ? "harkonnen" : "fremen"),
-  setTeam: (team) => { offlineTeam = team; climbing.reset(); },
+  setTeam: (team) => {
+    offlineTeam = team;
+    climbing.reset();
+    glider.enabled = PAGE_PARAMS.has("solo") && team !== "harkonnen";
+    if (!glider.enabled && glider.active) foldGlider();
+  },
   teleport: (x, z, yaw) => {
     foldGlider();
     player.position.set(x, samplePlayerGroundHeight(x, z) + CONFIG.playerStandHeight, z);

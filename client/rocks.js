@@ -301,7 +301,56 @@ function buildFormation(kind, p, ground) {
       }
     }
   };
-  if (kind === "arch") {
+  // A long ridge of overlapping fins lying along `facing`, bowed a little, highest in the middle.
+  const wall = () => {
+    const half = R * 0.84, n = 9, main = 50 * k * H;
+    for (let i = 0; i < n; i += 1) {
+      const u = (i / (n - 1)) * 2 - 1;
+      const [ax, az] = at(p.facing, u * half);
+      const [bx, bz] = at(p.facing - Math.PI / 2, (1 - u * u) * R * 0.1);
+      const h = main * (0.45 + 0.55 * (1 - u * u)) * (0.7 + r() * 0.6);
+      tower(ax + bx, az + bz, h, half / n * 1.7, R * 0.1 * (0.8 + r() * 0.5), p.facing + (r() - 0.5) * 0.2, buttress, h * 0.09, [0, 0], 1.6);
+    }
+    scatter(boulders, r, 70, 0, 0, R * 0.15, R * 0.9, 3 * k, ground);
+  };
+  // Cliffs round three sides of a hollow that opens toward `facing`.
+  const horseshoe = () => {
+    const n = 10, gap = 0.95, ring = R * 0.66, main = 44 * k * H;
+    for (let i = 0; i < n; i += 1) {
+      const a = p.facing + gap + (i / (n - 1)) * (Math.PI * 2 - gap * 2);
+      const [x, z] = at(a, ring);
+      const back = 1 - Math.abs(i / (n - 1) - 0.5) * 0.9; // tallest at the back of the hollow
+      const h = main * back * (0.75 + r() * 0.45);
+      tower(x, z, h, ring * 0.44, R * 0.13 * (0.85 + r() * 0.4), a + Math.PI / 2, buttress, h * 0.08, [0, 0], 1.5);
+    }
+    scatter(boulders, r, 50, 0, 0, R * 0.78, R * 0.95, 2.8 * k, ground);
+  };
+  // One great needle with a few small ones at its foot.
+  const pinnacle = () => {
+    const h = 96 * k * H;
+    tower(0, 0, h, R * 0.2, R * 0.16, yaw, fin, h * 0.05, [(r() - 0.5) * h * 0.06, (r() - 0.5) * h * 0.06], 3);
+    for (let i = 0; i < 3; i += 1) {
+      const [x, z] = at(yaw + i * 2.1 + r(), R * (0.3 + r() * 0.2));
+      tower(x, z, h * (0.14 + r() * 0.16), R * 0.09, R * 0.07, r() * 3, fin, 2 * k, [0, 0], 2);
+    }
+    scatter(boulders, r, 30, 0, 0, R * 0.25, R * 0.9, 2.6 * k, ground);
+  };
+  // A scatter of balanced columns: narrow necks under wide caps, every one a different height.
+  const stacks = () => {
+    const hoodoo = (t) => 1.25 - 0.62 * smooth(t / 0.45) + 0.6 * Math.exp(-Math.pow((t - 0.84) / 0.1, 2)) - 0.35 * smooth((t - 0.93) / 0.07);
+    const n = 7 + Math.floor(r() * 4);
+    for (let i = 0; i < n; i += 1) {
+      const [x, z] = at(r() * Math.PI * 2, R * (i === 0 ? 0 : 0.22 + r() * 0.55));
+      const w = R * (0.075 + r() * 0.06), h = k * H * (16 + r() * 34);
+      tower(x, z, h, w, w * (0.75 + r() * 0.3), r() * 3, hoodoo, h * 0.03, [(r() - 0.5) * 2 * k, (r() - 0.5) * 2 * k], 0.8);
+    }
+    scatter(boulders, r, 44, 0, 0, R * 0.2, R * 0.92, 2.6 * k, ground);
+  };
+  if (kind === "wall") wall();
+  else if (kind === "horseshoe") horseshoe();
+  else if (kind === "pinnacle") pinnacle();
+  else if (kind === "stacks") stacks();
+  else if (kind === "arch") {
     arch(0, 0, 25 * k, 34 * k * H, yaw + Math.PI / 2, 1);
     scatter(boulders, r, 40, 0, 0, R * 0.62, R * 0.93, 2.6 * k, ground);
   } else if (kind === "mesa") {
@@ -336,7 +385,7 @@ function buildFormation(kind, p, ground) {
       b.y = ground(b.x, b.z) + b.sy * 0.12;
     }
   }
-  const open = kind === "mesa" ? 0 : 7 * k;
+  const open = kind === "mesa" || kind === "horseshoe" ? 0 : 7 * k;
   return { solid: out, boulders: boulders.filter((b) => Math.hypot(b.x, b.z) >= open), footings, maxHeight };
 }
 function driftHeight(footings, amount, x, z) {
@@ -481,10 +530,10 @@ export function archetypeFor(patch, index) {
  * groundHeight(x, z) must be the game's existing terrain height (GameWorld.groundHeight).
  * Deterministic from patch.seed, so every multiplayer client gets the same collision.
  */
-export function buildRockPatch(patch, { groundHeight, archetype = "outcrop", heightScale = 1, erosion = 0.6, drift = 0.6, material, shadows = true }) {
+export function buildRockPatch(patch, { groundHeight, archetype = "outcrop", radius = patch.radius, facing = patch.approachAngle, heightScale = 1, erosion = 0.6, drift = 0.6, material, shadows = true }) {
   const baseY = groundHeight(patch.x, patch.z);
   const ground = (x, z) => groundHeight(patch.x + x, patch.z + z) - baseY;
-  const f = buildFormation(archetype, { seed: patch.seed, radius: patch.radius, heightScale, erosion, drift, facing: patch.approachAngle }, ground);
+  const f = buildFormation(archetype, { seed: patch.seed, radius, heightScale, erosion, drift, facing }, ground);
   const visual = toGeometry(mergeSoups(f.solid, bakeBoulders(f.boulders, ground)), patch.x, baseY, patch.z);
   const mesh = new THREE.Mesh(visual, material ?? createRockMaterial({ drift, seed: patch.seed }));
   mesh.name = `Rock-${archetype}`;

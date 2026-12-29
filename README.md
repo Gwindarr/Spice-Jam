@@ -139,8 +139,8 @@ the foot of the climb from **X −347, Z −3114** facing west.
 
 Start at **Shield Wall 01** in the [solo atlas](http://127.0.0.1:3001/?solo&atlas&seed=abcdef).
 Face the gap and hold **Space** (touch **Jump**) through takeoff. Release
-when the wing opens. You can also tap Jump again in midair. If you use a
-lift belt, use the second tap so holding Jump can still power the belt.
+when the wing opens. You can also tap Jump again in midair. Only Fremen
+carry the wing: a Harkonnen has the lift belt instead and cannot glide.
 **G** remains a shortcut at a drop.
 
 Coast for about three seconds, then hold **D** for about a second and a
@@ -161,17 +161,18 @@ Diving or braking reduces how much of the updraft you catch.
 - **Space** or **Fold** closes the open wing. Tap Jump again to reopen.
   Allow room for the cloth to fill. A late opening can still hurt.
 
-The AGL meter shows height above the ground. The wing packs itself on
-touchdown and frees both hands.
+The AGL meter shows height above the ground. The wing folds away on
+touchdown and frees both hands. Nothing is worn on the back while it is stowed.
 
 ## Storm
 
 A storm never starts by itself. In solo play the Admin panel has **Call storm**, **Jump to peak** and **Clear**. Online, start the server with `STORM_ADMIN_KEY=<secret>` and open the page with `?stormkey=<secret>` to get the same three buttons (press Esc to free the mouse first); without that setting there are no storms online.
 
-- The storm is a wall of sand that crosses the whole map along the prevailing wind (north-west to south-east) in about three and a half minutes. A line at the top of the screen says where it is and how far off.
+- The storm is a round cell of blowing sand, turning slowly, that travels down the prevailing wind (north-west to south-east) and off the map in about three and a half minutes. It is wider than the map, so from the ground its edge is a wall from horizon to horizon with no way round; from orbit it is a spiral disc. **Call storm** sends it across the middle of the map; **Jump to peak** puts its middle over you. A line at the top of the screen says which way it lies and how far off its wall is.
 - Inside it you can see about 70 m. On foot in the open you lose health, and die in about 14 seconds at its thickest. Shelter is the lee of a rock formation or cliff, a wall close upwind of you, the sietch, Arrakeen, or the Heighliner. An ordinary dune is no shelter.
+- The landmark rock formations come in eight shapes and many sizes: wall, horseshoe, mesa, outcrop, spires, arch, pinnacle and stacks. The first four are solid and shelter anyone close in their lee (a wall lies across the wind; a horseshoe opens downwind and is calm inside). The wind goes straight through the other four. `world.js` picks each landmark's shape from its seed, so the server and every page agree.
 - A pilot takes no damage, but the craft is pushed downwind and buffeted. The storm is full strength up to 240 m and gone by 440 m, so it can be flown over.
-- `storm.js` is shared by the server and the page: it answers "how strong is the storm at this point now" for a sweeping storm and for a ring that closes on a point. The ring is not used in play yet.
+- `storm.js` is shared by the server and the page: it answers "how strong is the storm at this point now" for a travelling cell and for a ring that closes on a point. The ring is not used in play yet.
 
 ## Worm riding
 

@@ -5,7 +5,6 @@ import * as THREE from "three";
 
 const Storm = window.GameStorm;
 const WHITE = new THREE.Color(1, 1, 1), OCHRE = new THREE.Color(0x8a5a2c), MURK = new THREE.Color(0x6a431f);
-const ACROSS = 9000; // how far the wall reaches either way across the wind
 
 const STYLE = `
   #stormHud { position: fixed; left: 50%; top: 96px; transform: translateX(-50%); z-index: 24; padding: 7px 14px;
@@ -20,27 +19,7 @@ const STYLE = `
     letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; }
 `;
 
-const wallVertex = `
-  varying vec2 vUv;
-  varying vec3 vWorld;
-  void main() {
-    vUv = uv;
-    vec4 world = modelMatrix * vec4(position, 1.0);
-    vWorld = world.xyz;
-    gl_Position = projectionMatrix * viewMatrix * world;
-  }
-`;
-// Billowing sand: layered noise that rolls upward and along the wall, dark at the foot and
-// sunlit at the crest, thinning to nothing at its top and ends so it never reads as a sheet.
-const wallFragment = `
-  uniform float uTime;
-  uniform float uOpacity;
-  uniform float uLid;
-  uniform vec3 uLow;
-  uniform vec3 uHigh;
-  uniform vec3 uSun;
-  varying vec2 vUv;
-  varying vec3 vWorld;
+const NOISE = `
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float noise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
@@ -52,23 +31,73 @@ const wallFragment = `
     for (int i = 0; i < 5; i++) { sum += scale * noise(p); p = p * 2.03 + 17.0; scale *= 0.5; }
     return sum;
   }
+  vec2 turn(vec2 p, float angle) { float c = cos(angle), s = sin(angle); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
+  // Noise on the storm's flank, blended from the two side-on views so nothing stretches or joins.
+  float flank(vec2 q, float y, float scale) {
+    vec2 n = normalize(q + 0.0001);
+    float wx = n.x * n.x;
+    return wx * fbm(vec2(q.y, y) * scale) + (1.0 - wx) * fbm(vec2(q.x, y) * scale + 31.0);
+  }
+`;
+// The storm is one rounded mound. Its surface is pushed in and out in great slow lumps, so
+// its outline is a bank of cloud and never a clean curve.
+const wallVertex = `
+  uniform float uTime;
+  uniform float uTop;
+  varying vec3 vLocal;
+  varying vec3 vNormal;
+  varying vec3 vView;
+  ${NOISE}
   void main() {
-    vec2 p = uLid > 0.5 ? vWorld.xz / 220.0 : vec2(vUv.x * 80.0, vWorld.y / 110.0);
-    float billow = fbm(p + vec2(uTime * 0.05, -uTime * 0.11));
-    float detail = fbm(p * 3.1 + vec2(-uTime * 0.09, -uTime * 0.2));
-    float body = billow * 0.7 + detail * 0.3;
-    float height = uLid > 0.5 ? 1.0 : vUv.y;
-    // A ragged crest: the top edge rises and falls with the billows.
-    float crest = uLid > 0.5 ? 1.0 : 1.0 - smoothstep(0.62 + 0.3 * billow, 0.86 + 0.14 * billow, height);
-    float ends = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x);
-    float lidEdge = uLid > 0.5 ? smoothstep(0.0, 0.12, vUv.y) * smoothstep(1.0, 0.7, vUv.y) : 1.0;
-    // Billows catch the light on top and hold shadow underneath.
-    float above = fbm(p + vec2(uTime * 0.05, -uTime * 0.11 + 0.35));
-    float lit = clamp(0.5 + (body - 0.5) * 1.6 + (billow - above) * 3.0, 0.0, 1.0);
-    vec3 colour = mix(uLow, uHigh, clamp(height * 0.55 + lit * 0.7 - 0.1, 0.0, 1.0));
-    colour *= 0.55 + 0.75 * lit;
-    colour *= uSun;
-    float alpha = uOpacity * crest * ends * lidEdge * (0.72 + 0.28 * body);
+    vLocal = position;
+    float crown = smoothstep(0.6 * uTop, 0.95 * uTop, position.y);
+    vec2 q = turn(position.xz, uTime * 0.035);
+    float side = flank(q, position.y - uTime * 6.0, 1.0 / 340.0) - 0.5;
+    float top = fbm(q / 420.0 + 3.0) - 0.5;
+    vec3 moved = position + normalize(vec3(position.x, 0.0, position.z) + 0.0001) * side * 300.0 * (1.0 - crown)
+      + vec3(0.0, top * 170.0 * crown, 0.0);
+    vec4 world = modelMatrix * vec4(moved, 1.0);
+    vNormal = normalize(mat3(modelMatrix) * normal);
+    vView = cameraPosition - world.xyz;
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+// Billowing sand: rolling upward on the flanks, a slow spiral on the crown, light on the
+// billows' tops and shadow beneath. The surface thins where it turns away from the eye.
+const wallFragment = `
+  uniform float uTime;
+  uniform float uOpacity;
+  uniform float uRadius;
+  uniform float uTop;
+  uniform float uCut;
+  uniform vec3 uLow;
+  uniform vec3 uHigh;
+  uniform vec3 uSun;
+  varying vec3 vLocal;
+  varying vec3 vNormal;
+  varying vec3 vView;
+  ${NOISE}
+  void main() {
+    if (vLocal.y < uCut) discard;
+    float along = length(vLocal.xz) / uRadius;
+    float crown = smoothstep(0.6 * uTop, 0.95 * uTop, vLocal.y);
+    // Flank.
+    vec2 q = turn(vLocal.xz, uTime * 0.035);
+    float y = vLocal.y - uTime * 9.0;
+    float billow = flank(q, y, 1.0 / 190.0);
+    float sideBody = billow * 0.65 + flank(q, y * 1.3, 1.0 / 55.0) * 0.35;
+    // Crown: the further out, the further the pattern is wound round.
+    vec2 w = turn(vLocal.xz, uTime * 0.035 - along * 4.2) / 230.0;
+    float topBody = fbm(w + 7.0) * 0.65 + fbm(w * 3.3) * 0.35;
+    float arms = 0.5 + 0.5 * sin(atan(vLocal.z, vLocal.x) * 3.0 + along * 13.0 - uTime * 0.105);
+    topBody = clamp(topBody * (0.75 + 0.5 * arms), 0.0, 1.0);
+    float body = mix(sideBody, topBody, crown);
+    float height = mix(clamp(vLocal.y / uTop, 0.0, 1.0), 0.85, crown);
+    float lit = clamp(0.5 + (body - 0.5) * 2.2, 0.0, 1.0);
+    vec3 colour = mix(uLow, uHigh, clamp(height * 0.5 + lit * 0.75 - 0.1, 0.0, 1.0));
+    colour *= (0.5 + 0.8 * lit) * uSun;
+    float facing = abs(dot(normalize(vNormal), normalize(vView)));
+    float alpha = uOpacity * (0.8 + 0.2 * body) * smoothstep(0.02, 0.3 + 0.25 * body, facing);
     if (alpha < 0.004) discard;
     gl_FragColor = vec4(colour, alpha);
     #include <tonemapping_fragment>
@@ -78,7 +107,7 @@ const wallFragment = `
 
 // deps: scene, camera, player, sun, hemiLight, skyDome, atmosphere, state, audioState,
 //       raycast(origin, direction, distance), terrain, online(), emit(event, data),
-//       piloting(), flying(), indoors(), groundAt(x, z), adminKey
+//       piloting(), flying(), indoors(), groundAt(x, z), spaceFactor(), adminKey
 export function createStormSystem(deps) {
   const { scene, camera, player, sun, hemiLight, skyDome, atmosphere, state } = deps;
   const style = document.createElement("style");
@@ -88,49 +117,50 @@ export function createStormSystem(deps) {
   hud.id = "stormHud";
   document.body.appendChild(hud);
 
-  let storm = null, startedAt = 0, count = 0;
+  let storm = null, startedAt = 0, age = 0, count = 0;
   const now = () => performance.now() / 1000;
-  const here = {}, wind = {}, origin = new THREE.Vector3(), upwind = new THREE.Vector3();
+  const here = {}, wind = {}, middle = {}, origin = new THREE.Vector3(), upwind = new THREE.Vector3();
   const status = { active: false, intensity: 0, wall: Infinity, sheltered: false, exposed: false };
 
-  // ── The wall: three curtains one behind another, and a lid seen from above ──
+  // ── The storm's body: three rounded mounds one inside another ──
   const group = new THREE.Group();
   group.name = "CoriolisStorm";
   group.visible = false;
   scene.add(group);
-  const uniforms = () => ({
-    uTime: { value: 0 }, uOpacity: { value: 1 }, uLid: { value: 0 },
-    uLow: { value: new THREE.Color(0x6b4220) }, uHigh: { value: new THREE.Color(0xf2c888) }, uSun: { value: new THREE.Color(1, 1, 1) },
-  });
+  const FOOT = -260; // well under the lowest sand
   const materials = [];
-  function sheet(geometry, lid, opacity) {
-    const material = new THREE.ShaderMaterial({
-      uniforms: uniforms(), vertexShader: wallVertex, fragmentShader: wallFragment,
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
+  let builtRadius = 0;
+  function build(radius) {
+    if (radius === builtRadius) return;
+    builtRadius = radius;
+    for (const mesh of group.children) { mesh.geometry.dispose(); mesh.material.dispose(); }
+    group.clear();
+    materials.length = 0;
+    const T = Storm.TOP;
+    [[0, 0.97, 5], [140, 0.85, 4], [340, 0.75, 3]].forEach(([inset, opacity, order]) => {
+      const r = radius - inset;
+      // Side view of half the storm: a flank that swells toward a shoulder, then rolls over
+      // into a low crown.
+      const outline = new THREE.SplineCurve([
+        [r - 60, FOOT], [r, 0], [r + 70, 0.3 * T], [r + 120, 0.55 * T], [r + 90, 0.74 * T], [r - 30, 0.88 * T],
+        [r - 220, 0.97 * T], [0.72 * r, 1.03 * T], [0.4 * r, 1.07 * T], [0.15 * r, 1.09 * T], [1, 1.1 * T],
+      ].map(([x, y]) => new THREE.Vector2(x, y))).getPoints(72);
+      const material = new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: { value: 0 }, uOpacity: { value: 1 }, uRadius: { value: radius + 120 }, uTop: { value: T }, uCut: { value: -1e6 },
+          uLow: { value: new THREE.Color(0x6b4220) }, uHigh: { value: new THREE.Color(0xf2c888) }, uSun: { value: new THREE.Color(1, 1, 1) },
+        },
+        vertexShader: wallVertex, fragmentShader: wallFragment,
+        transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
+      });
+      material.userData.opacity = opacity;
+      materials.push(material);
+      const mesh = new THREE.Mesh(new THREE.LatheGeometry(outline, 360), material);
+      mesh.frustumCulled = false;
+      mesh.renderOrder = order;
+      group.add(mesh);
     });
-    material.uniforms.uLid.value = lid ? 1 : 0;
-    material.userData.opacity = opacity;
-    materials.push(material);
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 3;
-    group.add(mesh);
-    return mesh;
   }
-  // A curtain across the wind (local x), standing from below the dunes to the storm's top,
-  // bowed so its middle leads. Local z points down the wind.
-  function curtain(back, opacity) {
-    const geometry = new THREE.PlaneGeometry(2 * ACROSS, Storm.TOP + 60, 48, 6);
-    const position = geometry.attributes.position;
-    for (let i = 0; i < position.count; i++) {
-      const x = position.getX(i), y = position.getY(i) + (Storm.TOP + 60) / 2 - 60;
-      const lean = 70 * (y / Storm.TOP) * (y / Storm.TOP); // the crest overhangs the foot
-      position.setXYZ(i, x, y, -back - 520 * (x / ACROSS) * (x / ACROSS) + lean);
-    }
-    return sheet(geometry, false, opacity);
-  }
-  const curtains = [curtain(0, 0.96), curtain(140, 0.8), curtain(380, 0.7)];
-  const lid = sheet(new THREE.PlaneGeometry(2 * ACROSS, 1, 1, 1).rotateX(-Math.PI / 2), true, 0.9);
 
   // ── Wind sound: filtered noise, built only once the storm is first heard ──
   let audio = null;
@@ -163,7 +193,8 @@ export function createStormSystem(deps) {
 
   function set(next) {
     storm = next?.storm || null;
-    startedAt = now() - (next?.age || 0);
+    age = next?.age || 0;
+    startedAt = now() - age;
     if (!storm) {
       group.visible = false;
       Object.assign(status, { active: false, intensity: 0, wall: Infinity, sheltered: false, exposed: false });
@@ -173,8 +204,9 @@ export function createStormSystem(deps) {
   function control(action) {
     if (deps.online()) return deps.emit("stormControl", { action, key: deps.adminKey || "" });
     if (action === "clear") return set(null);
-    const next = Storm.sweep({ id: ++count });
-    set({ storm: next, age: action === "peak" ? Math.max(0, Storm.ageAtPeak(next, player.position.x, player.position.z)) : 0 });
+    const p = player.position;
+    const next = action === "peak" ? Storm.cellOver(p.x, p.z, { id: ++count }) : Storm.cell({ id: ++count });
+    set({ storm: next, age: action === "peak" ? Storm.ageAtPeak(next, p.x, p.z) : 0 });
   }
 
   // Shelter: what the server can see (ground and rock upwind, the city), plus any wall close
@@ -200,17 +232,24 @@ export function createStormSystem(deps) {
       hud.classList.remove("show");
       return;
     }
-    const age = now() - startedAt;
+    // Solo play can be paused (the Admin panel pauses it), and the storm must wait with the
+    // rest of the world. Online the world never pauses, so the clock is the real one.
+    if (!deps.online()) startedAt = now() - (age + delta);
+    age = now() - startedAt;
     if (age > Storm.lifetime(storm)) return set(null);
 
-    // Place the wall on the storm's front, lying across the wind.
-    const front = Storm.front(storm, age);
-    group.visible = storm.kind === "sweep";
+    // The body rides on the storm's centre. From orbit the ground is not drawn, so only the
+    // top is shown, lifted a little to sit on the planet.
+    group.visible = storm.kind === "cell";
     if (group.visible) {
-      group.position.set(storm.dirX * front, 0, storm.dirZ * front);
-      group.rotation.y = Math.atan2(storm.dirX, storm.dirZ);
-      lid.scale.z = storm.depth;
-      lid.position.set(0, Storm.CEILING_CLEAR - 30, -storm.depth / 2);
+      build(storm.radius);
+      Storm.centre(storm, age, middle);
+      const space = deps.spaceFactor();
+      // From orbit it is drawn at under half size, so the whole disc sits on the planet.
+      const shrink = THREE.MathUtils.lerp(1, 0.45, space);
+      group.scale.set(shrink, 1, shrink);
+      group.position.set(middle.x, 90 * space, middle.z);
+      for (const material of materials) material.uniforms.uCut.value = space < 0.74 ? -1e6 : 0.62 * Storm.TOP;
     }
 
     const eye = camera.position, p = player.position;
@@ -238,13 +277,12 @@ export function createStormSystem(deps) {
         fogColor: fog.color, skyColor: scene.background,
       });
     }
-    // The curtains fade as you pass through them, so the wall is never a hard plane in your face.
+    // The body fades as you pass into it, so it is never a hard surface in your face.
     const light = THREE.MathUtils.clamp(sun.intensity / 2.4, 0.16, 1.5);
     for (const material of materials) {
       material.uniforms.uTime.value = age;
       material.uniforms.uSun.value.copy(sun.color).lerp(WHITE, 0.5).multiplyScalar(light);
-      const lidFade = material.uniforms.uLid.value > 0.5 ? THREE.MathUtils.smoothstep(eye.y, Storm.CEILING_CLEAR, Storm.CEILING_CLEAR + 260) : 1;
-      material.uniforms.uOpacity.value = material.userData.opacity * (1 - shown) * lidFade;
+      material.uniforms.uOpacity.value = material.userData.opacity * (1 - shown);
     }
 
     // Craft are shoved downwind and buffeted; low in the storm that is hard to fly through.
@@ -285,11 +323,11 @@ export function createStormSystem(deps) {
     else if (here.intensity > 0.05) text = onFoot ? (status.sheltered ? "Sheltered from the storm" : "In the storm") : "In the storm — climb above it";
     else if (here.wall > 0 && here.wall < 2600) {
       const compass = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
-      Storm.windAt(storm, p.x, p.z, wind);
-      // The wall comes from upwind. North is -z on the map.
-      const bearing = Math.round((Math.atan2(-wind.x, wind.z) / (Math.PI / 4)) + 8) % 8;
+      // Which way the storm lies. North is -z on the map, east is +x.
+      Storm.centre(storm, age, middle);
+      const bearing = (Math.round(Math.atan2(middle.x - p.x, p.z - middle.z) / (Math.PI / 4)) + 8) % 8;
       const away = here.wall >= 1000 ? `${(here.wall / 1000).toFixed(1)} km` : `${Math.round(here.wall / 10) * 10} m`;
-      text = `Coriolis storm from the ${compass[bearing]} · ${away}`;
+      text = `Coriolis storm to the ${compass[bearing]} · ${away}`;
     }
     hud.textContent = text;
     hud.classList.toggle("show", Boolean(text));
@@ -314,11 +352,14 @@ export function createStormSystem(deps) {
   return {
     set, control, update, status,
     get storm() { return storm; },
-    get age() { return storm ? now() - startedAt : 0; },
+    get age() { return storm ? age : 0; },
     describe() {
       if (!storm) return "No storm";
-      const wall = status.wall > 0 ? `wall ${Math.round(status.wall)} m away` : `wall passed ${Math.round(-status.wall)} m ago`;
-      return `Intensity ${status.intensity.toFixed(2)} · ${wall} · ${status.sheltered ? "sheltered" : status.exposed ? "exposed" : "safe"}`;
+      // Worked out here, not read from the last frame: the panel is read while the game is paused.
+      const p = player.position, at = Storm.sample(storm, p.x, p.y, p.z, age, {});
+      const wall = at.wall > 0 ? `wall ${Math.round(at.wall)} m away` : `${Math.round(-at.wall)} m inside the wall`;
+      const state = at.intensity < 0.02 ? "clear here" : sheltered() ? "sheltered" : Storm.damageRate(at.intensity) > 0 ? "exposed" : "safe";
+      return `Intensity ${at.intensity.toFixed(2)} · ${wall} · ${state}${deps.online() ? "" : " · resume to let it move"}`;
     },
   };
 }

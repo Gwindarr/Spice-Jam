@@ -237,7 +237,6 @@ export function refreshHud() {
   } else if (canGlide(true)) {
     const jump = IS_MOBILE ? "Jump" : "Space";
     if (!player.userData.grounded) ui.hudStatus.textContent = "Tap " + jump + " to glide";
-    else if (getClimbStyle() === "belt") ui.hudStatus.textContent = "Tap " + jump + " twice to glide";
     else ui.hudStatus.textContent = "Hold " + jump + " to glide · " +
       (IS_MOBILE ? "Ease stick to descend" : "C + W to descend");
   } else if (player.userData.cliff === "edge") {

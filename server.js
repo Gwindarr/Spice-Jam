@@ -1366,9 +1366,9 @@ function setStorm(next, age = 0) {
 }
 function stormControl(player, action) {
   if (action === "clear") return setStorm(null);
-  const next = Storm.sweep({ id: ++stormCount });
-  // "peak" puts the thick of the storm over the caller at once.
-  setStorm(next, action === "peak" ? Math.max(0, Storm.ageAtPeak(next, player.x, player.z)) : 0);
+  // "peak" puts the middle of the storm over the caller at once.
+  const next = action === "peak" ? Storm.cellOver(player.x, player.z, { id: ++stormCount }) : Storm.cell({ id: ++stormCount });
+  setStorm(next, action === "peak" ? Storm.ageAtPeak(next, player.x, player.z) : 0);
 }
 setInterval(() => {
   if (!storm) return;

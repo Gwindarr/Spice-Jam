@@ -190,7 +190,8 @@ export const pendingRemoteCarry = new Map();
 export const remoteDarts = [];
 
 export const glider = {
-  enabled: PAGE_PARAMS.has("solo"),
+  // Solo only, and Fremen only: Harkonnen have the lift belt instead.
+  enabled: PAGE_PARAMS.has("solo") && PAGE_PARAMS.get("team") !== "harkonnen",
   active: false, age: 0, spread: 0, yaw: 0, bank: 0, pitch: 0, speed: 0, height: 0,
   wormLeap: false, hold: -1, touchDive: false, brake: 0, dive: 0, ridgeLift: 0,
 };
