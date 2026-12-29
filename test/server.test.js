@@ -340,10 +340,16 @@ test('a Raptor Scout is boarded and left through the server, and a pilot cannot 
   assert.equal((await boarded).id,pad.id);
   assert.equal((await seen).find(c=>c.id===pad.id).occupant,a.s.id);
   const taken=event(b.s,'raptorRejected');b.s.emit('boardRaptor',{id:pad.id});assert.ok(['taken','far'].includes((await taken).reason));
+  // A walking update still in flight while the server accepts boarding
+  // must not move the aircraft sideways or dislodge anyone standing on it.
+  const stale=[];
+  b.s.on('playerMoved',d=>{if(d.id===a.s.id&&d.vehicleMode==='landed')stale.push(d);});
+  a.s.emit('move',{x:pos.x,z:pos.z,y:y(pos.x,pos.z),rotY:0,equipped:'knife'});
   // In the air: others see the craft, the pilot cannot step out or shoot.
   const moved=new Promise(r=>b.s.on('playerMoved',d=>{if(d.id===a.s.id&&d.vehicleMode==='hover')r(d);}));
   await go(pad.x+3,pad.z,25,{vehicleMode:'hover'});await go(pad.x+3,pad.z,50,{vehicleMode:'hover'});await go(pad.x+3,pad.z,75,{vehicleMode:'hover'});
   assert.equal((await moved).vehicle,'raptor');
+  assert.equal(stale.length,0,'only seated positions move the Raptor');
   const refused=event(a.s,'raptorExitRejected');a.s.emit('exitRaptor');await refused;
   let darts=0;b.s.on('dartFired',()=>{darts++;});
   a.s.emit('equipWeapon',{weapon:'maula'});a.s.emit('weaponFired',{direction:{x:0,y:0,z:1}});await delay(300);

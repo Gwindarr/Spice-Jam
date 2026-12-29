@@ -35,6 +35,8 @@ function createVehicles({ terrain, broadcast, onDestroyed = () => {}, later = (f
     craft.occupant = player.id;
     craft.mode = 'landed';
     player.vehicle = craft.pad.model === 'lighter' ? 'lighter' : 'raptor';
+    player.raptorSupport = null;
+    player.raptorDeparture = null;
     player.vehicleMode = 'landed';
     player.flying = false;
     player.harvest = null;

@@ -335,6 +335,9 @@ async function checkTraversal() {
     });
     console.log('Knife sweep, hit timing, grip and recovery passed');
 
+    await page.evaluate(require('./raptor-collision.cjs'));
+    console.log('Raptor hull traversal, takeoff, camera, flyover and hitboxes, and Dragonfly and Lighter footing, passed at 20, 60 and 144 FPS');
+
   } finally {
     await browser?.close();
     server.close();

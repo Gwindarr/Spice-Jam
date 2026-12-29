@@ -541,7 +541,8 @@ export function createDragonflyThopter(THREE, options = {}) {
   const hullMat = keep(new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: 0.44, metalness: 0.28, flatShading: true,
   }));
-  body.add(shadowed(new THREE.Mesh(keep(soupGeometry(THREE, hull.solid, (k) => k !== 2)), hullMat)));
+  const fuselage = shadowed(new THREE.Mesh(keep(soupGeometry(THREE, hull.solid, (k) => k !== 2)), hullMat));
+  body.add(fuselage);
   body.add(new THREE.Mesh(
     keep(soupGeometry(THREE, hull.solid, (k) => k === 2)),
     keep(new THREE.MeshBasicMaterial({ vertexColors: true }))
@@ -873,5 +874,6 @@ export function createDragonflyThopter(THREE, options = {}) {
   }
 
   update(0, { mode: options.mode || "glide" });
-  return { group, update, getStats, dispose };
+  // Only rigid surfaces carry a player. Wings, legs and exhaust move independently.
+  return { group, update, getStats, dispose, hullMeshes: [fuselage, glass] };
 }

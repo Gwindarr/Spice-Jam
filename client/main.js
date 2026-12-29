@@ -515,6 +515,7 @@ function animate() {
   arrakeen?.update(sun.intensity);
   updateWormUiTimers(delta);
   updateShieldSystem(delta);
+  flight.syncRemoteCrafts();
   if (flight.piloting) updateFlight(delta);
   else if (glider.active || glider.wormLeap || !updateWormRide(delta)) updateMovement(delta);
   flight.update(delta, { interact: keyState.KeyE && !state.paused && controls.isLocked });

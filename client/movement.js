@@ -5,9 +5,11 @@ import { resolveCliff } from "./cliff-motion.js";
 import { flyGlider, foldGlider } from "./glider.js";
 import { updateGlideInput } from "./input.js";
 import { fallDamage } from "./climbing.js";
-import { getPlayerSurfaceType, resolveDummyCollision, resolveRockCollisions } from "./collision.js";
+import {
+  carryOnRaptor, getPlayerSurfaceType, resolveDummyCollision, resolveRaptorCollisions, resolveRockCollisions, updateRaptorSupport,
+} from "./collision.js";
 import { CONFIG, IS_MOBILE, randomRange } from "./config.js";
-import { audioState, camera, climbing, controls, mobileInput, offlineTeam, player, spaceSystem, terrain } from "./main.js";
+import { audioState, camera, climbing, controls, flight, mobileInput, offlineTeam, player, spaceSystem, terrain } from "./main.js";
 import { emitNoiseImpulse, updateNoiseSystem } from "./noise.js";
 import { tempForward, tempRight, tempUp } from "./scratch.js";
 import { glider, keyState, mp, state, wormRide } from "./state.js";
@@ -60,6 +62,9 @@ export function updateMovement(delta) {
   const groundJump = !onWall && player.userData.coyoteTimer > 0 && player.userData.jumpBuffer > 0
     && !crouchActive && !state.paused && controls.isLocked;
   if (groundJump) {
+    // Clearance to the sand includes the entire parked craft. A held
+    // jump off the hull stays a jump. A second tap can open the wing.
+    if (player.userData.raptorContact) glider.hold = -1;
     emitNoiseImpulse(
       state.surfaceType === "rock"
         ? CONFIG.noiseJumpImpulseRock
@@ -79,6 +84,7 @@ export function updateMovement(delta) {
       player.rotation.x = -Math.min(Math.PI * 0.48, fall * (Math.PI * 0.5));
     }
     velocity.set(0, 0, 0);
+    player.userData.raptorSupport = null;
     player.userData.grounded = false;
     updateNoiseSystem(delta, { horizSpeed: 0, crouchActive: false, runActive: false });
     return;
@@ -223,6 +229,7 @@ function moveOnFoot(delta, style, forward, lowering, runActive, crouchActive, gr
 function finishMovement(delta, wasGrounded, lowering, runActive, crouchActive) {
   const climb = climbState;
   const velocity = player.userData.velocity;
+  carryOnRaptor(flight.crafts, delta);
   stepStart.copy(player.position);
   player.position.addScaledVector(velocity, delta);
 
@@ -231,23 +238,27 @@ function finishMovement(delta, wasGrounded, lowering, runActive, crouchActive) {
   player.position.z = THREE.MathUtils.clamp(player.position.z, -halfWorld, halfWorld);
 
   // Rock collision cancels downward speed, so note it first for landing noise and fall damage.
-  const fallSpeed = Math.max(0, -velocity.y);
-  const supportY = resolveRockCollisions(delta, velocity, true);
+  const incomingY = velocity.y;
+  const rockY = resolveRockCollisions(delta, velocity, true);
   resolveDummyCollision(velocity);
-
-  const impactSpeed = Math.max(fallSpeed, -velocity.y);
+  const hull = resolveRaptorCollisions(flight.crafts, stepStart, velocity, delta);
+  const supportY = Math.max(rockY, hull.y);
+  const onHull = hull.craft && hull.y === supportY;
+  const impactSpeed = onHull ? Math.max(0, hull.craft.hullVy - incomingY) : Math.max(0, -incomingY, -velocity.y);
   if (resolveCliff(terrain, player, stepStart, player.userData.grounded, lowering, climbing, climb, delta)) {
     player.userData.grounded = false;
   } else {
     resolveFooting(velocity);
   }
   // The centre ray may have snapped to a lower surface between two tips.
-  const supported = supportY >= player.position.y && velocity.y <= 0;
+  const supported = supportY >= player.position.y && (velocity.y <= 0 || onHull);
   if (supported) {
     player.position.y = supportY;
     velocity.y = 0;
     player.userData.grounded = true;
   }
+  if (updateRaptorSupport(supported && onHull ? hull.craft : null)) climbing.state.glide = 0.6;
+  if (player.userData.raptorContact) glider.hold = -1;
   if ((glider.active || glider.wormLeap) && (player.userData.grounded || player.userData.cliff === "grip" ||
       player.userData.collisionNormal.y > 0.45)) {
     foldGlider();

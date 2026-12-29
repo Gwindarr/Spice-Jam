@@ -1,9 +1,9 @@
 // Other players: their models, darts, beams and thumpers.
 import * as THREE from "three";
-import { getWorldCollisionHitNormal, raycastWorldCollision } from "./collision.js";
+import { getWorldCollisionHitNormal, raptorFootPosition, raycastWorldCollision } from "./collision.js";
 import { CONFIG } from "./config.js";
 import { updatePlayerCount } from "./hud.js";
-import { createPlayer, sandMaterial, scene, worldCollisionMesh, wormBody } from "./main.js";
+import { createPlayer, flight, sandMaterial, scene, worldCollisionMesh, wormBody } from "./main.js";
 import { createMaulaProjectileMesh, maulaTrailGeo, maulaTrailMat, triggerMaulaDustPuff } from "./maula.js";
 import { getPlayerAccentColor, sanitizePlayerName } from "./multiplayer.js";
 import { animateStride, applyClimbPose, applyHolster, setPlayerTeamColor } from "./player-model.js";
@@ -294,13 +294,15 @@ export function updateRemotePlayers(delta) {
       const direction = wormBody.riderDirection(tempRemoteFxA, wormRide.seat);
       targetRotY = Math.atan2(direction.x, direction.z);
     }
-    rp.mesh.position.lerp(tempWormTarget, 1 - Math.exp(-18 * delta));
+    const onHull = rp.data.raptorSupport && wormRide.riderId !== rp.data.id &&
+      raptorFootPosition(flight.crafts, rp.data.raptorSupport, rp.mesh.position);
+    if (!onHull) rp.mesh.position.lerp(tempWormTarget, 1 - Math.exp(-18 * delta));
     const diff = ((targetRotY - rp.mesh.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
     rp.mesh.rotation.y += diff * (1 - Math.exp(-14 * delta));
     // Walk cycle from how far the figure really moved. A worm rider's legs are posed in worm-ride.js.
     const moved = Math.hypot(rp.mesh.position.x - walkedX, rp.mesh.position.z - walkedZ) / Math.max(delta, 0.001);
     const vertical = Math.abs(rp.mesh.position.y - walkedY) / Math.max(delta, 0.001);
-    const falling = vertical > 14;
+    const falling = !onHull && vertical > 14;
     rp.walkSpeed = THREE.MathUtils.damp(rp.walkSpeed ?? 0, Math.min(moved, 30), 12, delta);
     if (wormRide.riderId !== rp.data.id) {
       const wind = sandMaterial.userData.uniforms;

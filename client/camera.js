@@ -1,6 +1,6 @@
 // Third-person camera and its obstruction checks.
 import * as THREE from "three";
-import { raycastWorldCollision } from "./collision.js";
+import { raptorObstruction, raycastWorldCollision } from "./collision.js";
 import { CONFIG } from "./config.js";
 import { CAMERA_BASE_FOV, camera, climbing, flight, player, wormBody } from "./main.js";
 import { tempForward, tempRight, tempUp } from "./scratch.js";
@@ -117,9 +117,9 @@ function updateRockPitch(delta, forward) {
     cameraLookY = null;
   }
   if (flight.piloting) return;
-  // A Shield Wall contact can last just one frame. Keep the current aim
-  // through the grab and discard any crest assist so it cannot unwind on release.
-  if (player.userData.cliff) {
+  // A wall or hull contact can last just one frame. Keep the current aim
+  // through the grab and discard crest assist so it cannot unwind on release.
+  if (player.userData.cliff || player.userData.raptorContact) {
     cameraPitchAssist = cameraDrop = cameraFall = 0;
     return;
   }
@@ -176,7 +176,9 @@ function clearCameraBoom(origin, boom) {
     tempCameraProbe.copy(origin);
     tempCameraProbe.y += offset;
     const hit = raycastWorldCollision(tempCameraProbe, tempCameraDir, clear);
-    if (hit) clear = Math.max(0, hit.distance - 0.35);
+    const hull = flight.piloting ? Infinity : raptorObstruction(flight.crafts, tempCameraProbe, tempCameraDir, clear);
+    const nearest = Math.min(hit?.distance ?? Infinity, hull);
+    if (nearest <= clear) clear = Math.max(0, nearest - 0.35);
   }
   return clear / length;
 }
