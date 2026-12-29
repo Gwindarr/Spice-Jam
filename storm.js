@@ -17,10 +17,16 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const smooth = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
-  // A storm that sweeps across the whole map along the wind and off the far side.
-  // `along` measures distance down the wind from the middle of the map.
-  function sweep({ id = 1, dirX = WIND.x, dirZ = WIND.z, speed = 40, depth = 1600, from = -3300, to = 3300 } = {}) {
-    return { id, kind: "sweep", dirX, dirZ, speed, depth, from, to };
+  // A round storm cell that travels down the wind and off the far side of the map. `offset`
+  // moves its track sideways (to the left of the wind is negative), so it can be sent over one spot.
+  function cell({ id = 1, dirX = WIND.x, dirZ = WIND.z, speed = 40, radius = 1500, offset = 0 } = {}) {
+    const reach = 2300 + radius;
+    return { id, kind: "cell", dirX, dirZ, speed, radius, offset, from: -reach, to: reach, edge: 220 };
+  }
+  // A cell whose centre will pass over (x, z).
+  function cellOver(x, z, options = {}) {
+    const { dirX = WIND.x, dirZ = WIND.z } = options;
+    return cell({ ...options, offset: z * dirX - x * dirZ });
   }
   // A storm everywhere except a circle that closes on a point. Not offered in play yet.
   function ring({ id = 1, x = 0, z = 0, radius = 2600, final = 150, speed = 12, edge = 180 } = {}) {
@@ -28,36 +34,37 @@
   }
   // Seconds until the storm has gone. A ring stays until it is cleared.
   function lifetime(storm) {
-    return storm.kind === "sweep" ? (storm.to + storm.depth - storm.from) / storm.speed : Infinity;
+    return storm.kind === "cell" ? (storm.to - storm.from) / storm.speed : Infinity;
   }
-  // Where the leading wall stands, as a distance down the wind (sweep) or a radius (ring).
+  // The middle of the storm (a ring's does not move), in out.x, out.z.
+  function centre(storm, age, out = {}) {
+    if (storm.kind === "ring") { out.x = storm.x; out.z = storm.z; return out; }
+    const along = storm.from + storm.speed * age;
+    out.x = storm.dirX * along - storm.dirZ * storm.offset;
+    out.z = storm.dirZ * along + storm.dirX * storm.offset;
+    return out;
+  }
+  // A ring's safe radius at this age.
   function front(storm, age) {
-    return storm.kind === "sweep" ? storm.from + storm.speed * age : Math.max(storm.final, storm.radius - storm.speed * age);
+    return Math.max(storm.final, storm.radius - storm.speed * age);
   }
-  // The age at which the thick of a sweep is over (x, z).
+  // The age at which a cell's centre is nearest (x, z).
   function ageAtPeak(storm, x, z) {
-    return (x * storm.dirX + z * storm.dirZ + storm.depth * 0.35 - storm.from) / storm.speed;
+    return (x * storm.dirX + z * storm.dirZ - storm.from) / storm.speed;
   }
 
-  // The storm at one point: intensity 0..1, and `wall`, the distance the wall still has to
-  // travel to reach it (negative once it has passed over). `out` is reused when given.
+  // The storm at one point: intensity 0..1, and `wall`, the distance from the point to the
+  // storm's wall (negative inside the storm). `out` is reused when given.
+  const middle = {};
   function sample(storm, x, y, z, age, out = {}) {
     out.intensity = 0;
     out.wall = Infinity;
     if (!storm || age < 0 || age > lifetime(storm)) return out;
-    let strength;
-    if (storm.kind === "sweep") {
-      const behind = front(storm, age) - (x * storm.dirX + z * storm.dirZ);
-      out.wall = -behind;
-      const u = behind / storm.depth;
-      // The wall is abrupt; the tail thins out slowly.
-      strength = u <= 0 || u >= 1 ? 0 : smooth(u, 0, 0.1) * (1 - smooth(u, 0.6, 1));
-    } else {
-      const outside = Math.hypot(x - storm.x, z - storm.z) - front(storm, age);
-      out.wall = -outside;
-      strength = smooth(outside, 0, storm.edge);
-    }
-    out.intensity = strength * (1 - smooth(y, CEILING_FULL, CEILING_CLEAR));
+    centre(storm, age, middle);
+    const distance = Math.hypot(x - middle.x, z - middle.z);
+    // Inside a cell is the storm; outside a ring is the storm. The air thickens just before the wall.
+    out.wall = storm.kind === "cell" ? distance - storm.radius : front(storm, age) - distance;
+    out.intensity = smooth(40 - out.wall, 0, storm.edge) * (1 - smooth(y, CEILING_FULL, CEILING_CLEAR));
     return out;
   }
 
@@ -68,7 +75,7 @@
 
   // The direction the wind blows at a point, as a unit vector in out.x, out.z.
   function windAt(storm, x, z, out = {}) {
-    if (storm.kind === "sweep") { out.x = storm.dirX; out.z = storm.dirZ; return out; }
+    if (storm.kind === "cell") { out.x = storm.dirX; out.z = storm.dirZ; return out; }
     const dx = storm.x - x, dz = storm.z - z, d = Math.hypot(dx, dz) || 1;
     out.x = dx / d; out.z = dz / d;
     return out;
@@ -93,5 +100,5 @@
     return Boolean(c && Math.abs(x - c.x) < c.halfX && Math.abs(z - c.z) < c.halfZ);
   }
 
-  return { WIND, CEILING_FULL, CEILING_CLEAR, EXPOSED, PEAK_DPS, TOP, sweep, ring, lifetime, front, ageAtPeak, sample, damageRate, windAt, sheltered };
+  return { WIND, CEILING_FULL, CEILING_CLEAR, EXPOSED, PEAK_DPS, TOP, cell, cellOver, ring, lifetime, centre, front, ageAtPeak, sample, damageRate, windAt, sheltered };
 });

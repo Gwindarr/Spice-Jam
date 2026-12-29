@@ -400,6 +400,7 @@ export const stormSystem = createStormSystem({
       && player.position.y < insideFloor(site, player.position.x, player.position.z) + 16);
   },
   groundAt: (x, z) => samplePlayerGroundHeight(x, z),
+  spaceFactor: () => spaceSystem.spaceFactor,
   adminKey: queryParams.get("stormkey"),
 });
 export const thumper = createThumper();

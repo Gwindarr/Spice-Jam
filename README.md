@@ -167,10 +167,10 @@ touchdown and frees both hands.
 
 A storm never starts by itself. In solo play the Admin panel has **Call storm**, **Jump to peak** and **Clear**. Online, start the server with `STORM_ADMIN_KEY=<secret>` and open the page with `?stormkey=<secret>` to get the same three buttons (press Esc to free the mouse first); without that setting there are no storms online.
 
-- The storm is a wall of sand that crosses the whole map along the prevailing wind (north-west to south-east) in about three and a half minutes. A line at the top of the screen says where it is and how far off.
+- The storm is a round cell of blowing sand three kilometres across, turning slowly, that travels down the prevailing wind (north-west to south-east) and off the map in about three minutes. From the air and from orbit it is a spiral disc. **Call storm** sends it across the middle of the map; **Jump to peak** puts its middle over you. A line at the top of the screen says which way it lies and how far off its wall is.
 - Inside it you can see about 70 m. On foot in the open you lose health, and die in about 14 seconds at its thickest. Shelter is the lee of a rock formation or cliff, a wall close upwind of you, the sietch, Arrakeen, or the Heighliner. An ordinary dune is no shelter.
 - A pilot takes no damage, but the craft is pushed downwind and buffeted. The storm is full strength up to 240 m and gone by 440 m, so it can be flown over.
-- `storm.js` is shared by the server and the page: it answers "how strong is the storm at this point now" for a sweeping storm and for a ring that closes on a point. The ring is not used in play yet.
+- `storm.js` is shared by the server and the page: it answers "how strong is the storm at this point now" for a travelling cell and for a ring that closes on a point. The ring is not used in play yet.
 
 ## Worm riding
 

@@ -3,23 +3,31 @@ const assert = require('node:assert/strict');
 const Storm = require('../storm');
 const World = require('../world');
 
-test('a sweeping storm crosses the map and ends', () => {
-  const storm = Storm.sweep();
+test('a storm cell crosses the map and ends', () => {
+  const storm = Storm.cell();
   const at = age => Storm.sample(storm, 0, 30, 0, age);
   assert.equal(at(0).intensity, 0);
-  assert.ok(at(0).wall > 3000, 'the wall starts beyond the map edge');
+  assert.ok(at(0).wall > 2000, 'the wall starts beyond the map edge');
   const peak = Storm.ageAtPeak(storm, 0, 0);
   assert.equal(at(peak).intensity, 1);
-  assert.ok(at(peak).wall < 0, 'the wall has passed');
+  assert.equal(Math.round(at(peak).wall), -storm.radius, 'the middle is overhead');
   assert.equal(at(Storm.lifetime(storm) + 1).intensity, 0);
   assert.equal(Storm.sample(null, 0, 0, 0, 10).intensity, 0);
-  // It arrives upwind first.
-  const upwind = Storm.ageAtPeak(storm, -1000 * storm.dirX, -1000 * storm.dirZ);
-  assert.ok(upwind < peak);
+  // It is round: the same distance from its middle gives the same storm in every direction.
+  const middle = Storm.centre(storm, peak);
+  for (const [dx, dz] of [[1, 0], [0, 1], [-0.6, 0.8]]) {
+    assert.equal(Storm.sample(storm, middle.x + dx * 1200, 0, middle.z + dz * 1200, peak).intensity, 1);
+    assert.equal(Storm.sample(storm, middle.x + dx * 1600, 0, middle.z + dz * 1600, peak).intensity, 0);
+  }
+  // It arrives upwind first, and can be sent over any one spot.
+  assert.ok(Storm.sample(storm, -1400 * storm.dirX, 0, -1400 * storm.dirZ, peak - 60).intensity > Storm.sample(storm, 1400 * storm.dirX, 0, 1400 * storm.dirZ, peak - 60).intensity);
+  const aimed = Storm.cellOver(700, -900);
+  const over = Storm.centre(aimed, Storm.ageAtPeak(aimed, 700, -900));
+  assert.ok(Math.hypot(over.x - 700, over.z + 900) < 0.01);
 });
 
 test('the storm can be flown over, and kills in the open in 12 to 18 seconds', () => {
-  const storm = Storm.sweep();
+  const storm = Storm.cell();
   const peak = Storm.ageAtPeak(storm, 0, 0);
   assert.equal(Storm.sample(storm, 0, Storm.CEILING_CLEAR + 1, 0, peak).intensity, 0);
   assert.equal(Storm.sample(storm, 0, Storm.CEILING_FULL, 0, peak).intensity, 1);
@@ -41,7 +49,7 @@ test('a closing ring leaves a safe circle that shrinks to its final size', () =>
 
 test('rock and the city shelter; open dunes do not', () => {
   const terrain = World.createTerrain(0xabcdef);
-  const storm = Storm.sweep();
+  const storm = Storm.cell();
   const at = (x, z) => Storm.sheltered(storm, World, terrain, x, World.groundHeight(terrain, x, z), z);
   const rock = terrain.rockPatches[1]; // stands alone: nothing else upwind of it
   const reach = rock.radius + 10;
