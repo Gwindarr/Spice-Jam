@@ -19,7 +19,9 @@
 
   // A round storm cell that travels down the wind and off the far side of the map. `offset`
   // moves its track sideways (to the left of the wind is negative), so it can be sent over one spot.
-  function cell({ id = 1, dirX = WIND.x, dirZ = WIND.z, speed = 40, radius = 1500, offset = 0 } = {}) {
+  // It is wider than the map, so from the ground its edge is a wall from horizon to horizon:
+  // there is no going round it, only shelter, or over the top.
+  function cell({ id = 1, dirX = WIND.x, dirZ = WIND.z, speed = 50, radius = 3200, offset = 0 } = {}) {
     const reach = 2300 + radius;
     return { id, kind: "cell", dirX, dirZ, speed, radius, offset, from: -reach, to: reach, edge: 220 };
   }

@@ -155,7 +155,7 @@ export function createStormSystem(deps) {
       });
       material.userData.opacity = opacity;
       materials.push(material);
-      const mesh = new THREE.Mesh(new THREE.LatheGeometry(outline, 144), material);
+      const mesh = new THREE.Mesh(new THREE.LatheGeometry(outline, 360), material);
       mesh.frustumCulled = false;
       mesh.renderOrder = order;
       group.add(mesh);
@@ -245,6 +245,9 @@ export function createStormSystem(deps) {
       build(storm.radius);
       Storm.centre(storm, age, middle);
       const space = deps.spaceFactor();
+      // From orbit it is drawn at under half size, so the whole disc sits on the planet.
+      const shrink = THREE.MathUtils.lerp(1, 0.45, space);
+      group.scale.set(shrink, 1, shrink);
       group.position.set(middle.x, 90 * space, middle.z);
       for (const material of materials) material.uniforms.uCut.value = space < 0.74 ? -1e6 : 0.62 * Storm.TOP;
     }

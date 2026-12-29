@@ -16,11 +16,15 @@ test('a storm cell crosses the map and ends', () => {
   // It is round: the same distance from its middle gives the same storm in every direction.
   const middle = Storm.centre(storm, peak);
   for (const [dx, dz] of [[1, 0], [0, 1], [-0.6, 0.8]]) {
-    assert.equal(Storm.sample(storm, middle.x + dx * 1200, 0, middle.z + dz * 1200, peak).intensity, 1);
-    assert.equal(Storm.sample(storm, middle.x + dx * 1600, 0, middle.z + dz * 1600, peak).intensity, 0);
+    const inside = storm.radius - 300, outside = storm.radius + 100;
+    assert.equal(Storm.sample(storm, middle.x + dx * inside, 0, middle.z + dz * inside, peak).intensity, 1);
+    assert.equal(Storm.sample(storm, middle.x + dx * outside, 0, middle.z + dz * outside, peak).intensity, 0);
   }
   // It arrives upwind first, and can be sent over any one spot.
-  assert.ok(Storm.sample(storm, -1400 * storm.dirX, 0, -1400 * storm.dirZ, peak - 60).intensity > Storm.sample(storm, 1400 * storm.dirX, 0, 1400 * storm.dirZ, peak - 60).intensity);
+  assert.ok(Storm.sample(storm, -1400 * storm.dirX, 0, -1400 * storm.dirZ, 10).wall < Storm.sample(storm, 1400 * storm.dirX, 0, 1400 * storm.dirZ, 10).wall);
+  // It is wider than the map: when its wall reaches the middle, the map's side edges are already in it.
+  const reach = (-storm.radius - storm.from) / storm.speed;
+  for (const side of [-2000, 2000]) assert.ok(Storm.sample(storm, -storm.dirZ * side - storm.dirX * 900, 0, storm.dirX * side - storm.dirZ * 900, reach).wall < 0);
   const aimed = Storm.cellOver(700, -900);
   const over = Storm.centre(aimed, Storm.ageAtPeak(aimed, 700, -900));
   assert.ok(Math.hypot(over.x - 700, over.z + 900) < 0.01);
