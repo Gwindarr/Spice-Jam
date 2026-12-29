@@ -18,7 +18,7 @@ import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "./terra
 import { plantThumper } from "./thumper.js";
 
 const MAX_DARTS = 80;
-const TRACER = 9;             // length of a dart's streak
+const TRACER = 13;            // length of a dart's streak
 const MUZZLE_X = 0.24;        // the guns, in the craft model's own units
 const PIVOT = new THREE.Vector3(0, -0.98, 2.95);
 const BARREL = 1.05;
@@ -45,7 +45,7 @@ export function createRaptorWeapons() {
     jacket: along(new THREE.CylinderGeometry(0.095, 0.115, 0.5, 12)),
     barrel: along(new THREE.CylinderGeometry(0.045, 0.05, 0.8, 10)),
     ring: along(new THREE.CylinderGeometry(0.075, 0.075, 0.05, 12)),
-    flash: along(new THREE.ConeGeometry(0.17, 0.75, 8)).translate(0, 0, 0.37),
+    flash: along(new THREE.ConeGeometry(0.26, 1.15, 8)).translate(0, 0, 0.57),
     drum: along(new THREE.CylinderGeometry(0.2, 0.2, 0.2, 14)),
     can: along(new THREE.CylinderGeometry(0.17, 0.2, 1.7, 12)),
     band: along(new THREE.CylinderGeometry(0.215, 0.215, 0.08, 12)),
@@ -83,7 +83,7 @@ export function createRaptorWeapons() {
 
   // ── Darts, drawn together ──
   const darts = [];
-  const streaks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, 0.3, TRACER),
+  const streaks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.42, TRACER),
     new THREE.MeshBasicMaterial({ color: 0xffd08a, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }), MAX_DARTS);
   streaks.frustumCulled = false;
   streaks.count = 0;
@@ -195,7 +195,11 @@ export function createRaptorWeapons() {
       at.copy(rp.mesh.position).y += 2.8;
       if (!segmentHitsSphere(start, end, at, 2)) continue;
       if (rp.data.shieldActive) triggerRemoteShieldBlockFeedback(rp, at);
-      else mp.emit("raptorHit", { shot: dart.shot, targetId: rp.data.id });
+      else {
+        mp.emit("raptorHit", { shot: dart.shot, targetId: rp.data.id });
+        state.hitMarkerTimer = 0.18;
+        sfx.maulaImpact.play({ volumeMultiplier: 0.9, playbackRate: 1.3 });
+      }
       return true;
     }
     for (const dummy of [trainingDummy, ...shieldedDummies, ...npcs]) {
@@ -210,9 +214,9 @@ export function createRaptorWeapons() {
   }
 
   function sandSpurt(x, y, z) {
-    for (let i = 0; i < 3; i += 1) {
-      dustFX.emit(x, y + 0.3, z, (Math.random() - 0.5) * 5, 7 + (Math.random() * 9), (Math.random() - 0.5) * 5,
-        { size: 1.1, grow: 4.5, life: 0.7 + (Math.random() * 0.4), alpha: 0.42, drag: 2.2, gravity: -9 });
+    for (let i = 0; i < 5; i += 1) {
+      dustFX.emit(x, y + 0.3, z, (Math.random() - 0.5) * 8, 10 + (Math.random() * 13), (Math.random() - 0.5) * 8,
+        { size: 1.5, grow: 6, life: 0.7 + (Math.random() * 0.4), alpha: 0.42, drag: 2.2, gravity: -9 });
     }
   }
 

@@ -534,7 +534,9 @@ test('raptor guns: a hit must match a dart that was fired, and counts once', () 
   assert.equal(w.hitCraft(pilot, craft, 7, 12900), 0, 'not its own hull');
   assert.equal(w.hitCraft(pilot, other, 7, 12900), Tuning.raptorGunHullDamage);
   const seconds = Tuning.raptorHealth / Tuning.raptorGunHullDamage / Tuning.raptorGunRate;
-  assert.ok(seconds > 1.5 && seconds < 2.6, 'about two seconds of hits down a craft');
+  assert.ok(seconds > 1 && seconds < 1.6, 'a second and a quarter of hits downs a craft');
+  const onFoot = 100 / Tuning.raptorGunFootDamage / Tuning.raptorGunRate;
+  assert.ok(onFoot > 0.7 && onFoot < 1.3, 'and about a second of hits kills someone on foot');
   assert.ok(seconds * Tuning.raptorGunRate * Tuning.raptorGunHeat < 1, 'without jamming first');
 });
 

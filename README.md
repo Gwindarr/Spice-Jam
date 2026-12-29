@@ -235,8 +235,8 @@ its pilot with it and is back on its pad 30 seconds later. The numbers are in `t
 
 Its pilot has two weapons, checked by `raptor-weapons.js` and drawn by
 `client/raptor-weapons.js`. **Click** fires the nose guns: darts that take time to arrive,
-turn only a little from the nose and jam if fired for too long. They do less to people on
-foot, and shields stop them. **Q** drops a thumper; the ring on the sand shows where it may
+turn only a little from the nose and jam if fired for too long. About a second of steady hits kills someone on
+foot, though shields stop them. **Q** drops a thumper; the ring on the sand shows where it may
 land, wider the higher the craft is. It breaks on rock. Landing on the team's own pad loads
 another. Darts that hit sand make a noise there that grows with sustained fire, so strafing
 draws the worm to the target, and firing makes a low craft louder.

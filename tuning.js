@@ -129,11 +129,11 @@
     raptorWormReach: 90,          // a craft lower than this over sand is within the worm's reach
     // Its nose guns: darts that take time to arrive
     raptorGunRate: 8,             // darts a second
-    raptorGunSpeed: 240,
-    raptorGunRange: 320,
-    raptorGunHullDamage: 9,       // about two seconds of steady hits down another craft
-    raptorGunFootDamage: 4,       // against someone on foot; a shield stops the darts
-    raptorGunHeat: 0.036,         // per dart: about three and a half seconds until they jam
+    raptorGunSpeed: 340,
+    raptorGunRange: 420,
+    raptorGunHullDamage: 15,      // about a second and a quarter of steady hits down another craft
+    raptorGunFootDamage: 13,       // against someone on foot; a shield stops the darts
+    raptorGunHeat: 0.025,         // per dart: about five seconds until they jam
     raptorGunCoolDelay: 0.35,
     raptorGunCoolRate: 0.4,       // per second
     raptorGunReadyHeat: 0.3,      // jammed guns fire again once this cool
