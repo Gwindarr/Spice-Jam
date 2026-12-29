@@ -159,12 +159,26 @@ Lighter to board.
    When the pad is below you, hold **C** to descend. Below 150 m, press
    **E** to dock. Use **R** for a quick return to your original departure point.
 
-Choose **Pirate pursuit** at the spaceport or [launch the chase](http://127.0.0.1:3001/?solo&caladan&patrol).
-A raider has stolen cargo from a trade Lighter. Boost through the arch, follow
-the marker and keep the raider in view within 85 m for three seconds before
-it escapes. Ease off boost as you close in. On touchscreens, forward thrust
-boosts automatically at long range. **X** retries the chase and **E** returns
-to free flight. Your best capture time is saved separately for each thopter in this browser.
+### Boats and pirate patrols
+
+Choose **Patrol boat** before launch or [start at sea](http://127.0.0.1:3001/?solo&caladan&boat).
+**B** also boards a boat from the spaceport or while swimming in deep water.
+Steer with the camera or **A/D**, use **W/S** for forward and reverse, and
+hold **Shift** to boost. **E** lets you dive off the boat. The archipelago
+extends 2.3 km from the centre. A spaceport marker guides you back from the outer islands.
+
+Pick a **Target** and launch **Pirate pursuit** in either thopter or the boat.
+The [skiff](http://127.0.0.1:3001/?solo&caladan&boat&patrol=skiff) takes the
+east channel, the [armoured corsair](http://127.0.0.1:3001/?solo&caladan&patrol=corsair)
+escapes north and the [air raider](http://127.0.0.1:3001/?solo&caladan&patrol=air) flies over the islands.
+
+Aim with the camera and hold **left click**, **F** or **Guns** on touch.
+The sight turns green when the guns lead the target. Fire in bursts to avoid
+overheating. Each hit damages the engines. Once the raider stops, move within
+55 m with a clear path and press **E** to recover the cargo. In a patrol boat,
+the recovered crates appear on your aft deck. **X** retries the pursuit.
+Press **E** after recovery or outside pickup range to leave the mission where you are.
+Best interception times are stored per craft and opponent in this browser.
 
 The flight zone is bounded. The castle interior is closed. The prototype does
 not transfer players, vehicles or items between servers.

@@ -10,6 +10,7 @@ const { smoothstep } = THREE.MathUtils;
 const TAU = PI * 2;
 const archZ = -86;
 export const ruins = { x: 0, z: 244, y: -25 };
+export const sailingRadius = 2300;
 
 export function buildIslands(scene, mobile) {
   const rand = mulberry32(0x5eacca);
@@ -89,6 +90,14 @@ export function buildIslands(scene, mobile) {
     if (cos(a) < -0.91) continue;
     island(r * sin(a), r * cos(a), 185 + rand() * 225, 161 + rand() * 168, 105 + rand() * 245);
   }
+  // The old horizon is now a belt of navigable straits. A second belt
+  // breaks up the open ocean, leaving a northern and eastern trade route.
+  const outer = mulberry32(7917);
+  for (let i = 0; i < 42; i++) {
+    const a = ((i + outer() * 0.35) * TAU) / 42;
+    const r = 1740 + outer() * 610;
+    island(r * sin(a), r * cos(a), 65 + outer() * 135, 75 + outer() * 155, 65 + outer() * 240);
+  }
   function island(x, z, w, d, h) {
     const data = { x, z, w, d, h, phase: rand() * TAU };
     islands.push(data);
@@ -163,7 +172,7 @@ export function buildIslands(scene, mobile) {
   const grass = new THREE.Color(0x749438);
   for (const i of islands) {
     const far = hypot(i.x, i.z) > 800;
-    const count = far ? 34 : i.w < 56 ? 36 : mobile ? 54 : 85;
+    const count = far ? (mobile ? 22 : 32) : i.w < 56 ? 36 : mobile ? 54 : 85;
     patch(i.x, i.z, i.w * 3.2, i.d * 3.2, count, (x, z) => profile(i, x, z));
     if (far) continue;
     for (let j = 0; j < 95; j++) {
@@ -215,7 +224,7 @@ export function buildIslands(scene, mobile) {
   // A drowned processional way, with broken colonnades and scattered stone.
   const submerged = new THREE.Group();
   scene.add(submerged);
-  const floor = patch(0, 0, 2400, 2400, 172, seabed, true);
+  const floor = patch(0, 0, sailingRadius * 2.2, sailingRadius * 2.2, 206, seabed, true);
   submerged.add(floor);
   const columns = [],
     steps = [],

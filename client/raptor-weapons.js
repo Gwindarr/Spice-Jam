@@ -17,77 +17,30 @@ import { hitTarget, triggerRemoteShieldBlockFeedback } from "./targets.js";
 import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "./terrain.js";
 import { plantThumper } from "./thumper.js";
 
-const MAX_DARTS = 80;
-const TRACER = 13;            // length of a dart's streak
-const MUZZLE_X = 0.24;        // the guns, in the craft model's own units
-const PIVOT = new THREE.Vector3(0, -0.98, 2.95);
-const BARREL = 1.05;
+import { MAX_DARTS, createGunFactory, createTracers, aimGuns, coolGuns, heatGuns } from "./thopter-guns.js";
 const FORWARD = new THREE.Vector3(0, 0, 1);
 const { clamp } = THREE.MathUtils;
-const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 // Seconds to fall `drop` units when let go at vertical speed vy (up is positive).
 const fallSeconds = (drop, vy) => (vy + Math.sqrt((vy * vy) + (2 * CONFIG.raptorThumperGravity * Math.max(0, drop)))) / CONFIG.raptorThumperGravity;
 
 export function createRaptorWeapons() {
-  const steel = new THREE.MeshStandardMaterial({ color: 0x3b3d3c, roughness: 0.42, metalness: 0.6 });
-  const brass = new THREE.MeshStandardMaterial({ color: 0xb08a4a, roughness: 0.4, metalness: 0.6 });
-  const wood = new THREE.MeshStandardMaterial({ color: 0x5a422f, roughness: 0.85, metalness: 0.1 });
-  const glow = new THREE.MeshBasicMaterial({ color: 0xffc46a, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
-  const mesh = (geometry, material, x = 0, y = 0, z = 0) => {
-    const m = new THREE.Mesh(geometry, material);
-    m.position.set(x, y, z);
-    m.castShadow = CONFIG.shadowEnabled;
-    return m;
-  };
-  const along = (geometry) => geometry.rotateX(Math.PI / 2); // cylinders lie along +Z
-  const parts = {
-    jacket: along(new THREE.CylinderGeometry(0.095, 0.115, 0.5, 12)),
-    barrel: along(new THREE.CylinderGeometry(0.045, 0.05, 0.8, 10)),
-    ring: along(new THREE.CylinderGeometry(0.075, 0.075, 0.05, 12)),
-    flash: along(new THREE.ConeGeometry(0.26, 1.15, 8)).translate(0, 0, 0.57),
-    drum: along(new THREE.CylinderGeometry(0.2, 0.2, 0.2, 14)),
-    can: along(new THREE.CylinderGeometry(0.17, 0.2, 1.7, 12)),
-    band: along(new THREE.CylinderGeometry(0.215, 0.215, 0.08, 12)),
-    spike: along(new THREE.ConeGeometry(0.13, 0.5, 10)),
-  };
-
-  // The thumper as it is carried and as it falls: lying along +Z, spike first.
-  function buildCanister() {
-    const group = new THREE.Group();
-    group.add(mesh(parts.can, wood), mesh(parts.band, brass, 0, 0, 0.55), mesh(parts.band, brass, 0, 0, -0.45), mesh(parts.spike, steel, 0, 0, 1.08));
-    return group;
-  }
-
+  const { buildCanister, mountGuns } = createGunFactory(CONFIG.shadowEnabled);
   // Guns and thumper on each craft. They hang from the hull, so they bank and pitch with it.
   const mounts = new Map();
   for (const craft of flight.crafts.filter((c) => c.armed)) {
     const { body } = craft.model;
-    const guns = [-1, 1].map((side) => {
-      const pivot = new THREE.Group();
-      pivot.position.set(side * MUZZLE_X, PIVOT.y, PIVOT.z);
-      const flash = new THREE.Mesh(parts.flash, glow);
-      flash.position.z = BARREL;
-      flash.visible = false;
-      pivot.add(mesh(parts.jacket, steel, 0, 0, 0.18), mesh(parts.barrel, steel, 0, 0, 0.65), mesh(parts.ring, brass, 0, 0, 0.44), mesh(parts.ring, steel, 0, 0, 1.02), flash);
-      body.add(pivot);
-      return { pivot, flash, kick: 0 };
-    });
-    body.add(mesh(parts.drum, brass, 0, PIVOT.y - 0.05, PIVOT.z - 0.12));
+    const mount = mountGuns(body);
     const canister = buildCanister();
     canister.position.set(0, -1.18, 0.1);
     body.add(canister);
     Object.assign(craft, { heat: 0, jammed: false, quiet: 1 });
-    mounts.set(craft, { body, guns, canister, next: 0 });
+    mounts.set(craft, { ...mount, canister });
   }
 
   // ── Darts, drawn together ──
   const darts = [];
-  const streaks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.42, TRACER),
-    new THREE.MeshBasicMaterial({ color: 0xffd08a, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }), MAX_DARTS);
-  streaks.frustumCulled = false;
-  streaks.count = 0;
-  scene.add(streaks);
+  const drawTracers = createTracers(scene);
 
   // ── Bomb sight: a ring on the sand as wide as the drop may miss by ──
   const mark = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 56).rotateX(-Math.PI / 2),
@@ -106,19 +59,12 @@ export function createRaptorWeapons() {
   const falling = new Map();    // thumpers in the air: drop id -> { ... }
   const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3();
   const muzzle = new THREE.Vector3(), gunDir = new THREE.Vector3(0, 0, 1), target = new THREE.Vector3();
-  const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
-  const matrix = new THREE.Matrix4(), unit = new THREE.Vector3(1, 1, 1);
   const bombMark = { x: 0, z: 0, sand: false };
   let held = false, wait = 0, shotId = 0, hadThumper = true, lastCraft = null, soloDrops = 0;
 
   const pilotCraft = () => (flight.pilot?.armed ? flight.pilot : null);
   const ready = () => controls.isLocked && !state.paused;
   const loudness = (position) => clamp(140 / (40 + camera.position.distanceTo(position)), 0.05, 1);
-
-  function muzzleOf(craft, side, out) {
-    const { guns } = mounts.get(craft);
-    return guns[side].pivot.localToWorld(out.set(0, 0, BARREL));
-  }
 
   // Finds what the middle of the view is on and turns the guns to it, as far as they go.
   function aim(craft) {
@@ -135,27 +81,18 @@ export function createRaptorWeapons() {
     const hull = flight.hitTest(start, target, 1.5);
     if (hull && hull.distance > skip) target.copy(start).addScaledVector(v1, hull.distance);
 
-    muzzleOf(craft, 0, muzzle).lerp(muzzleOf(craft, 1, v3), 0.5);
-    gunDir.subVectors(target, muzzle).normalize();
-    const yaw = craft.yaw + clamp(wrap(Math.atan2(gunDir.x, gunDir.z) - craft.yaw), -CONFIG.raptorGunYaw, CONFIG.raptorGunYaw);
-    const pitch = clamp(Math.asin(clamp(gunDir.y, -1, 1)), -CONFIG.raptorGunDown, CONFIG.raptorGunUp);
-    gunDir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+    const mount = mounts.get(craft);
+    mount.muzzle(0, muzzle).lerp(mount.muzzle(1, v3), 0.5);
+    aimGuns(gunDir.subVectors(target, muzzle).normalize(), craft.yaw);
     turnGuns(craft, gunDir);
   }
 
   function turnGuns(craft, direction) {
-    const { body, guns } = mounts.get(craft);
-    body.getWorldQuaternion(q1).invert().multiply(q2.setFromUnitVectors(FORWARD, direction));
-    for (const gun of guns) gun.pivot.quaternion.copy(q1);
+    mounts.get(craft).turn(direction);
   }
 
   function launch(craft, direction, shot) {
-    const mount = mounts.get(craft);
-    const gun = mount.guns[mount.next];
-    muzzleOf(craft, mount.next, v3);
-    mount.next = 1 - mount.next;
-    gun.kick = 1;
-    gun.flash.rotation.z = Math.random() * Math.PI;
+    mounts.get(craft).fire(v3);
     if (darts.length >= MAX_DARTS) darts.shift();
     darts.push({ position: v3.clone(), direction: direction.clone(), travelled: 0, shot });
     sfx.raptorGun.play({ volumeMultiplier: craft === flight.pilot ? 1 : loudness(v3) });
@@ -163,10 +100,8 @@ export function createRaptorWeapons() {
 
   function shoot(craft) {
     shotId += 1;
-    craft.heat = Math.min(1, craft.heat + CONFIG.raptorGunHeat);
-    craft.quiet = 0;
-    if (craft.heat >= 1) {
-      craft.jammed = true;
+    heatGuns(craft);
+    if (craft.jammed) {
       sfx.maulaReload.play({ volumeMultiplier: 0.9, playbackRate: 0.7 });
     }
     if (mp.connected) {
@@ -262,14 +197,7 @@ export function createRaptorWeapons() {
       dart.travelled += step;
       if (stop || !isInsideWorldBounds(end.x, end.z, 4)) darts.splice(i, 1);
     }
-    streaks.count = darts.length;
-    darts.forEach((dart, i) => {
-      q1.setFromUnitVectors(FORWARD, dart.direction);
-      const length = Math.min(1, dart.travelled / TRACER);
-      v1.copy(dart.position).addScaledVector(dart.direction, -TRACER * length * 0.5);
-      streaks.setMatrixAt(i, matrix.compose(v1, q1, unit.set(1, 1, Math.max(0.01, length))));
-    });
-    streaks.instanceMatrix.needsUpdate = true;
+    drawTracers(darts);
   }
 
   // ── The thumper ──
@@ -368,16 +296,10 @@ export function createRaptorWeapons() {
     const craft = pilotCraft();
     for (const [c, mount] of mounts) {
       if (c === craft) {
-        c.quiet += delta;
-        if (c.quiet > CONFIG.raptorGunCoolDelay) c.heat = Math.max(0, c.heat - (delta * CONFIG.raptorGunCoolRate));
-        if (c.jammed && c.heat <= CONFIG.raptorGunReadyHeat) c.jammed = false;
+        coolGuns(c, delta);
       } else if (!c.occupant) Object.assign(c, { heat: 0, jammed: false });
       mount.canister.visible = c.thumper;
-      for (const gun of mount.guns) {
-        gun.kick = Math.max(0, gun.kick - (delta * 14));
-        gun.flash.visible = gun.kick > 0.45;
-        gun.pivot.position.z = PIVOT.z - (gun.kick * 0.12);
-      }
+      mount.update(delta);
     }
     if (craft !== lastCraft) { held = false; lastCraft = craft; hadThumper = craft?.thumper; }
 

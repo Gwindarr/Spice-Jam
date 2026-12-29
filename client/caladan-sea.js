@@ -56,6 +56,18 @@ const orbitSky = `
   }
 `;
 
+// Keep floating craft and their wakes on the same swells as the water mesh.
+const swells = [
+  [0.8, -0.6, 0.105, 0.77],
+  [0.98, 0.2, 0.22, 0.32],
+  [-0.28, -0.96, 0.39, 0.13],
+];
+export function waveHeight(x, z, time, weather) {
+  let h = 0;
+  for (const [dx, dz, k, a] of swells) h += a * Math.sin(k * (dx * x + dz * z) - time * Math.sqrt(9.81 * k));
+  return h * (1 + weather * 0.9);
+}
+
 export function createSea(scene, light, shore, mobile) {
   const clock = { value: 0 },
     storm = { value: 0 },
@@ -110,12 +122,12 @@ export function createSea(scene, light, shore, mobile) {
 
   // Keep the dense part of the grid over the islands and stretch the last
   // few rows out to the horizon. Shoal data is sampled only once.
-  const segments = mobile ? 200 : 336;
+  const segments = mobile ? 280 : 480;
   const grid = new THREE.PlaneGeometry(2, 2, segments, segments);
   grid.rotateX(-Math.PI / 2);
   const pos = grid.attributes.position;
   const bottom = new Float32Array(pos.count);
-  const extent = (v) => v * 770 + Math.sign(v) * 2400 * Math.pow(Math.abs(v), 17);
+  const extent = (v) => v * 1830 + 850 * v ** 3 + 2400 * v ** 21;
   for (let i = 0; i < pos.count; i++) {
     const x = extent(pos.getX(i)),
       z = extent(pos.getZ(i));
@@ -147,9 +159,7 @@ export function createSea(scene, light, shore, mobile) {
         vec3 p = position;
         vec2 slope = vec2(0.);
         float scale = (1.+storm*.9)*(.45+.55*smoothstep(0.,14.,-bottom));
-        wave(vec2(.8,-.6), .105, .77*scale, p,slope);
-        wave(vec2(.98,.2), .22, .32*scale, p,slope);
-        wave(vec2(-.28,-.96), .39, .13*scale, p,slope);
+        ${swells.map(([x, z, k, a]) => `wave(vec2(${x},${z}),${k},${a}*scale,p,slope);`).join("\n")}
         waveNormal = vec3(-slope.x,1.,-slope.y);
         depth = p.y-bottom;
         world = p;

@@ -268,6 +268,15 @@ body.caladan-active > #caladan {
   }
 }
 
+@media (pointer: coarse) and (min-width: 650px) and (max-height: 520px) {
+  .running .sea-touch {
+    bottom: 2%;
+  }
+  .sea-touch div:last-child {
+    grid-template-columns: repeat(4, auto);
+  }
+}
+
 #caladan:not(.running) .patrol,
 #caladan.running.on-patrol .sea-heading {
   display: none;
@@ -332,6 +341,71 @@ body.caladan-active > #caladan {
   top: 20%;
   transform: translateX(-50%);
   width: min(300px, 80vw);
+}
+.sea-sight {
+  pointer-events: none;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  color: #fff7d8;
+  filter: drop-shadow(0 1px 2px #00111f);
+  z-index: 2;
+}
+.sea-sight i {
+  display: block;
+  width: 33px;
+  height: 33px;
+  border-radius: 50%;
+  background: conic-gradient(from 180deg, #ffad54 var(--heat), currentColor 0);
+  mask: radial-gradient(closest-side, transparent 84%, #000 89%);
+}
+.sea-sight::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: currentColor;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+}
+.sea-sight.tracking {
+  color: #72ffdc;
+}
+.sea-sight.hit::after {
+  background: none;
+  content: "×";
+  color: #ffca77;
+  width: auto;
+  height: auto;
+  font: 24px/1 system-ui;
+}
+.sea-sight.jammed::before {
+  position: absolute;
+  content: "COOLING";
+  color: #ff9666;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  font: 600 11px system-ui;
+}
+#caladan [data-raid] {
+  color: #8ce8dc;
+}
+#caladan [data-raid]:hover {
+  color: #11293c;
+}
+#caladan [data-hold="KeyF"] {
+  background: #854424d9;
+}
+@media (max-height: 520px), (max-width: 650px) {
+  #caladan .sea-start button {
+    font-size: 10px;
+    padding: 12px 14px;
+  }
+  .sea-start {
+    gap: 8px;
+  }
 }
 .sea-waypoint,
 .patrol-target {

@@ -268,36 +268,86 @@ async function checkCaladan() {
     await page.goto(base + "/?solo&caladan&patrol&seed=abcdef");
     await page.waitForSelector("#caladan.on-patrol");
     const results = await page.evaluate(async () => {
-      const { Vector3 } = await import("three");
-      const { createIntercept, escapeRoute } = await import("/client/caladan-patrol.js");
-      const route = escapeRoute();
-      let wall = 120;
-      const run = createIntercept(route, { ground: () => wall });
-      const nose = new Vector3(0, 0, -1);
-      const pilot = new Vector3();
-      // Stay close behind the raider. A wall must prevent a lock.
-      function follow(frames) {
-        for (let i = 0; i < frames; i++) {
+      const { Vector3, Scene } = await import("three");
+      const { createIntercept, escapeRoute, raids } = await import("/client/caladan-patrol.js");
+      const { buildIslands } = await import("/client/caladan-islands.js");
+      const islands = buildIslands(new Scene(), false);
+      return Object.keys(raids).map((kind) => {
+        const route = escapeRoute(kind);
+        const pilot = new Vector3();
+        let wall = -10;
+        const water = { ground: () => wall };
+        const run = createIntercept(route, water, kind);
+        if (kind !== "air") {
+          for (let i = 0; i <= 400; i++) {
+            const { x, z } = route.getPointAt(i / 400);
+            for (let a = 0; a < 6.28; a += 0.45) {
+              if (islands.ground(x + 11 * Math.sin(a), z + 11 * Math.cos(a), 2) >= -2)
+                throw Error(kind + " grounded");
+            }
+          }
+        }
+        for (let i = 0; i < 240; i++) {
           pilot.copy(run.position);
           pilot.z += 40;
-          run.update(1 / 60, pilot, nose, false);
+          run.update(1 / 60, pilot, false);
         }
-      }
-      follow(180);
-      const blocked = run.lock;
-      wall = 0;
-      follow(180);
-      const caught = run.result;
-      run.reset();
-      run.update(0, pilot, nose, true);
-      const lost = run.result;
-      run.reset();
-      pilot.set(0, 41, 267);
-      for (let i = 0; i < 1000; i++) run.update(0.05, pilot, nose, false);
-      return [blocked, caught, lost, run.result];
+        const passive = run.recover();
+        const miss = run.strike(pilot);
+        const shots = raids[kind].hits;
+        for (let i = 0; i < shots; i++) run.strike(run.position);
+        wall = 120;
+        run.update(0, pilot, false);
+        const blocked = run.recover();
+        wall = -10;
+        run.update(0, pilot, false);
+        const recovered = run.recover();
+        const crashed = createIntercept(route, water, kind);
+        crashed.update(0, pilot, true);
+        const timeout = createIntercept(route, water, kind);
+        timeout.update(timeout.duration, pilot, false);
+        return [passive, miss, blocked, recovered, run.result, crashed.result, timeout.result];
+      });
     });
-    assert.deepEqual(results, [0, "Raider captured", "Aircraft lost", "Raider escaped"]);
-    console.log("Pursuit line of sight, capture, crash and timeout passed");
+    assert.equal(results.length, 3);
+    for (const result of results)
+      assert.deepEqual(result, [false, false, false, true, "Cargo recovered", "Patrol lost", "Raider escaped"]);
+    // E leaves a pursuit in place. It must not refill the tank or reset altitude.
+    await page.click("[data-start]");
+    await atSea();
+    await page.keyboard.down("Space");
+    await gauge(/1[0-9]{2} m alt/);
+    await page.keyboard.up("Space");
+    await page.keyboard.press("e");
+    await page.waitForSelector("#caladan.running:not(.on-patrol)");
+    await gauge(/1[0-9]{2} m alt/);
+    await page.goto(base + "/?solo&caladan&boat&patrol=skiff&seed=abcdef");
+    await page.click("[data-start]");
+    await atSea();
+    await gauge(/PATROL BOAT/);
+    await page.keyboard.down("Shift");
+    await page.keyboard.down("w");
+    await page.waitForSelector(".sea-sight.tracking");
+    await page.mouse.down();
+    await waitForAction("Recover cargo");
+    await page.mouse.up();
+    // Stay on boost. The launch should brake alongside the disabled skiff.
+    await page.waitForFunction(() => parseInt(document.querySelector(".patrol-target span").textContent, 10) <= 25);
+    await gauge(/BOAT\s+\/\s+[0-5] m\/s/);
+    assert.ok(parseInt(await page.locator(".patrol-target span").textContent(), 10) >= 21);
+    await page.keyboard.up("w");
+    await page.keyboard.up("Shift");
+    await page.keyboard.press("e");
+    await page.waitForSelector(".patrol.finished.won");
+    await page.keyboard.press("e");
+    await page.waitForSelector("#caladan.running:not(.on-patrol)");
+    await gauge(/PATROL BOAT/);
+    assert.notEqual(await page.locator("[data-place]").textContent(), "Court Shoals");
+    await page.keyboard.press("e");
+    await gauge(/DIVING/);
+    await page.keyboard.press("b");
+    await gauge(/PATROL BOAT/);
+    console.log("Sea lanes, three pirate types, shooting, salvage, boat recall and leaving in place passed");
     await page.close();
 
     const touch = await makePage({ hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } });
@@ -313,6 +363,11 @@ async function checkCaladan() {
     await touch.waitForFunction(() => document.querySelector("[data-gauge]").textContent.includes("GUILD LIGHTER"));
     await touch.tap('[data-action="KeyE"]');
     await touch.waitForFunction(() => document.querySelector("[data-gauge]").textContent.includes("ON FOOT"));
+    await touch.tap('[data-action="KeyB"]');
+    await touch.waitForFunction(() => document.querySelector("[data-gauge]").textContent.includes("PATROL BOAT"));
+    await touch.waitForSelector('[data-hold="KeyF"]');
+    await touch.tap('[data-action="KeyE"]');
+    await touch.waitForFunction(() => document.querySelector("[data-gauge]").textContent.includes("DIVING"));
     await touch.goto(base + "/?solo&caladan&harbour&seed=abcdef");
     await touch.tap("[data-patrol]");
     await touch.waitForSelector("#caladan.running .patrol");
