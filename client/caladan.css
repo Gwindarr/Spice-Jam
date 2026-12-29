@@ -95,6 +95,7 @@ body.caladan-active > #caladan {
   text-align: center;
   pointer-events: none;
 }
+.sea-hint,
 .sea-keys,
 .sea-touch,
 .running .sea-start,
@@ -106,6 +107,21 @@ body.caladan-active > #caladan {
 }
 .running .sea-heading span {
   display: none;
+}
+.running .sea-hint:not(:empty) {
+  display: block;
+  text-align: center;
+  position: absolute;
+  bottom: 11%;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #ffedc8;
+  font: 600 13px/1.4 system-ui;
+  letter-spacing: 0.06em;
+  white-space: pre;
+  text-shadow:
+    0 1px 4px #00101b,
+    0 0 12px #00101b;
 }
 .running .sea-keys {
   display: block;
@@ -162,6 +178,10 @@ body.caladan-active > #caladan {
   }
 }
 @media (pointer: coarse) {
+  .running .sea-hint:not(:empty) {
+    bottom: 130px;
+    font-size: 11px;
+  }
   .running .sea-keys {
     display: none;
   }

@@ -1,6 +1,7 @@
 // All distances in metres. The island profiles drive the mesh, the foamy
 // shoreline and the flight and swim boundaries in the same coordinate system.
 import * as THREE from "three";
+import { buildHarbour } from "./caladan-harbour.js";
 import { noise } from "./caladan-sea.js";
 import { mulberry32 } from "./seed.js";
 
@@ -54,12 +55,9 @@ export function buildIslands(scene, mobile) {
   weathered(rock);
   const conifers = [],
     boulders = [],
-    stone = [],
-    roofs = [],
-    windows = [],
     kelp = [];
   const islands = [];
-  const keep = island(-191, -121, 104, 97, 87);
+  const keep = island(-225, -194, 150, 124, 47);
   const falls = island(184, -55, 94, 90, 127);
   island(-119, -205, 51, 66, 51);
   island(252, -234, 93, 104, 63);
@@ -149,7 +147,7 @@ export function buildIslands(scene, mobile) {
         h > 7 &&
         rand() < 0.31 &&
         hypot(x, z) < 790 &&
-        hypot(u - keep.x, v - keep.z) > 45 &&
+        hypot(u - keep.x, v - keep.z) > 124 &&
         Math.abs(u - falls.x) > 10
       ) {
         const scale = 2 + rand() * 7;
@@ -174,7 +172,7 @@ export function buildIslands(scene, mobile) {
       const x = i.x + i.w * r * cos(angle),
         z = i.z + i.d * r * sin(angle),
         y = profile(i, x, z);
-      if (y < -7) continue;
+      if (y < -7 || hypot(x - keep.x, z - keep.z) < 124) continue;
       const w = 1.7 + rand() * Math.min(8, i.w * 0.23);
       boulders.push([x, y - 2, z, w, w * (1 + rand() * 1.6), w * 0.8, rand() > 0.5 ? 0x495350 : 0x373f40]);
     }
@@ -213,52 +211,6 @@ export function buildIslands(scene, mobile) {
   vault.setIndex(indices);
   vault.computeVertexNormals();
   arch.add(new THREE.Mesh(vault, rock));
-
-  // The headland keep: enclosing curtain wall, tiered citadel, narrow lit
-  // windows, copper roofs and flying pennants above the harbour.
-  const citadel = [];
-  function tower(dx, dz, w, h) {
-    const x = keep.x + dx,
-      z = keep.z + dz,
-      y = keep.h;
-    const c = rand() > 0.5 ? 0xa99f87 : 0xb5ad96;
-    citadel.push({ x, z, w, h: y + h + w });
-    stone.push([x, y + h * 0.5 - 11, z, w, h + 22, w, c]);
-    for (const f of [0.05, 0.85, 0.99]) stone.push([x, y + h * f, z, w + 1.6, 1.6, w + 1.6, 0x6a695e]);
-    roofs.push([x, y + h + w * 0.44, z, w * 0.81, w * 0.95, w * 0.81, 0x294948]);
-    for (const side of [-1, 1]) {
-      for (let k = -1; k <= 1; k++) {
-        const a = k * w * 0.26;
-        stone.push([x + a, y + h * 0.43, z + side * w * 0.51, 1.0, h * 0.85, 1.35, 0x8e836b]);
-        windows.push([x + a + 1.2, y + h * 0.68, z + side * w * 0.506, 0.75, h * 0.18, 0.45, 0xffce70]);
-        windows.push([x + side * w * 0.506, y + h * 0.68, z + a, 0.45, h * 0.18, 0.75, 0xffce70]);
-      }
-    }
-    if (h > 40) {
-      stone.push([x, y + h + w, z, 0.55, 17, 0.55, 0x443627]);
-      stone.push([x + 4.2, y + h + w + 5, z, 8, 3.3, 0.36, 0x9a3720]);
-    }
-  }
-  tower(-7, -12, 23, 66);
-  tower(14, -18, 14, 53);
-  tower(-23, 1, 17, 37);
-  tower(8, 9, 17, 34);
-  for (let k = 0; k < 8; k++) {
-    const a = (k * TAU) / 8,
-      x = 39 * cos(a),
-      z = 35 * sin(a);
-    tower(x, z, 11, 15 + rand() * 12);
-    stone.push([
-      keep.x + 35 * cos(a + PI / 8),
-      keep.h - 7,
-      keep.z + 32 * sin(a + PI / 8),
-      6,
-      33,
-      32,
-      0x98917f,
-      -a - PI / 8,
-    ]);
-  }
 
   // A drowned processional way, with broken colonnades and scattered stone.
   const submerged = new THREE.Group();
@@ -312,12 +264,11 @@ export function buildIslands(scene, mobile) {
       mesh.setColorAt(idx, tint.set(color));
     });
     parent.add(mesh);
+    return mesh;
   }
   batch(new THREE.ConeGeometry(1, 1, 6).translate(0, 0.5, 0), conifers);
   batch(new THREE.DodecahedronGeometry(1), boulders);
-  batch(new THREE.BoxGeometry(), stone);
-  batch(new THREE.ConeGeometry(1, 1, 4).rotateY(PI / 4), roofs);
-  batch(new THREE.BoxGeometry(), windows, scene, true);
+  const harbour = buildHarbour(scene, keep, batch);
   batch(new THREE.CylinderGeometry(0.8, 1, 1, 10), columns, submerged);
   batch(new THREE.CylinderGeometry(1, 1, 1, 12), carved, submerged);
   batch(new THREE.BoxGeometry(), steps, submerged);
@@ -442,11 +393,7 @@ export function buildIslands(scene, mobile) {
     if (Math.abs(z - archZ) < 20 && Math.abs(x) < 65 && y > archRange(x) - 3) {
       height = Math.max(height, 90 * Math.sqrt(1 - (x / 65) ** 2));
     }
-    if (hypot(x - keep.x, z - keep.z) < 62) {
-      for (const t of citadel)
-        if (Math.max(Math.abs(t.x - x), Math.abs(t.z - z)) < t.w / 2 + 3) height = Math.max(t.h, height);
-    }
-    return height;
+    return Math.max(height, harbour.ground(x, z, y));
   }
   function roof(x, z) {
     if (Math.abs(z - archZ) > 21 || Math.abs(x) > 56) return Infinity;
@@ -459,5 +406,5 @@ export function buildIslands(scene, mobile) {
         Math.abs(x - box.x) < box.w + 0.4 && Math.abs(y - box.y) < box.h + 0.4 && Math.abs(z - box.z) < box.d + 0.4
     );
   }
-  return { land, ground, roof, inRuins, update, keep, falls };
+  return { land, ground, roof, inRuins, update, keep, falls, harbour };
 }

@@ -462,7 +462,7 @@ if (queryParams.has("solo")) {
     camera.rotation.set(-0.05, 0, 0, "YXZ");
     updateCameraRig(1);
     updateTerrainTiles(port.x, port.z, Infinity);
-    if (queryParams.has("caladan")) caladan.preview();
+    if (queryParams.has("caladan")) caladan.preview(queryParams.has("harbour"));
   }
   atlasDialog = createAtlasView({
     terrain, player, controls, startOpen: queryParams.has("atlas") && !queryParams.has("caladan"),

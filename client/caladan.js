@@ -14,6 +14,7 @@ export function createCaladan({ renderer, camera, controls, player, port, mobile
       <button type="button" data-start>Launch Raptor</button>
       <span>Fly through the Needle or dive into the ruins below</span>
     </div>
+    <div class="sea-hint"></div>
     <div class="sea-keys"></div>
     <div class="sea-touch">
       <div><button data-hold="KeyW">▲</button><button data-hold="KeyS">▼</button></div>
@@ -31,6 +32,7 @@ export function createCaladan({ renderer, camera, controls, player, port, mobile
   const gate = shell.querySelector(".sea-fold");
   const foldCanvas = gate.querySelector("canvas");
   const ctx = foldCanvas.getContext("2d");
+  const guidance = shell.querySelector(".sea-hint");
   const keys = shell.querySelector(".sea-keys");
   const place = shell.querySelector("[data-place]");
   const gauge = shell.querySelector("[data-gauge]");
@@ -52,14 +54,14 @@ export function createCaladan({ renderer, camera, controls, player, port, mobile
     held.clear();
     drag = null;
   };
-  function changeWorld(arrive) {
+  function changeWorld(arrive, startAtHarbour = false) {
     clear();
     clearInput();
     active = arrive;
     if (arrive) {
       savedLook.copy(camera.rotation);
       flight ??= createCaladanFlight(renderer, mobile);
-      flight.reset(camera);
+      flight.reset(camera, startAtHarbour);
     } else camera.rotation.copy(savedLook);
   }
   function passage(toSea) {
@@ -109,7 +111,10 @@ export function createCaladan({ renderer, camera, controls, player, port, mobile
     if (code === "KeyR") passage(false);
     if (code === "KeyT") flight.toggleWeather();
     if (code === "KeyX") flight.reset(camera);
-    if (code === "KeyE") flight.dismount(camera);
+    if (code === "KeyE") {
+      if (flight.canFold()) passage(false);
+      else flight.interact(camera);
+    }
   }
   const resume = () => {
     if (active && !controls.isLocked) controls.lock();
@@ -192,11 +197,21 @@ export function createCaladan({ renderer, camera, controls, player, port, mobile
         }
       : null;
     flight.draw(dt, camera, input);
-    write(start, entered ? "Resume" : "Launch Raptor");
+    if (entered) write(start, "Resume");
     const y = flight.height;
-    const label = flight.mode !== "flight" ? "Recall Raptor" : flight.overWater ? "Dive" : "Land";
+    const label = flight.action;
+    const help = flight.hint;
+    write(guidance, help === label ? (mobile ? "" : "E   ·   " + help) : help);
     const mode =
-      flight.mode === "flight" ? "RAPTOR" : y < 0 ? "DIVING" : flight.mode === "swim" ? "SWIMMING" : "ON FOOT";
+      flight.mode === "lighter"
+        ? "GUILD LIGHTER"
+        : flight.mode === "flight"
+          ? "RAPTOR"
+          : y < 0
+            ? "DIVING"
+            : flight.mode === "swim"
+              ? "SWIMMING"
+              : "ON FOOT";
     write(place, flight.place);
     write(
       gauge,
@@ -212,7 +227,9 @@ export function createCaladan({ renderer, camera, controls, player, port, mobile
     const hint = "E  " + label;
     write(
       keys,
-      "WASD  Move     ·     Shift  Boost     ·     Space / C  Up / down     ·     " +
+      (flight.mode === "walk"
+        ? "WASD  Walk     ·     Shift  Run     ·     Space  Jump     ·     "
+        : "WASD  Move     ·     Shift  Boost     ·     Space / C  Up / down     ·     ") +
         hint +
         "     ·     T  " +
         (flight.storm ? "Clear skies" : "Storm") +
@@ -226,9 +243,13 @@ export function createCaladan({ renderer, camera, controls, player, port, mobile
     if (prompt.hidden === near) prompt.hidden = !near;
     if (near && interact) passage(true);
   }
-  function preview() {
+  function preview(startAtHarbour = false) {
+    if (startAtHarbour) {
+      write(start, "Explore spaceport");
+      write(shell.querySelector(".sea-start span"), "Cross the causeway to the keep or board the Guild Lighter");
+    }
     document.body.classList.add("caladan-active");
-    changeWorld(true);
+    changeWorld(true, startAtHarbour);
   }
   return { update, checkPort, preview, depart: () => passage(true) };
 }

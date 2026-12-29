@@ -89,8 +89,56 @@ async function checkCaladan() {
     const deck = await departurePoint();
     await jump();
     await returnHome(deck);
-    await page.close();
     console.log("Navigator round trip passed");
+
+    await page.goto(base + "/?solo&caladan&harbour&seed=abcdef");
+    await page.click("[data-start]");
+    await atSea();
+    const waitForAction = (label) =>
+      page.waitForFunction((label) => document.querySelector('[data-action="KeyE"]').textContent === label, label);
+    const gauge = (pattern) =>
+      page.waitForFunction(
+        (pattern) => RegExp(pattern).test(document.querySelector("[data-gauge]").textContent),
+        pattern.source
+      );
+    await waitForAction("Board Guild Lighter");
+    await page.keyboard.down("Shift");
+    await page.keyboard.down("w");
+    // Reach the raised stairs beyond the gate, not just the location boundary.
+    await gauge(/ON FOOT.*6[12] m alt/);
+    await page.keyboard.up("w");
+    await page.keyboard.up("Shift");
+    assert.equal(await page.locator("[data-place]").textContent(), "Headland Keep");
+    console.log("Harbour start, causeway, castle gate and stairs passed");
+
+    // Fly the approach from the normal sea spawn with enough clearance for the pad.
+    await page.keyboard.press("x");
+    await page.evaluate(async () => {
+      const { camera } = await import("/client/main.js");
+      camera.rotation.y = Math.atan2(225, 300);
+    });
+    await page.keyboard.down("Space");
+    await gauge(/RAPTOR.*1[0-9]{2} m alt/);
+    await page.keyboard.up("Space");
+    await page.keyboard.down("Shift");
+    await page.keyboard.down("w");
+    await waitForAction("Land at spaceport");
+    await page.keyboard.up("w");
+    await page.keyboard.up("Shift");
+    await page.keyboard.press("e");
+    await waitForAction("Board Guild Lighter");
+    await page.keyboard.press("e");
+    await gauge(/GUILD LIGHTER/);
+    await page.keyboard.press("e");
+    await waitForAction("Board Guild Lighter");
+    await page.keyboard.press("e");
+    await page.keyboard.down("Space");
+    await waitForAction("Passage to Arrakis");
+    await page.keyboard.up("Space");
+    await page.keyboard.press("e");
+    await page.waitForSelector("#caladanGate");
+    await page.close();
+    console.log("Raptor landing, Guild Lighter boarding, docking, ascent and return passed");
 
     const touch = await makePage({ hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } });
     await touch.goto(base + "/?solo&caladan&seed=abcdef");
@@ -99,8 +147,14 @@ async function checkCaladan() {
     await touch.waitForFunction(() => document.querySelector("[data-gauge]").textContent.includes("DIVING"));
     await touch.tap('[data-action="KeyR"]');
     await touch.waitForSelector("#caladanGate");
+    await touch.goto(base + "/?solo&caladan&harbour&seed=abcdef");
+    await touch.tap("[data-start]");
+    await touch.tap('[data-action="KeyE"]');
+    await touch.waitForFunction(() => document.querySelector("[data-gauge]").textContent.includes("GUILD LIGHTER"));
+    await touch.tap('[data-action="KeyE"]');
+    await touch.waitForFunction(() => document.querySelector("[data-gauge]").textContent.includes("ON FOOT"));
     await touch.close();
-    console.log("Touch launch, dive and return passed");
+    console.log("Touch launch, dive, return, boarding and docking passed");
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

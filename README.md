@@ -113,8 +113,14 @@ ahead of the arrival point. **E** recalls the Raptor at your current position.
 **T** toggles a storm, **X** resets to the arrival point and **R** returns to
 your departure spot on Arrakis. On touchscreens drag to steer and use the buttons.
 
-This is a free exploration area with a bounded flight zone. The keep is exterior
-scenery. The prototype does not transfer players, vehicles or items between servers.
+The castle is to the left of the arch. Climb above the round landing pad and
+press **E** to land, or start on foot at [Caladan Spaceport](http://127.0.0.1:3001/?solo&caladan&harbour).
+Walk across the causeway to the castle courtyard or press **E** beside the Guild
+Lighter to board. Hold **Space** to climb to 350 m, then press **E** for passage
+to Arrakis. Below 350 m, **E** returns the Lighter to the pad.
+
+The flight zone is bounded. The castle interior is closed. The prototype does
+not transfer players, vehicles or items between servers.
 
 ## Arrakeen (solo)
 
