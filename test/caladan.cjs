@@ -279,6 +279,8 @@ async function checkCaladan() {
           velocity = new Vector3(0, 0, -55);
         let cover = false;
         const gun = createCounterfire(raids.skiff, { ground: (x, z) => (cover && z > 80 && z < 120 ? 90 : -10) });
+        gun.update(1 / 60, source, pilot, velocity, true);
+        if (gun.incoming) throw Error("Pirate aimed through smoke");
         gun.update(1 / 60, source, pilot, velocity);
         if (!gun.incoming || gun.flying) throw Error("Missing return fire warning");
         let hit = false;
@@ -286,7 +288,7 @@ async function checkCaladan() {
           if (mode === "turn" && i === 24) velocity.x = 35;
           if (mode === "cover" && gun.flying) cover = true;
           pilot.addScaledVector(velocity, 1 / 60);
-          if (gun.update(1 / 60, source, pilot, velocity)) hit = true;
+          if (gun.update(1 / 60, source, pilot, velocity, true)) hit = true;
         }
         if (hit !== (mode === "straight")) throw Error("Unexpected return fire result " + mode);
       }
@@ -315,7 +317,11 @@ async function checkCaladan() {
         const passive = run.recover();
         const miss = run.strike(pilot);
         const shots = raids[kind].hits;
-        for (let i = 0; i < shots; i++) run.strike(run.position);
+        const firstBurst = Math.ceil(shots / 3);
+        for (let i = 0; i < firstBurst; i++) run.strike(run.position);
+        run.update(0.15, pilot, false);
+        if (!run.obscured(pilot)) throw Error("Missing smoke screen");
+        for (let i = firstBurst; i < shots; i++) run.strike(run.position);
         wall = 120;
         run.update(0, pilot, false);
         const blocked = run.recover();
@@ -332,9 +338,30 @@ async function checkCaladan() {
     assert.equal(results.length, 3);
     for (const result of results)
       assert.deepEqual(result, [false, false, false, true, "Cargo recovered", "Patrol lost", "Raider escaped"]);
-    // E leaves a pursuit in place. It must not refill the tank or reset altitude.
     await page.click("[data-start]");
     await atSea();
+    // Looking down and to port should neither dive nor turn the Raptor.
+    await page.mouse.down({ button: "right" });
+    await page.evaluate(async () => {
+      const { camera } = await import("/client/main.js");
+      camera.rotation.y += 0.75;
+      camera.rotation.x = -0.55;
+    });
+    await page.keyboard.down("w");
+    await page.waitForFunction(() => parseFloat(document.querySelector(".patrol time").textContent) > 1.6);
+    await page.keyboard.up("w");
+    const bearing = await page
+      .locator(".sea-course")
+      .evaluate((node) => parseFloat(node.style.getPropertyValue("--bearing")));
+    assert.ok(Math.abs(bearing - 0.75) < 0.01);
+    assert.match(await page.locator("[data-gauge]").textContent(), /41 m alt/);
+    await page.mouse.up({ button: "right" });
+    await page.keyboard.down("q");
+    await page.waitForFunction(
+      () => Math.abs(parseFloat(document.querySelector(".sea-course").style.getPropertyValue("--bearing"))) < 0.01
+    );
+    await page.keyboard.up("q");
+    // E leaves a pursuit in place. It must not refill the tank or reset altitude.
     await page.keyboard.down("Space");
     await gauge(/1[0-9]{2} m alt/);
     await page.keyboard.up("Space");
@@ -345,16 +372,37 @@ async function checkCaladan() {
     await page.click("[data-start]");
     await atSea();
     await gauge(/PATROL BOAT/);
-    // Cut inside the first headland, then steer from the on-screen marker.
+    // Cut inside the first headland, steer the helm from the course arrow,
+    // and separately aim the camera at the predicted intercept.
     await page.evaluate(async () => {
       const { camera } = await import("/client/main.js");
       const marker = document.querySelector(".patrol-target");
       const clock = document.querySelector(".patrol time");
+      const lead = document.querySelector(".sea-lead");
+      const course = document.querySelector(".sea-course");
+      let rudder = 0;
+      function setTurn(next) {
+        if (rudder === next) return;
+        const press = (state, dir) =>
+          window.dispatchEvent(new KeyboardEvent(state, { code: dir > 0 ? "KeyD" : "KeyA" }));
+        if (rudder) press("keyup", rudder);
+        if (next) press("keydown", next);
+        rudder = next;
+      }
       function steer() {
-        if (marker.hidden || !document.querySelector("#caladan.on-patrol")) return;
+        if (marker.hidden || !document.querySelector("#caladan.on-patrol")) {
+          setTurn(0);
+          return;
+        }
         if (parseFloat(clock.textContent) > 12 || clock.textContent === "STOPPED") {
-          const offset = parseFloat(marker.style.left) / 50 - 1;
-          camera.rotation.y -= Math.atan(((offset * innerWidth) / innerHeight) * 0.78);
+          const aspect = innerWidth / innerHeight;
+          const angle = (element, key, scale) => Math.atan((parseFloat(element.style[key]) / 50 - 1) * scale * 0.625);
+          const offset = parseFloat(course.style.getPropertyValue("--bearing"));
+          const difference = angle(marker, "left", aspect) - offset;
+          setTurn(Math.abs(difference) > 0.1 ? Math.sign(difference) : 0);
+          const focus = lead.hidden ? marker : lead;
+          camera.rotation.y -= angle(focus, "left", aspect);
+          camera.rotation.x -= angle(focus, "top", 1);
         }
         requestAnimationFrame(steer);
       }
@@ -375,14 +423,27 @@ async function checkCaladan() {
     await page.keyboard.up("Shift");
     await page.keyboard.press("e");
     await page.waitForSelector(".patrol.finished.won");
+    assert.equal(await page.evaluate(() => localStorage.getItem("caladan.shipping.skiff")), "open");
     await page.keyboard.press("e");
     await page.waitForSelector("#caladan.running:not(.on-patrol)");
     await gauge(/PATROL BOAT/);
     assert.equal(await page.locator("[data-place]").textContent(), "East Narrows");
     await page.waitForSelector(".sea-waypoint:not([hidden])");
+    assert.match(await page.locator(".sea-waypoint span").textContent(), /Supply ship/);
     await page.keyboard.press("e");
     await gauge(/DIVING/);
     await page.keyboard.press("b");
+    await gauge(/PATROL BOAT/);
+    await page.goto(base + "/?solo&caladan&boat&seed=abcdef");
+    await page.waitForSelector("[data-deploy]");
+    assert.match(await page.locator("[data-deploy]").textContent(), /East Narrows/);
+    await page.click("[data-raid]");
+    await page.waitForSelector("[data-deploy]", { state: "hidden" });
+    await page.click("[data-raid]");
+    await page.click("[data-raid]");
+    await page.click("[data-deploy]");
+    await atSea();
+    await page.waitForFunction(() => document.querySelector("[data-place]").textContent === "East Narrows");
     await gauge(/PATROL BOAT/);
     console.log("Sea lanes, three pirate types, shooting, salvage, boat recall and leaving in place passed");
     await page.close();

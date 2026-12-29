@@ -100,6 +100,12 @@ body.caladan-active > #caladan {
   justify-content: center;
   gap: 8px;
 }
+.sea-start [data-trade] {
+  color: #a2f5e3;
+  background: #001624be;
+  padding: 5px 12px;
+  border-left: 2px solid #72ffdc;
+}
 #caladan [data-swap] {
   font-weight: 500;
   background-color: #08182785;
@@ -350,6 +356,8 @@ body.caladan-active > #caladan {
   width: min(300px, 80vw);
 }
 .sea-sight {
+  left: 50%;
+  top: 50%;
   pointer-events: none;
   position: absolute;
   transform: translate(-50%, -50%);
@@ -378,6 +386,55 @@ body.caladan-active > #caladan {
 }
 .sea-sight.tracking {
   color: #72ffdc;
+}
+.sea-lead,
+.sea-course {
+  position: absolute;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px #00111f);
+}
+.sea-lead {
+  width: 12px;
+  height: 12px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  border: 2px solid #72ffdc;
+}
+.sea-course {
+  right: 4vw;
+  bottom: 14vh;
+  width: 38px;
+  height: 38px;
+  border: 1px solid #ffedbd88;
+  background: #041d30a6;
+  border-radius: 50%;
+}
+.sea-course i {
+  display: block;
+  position: absolute;
+  inset: 6px;
+  background: #ffedbd;
+  transform: rotate(var(--bearing));
+  clip-path: polygon(50% 0%, 88% 90%, 50% 70%, 12% 90%);
+}
+@media (pointer: coarse) {
+  .sea-course {
+    bottom: auto;
+    top: 31vh;
+    width: 30px;
+    height: 30px;
+  }
+}
+.sea-sight.limited {
+  color: #ff9a62;
+}
+.sea-sight.limited:not(.jammed)::before {
+  position: absolute;
+  top: 112%;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  content: "TURN TO AIM";
+  font: 600 11px system-ui;
 }
 .sea-sight.hit::after {
   background: none;

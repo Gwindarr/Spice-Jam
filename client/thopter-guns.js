@@ -101,16 +101,14 @@ export function createGunFactory(shadows) {
   return { buildCanister, mountGuns };
 }
 
-export function aimGuns(gunDir, heading) {
-  const yaw =
-    heading +
-    clamp(wrap(Math.atan2(gunDir.x, gunDir.z) - heading), -GameTuning.raptorGunYaw, GameTuning.raptorGunYaw);
+export function aimGuns(gunDir, heading, traverse = GameTuning.raptorGunYaw) {
+  const yaw = heading + clamp(wrap(Math.atan2(gunDir.x, gunDir.z) - heading), -traverse, traverse);
   const pitch = clamp(Math.asin(clamp(gunDir.y, -1, 1)), -GameTuning.raptorGunDown, GameTuning.raptorGunUp);
   gunDir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
 }
 
-export function heatGuns(craft) {
-  craft.heat = Math.min(1, craft.heat + GameTuning.raptorGunHeat);
+export function heatGuns(craft, heat = GameTuning.raptorGunHeat) {
+  craft.heat = Math.min(1, craft.heat + heat);
   craft.quiet = 0;
   if (craft.heat >= 1) craft.jammed = true;
 }

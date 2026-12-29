@@ -40,6 +40,9 @@ export function createCaladanOrbit(scene, pad) {
   function waypoint(camera, p, inbound) {
     const onApproach = p.z < bay.z + 40 && Math.abs(p.x - bay.x) < 40 && Math.abs(p.y - bay.y) < 35;
     const target = inbound ? pad : onApproach ? berth : bay;
+    return marker(camera, p, target, inbound ? "Spaceport" : "Heighliner");
+  }
+  function marker(camera, p, target, name) {
     projected.copy(target).applyMatrix4(camera.matrixWorldInverse);
     const behind = projected.z >= 0;
     projected.z = -Math.max(0.1, Math.abs(projected.z));
@@ -50,10 +53,10 @@ export function createCaladanOrbit(scene, pad) {
     return {
       x: (1 + x) * 50,
       y: (1 - y) * 50,
-      label: (inbound ? "Spaceport" : "Heighliner") + " · " + Math.round(p.distanceTo(target)) + " m",
+      label: name + " · " + Math.round(p.distanceTo(target)) + " m",
       edge: x !== projected.x || y !== projected.y,
       angle: Math.atan2(y - projected.y, projected.x - x),
     };
   }
-  return { bay, berth, blocked, aboard, update, waypoint };
+  return { bay, berth, blocked, aboard, update, waypoint, marker };
 }

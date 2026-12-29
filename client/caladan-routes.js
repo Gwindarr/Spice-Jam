@@ -6,12 +6,13 @@ export const raids = {
   skiff: {
     name: "Pirate skiff",
     region: "East Narrows",
+    cargo: "fuel cells",
     speed: 51,
     hits: 9,
     radius: 5.4,
     weave: 16,
-    reload: 3.7,
-    damage: 31,
+    reload: 2.65,
+    damage: 42,
     origin: [3100, 1720],
     yaw: 0,
     lane: [
@@ -37,12 +38,13 @@ export const raids = {
   corsair: {
     name: "Armoured corsair",
     region: "North Sound",
+    cargo: "turbine parts",
     speed: 41,
     hits: 18,
     radius: 7.3,
     weave: 6,
-    reload: 2.55,
-    damage: 47,
+    reload: 1.9,
+    damage: 56,
     origin: [-1860, -3200],
     yaw: -Math.PI / 2,
     lane: [
@@ -64,12 +66,13 @@ export const raids = {
   air: {
     name: "Air raider",
     region: "West Spires",
+    cargo: "medical supplies",
     speed: 62,
     hits: 11,
     radius: 5.8,
     weave: 22,
-    reload: 3.05,
-    damage: 36,
+    reload: 2.3,
+    damage: 44,
     origin: [-3140, 1830],
     yaw: 0,
     lane: [

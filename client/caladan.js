@@ -25,13 +25,17 @@ export function createCaladan({
     <div class="sea-loss" role="status"></div>
     <div class="sea-waypoint" hidden><i></i><span></span></div>
     <div class="sea-sight" hidden><i></i></div>
+    <div class="sea-lead" hidden></div>
+    <div class="sea-course" hidden><i></i></div>
     <div class="sea-start">
       <div><button type="button" data-start>Launch Raptor</button>
         <button type="button" data-swap hidden></button>
         <button type="button" data-boat hidden>Patrol boat</button>
         <button type="button" data-raid hidden></button>
+        <button type="button" data-deploy hidden></button>
         <button type="button" data-patrol hidden>Pirate pursuit</button></div>
       <span>Fly through the Needle or dive into the ruins below</span>
+      <span data-trade hidden></span>
     </div>
     <div class="sea-hint"></div>
     <div class="sea-keys"></div>
@@ -72,11 +76,16 @@ export function createCaladan({
   const pursuit = shell.querySelector("[data-patrol]");
   const boatButton = shell.querySelector("[data-boat]");
   const chooseRaid = shell.querySelector("[data-raid]");
+  const deploy = shell.querySelector("[data-deploy]");
+  const trade = shell.querySelector("[data-trade]");
   const sight = shell.querySelector(".sea-sight");
+  const lead = shell.querySelector(".sea-lead");
+  const course = shell.querySelector(".sea-course");
   const fire = shell.querySelector('[data-hold="KeyF"]');
   const boarding = shell.querySelector('[data-action="KeyB"]');
   const boost = shell.querySelector('[data-hold="ShiftLeft"]');
   const vertical = shell.querySelectorAll('[data-hold="Space"],[data-hold="KeyC"]');
+  const choices = Object.keys(raids);
   let raid = "skiff";
   const caption = shell.querySelector(".sea-start span");
   const resetButton = shell.querySelector('[data-action="KeyX"]');
@@ -89,10 +98,12 @@ export function createCaladan({
     transit = -1,
     entered = false;
   let drag = null;
+  let throttle = null;
   const visiting = () => active || transit >= 0;
   const clear = () => {
     held.clear();
     drag = null;
+    throttle = null;
   };
   function changeWorld(arrive, startAtHarbour = false) {
     clear();
@@ -170,16 +181,20 @@ export function createCaladan({
     write(start, "Launch pursuit");
     write(
       caption,
-      raids[raid].region +
-        " · " +
-        (mobile ? "Hold Guns" : "Hold left click or F") +
-        " to disable engines. Dodge incoming fire. Close to 55 m and " +
-        (mobile ? "tap Recover cargo." : "press E to recover the cargo.")
+      "Recover the " +
+        raids[raid].cargo +
+        (flight.routeOpen(raid)
+          ? " to defend " + raids[raid].region + ". "
+          : " to unlock a launch point and supplies in " + raids[raid].region + ". ") +
+        (mobile
+          ? "Slide ▲ to steer. Drag Guns to aim at the diamond."
+          : "A/D steer. Aim at the diamond and fire in bursts.")
     );
     write(resetButton, "Retry");
   }
   function stopPatrol() {
     if (!flight.patrol) return;
+    if (flight.mode === "flight") camera.rotation.set(-0.084, flight.heading, 0, "YXZ");
     flight.patrol.stop();
     shell.classList.remove("on-patrol");
     write(resetButton, "Home");
@@ -230,12 +245,15 @@ export function createCaladan({
     }
   };
   chooseRaid.onclick = () => {
-    const choices = Object.keys(raids);
     raid = choices[(choices.indexOf(raid) + 1) % choices.length];
     if (flight.patrol) startPatrol();
   };
   pursuit.onclick = () => {
     startPatrol();
+    resume();
+  };
+  deploy.onclick = () => {
+    flight.launchRoute(camera, raid);
     resume();
   };
   controls.addEventListener("unlock", clear);
@@ -264,11 +282,22 @@ export function createCaladan({
     if (!controls.isLocked) return;
     const btn = event.target.closest("button");
     if (btn?.dataset.action) action(btn.dataset.action);
-    else if (btn?.dataset.hold) held.add(btn.dataset.hold);
-    else if (mobile) drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    else if (btn?.dataset.hold) {
+      held.add(btn.dataset.hold);
+      if (mobile && flight.steering) {
+        if (["KeyW", "KeyS"].includes(btn.dataset.hold))
+          throttle = { id: event.pointerId, x: event.clientX, side: 0 };
+        if (btn.dataset.hold === "KeyF") drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      }
+    } else if (mobile) drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
     event.target.setPointerCapture(event.pointerId);
   });
   shell.addEventListener("pointermove", (event) => {
+    if (throttle?.id === event.pointerId) {
+      const travel = event.clientX - throttle.x;
+      throttle.side = Math.sign(travel) * THREE.MathUtils.clamp((Math.abs(travel) - 5) / 33, 0, 1);
+      return;
+    }
     if (drag?.id !== event.pointerId) return;
     camera.rotation.y -= (event.clientX - drag.x) * 0.004;
     camera.rotation.x = THREE.MathUtils.clamp(camera.rotation.x - (event.clientY - drag.y) * 0.004, -1.42, 1.42);
@@ -278,6 +307,7 @@ export function createCaladan({
   shell.addEventListener("lostpointercapture", (event) => {
     if (event.target.dataset.hold) held.delete(event.target.dataset.hold);
     if (drag?.id === event.pointerId) drag = null;
+    if (throttle?.id === event.pointerId) throttle = null;
   });
   // While pointer-locked, mouse events target the body rather than the HUD.
   window.addEventListener(
@@ -285,7 +315,10 @@ export function createCaladan({
     (event) => {
       if (visiting() && !shell.contains(event.target)) {
         event.stopPropagation();
-        if (!mobile && event.button === 0 && active && controls.isLocked && transit < 0) held.add("MouseFire");
+        if (!mobile && active && controls.isLocked && transit < 0) {
+          if (event.button === 0) held.add("MouseFire");
+          if (event.button === 2) held.add("Look");
+        }
       }
     },
     true
@@ -294,10 +327,21 @@ export function createCaladan({
     "pointerup",
     (e) => {
       if (e.button === 0) held.delete("MouseFire");
+      if (e.button === 2) held.delete("Look");
     },
     true
   );
-  window.addEventListener("pointercancel", () => held.delete("MouseFire"), true);
+  window.addEventListener(
+    "pointercancel",
+    () => {
+      held.delete("MouseFire");
+      held.delete("Look");
+    },
+    true
+  );
+  window.addEventListener("contextmenu", (event) => {
+    if (active && controls.isLocked) event.preventDefault();
+  });
   function update(dt) {
     if (!visiting()) return false;
     if (transit >= 0) {
@@ -321,7 +365,9 @@ export function createCaladan({
       ? {
           forward: key("KeyW") - key("KeyS"),
           fire: held.has("MouseFire") || held.has("KeyF"),
-          side: key("KeyD") - key("KeyA"),
+          side: throttle?.side ?? key("KeyD") - key("KeyA"),
+          look: !!drag || held.has("Look"),
+          center: held.has("KeyQ"),
           vertical: key("Space") - Math.max(key("KeyC"), key("ControlLeft")),
           fast:
             held.has("ShiftLeft") || held.has("ShiftRight") || (mobile && held.has("KeyW") && flight.patrol?.boost),
@@ -336,6 +382,8 @@ export function createCaladan({
       boatButton.hidden = chooseRaid.hidden = !inHangar;
       write(boatButton, afloat ? "Switch to " + flight.name : "Patrol boat");
       write(chooseRaid, "Target · " + raids[raid].name + " ›");
+      deploy.hidden = !inHangar || !!flight.patrol || !flight.routeOpen(raid);
+      if (!deploy.hidden) write(deploy, "Launch at " + raids[raid].region);
       pursuit.hidden = !!flight.patrol || !inHangar;
       if (!swap.hidden) {
         const spec = aircraft[flight.thopter];
@@ -346,7 +394,10 @@ export function createCaladan({
         );
         write(swap, "Switch to " + (dragonfly ? "Raptor" : "Dragonfly"));
         if (afloat && !flight.patrol)
-          write(caption, "Patrol boat · Twin guns · 65 m/s boost · Steer with the camera");
+          write(
+            caption,
+            mobile ? "Slide ▲ sideways to steer · Drag Guns to aim" : "A/D steer · Mouse aims · Q centres the camera"
+          );
         else if (!flight.patrol) {
           const role = dragonfly ? "Stable hover · Tight turns · Light hull" : "Glide to save fuel · Strong hull";
           write(
@@ -355,6 +406,14 @@ export function createCaladan({
           );
         }
       } else if (entered) write(start, "Resume");
+      trade.hidden = !inHangar || !!flight.patrol;
+      if (!trade.hidden) {
+        const route = raids[raid];
+        const status = flight.routeOpen(raid)
+          ? "Supply ship available"
+          : "Recover " + route.cargo + " to launch, repair and refuel here";
+        write(trade, `${route.region} · ${status} · ${flight.openRoutes}/${choices.length} routes open`);
+      }
     }
     const y = flight.height;
     if (gauge.dataset.damage !== String(flight.damage)) gauge.dataset.damage = flight.damage;
@@ -365,7 +424,11 @@ export function createCaladan({
           ? "Free roam"
           : "Leave pursuit"
       : flight.action;
-    const help = flight.patrol ? (flight.patrol.canRecover ? label : "") : flight.hint;
+    const aim = running && flight.sight;
+    let help = "";
+    if (!flight.patrol) help = flight.hint;
+    else if (flight.patrol.canRecover) help = label;
+    else if (flight.patrol.needsAimHelp && aim?.lead && !aim.limited) help = "Aim at the diamond";
     write(guidance, help === label ? (mobile ? "" : "E   ·   " + help) : help);
     const mode = afloat
       ? "PATROL BOAT"
@@ -389,18 +452,23 @@ export function createCaladan({
         (flight.hull < 100 ? "   /   HULL " + flight.hull + "%" : "")
     );
     write(interact, label);
-    const aim = running && flight.sight;
+    course.hidden = !running || !flight.steering || flight.crashed;
+    if (!course.hidden) course.style.setProperty("--bearing", camera.rotation.y - flight.heading + "rad");
+    lead.hidden = !aim?.lead;
+    if (!lead.hidden) {
+      lead.style.left = aim.leadX + "%";
+      lead.style.top = aim.leadY + "%";
+    }
     sight.hidden = fire.hidden = !aim;
     boarding.hidden = !flight.canBoardBoat;
     boost.hidden = !afloat;
     for (const btn of vertical) btn.hidden = afloat;
     if (aim) {
-      sight.style.left = aim.x + "%";
-      sight.style.top = aim.y + "%";
       sight.style.setProperty("--heat", aim.heat * 360 + "deg");
       sight.classList.toggle("jammed", aim.jammed);
       sight.classList.toggle("tracking", aim.tracking);
       sight.classList.toggle("hit", aim.hit);
+      sight.classList.toggle("limited", aim.limited);
     }
     write(loss, flight.loss);
     const point = running && flight.waypoint;
@@ -420,7 +488,8 @@ export function createCaladan({
         : input?.fast && (input.forward || input.side)
           ? "Boost"
           : "";
-    const refuel = tank <= 15 ? " · Refuel at spaceport" : "";
+    const refuel =
+      tank <= 15 ? (flight.openRoutes ? " · Refuel at port or supply ship" : " · Refuel at spaceport") : "";
     write(fuel, tank === null ? "" : "FUEL " + tank + "%" + (power ? " · " + power : "") + refuel);
     fuel.classList.toggle("alert", tank !== null && tank <= 15);
     glide.hidden = !flight.canGlide;
@@ -447,7 +516,9 @@ export function createCaladan({
     wind.classList.toggle("alert", flight.strain > 65 && !flight.gliding);
 
     const moveHelp =
-      (afloat ? "W/S  Throttle    ·    A/D  Turn" : "WASD  Move    ·    Space / C  Up / down") +
+      (flight.steering
+        ? "W/S  Throttle    ·    A/D  Turn    ·    Q  Centre" + (afloat ? "" : "    ·    Space / C  Height")
+        : "WASD  Move    ·    Space / C  Up / down") +
       "    ·    Shift  Boost    ·    " +
       (aim ? "Click / F  Guns    ·    " : "");
     if (flight.patrol) {

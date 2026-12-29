@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { createDragonflyThopter } from "../assets/dragonfly-thopter.js";
 import { createBoat } from "./caladan-boats.js";
+import { slowAlongside } from "./caladan-trade.js";
 import { waveHeight } from "./caladan-sea.js";
 import { raids, escapeRoute, chartPoint } from "./caladan-routes.js";
 export { raids, escapeRoute };
@@ -8,6 +9,7 @@ export { raids, escapeRoute };
 const V = THREE.Vector3;
 const { clamp } = THREE.MathUtils;
 const recoveryRange = 55;
+const smokeLifetime = 4.8;
 
 function clearPath(from, to, islands, point) {
   const steps = Math.ceil(from.distanceTo(to) / 3);
@@ -44,13 +46,13 @@ export function createCounterfire(spec, islands) {
     get windup() {
       return clamp((remaining - travel) / warning, 0, 1);
     },
-    update(dt, source, pilot, velocity) {
+    update(dt, source, pilot, velocity, screened = false) {
       if (dt <= 0) return false;
       gun.hit = Math.max(0, gun.hit - dt);
       if (remaining <= 0) {
         reload -= dt;
         const range = pilot.distanceTo(source);
-        if (reload > 0 || range > 335 || !clearPath(source, pilot, islands, probe)) return false;
+        if (screened || reload > 0 || range > 335 || !clearPath(source, pilot, islands, probe)) return false;
         travel = clamp(range / 360, 0.3, 0.88);
         remaining = warning + travel;
         aim.copy(pilot).addScaledVector(velocity, remaining);
@@ -89,6 +91,7 @@ export function createIntercept(route, islands, kind = "skiff", boat = false) {
     point = new V(),
     previous = new V(),
     tangent = new V();
+  const ray = new THREE.Line3();
   const run = {
     position,
     velocity: new V(),
@@ -101,6 +104,14 @@ export function createIntercept(route, islands, kind = "skiff", boat = false) {
     hits: 0,
     canRecover: false,
     evade: 0,
+    smokeAt: new V(),
+    smoke: 0,
+    obscured(from) {
+      if (this.smoke <= 0) return false;
+      ray.set(from, position).closestPointToPoint(this.smokeAt, true, point);
+      const radius = Math.min(1, (smokeLifetime - this.smoke) * 2, this.smoke) * 34;
+      return this.smokeAt.distanceToSquared(point) < radius * radius;
+    },
     get disabled() {
       return this.hits === spec.hits;
     },
@@ -118,6 +129,10 @@ export function createIntercept(route, islands, kind = "skiff", boat = false) {
     strike(p) {
       if (this.result || this.disabled || position.distanceToSquared(p) > spec.radius ** 2) return false;
       this.hits++;
+      if (this.hits === Math.ceil(spec.hits / 3)) {
+        this.smokeAt.copy(position);
+        this.smoke = smokeLifetime;
+      }
       if (this.evade <= 0) this.evade = 2.4;
       return true;
     },
@@ -127,6 +142,7 @@ export function createIntercept(route, islands, kind = "skiff", boat = false) {
       return true;
     },
     update(dt, pilot, crashed, time = 0, weather = 0) {
+      this.smoke = Math.max(0, this.smoke - dt);
       if (this.result) return;
       previous.copy(position);
       if (!this.disabled) {
@@ -136,7 +152,11 @@ export function createIntercept(route, islands, kind = "skiff", boat = false) {
         route.getPointAt(this.progress, position);
         route.getTangentAt(this.progress, tangent);
         const pressure = 1 - THREE.MathUtils.smoothstep(this.distance, 140, 410);
-        const dodge = Math.sin(this.time * 1.23 + 0.45 * Math.sin(this.time * 0.83));
+        const dodge = Math.sin(
+          this.time * 1.23 +
+            0.45 * Math.sin(this.time * 0.83) +
+            (this.hits >= Math.ceil(spec.hits / 3) ? (smokeLifetime - this.smoke) * 1.2 : 0)
+        );
         const lateral = pressure * spec.weave * dodge;
         position.x -= tangent.z * lateral;
         position.z += tangent.x * lateral;
@@ -167,6 +187,14 @@ export function createPatrol(scene, islands, shell, onHit) {
     new THREE.MeshBasicMaterial({ color: 0xff4921, toneMapped: false })
   );
   convoy.add(tracer);
+  const smoke = new THREE.InstancedMesh(
+    new THREE.IcosahedronGeometry(1, 1),
+    new THREE.MeshBasicMaterial({ color: 0x66777c, transparent: true, depthWrite: false }),
+    21
+  );
+  smoke.frustumCulled = false;
+  const puff = new THREE.Object3D();
+  convoy.add(smoke);
   convoy.add(trader.group);
   scene.add(convoy);
   const fleet = {};
@@ -190,23 +218,6 @@ export function createPatrol(scene, islands, shell, onHit) {
     projected = new V();
   let route, run, raider, bestKey, gun;
 
-  // Slow a direct approach without deflecting the bow sideways. A glancing
-  // contact can slide along the hull, and reversing always clears it.
-  function slowAlongside(p, v, ship, clearance) {
-    const dx = ship.x - p.x,
-      dz = ship.z - p.z;
-    const distance = Math.hypot(dx, dz);
-    if (!distance || distance > clearance + 35) return;
-    const closing = (v.x * dx + v.z * dz) / distance;
-    const brake = Math.max(0, closing - 2 * Math.max(0, distance - clearance));
-    if (closing > 0.8 * v.length()) {
-      v.multiplyScalar(1 - brake / closing);
-      return;
-    }
-    v.x -= (brake * dx) / distance;
-    v.z -= (brake * dz) / distance;
-  }
-
   function mark(camera) {
     projected.copy(run.position).applyMatrix4(camera.matrixWorldInverse);
     const behind = projected.z >= 0;
@@ -226,6 +237,12 @@ export function createPatrol(scene, islands, shell, onHit) {
     get active() {
       return convoy.visible;
     },
+    get kind() {
+      return run.kind;
+    },
+    get progress() {
+      return run.progress;
+    },
     get maritime() {
       return run.kind !== "air";
     },
@@ -237,6 +254,9 @@ export function createPatrol(scene, islands, shell, onHit) {
     },
     get target() {
       return run.disabled || run.result ? null : run.position;
+    },
+    get needsAimHelp() {
+      return !run.hits && !run.result;
     },
     get canRecover() {
       return run.canRecover && !run.result;
@@ -253,17 +273,24 @@ export function createPatrol(scene, islands, shell, onHit) {
       slowAlongside(p, v, traderPos, 35);
       if (run.kind !== "air" || run.disabled) slowAlongside(p, v, run.position, run.kind === "corsair" ? 26 : 22);
     },
-    intercept(out, speed) {
-      // Estimate from current motion. A turn can still throw the shot off.
-      out.copy(run.position).addScaledVector(run.velocity, run.distance / speed);
+    intercept(out, muzzle, speed) {
+      if (run.distance > 200 || run.obscured(muzzle) || !clearPath(muzzle, run.position, islands, projected))
+        return false;
+      out.copy(run.position);
+      for (let i = 0; i < 3; i++) {
+        const seconds = muzzle.distanceTo(out) / speed;
+        out.copy(run.position).addScaledVector(run.velocity, seconds);
+      }
+      return true;
     },
     start(type, kind) {
-      bestKey = "caladan.raid.v3." + kind + "." + type;
+      bestKey = "caladan.raid.v4." + kind + "." + type;
       route = escapeRoute(kind, type === "boat");
       run = createIntercept(route, islands, kind, type === "boat");
       gun = createCounterfire(run.spec, islands);
       traderPos.copy(chartPoint(run.spec, -61, 135));
       tracer.visible = false;
+      smoke.visible = false;
       threat.hidden = true;
       if (raider) raider.group.visible = false;
       if (!fleet[kind]) {
@@ -287,10 +314,25 @@ export function createPatrol(scene, islands, shell, onHit) {
     update(dt, pilot, velocity, camera, crashed, time, weather) {
       if (!convoy.visible) return;
       const done = hud.classList.contains("finished");
-      if (!crashed && !run.disabled && !run.result && gun.update(dt, run.position, pilot, velocity)) {
+      const screened = run.obscured(pilot);
+      if (!crashed && !run.disabled && !run.result && gun.update(dt, run.position, pilot, velocity, screened)) {
         crashed = onHit(run.spec.damage, run.spec.name + " cannon fire");
       }
       run.update(dt, pilot, crashed, time, weather);
+      smoke.visible = run.smoke > 0;
+      if (smoke.visible) {
+        const age = smokeLifetime - run.smoke;
+        smoke.position.copy(run.smokeAt);
+        smoke.material.opacity = Math.min(1, age * 4, run.smoke) * 0.56;
+        for (let i = 0; i < smoke.count; i++) {
+          const r = Math.min(1, age * 2) * (10 + (i % 6) * 3);
+          puff.position.set(r * Math.sin(i * 2.4), age * 1.5 + (i % 4) * 3, r * Math.cos(i * 2.4));
+          puff.scale.setScalar((8 + (i % 5) + age) * Math.min(1, age * 3));
+          puff.updateMatrix();
+          smoke.setMatrixAt(i, puff.matrix);
+        }
+        smoke.instanceMatrix.needsUpdate = true;
+      }
       tracer.visible = gun.flying && !run.result && !run.disabled;
       if (tracer.visible) {
         tracer.position.copy(gun.shell);
@@ -320,7 +362,7 @@ export function createPatrol(scene, islands, shell, onHit) {
       if (!threat.hidden)
         threat.textContent = gun.hit ? "Cannon hit · −" + run.spec.damage + " HP" : "Incoming fire · Turn now";
       bar.style.transform = "scaleX(" + (1 - run.damage) + ")";
-      title.textContent = run.disabled ? "Engines disabled" : run.spec.name;
+      title.textContent = run.disabled ? "Engines disabled" : screened ? "Smoke screen" : run.spec.name;
       clock.textContent = run.disabled ? "STOPPED" : run.time.toFixed(1) + " s";
       const left = run.spec.hits - run.hits;
       detail.textContent = run.disabled
@@ -348,7 +390,9 @@ export function createPatrol(scene, islands, shell, onHit) {
       hud.classList.toggle("won", won);
       title.textContent = run.result;
       clock.textContent = run.time.toFixed(2) + " s";
-      detail.textContent = won ? (record ? "New best interception" : "Raider stopped") : "Cargo lost";
+      detail.textContent = won
+        ? run.spec.region + " open · Launch, repair and refuel here" + (record ? " · New best time" : "")
+        : "Cargo lost";
       target.hidden = true;
     },
   };

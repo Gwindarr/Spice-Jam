@@ -30,7 +30,7 @@ export function createCaladanGuns(scene, islands, sfx, mobile) {
     gold = new THREE.Color(0xff9922);
   let wait = 0,
     hit = 0;
-  const sight = { x: 50, y: 50, heat: 0, jammed: false, quiet: 1, hit: false, tracking: false };
+  const sight = { heat: 0, jammed: false, quiet: 1, hit: false, tracking: false, lead: false, limited: false };
 
   function fit(model, type) {
     let body = model.body;
@@ -41,49 +41,58 @@ export function createCaladanGuns(scene, islands, sfx, mobile) {
       body.add(turret);
       body = turret;
     }
-    barrels.set(model, factory.mountGuns(body, type === "dragonfly"));
+    barrels.set(model, {
+      mount: factory.mountGuns(body, type === "dragonfly"),
+      traverse: type === "boat" ? 1.44 : type === "dragonfly" ? 0.98 : 0.83,
+    });
   }
   function reset() {
     darts.length = impacts.length = 0;
     flash.count = wait = hit = 0;
-    Object.assign(sight, { heat: 0, jammed: false, quiet: 1, hit: false, tracking: false });
+    Object.assign(sight, {
+      heat: 0,
+      jammed: false,
+      quiet: 1,
+      hit: false,
+      tracking: false,
+      lead: false,
+      limited: false,
+    });
     draw(darts);
   }
 
   function fire(dt, camera, model, yaw, pressed, patrol) {
-    const mount = barrels.get(model);
+    const { mount, traverse } = barrels.get(model);
     const direction = camera.getWorldDirection(dir);
+    mount.muzzle(0, muzzle).lerp(mount.muzzle(1, other), 0.5);
     aim.copy(camera.position).addScaledVector(direction, tune.raptorGunRange);
-    sight.tracking = false;
-    // Correct for the chase camera and lead a moving target in the sights.
-    // Darts still have to clear the shoreline and actually hit the vessel.
-    if (patrol?.target) {
-      toward.copy(patrol.target).applyMatrix4(camera.matrixWorldInverse);
-      // Keep vertical tolerance for bobbing and the high chase camera.
-      // Turning across the wake requires the pilot to track the target.
-      const depth = -toward.z;
-      if (
-        depth > 0 &&
-        depth < 185 &&
-        Math.abs(toward.x) < depth * (mobile ? 0.115 : 0.055) &&
-        Math.abs(toward.y) < depth * (mobile ? 0.21 : 0.145)
-      ) {
-        patrol.intercept(aim, tune.raptorGunSpeed);
-        sight.tracking = true;
+    sight.lead = sight.tracking = false;
+    // Converge both barrels on the sight at target depth. The diamond
+    // predicts the intercept, but the pilot has to put the sight over it.
+    if (patrol?.target && patrol.intercept(toward, muzzle, tune.raptorGunSpeed)) {
+      projected.copy(toward).project(camera);
+      if (projected.z > 0 && projected.z < 1 && Math.abs(projected.x) < 0.98 && Math.abs(projected.y) < 0.95) {
+        sight.lead = true;
+        sight.leadX = 50 * (1 + projected.x);
+        sight.leadY = 50 * (1 - projected.y);
+        aim.copy(camera.position).addScaledVector(direction, camera.position.distanceTo(toward));
+        const error = aim.distanceTo(toward);
+        if (mobile && error < 10) aim.lerp(toward, 0.6);
+        sight.tracking = error < (mobile ? 10 : 4);
       }
     }
-    mount.muzzle(0, muzzle).lerp(mount.muzzle(1, other), 0.5);
-    aimGuns(dir.subVectors(aim, muzzle).normalize(), yaw);
+    dir.subVectors(aim, muzzle).normalize();
+    other.copy(dir);
+    aimGuns(dir, yaw, traverse);
+    sight.limited = dir.dot(other) < 0.999;
+    if (sight.limited) sight.tracking = false;
     mount.turn(dir);
-    projected.copy(muzzle).addScaledVector(dir, muzzle.distanceTo(aim)).project(camera);
-    sight.x = 50 * (1 + projected.x);
-    sight.y = 50 * (1 - projected.y);
-    if (pressed && wait <= 0 && !sight.jammed) {
+    if (pressed && wait <= 0 && !sight.jammed && !sight.limited) {
       const position = new V();
       mount.fire(position);
       darts.push({ position, direction: dir.clone(), travelled: 0 });
       wait = 1 / tune.raptorGunRate;
-      heatGuns(sight);
+      heatGuns(sight, 0.09);
       sfx?.raptorGun.play();
       if (sight.jammed) sfx?.maulaReload.play({ playbackRate: 0.7 });
     }

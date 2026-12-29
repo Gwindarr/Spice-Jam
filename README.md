@@ -163,29 +163,41 @@ Lighter to board.
 
 Choose **Patrol boat** before launch or [start at sea](http://127.0.0.1:3001/?solo&caladan&boat).
 **B** also boards a boat from the spaceport or while swimming in deep water.
-Steer with the camera or **A/D**, use **W/S** for forward and reverse, and
-hold **Shift** to boost. **E** lets you dive off the boat. The archipelago
+Steer with **A/D**, use **W/S** for forward and reverse, and hold **Shift**
+to boost. **E** lets you dive off the boat away from supply stops. The archipelago
 extends 4.6 km from the centre. A spaceport marker guides you back from the outer islands.
 
 Pick a **Target** and launch **Pirate pursuit** in either thopter or the boat.
-Each chase starts by a freighter in a different part of the outer archipelago.
-The status panel shows the distance the pirate has left before escaping.
+Each chase starts by a raided freighter in the outer archipelago. Recover its
+cargo to reopen that shipping lane. The status panel shows how far the pirate
+has left to go before escaping.
 
 - The [skiff](http://127.0.0.1:3001/?solo&caladan&boat&patrol=skiff) weaves between rock stacks in East Narrows and accelerates when hit.
 - The [armoured corsair](http://127.0.0.1:3001/?solo&caladan&patrol=corsair) follows the cliffs of North Sound. Its cannon hits hardest and reloads fastest.
 - The [air raider](http://127.0.0.1:3001/?solo&caladan&patrol=air) changes altitude over West Spires. It flies low enough for a boat to intercept.
 
-When the target brackets turn red, change direction or duck behind an island.
-The pirate aims at your predicted position and fires as the red bar runs out.
+On a boat or during a pursuit, the mouse aims independently of **A/D** steering.
+The arrow shows your course. Hold the **right mouse button** to keep looking
+off to one side or hold **Q** to centre the camera. In a thopter, use **Space/C**
+to climb or descend during the chase. On touch, slide **▲** sideways to steer
+and drag **Guns** to aim while firing.
 
+When the brackets turn red, change course, altitude or duck behind an island.
+The pirate aims at your predicted position. Within 200 m, line the sight up
+with the diamond until it turns green. Fire short bursts with **left click**
+or **F** to avoid overheating. Smoke hides the diamond and prevents the pirate
+from lining up a new shot. Flank the smoke or keep firing by eye.
 
-Aim with the camera and hold **left click**, **F** or **Guns** on touch.
-The sight turns green when the guns lead the target. Fire in bursts to avoid
-overheating. Each hit damages the engines. Once the raider stops, move within
-55 m with a clear path and press **E** to recover the cargo. In a patrol boat,
-the recovered crates appear on your aft deck. **X** retries the pursuit.
-Press **E** after recovery or outside pickup range to leave the mission where you are.
-Best interception times are stored per craft and opponent in this browser.
+Once the engines stop, move within 55 m with a clear path and press **E** to
+recover the cargo. On a boat the crates appear on your aft deck. **X** retries
+the pursuit. Press **E** after recovery or outside pickup range to leave the
+mission where you are.
+
+Reopened lanes bring supply ships back to free roam. Follow the **Supply ship**
+marker, slow below 12 m/s within 78 m and press **E** to repair your hull and
+refuel a Raptor. To start there again, choose that **Target** in the launch
+menu and select **Launch at** the region. Route unlocks and best interception
+times stay in this browser. They apply only to Caladan.
 
 The flight zone is bounded. The castle interior is closed. The prototype does
 not transfer players, vehicles or items between servers.
