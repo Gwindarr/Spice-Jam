@@ -240,6 +240,17 @@ export function createCraftFX({ scene, camera, dustFX, noise, groundAt }) {
 
   return {
     explode, shock,
+    exhaust(point) {
+      puff(point, 3.5, 0.68, 0.06, 0.48, 1);
+    },
+    burst(point) {
+      flash(point, 1700);
+      shock(0.46 * (1 - smoothstep(camera.position.distanceTo(point), 18, 195)));
+      puff(point, 25, 0.24, 2.2, 1, 4);
+      puff(point, 21, 0.63, 1.1, 0.95, 6);
+      puff(point, 23, 1.7, 0.02, 0.76, 6, 0.12);
+      spray(point, 36, 68);
+    },
     muzzle(point, local) {
       if (local) recoil = 1;
       flash(point, 260);

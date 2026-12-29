@@ -321,7 +321,7 @@ test('a player can mount the worm as it leaves a breach, steer it, and leap off'
 
 test('a Raptor Scout is boarded and left through the server, and a pilot cannot fight', {timeout:20000}, async t=>{
   const f=await fixture(t);const a=await f.connect(),b=await f.connect();
-  assert.equal(a.w.snapshot.raptors.length,6);
+  assert.deepEqual(a.w.snapshot.raptors.map(c => c.id), [...World.RAPTOR_PADS.map(p => p.id), 'arrakeen']);
   const pad=World.RAPTOR_PADS.find(p=>p.id===a.w.team);
   const y=(x,z)=>World.groundHeight(terrain,x,z);
   let pos={x:a.w.spawn.x,z:a.w.spawn.z};

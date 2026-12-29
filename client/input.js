@@ -43,12 +43,13 @@ export function syncMobileLookFromCamera() {
   mobileInput.lookPitch = THREE.MathUtils.clamp(camera.rotation.x, -1.18, 0.58);
 }
 
-function setMobileMoveInput(x, y) {
+function setMobileMoveInput(x, y, boost = false) {
   if (!IS_MOBILE) return;
   const nx = THREE.MathUtils.clamp(x, -1, 1);
   const ny = THREE.MathUtils.clamp(y, -1, 1);
   mobileInput.moveX = nx;
   mobileInput.moveY = ny;
+  mobileInput.boost = boost;
   mobileInput.magnitude = THREE.MathUtils.clamp(Math.hypot(nx, ny), 0, 1);
   mobileInput.active = mobileInput.magnitude > 0.001;
 }
@@ -57,6 +58,7 @@ function clearMobileMoveInput() {
   if (!IS_MOBILE) return;
   mobileInput.moveX = 0;
   mobileInput.moveY = 0;
+  mobileInput.boost = false;
   mobileInput.magnitude = 0;
   mobileInput.active = false;
 }
@@ -139,9 +141,11 @@ export async function initMobileControlScheme() {
   if (!IS_MOBILE) return;
   syncMobileLookFromCamera();
   const { initMobileControls } = await import("./mobile-controls.js");
-  initMobileControls({
+  return initMobileControls({
     controls,
     isPiloting: () => flight.piloting,
+    thopter: () => flight.pilot?.armed ? flight.pilot : null,
+    onSecondary: raptorWeapons.secondary,
     onMove: setMobileMoveInput,
     onLookDelta: applyMobileLookDelta,
     onJump: queueJump,
@@ -195,6 +199,13 @@ export function bindEvents() {
     if (event.code === "KeyQ" && !event.repeat) {
       tryDeployThumper();
     }
+    if (flight.pilot?.armed && !event.repeat && controls.isLocked && !state.paused) {
+      if (/^Digit[1234]$/.test(event.code)) {
+        raptorWeapons.ordnance.fit(Number(event.code[5]) - 1);
+        return;
+      }
+      if (event.code === "KeyF") { raptorWeapons.secondary(); return; }
+    }
     if (event.code === "Digit1" && !event.repeat) {
       equipWeapon("knife");
     }
@@ -223,8 +234,12 @@ export function bindEvents() {
   });
 
   if (!IS_MOBILE) {
+    document.addEventListener("contextmenu", event => {
+      if (flight.pilot?.armed && controls.isLocked) event.preventDefault();
+    });
     document.addEventListener("pointerdown", (event) => {
       enableAudio();
+      if (event.button === 2 && flight.pilot?.armed) raptorWeapons.secondary();
       if (event.button !== 0) return;
       tryPrimaryAttack();
     });

@@ -29,6 +29,8 @@ export const ui = {
   hudWeapon: document.getElementById("hudWeapon"),
   hudScore: document.getElementById("hudScore"),
   hudHealthValue: document.getElementById("hudHealthValue"),
+  healthLabel: document.getElementById("healthLabel"),
+  shieldLabel: document.getElementById("shieldLabel"),
   healthFill: document.getElementById("healthFill"),
   hudShieldValue: document.getElementById("hudShieldValue"),
   shieldFill: document.getElementById("shieldFill"),

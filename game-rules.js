@@ -1,5 +1,7 @@
 const World = require('./world');
 const Tuning = require('./tuning');
+const Kit = require('./client/thopter-kit');
+const City = require('./city-collision');
 const WEAPONS = new Set(['knife', 'maula', 'lasgun']);
 const WORLD_EDGE = (World.CONFIG.worldSize * 0.5) - 10;
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -8,13 +10,14 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 // Units above the dunes a player may be: in open desert, with a lift belt, and on or falling
 // from a rock formation (within CLIMB_REACH of a rock patch's edge).
 const CEILING_OPEN = 28, CEILING_BELT = 95, CEILING_ROCK = 240, CLIMB_REACH = 90;
-// Raptor Scout flight: the jet tops out near 95 units/s and the craft can clear the tallest rock.
+// Thopter speed includes headroom for sideways movement during a turn.
 const FOOT_SPEED = Tuning.playerSpeed * Tuning.playerRunMultiplier, RAPTOR_SPEED = 115, LIGHTER_SPEED = 175;
 const RAPTOR_MODES = new Set(['landed', 'glide', 'hover', 'jet']);
 const nearRock = (terrain, at) => terrain.rockPatches.some(p => Math.hypot(at.x - p.x, at.z - p.z) < p.radius + CLIMB_REACH);
 // How far above the dunes a player on foot may be at this spot.
 function footCeiling(player, at, terrain) {
-  return nearRock(terrain, at) ? CEILING_ROCK : (player.team === 'harkonnen' ? CEILING_BELT : CEILING_OPEN);
+  const base = nearRock(terrain, at) ? CEILING_ROCK : (player.team === 'harkonnen' ? CEILING_BELT : CEILING_OPEN);
+  return Math.max(base, City.height(terrain.city, at) + 10);
 }
 
 function reset(player, now = Date.now()) {
@@ -137,7 +140,20 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0, crafts = [
   }
   const dt = Math.max(0, (now - player.lastMoveAt) / 1000);
   const carry = support || elapsed < 0.8 ? Tuning.raptorFootGripSpeed : 0;
-  const speed = (isLighter ? LIGHTER_SPEED : (flying ? RAPTOR_SPEED : FOOT_SPEED + carry)) + pullSpeed;
+  const craft = player.vehicle === 'raptor' && crafts.find(c => c.occupant === player.id);
+  let limit = isLighter ? LIGHTER_SPEED : (flying ? RAPTOR_SPEED : FOOT_SPEED + carry);
+  if (craft?.armed) {
+    limit = Math.min(RAPTOR_SPEED, Kit.speedLimit(craft.pad.model, craft.weapon, true) + 10);
+    if (craft.fuel === 0) {
+      if (craft.mode === 'landed' && data.vehicleMode !== 'landed') return false;
+      // Leave room for the last second of momentum and uneven ground during auto-landing.
+      if (now - craft.emptyAt > 1500) {
+        limit = 12;
+        if (data.y > Math.max(ground + 6, craft.emptyHeight + 5)) return false;
+      }
+    }
+  }
+  const speed = limit + pullSpeed;
   const available = Math.min(3 + speed * 0.35, player.moveBudget + dt * speed);
   const travelled = distance(player, data);
   player.lastMoveAt = now;
@@ -155,6 +171,11 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0, crafts = [
 // Terrain occlusion and a small allowance for interpolation/muzzle offsets.
 function visible(terrain, a, b) {
   const length = distance(a, b);
+  if (terrain.city) {
+    const span = Math.hypot(length, b.y - a.y);
+    if (span > 0 && City.hit(terrain.city, { x: a.x, y: a.y + 3.3, z: a.z },
+      { x: (b.x - a.x) / span, y: (b.y - a.y) / span, z: (b.z - a.z) / span }, span) !== null) return false;
+  }
   const steps = Math.ceil(length / 3);
   for (let i = 1; i < steps; i++) {
     const t = i / steps;

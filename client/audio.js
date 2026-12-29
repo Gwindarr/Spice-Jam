@@ -108,6 +108,8 @@ export function createSfxBank() {
     ], { volume: 0.28, poolSize: 3, playbackRateMin: 1.4, playbackRateMax: 1.8 }),
     // The 112 ms report and 77 ms impact decay within one 125 ms firing interval.
     raptorGun: createAudioEffect("assets/audio/raptor/cannon.wav", { volume: 0.77, poolSize: 4, varyPitch: true, playbackRateMin: 0.925, playbackRateMax: 0.995 }),
+    rocket: createAudioEffect("assets/audio/kenney/weapons/knifeSlice.ogg", { volume: 0.72, poolSize: 2, varyPitch: true, playbackRateMin: 0.52, playbackRateMax: 0.6 }),
+    rocketBurst: createAudioEffect("assets/audio/raptor/detonation.mp3", { volume: 0.58, poolSize: 3, varyPitch: true, playbackRateMin: 1.42, playbackRateMax: 1.6 }),
     armorHit: createAudioEffect("assets/audio/raptor/armor.wav", { volume: 0.70, poolSize: 4, varyPitch: true, playbackRateMin: 0.87, playbackRateMax: 1.00 }),
     craftBlast: createAudioEffect("assets/audio/raptor/detonation.mp3", { volume: 1, poolSize: 3, varyPitch: true, playbackRateMin: 0.93, playbackRateMax: 1.03 }),
     lasgunFire: createAudioEffect("assets/audio/kenney/weapons/laserLarge_002.ogg", { volume: 0.44, poolSize: 2, playbackRateMin: 0.9, playbackRateMax: 1.02 }),

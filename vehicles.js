@@ -6,21 +6,26 @@
 const World = require('./world');
 const Rules = require('./game-rules');
 const Tuning = require('./tuning');
+const Kit = require('./client/thopter-kit');
 
 const BOARD_RANGE = 19;          // units from the craft a player may board from
 
 // onDestroyed({ craft, pilotId, attackerId, cause }) is told when a craft is destroyed, so the
 // server can kill its pilot. later(fn, ms) is setTimeout unless a test replaces it.
 function createVehicles({ terrain, broadcast, onDestroyed = () => {}, later = (fn, ms) => { setTimeout(fn, ms).unref(); } }) {
-  const crafts = World.RAPTOR_PADS.map(pad => ({ pad, id: pad.id, occupant: null, mode: 'landed',
+  const crafts = World.aircraftPads(terrain).map(pad => ({ pad, id: pad.id, occupant: null, mode: 'landed',
     ...World.craftWeapons(pad.model) }));
   const toPad = craft => Object.assign(craft, { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, mode: 'landed',
+    ...Kit.supplies(craft.pad.model), nextSpecial: 0, nextDartAt: 0, fuelAt: null,
     health: Tuning.raptorHealth, down: null, thumper: craft.thumperRack, heat: 0, jammed: false, shots: [] });
   crafts.forEach(toPad);
 
   // y is null while a craft sits on its pad: each page seats it on its own copy of the rock.
   const state = () => crafts.map(c => ({ id: c.id, model: c.pad.model, x: c.x, y: c.y, z: c.z, yaw: c.yaw, occupant: c.occupant, mode: c.occupant ? c.mode : 'landed',
-    health: Math.max(0, Math.round(c.health)), down: Boolean(c.down), thumper: c.thumper }));
+    health: Math.max(0, Math.round(c.health)), down: Boolean(c.down), thumper: c.thumper, ...stores(c) }));
+  function stores(c) {
+    return c.armed ? { weapon: c.weapon, ammo: c.ammo, payload: c.payload, fuel: c.fuel } : {};
+  }
   const announce = () => broadcast('raptorState', state());
   const craftOf = player => (player ? crafts.find(c => c.occupant === player.id) : null);
 
@@ -32,6 +37,7 @@ function createVehicles({ terrain, broadcast, onDestroyed = () => {}, later = (f
     if (craft.occupant) return 'taken';
     if (Math.hypot(player.x - craft.x, player.z - craft.z) > BOARD_RANGE) return 'far';
     craft.occupant = player.id;
+    craft.fuelAt = Date.now();
     craft.mode = 'landed';
     player.vehicle = craft.pad.model === 'lighter' ? 'lighter' : 'raptor';
     player.raptorSupport = null;
@@ -52,7 +58,7 @@ function createVehicles({ terrain, broadcast, onDestroyed = () => {}, later = (f
     const onDeck = deckY > -Infinity && Math.abs(player.y - deckY) <= 6;
     const ground = World.groundHeight(terrain, player.x, player.z);
     if (!onDeck && player.y > ground + Rules.footCeiling(player, player, terrain)) return false;
-    release(player);
+    release(player, { home: craft.fuel === 0 });
     return true;
   }
 
@@ -77,24 +83,38 @@ function createVehicles({ terrain, broadcast, onDestroyed = () => {}, later = (f
     announce();
   }
 
-  // On their own team's pad, where a craft takes on a new thumper.
-  function atPad(player) {
-    const pad = World.RAPTOR_PADS.find(p => p.id === player.team);
-    return Boolean(pad) && Math.hypot(player.x - pad.x, player.z - pad.z) <= Tuning.raptorRearmRange;
+  // Check altitude too. A pilot flying over a pad cannot reload by sending "landed".
+  function refit(player, weapon) {
+    const craft = craftOf(player);
+    if (!craft?.armed || craft.down || craft.mode !== 'landed' || player.health <= 0) return false;
+    const workshop = terrain.city && Kit.atField(player);
+    if (!workshop && (weapon !== undefined || !Kit.padAt(player, World.RAPTOR_PADS, player.team) ||
+        Math.abs(player.y - World.groundHeight(terrain, player.x, player.z)) > 8)) return false;
+    if (weapon !== undefined && !Kit.choices.includes(weapon)) return false;
+    const changed = Kit.service(craft, weapon);
+    if (changed || (craft.thumperRack && !craft.thumper)) {
+      craft.thumper = craft.thumperRack;
+      announce();
+    }
+    return true;
   }
 
   // Called after an accepted move: the craft goes where its pilot goes.
-  function onMove(player, data) {
+  function onMove(player, data, now = Date.now()) {
     const craft = craftOf(player);
     if (!craft) return false;
+    const fuel = craft.fuel;
+    Kit.burn(craft, Math.max(0, now - (craft.fuelAt ?? now)) / 1000);
+    if (fuel > 0 && craft.fuel === 0) {
+      craft.emptyAt = now;
+      craft.emptyHeight = player.y;
+    }
+    craft.fuelAt = now;
     Object.assign(craft, { x: player.x, y: player.y, z: player.z, yaw: player.rotY || 0 });
     if (Rules.RAPTOR_MODES.has(data.vehicleMode)) craft.mode = data.vehicleMode;
     player.vehicleMode = craft.mode;
     player.flying = craft.mode !== 'landed';
-    if (!player.flying && craft.thumperRack && !craft.thumper && atPad(player)) {
-      craft.thumper = true;
-      announce();
-    }
+    if (!player.flying && craft.armed) refit(player);
     // Two craft that touch while either is flying destroy each other.
     for (const other of crafts) {
       if (other === craft || other.down) continue;
@@ -164,7 +184,7 @@ function createVehicles({ terrain, broadcast, onDestroyed = () => {}, later = (f
     }
   }
 
-  return { crafts, state, announce, board, exit, release, reset, onMove, craftOf, strike, damage, destroy, wormStrike };
+  return { crafts, state, stores, announce, board, exit, release, reset, onMove, refit, craftOf, strike, damage, destroy, wormStrike };
 }
 
 module.exports = { createVehicles, BOARD_RANGE };

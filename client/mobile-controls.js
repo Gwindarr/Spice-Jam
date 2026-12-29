@@ -1,7 +1,7 @@
 export function initMobileControls(options = {}) {
   const {
     controls,
-    isPiloting,
+    isPiloting, thopter, onSecondary,
     onMove,
     onLookDelta,
     onJump,
@@ -107,6 +107,7 @@ export function initMobileControls(options = {}) {
       letter-spacing: 0.06em;
       text-transform: uppercase;
     }
+    .mc-button[hidden] { display: none; }
     .mc-button.active,
     .mc-weapon-btn.active {
       background: rgba(134, 89, 28, 0.74);
@@ -351,7 +352,8 @@ export function initMobileControls(options = {}) {
     stickThumb.style.top = `${50 + (py / rect.height) * 100}%`;
     const moveX = px / joystick.radius;
     const moveY = -(py / joystick.radius);
-    onMove?.(moveX, moveY);
+    // Leave a full-speed cruise band before a deliberate push past the stick engages boost.
+    onMove?.(moveX, moveY, Boolean(thopter() && dy < -joystick.radius * 1.6 && moveY > 0.7));
   };
 
   const releaseActions = () => {
@@ -512,7 +514,8 @@ export function initMobileControls(options = {}) {
     if (!controls.isLocked) return;
     stop(event);
     shieldBtn.classList.add("active");
-    onToggleShield?.();
+    if (thopter()) onSecondary();
+    else onToggleShield?.();
   });
   shieldBtn.addEventListener("pointerup", () => shieldBtn.classList.remove("active"));
   shieldBtn.addEventListener("pointercancel", () => shieldBtn.classList.remove("active"));
@@ -530,6 +533,7 @@ export function initMobileControls(options = {}) {
     btn.addEventListener("pointerdown", (event) => {
       if (!controls.isLocked) return;
       stop(event);
+      if (thopter()) return;
       const weapon = btn.dataset.weapon;
       if (aimStickPointerId !== null) {
         attackBtn.classList.remove("active");
@@ -542,6 +546,22 @@ export function initMobileControls(options = {}) {
     });
   }
   setWeaponActive("knife");
+  let lastKit = "";
+  function syncFlightButtons() {
+    const c = thopter();
+    const key = c ? c.weapon + c.mode + c.thumper : "";
+    if (key !== lastKit) {
+      lastKit = key;
+      shieldBtn.textContent = c ? ThopterKit.weapons[c.weapon].name : "Shield";
+      shieldBtn.hidden = c?.weapon === "scout";
+      stickTag.textContent = !c ? "Move" : c.mode === "jet" ? "Boost" : "Fly";
+      jumpBtn.textContent = c ? "Up" : "Jump";
+      thumperBtn.hidden = Boolean(c && !c.thumper);
+      weaponBar.style.display = c ? "none" : "";
+      if (c) attackBtn.textContent = "Guns";
+      else updateAttackButton();
+    }
+  }
 
   controls.addEventListener("lock", () => {
     root.classList.add("active");
@@ -557,4 +577,5 @@ export function initMobileControls(options = {}) {
       releaseAll();
     }
   });
+  return syncFlightButtons;
 }

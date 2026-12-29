@@ -5,6 +5,8 @@
 const World = require('./world');
 const Rules = require('./game-rules');
 const Tuning = require('./tuning');
+const Kit = require('./client/thopter-kit');
+const City = require('./city-collision');
 
 const LATENCY = 0.25;        // seconds of leeway on a dart's flight time
 const SHOTS_KEPT = 24;       // darts that may still hit something
@@ -13,10 +15,10 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 // Seconds to fall `drop` units when let go at vertical speed vy (up is positive).
 const fallSeconds = (drop, vy) => (vy + Math.sqrt(vy * vy + 2 * Tuning.raptorThumperGravity * Math.max(0, drop))) / Tuning.raptorThumperGravity;
 
-function createRaptorWeapons({ terrain, vehicles, surfaceAt }) {
+function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map(), broadcast, hurt, detonate }) {
   const flyingCraft = player => {
     const craft = player && player.health > 0 ? vehicles.craftOf(player) : null;
-    return craft?.armed && !craft.down && craft.mode !== 'landed' ? craft : null;
+    return craft?.armed && craft.fuel > 0 && !craft.down && craft.mode !== 'landed' ? craft : null;
   };
 
   // Heat falls a moment after the last dart. Guns that overheat stay locked until they have cooled.
@@ -29,22 +31,26 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt }) {
     if (craft.jammed && craft.heat <= Tuning.raptorGunReadyHeat) craft.jammed = false;
   }
 
-  // One dart. Returns the shot, or null when the guns cannot fire there or yet.
+  function validAim(craft, d) {
+    if (!Rules.record(d) || !['x', 'y', 'z'].every(k => Rules.finite(d[k]))) return false;
+    if (Math.abs(Math.hypot(d.x, d.y, d.z) - 1) > 0.01) return false;
+    // The guns turn a little in their mount, no further. The leeway covers a move still on its way.
+    if (Math.abs(wrap(Math.atan2(d.x, d.z) - craft.yaw)) > Tuning.raptorGunYaw + 0.15) return false;
+    const pitch = Math.asin(Math.max(-1, Math.min(1, d.y)));
+    return pitch <= Tuning.raptorGunUp + 0.05 && pitch >= -Tuning.raptorGunDown - 0.05;
+  }
+
   function fire(player, data, now = Date.now()) {
     const craft = flyingCraft(player);
     const d = data?.direction;
-    if (!craft || !Number.isInteger(data.shot) || !Rules.record(d) || !['x', 'y', 'z'].every(k => Rules.finite(d[k]))) return null;
-    if (Math.abs(Math.hypot(d.x, d.y, d.z) - 1) > 0.01) return null;
-    // The guns turn a little in their mount, no further. The leeway covers a move still on its way.
-    if (Math.abs(wrap(Math.atan2(d.x, d.z) - craft.yaw)) > Tuning.raptorGunYaw + 0.15) return null;
-    const pitch = Math.asin(Math.max(-1, Math.min(1, d.y)));
-    if (pitch > Tuning.raptorGunUp + 0.05 || pitch < -Tuning.raptorGunDown - 0.05) return null;
+    if (!craft || !craft.ammo || !Number.isInteger(data?.shot) || !validAim(craft, d)) return null;
     cool(craft, now);
     // Darts bunch up on the way here, so the rate is judged over a few of them.
     const interval = 1000 / Tuning.raptorGunRate;
     const due = Math.max(craft.nextDartAt ?? 0, now - interval * 3);
     if (craft.jammed || now < due - interval) return null;
     craft.nextDartAt = due + interval;
+    craft.ammo--;
     craft.heat = Math.min(1, (craft.heat ?? 0) + Tuning.raptorGunHeat);
     if (craft.heat >= 1) craft.jammed = true;
     craft.firedAt = craft.heatAt = now;
@@ -143,7 +149,59 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt }) {
     };
   }
 
-  return { fire, hitPlayer, hitCraft, groundHit, noise, drop };
+  // Secondary weapons are simulated here. The pilot supplies an aim vector only.
+  const active = new Map();
+  let serial = 0;
+  const ground = (x, z) => World.groundHeight(terrain, x, z);
+  const obstacle = (p, d, range) => City.hit(terrain.city, p, d, range);
+  function targets() {
+    const list = [];
+    for (const c of vehicles.crafts) {
+      if (c.down) continue;
+      const floor = c.y ?? (c.id === 'arrakeen' ? Kit.field.y : ground(c.x, c.z));
+      list.push({ id: c.id, hull: c, x: c.x, y: floor + Tuning.raptorHullHeight / 2, z: c.z, yaw: c.yaw });
+    }
+    for (const p of players.values()) {
+      if (!p.vehicle && p.health > 0) list.push({ id: p.id, player: p, x: p.x, y: p.y + 2.6, z: p.z });
+    }
+    return list;
+  }
+  function resolve(p, result, list) {
+    active.delete(p.id);
+    const hit = result.hit;
+    broadcast('thopterImpact', { id: p.id, x: p.x, y: p.y, z: p.z, expired: result.expired, blocked: result.blocked, hit: hit?.id });
+    if (result.expired) return;
+    for (const t of list) {
+      const amount = Kit.damage(p, hit, t);
+      if (!amount || (t !== hit && !Rules.visible(terrain, p, t))) continue;
+      if (t.hull) vehicles.damage(t.hull, amount, p.owner, p.kind);
+      else if (p.kind === 'lasgun' && t.player.shieldActive) detonate(t.player, p.owner, true);
+      else hurt(t.id, amount, p.owner, p.kind);
+    }
+  }
+  function special(player, direction, now = Date.now()) {
+    const craft = flyingCraft(player);
+    if (!craft || !craft.payload || now < craft.nextSpecial || !validAim(craft, direction)) return false;
+    const list = targets();
+    const p = Kit.launch(craft, direction, list, ++serial);
+    craft.payload--;
+    craft.nextSpecial = now + Kit.weapons[p.kind].interval * 1000;
+    player.gunsAt = now;
+    broadcast('thopterLaunch', p);
+    if (p.kind === 'lasgun') resolve(p, Kit.advance(p, 0, list, ground, obstacle), list);
+    else active.set(p.id, p);
+    return true;
+  }
+  function tick(dt) {
+    if (!active.size) return;
+    const list = targets();
+    for (const p of active.values()) {
+      const result = Kit.advance(p, dt, list, ground, obstacle);
+      if (result) resolve(p, result, list);
+    }
+  }
+  return { fire, hitPlayer, hitCraft, groundHit, noise, drop, special, tick,
+    snapshot: () => Array.from(active.values()), reset: () => active.clear() };
 }
 
 module.exports = { createRaptorWeapons };

@@ -292,14 +292,15 @@ export function updateCameraRig(delta) {
     camera.position.y += Math.sin(state.elapsed * 87) * 0.015;
   }
 
-  // Lasgun fire-start — brief FOV punch (sharp rise, fast decay)
+  // Widen the chase view as the thopter accelerates beyond cruise.
+  const baseFov = CAMERA_BASE_FOV + (flight.pilot?.armed ? 7 * THREE.MathUtils.smoothstep(flight.speed, 55, 106) : 0);
   if (state.lasgunFovPunchTimer > 0) {
     const progress = state.lasgunFovPunchTimer / CONFIG.lasgunFovPunchDuration;
     const bump = Math.pow(progress, 1.5) * CONFIG.lasgunFovPunchAmount;
-    camera.fov = CAMERA_BASE_FOV + bump;
+    camera.fov = baseFov + bump;
     camera.updateProjectionMatrix();
-  } else if (camera.fov !== CAMERA_BASE_FOV) {
-    camera.fov = CAMERA_BASE_FOV;
+  } else if (camera.fov !== baseFov) {
+    camera.fov = baseFov;
     camera.updateProjectionMatrix();
   }
 }

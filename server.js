@@ -79,6 +79,7 @@ function parseMapSeed(value) {
 
 const MAP_SEED = parseMapSeed(process.env.MAP_SEED) ?? DEFAULT_MAP_SEED;
 const terrain = World.createTerrain(MAP_SEED);
+terrain.city = World.CONFIG.arrakeen;
 const initialNodes = World.initialNodes(MAP_SEED, terrain);
 
 function rollSpiceYield(type, nodeId, cycle = 0) {
@@ -283,6 +284,7 @@ function getWorldSnapshot() {
     scores,
     seed: MAP_SEED,
     raptors: vehicles.state(),
+    ordnance: raptorWeapons.snapshot(),
     worm: {
       position: { ...worm.position },
       velocity: { ...worm.velocity },
@@ -1198,6 +1200,7 @@ function tickWorm(dt) {
 
 function restartRace(now) {
   if (worm.riderId) endWormRide("spent");
+  raptorWeapons.reset();
   vehicles.reset(players.values());
   Object.assign(worm, { state: "off_map", phase: "idle", noisePressure: 0, timer: 0, cooldown: 0 });
   setWormTargetHotspot(null);
@@ -1409,7 +1412,11 @@ const io = new Server(httpServer, {
 const vehicles = createVehicles({ terrain, broadcast: (event, data) => io.emit(event, data), onDestroyed: killRaptorPilot });
 
 // The craft's guns and thumper (raptor-weapons.js).
-const raptorWeapons = createRaptorWeapons({ terrain, vehicles, surfaceAt });
+const raptorWeapons = createRaptorWeapons({
+  terrain, vehicles, surfaceAt, players, broadcast: (event, data) => io.emit(event, data),
+  hurt: applyPlayerDamage, detonate: detonateShield,
+});
+setInterval(() => raptorWeapons.tick(1 / 30), 1000 / 30);
 
 // A thumper dropped from the air starts working when it lands, for the pilot who dropped it.
 function landThumper(playerId, dropId, fall, round) {
@@ -1440,6 +1447,89 @@ function killRaptorPilot({ pilotId, attackerId, cause }) {
   io.emit("playerKilled", { id: pilotId, killerId });
   emitDeathEvent(pilotId, killerId, cause === "ram" ? "ram" : killerId === pilotId ? "crash" : cause);
   schedulePlayerRespawn(pilotId, 3000);
+}
+
+function isShieldBlockedAttack(attackType) {
+  return attackType === "knife" || attackType === "maula" || ["raptorGuns", "mine", "missile"].includes(attackType);
+}
+
+function applyPlayerDamage(targetId, damage, attackerId, attackType = "generic") {
+  const target = players.get(targetId);
+  if (!target || target.health <= 0) return false;
+  if (isSpawnProtected(target)) return false;
+  if (target.shieldActive && isShieldBlockedAttack(attackType)) {
+    io.to(attackerId).emit("shieldBlocked", { targetId, attackType });
+    return false;
+  }
+  const clampedDamage = Math.max(0, Math.min(Number(damage) || 0, target.health));
+  target.health = Math.max(0, target.health - clampedDamage);
+  target.lastDamagedAt = Date.now();
+  io.emit("playerDamaged", { id: targetId, health: target.health, attackerId, attackType, damage: clampedDamage });
+  if (target.health <= 0) {
+    vehicles.release(target, { home: true });
+    dropPlayerCarriedSpice(target);
+    clearPlayerTransientState(target, { clearCarry: true });
+    emitPlayerCarry(target);
+    io.emit("playerKilled", { id: targetId, killerId: attackerId });
+    emitDeathEvent(targetId, attackerId, attackType);
+    schedulePlayerRespawn(targetId, 3000);
+  }
+  return true;
+}
+
+function detonateShield(shieldTarget, attackerId, fromCraft = false) {
+  const x = shieldTarget.x;
+  const y = shieldTarget.y;
+  const z = shieldTarget.z;
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+  const detonationSurface = shieldTarget.surfaceType;
+  const wormEligible = detonationSurface === "sand";
+
+  // Server-side atomic hotspot fallback so worm reaction does not depend on
+  // client hotspot emit timing/connectivity.
+  if (wormEligible) {
+    pushNoiseHotspot("atomic_holtzman", x, z, 1.0, {
+      radius: 540,
+      ttl: 30,
+      signLevel: 1.0,
+    });
+    if (worm.phase === "idle" && worm.state === "off_map") {
+      worm.cooldown = 0;
+      worm.noisePressure = Math.max(worm.noisePressure, WORM_CFG.noisePressureSpawnThreshold);
+      spawnWormOutsideCluster({ x, z, source: "atomic_holtzman" }, getWorldTimeSeconds());
+    } else if (
+      worm.phase === "idle"
+      && (worm.state === "inbound" || worm.state === "hunting")
+      && worm.targetSource !== "atomic_holtzman"
+    ) {
+      trackWormTargetHotspot({ x, z, source: "atomic_holtzman" }, WORM_TICK_MS / 1000);
+    }
+  }
+
+  for (const p of players.values()) {
+    if (!p || p.health <= 0) continue;
+    const dx = p.x - x;
+    const dz = p.z - z;
+    const dist = Math.hypot(dx, dz);
+    let damage = 0;
+    if (dist < HOLTZMAN_LETHAL_RADIUS) {
+      damage = 999;
+    } else if (dist < HOLTZMAN_DAMAGE_RADIUS) {
+      const f = 1 - ((dist - HOLTZMAN_LETHAL_RADIUS)
+        / Math.max(0.001, HOLTZMAN_DAMAGE_RADIUS - HOLTZMAN_LETHAL_RADIUS));
+      damage = HOLTZMAN_DAMAGE * f;
+    }
+    if (damage > 0) {
+      applyPlayerDamage(p.id, damage, attackerId, "atomic_holtzman");
+    }
+  }
+
+  io.emit("holtzmanDetonation", {
+    x,
+    y: Number.isFinite(y) ? y : 0,
+    z,
+    from: attackerId, fromCraft,
+  });
 }
 
 io.on("connection", (socket) => {
@@ -1505,7 +1595,7 @@ io.on("connection", (socket) => {
   if (!race) race = Race.start(getWorldTimeSeconds());
   players.set(socket.id, player);
   // Drop malformed and excessive events before any handler dereferences input.
-  const objectEvents = new Set(["stormControl", "move", "wormSteer", "noiseHotspot", "holtzmanDetonation", "harvestNode", "beginHarvest", "hitPlayer", "weaponFired", "equipWeapon", "boardRaptor", "hitRaptor", "raptorCrash", "raptorFire", "raptorHit", "raptorThumper", "fallDamage"]);
+  const objectEvents = new Set(["stormControl", "move", "wormSteer", "noiseHotspot", "holtzmanDetonation", "harvestNode", "beginHarvest", "hitPlayer", "weaponFired", "equipWeapon", "boardRaptor", "hitRaptor", "raptorCrash", "raptorFire", "raptorHit", "thopterFit", "thopterFire", "raptorThumper", "fallDamage"]);
   const limits = new Map();
   socket.use(([event, data], next) => {
     if (objectEvents.has(event) && !Rules.record(data)) return;
@@ -1574,34 +1664,6 @@ io.on("connection", (socket) => {
   // Tell everyone else about the new player
   socket.broadcast.emit("playerJoined", publicPlayer(player));
 
-  function isShieldBlockedAttack(attackType) {
-    return attackType === "knife" || attackType === "maula" || attackType === "raptorGuns";
-  }
-
-  function applyPlayerDamage(targetId, damage, attackerId = socket.id, attackType = "generic") {
-    const target = players.get(targetId);
-    if (!target || target.health <= 0) return false;
-    if (isSpawnProtected(target)) return false;
-    if (target.shieldActive && isShieldBlockedAttack(attackType)) {
-      socket.emit("shieldBlocked", { targetId, attackType });
-      return false;
-    }
-    const clampedDamage = Math.max(0, Math.min(Number(damage) || 0, target.health));
-    target.health = Math.max(0, target.health - clampedDamage);
-    target.lastDamagedAt = Date.now();
-    io.emit("playerDamaged", { id: targetId, health: target.health, attackerId, attackType, damage: clampedDamage });
-	    if (target.health <= 0) {
-	      vehicles.release(target, { home: true });
-			      dropPlayerCarriedSpice(target);
-	      clearPlayerTransientState(target, { clearCarry: true });
-	      emitPlayerCarry(target);
-	      io.emit("playerKilled", { id: targetId, killerId: attackerId });
-      emitDeathEvent(targetId, attackerId, attackType);
-      schedulePlayerRespawn(targetId, 3000);
-    }
-    return true;
-  }
-
   // ── Position updates (high frequency) ──
   socket.on("move", (data) => {
     const p = players.get(socket.id);
@@ -1636,6 +1698,10 @@ io.on("connection", (socket) => {
 	    p.rotY = data.rotY;
 	    p.equipped = data.equipped;
     p.surfaceType = vehicles.onMove(p, data) ? "air" : p.raptorSupport ? "rock" : surfaceAt(x, z);
+    if (p.vehicle === "raptor" && nowSec >= (p.syncFuelAt || 0)) {
+      sendStores(vehicles.craftOf(p));
+      p.syncFuelAt = nowSec + 1;
+    }
     p.shieldActive = Rules.shield(p, Boolean(data.shieldActive) && !p.vehicle);
     p.harvestActive = Boolean(p.harvest);
     p.climbing = Boolean(data.climbing);
@@ -1744,58 +1810,7 @@ io.on("connection", (socket) => {
     if (!Rules.hit(p, shieldTarget, "lasgun", terrain, now)) return;
     if (!Rules.finite(data.x) || !Rules.finite(data.z) || Math.hypot(data.x-shieldTarget.x,data.z-shieldTarget.z) > 5) return;
     p.lastHoltzmanAt = now;
-    const x = shieldTarget.x;
-    const y = shieldTarget.y;
-    const z = shieldTarget.z;
-    if (!Number.isFinite(x) || !Number.isFinite(z)) return;
-    const detonationSurface = shieldTarget.surfaceType;
-    const wormEligible = detonationSurface === "sand";
-
-    // Server-side atomic hotspot fallback so worm reaction does not depend on
-    // client hotspot emit timing/connectivity.
-    if (wormEligible) {
-      pushNoiseHotspot("atomic_holtzman", x, z, 1.0, {
-        radius: 540,
-        ttl: 30,
-        signLevel: 1.0,
-      });
-      if (worm.phase === "idle" && worm.state === "off_map") {
-        worm.cooldown = 0;
-        worm.noisePressure = Math.max(worm.noisePressure, WORM_CFG.noisePressureSpawnThreshold);
-        spawnWormOutsideCluster({ x, z, source: "atomic_holtzman" }, getWorldTimeSeconds());
-      } else if (
-        worm.phase === "idle"
-        && (worm.state === "inbound" || worm.state === "hunting")
-        && worm.targetSource !== "atomic_holtzman"
-      ) {
-        trackWormTargetHotspot({ x, z, source: "atomic_holtzman" }, WORM_TICK_MS / 1000);
-      }
-    }
-
-    for (const p of players.values()) {
-      if (!p || p.health <= 0) continue;
-      const dx = p.x - x;
-      const dz = p.z - z;
-      const dist = Math.hypot(dx, dz);
-      let damage = 0;
-      if (dist < HOLTZMAN_LETHAL_RADIUS) {
-        damage = 999;
-      } else if (dist < HOLTZMAN_DAMAGE_RADIUS) {
-        const f = 1 - ((dist - HOLTZMAN_LETHAL_RADIUS)
-          / Math.max(0.001, HOLTZMAN_DAMAGE_RADIUS - HOLTZMAN_LETHAL_RADIUS));
-        damage = HOLTZMAN_DAMAGE * f;
-      }
-      if (damage > 0) {
-        applyPlayerDamage(p.id, damage, socket.id, "atomic_holtzman");
-      }
-    }
-
-    io.emit("holtzmanDetonation", {
-      x,
-      y: Number.isFinite(y) ? y : 0,
-      z,
-      from: socket.id,
-    });
+    detonateShield(shieldTarget, socket.id);
   });
 
 	  // ── Spice harvested ──
@@ -1956,10 +1971,22 @@ io.on("connection", (socket) => {
     vehicles.damage(craft, Rules.crashDamage(Number(data?.speed)), socket.id, "crash");
   });
 
-  // ── Raptor Scout weapons ──
+  // Only the server dispenses ammunition and fuel or changes equipment.
+  function sendStores(craft) {
+    if (craft?.armed) socket.emit("thopterStores", { id: craft.id, ...vehicles.stores(craft) });
+  }
+  socket.on("thopterFit", ({ weapon }) => {
+    if (typeof weapon === "string") vehicles.refit(player, weapon);
+    sendStores(vehicles.craftOf(player));
+  });
+  socket.on("thopterFire", ({ direction }) => {
+    raptorWeapons.special(player, direction);
+    sendStores(vehicles.craftOf(player));
+  });
   socket.on("raptorFire", (data) => {
     const p = players.get(socket.id);
     const shot = raptorWeapons.fire(p, data);
+    sendStores(vehicles.craftOf(p));
     if (!shot) return;
     socket.broadcast.emit("raptorFired", { id: socket.id, x: shot.x, y: shot.y, z: shot.z, direction: shot.direction });
     raptorWeapons.noise(p, shot, noiseHotspots, pushNoiseHotspot);

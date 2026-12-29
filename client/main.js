@@ -5,7 +5,7 @@ import { PointerLockControls } from "three/addons/controls/PointerLockControls.j
 import { createAdminPanel } from "./admin.js";
 import { createStormSystem } from "./storm.js";
 import { insideFloor } from "./sietch-site.js";
-import { buildArrakeen } from "./arrakeen.js";
+import { buildArrakeen } from "./arrakeen-view.js";
 import { createSfxBank } from "./audio.js";
 import { renderCamera, updateCameraRig } from "./camera.js";
 import { createCraftFX } from "./craft-fx.js";
@@ -199,12 +199,13 @@ export const portalInboundParams = queryParams;
 // the same chart as the server, including while disconnected.
 const chart = queryParams.has("solo") ? queryParams.get("chart") || "" : "";
 export const terrain = GameWorld.createTerrain(MAP_SEED, rng, chart);
-if (queryParams.has("solo")) terrain.city = GameWorld.CONFIG.arrakeen; // solo only for now
+terrain.city = GameWorld.CONFIG.arrakeen;
 export const ROCK_PATCHES = terrain.rockPatches;
 
 export const mobileInput = {
   moveX: 0,
   moveY: 0,
+  boost: false,
   magnitude: 0,
   lookYaw: camera.rotation.y,
   lookPitch: camera.rotation.x,
@@ -273,7 +274,8 @@ export const breachStyle = { kind: "rise", dirX: 1, dirZ: 0, lean: 0 };
 // Raptor Scout ornithopters (flight.js). Declared here because animate() reads it.
 export const flight = createFlight({
   scene, camera, player,
-  pads: arrakeen ? [...GameWorld.RAPTOR_PADS, arrakeen.raptorPad] : GameWorld.RAPTOR_PADS,
+  touch: IS_MOBILE,
+  pads: GameWorld.aircraftPads(terrain),
   shadows: CONFIG.shadowEnabled,
   groundAt: (x, z) => sampleGroundHeight(x, z),
   raycast: (origin, direction, maxDistance) => raycastWorldCollision(origin, direction, maxDistance),
@@ -282,6 +284,7 @@ export const flight = createFlight({
   onSand: (x, z) => !GameWorld.isBedrock(terrain, x, z) &&
     !ROCK_PATCHES.some((patch) => Math.hypot(x - patch.x, z - patch.z) <= patch.radius),
   online: () => mp.connected,
+  team: () => mp.team,
   localId: () => mp.socket?.id,
   emit: (event, data) => mp.emit(event, data),
   sendMove: () => sendMoveUpdate(),
@@ -334,7 +337,7 @@ function updateFlight(delta) {
     turn: THREE.MathUtils.clamp(key("KeyA") - key("KeyD") - (IS_MOBILE ? mobileInput.moveX : 0), -1, 1),
     climb: key("Space") - ((keyState.Control || keyState.ControlLeft || keyState.ControlRight || keyState.KeyC) ? 1 : 0),
     brake: keyState.KeyS,
-    jet: Boolean(keyState.Shift || keyState.ShiftLeft || keyState.ShiftRight),
+    jet: Boolean(keyState.Shift || keyState.ShiftLeft || keyState.ShiftRight || (flight.pilot.armed && mobileInput.boost)),
   });
   state.surfaceType = result.airborne ? "air" : getPlayerSurfaceType(player.position.y, 0);
   updateNoiseSystem(delta, { horizSpeed: 0, crouchActive: false, runActive: false });
@@ -468,7 +471,7 @@ for (const spawn of mesaNpcSpawns) {
     )
   );
 }
-await initMobileControlScheme().catch((error) => {
+const syncFlightButtons = await initMobileControlScheme().catch((error) => {
   console.warn("[mobile] Control init failed", error);
 });
 bindEvents();
@@ -497,6 +500,22 @@ const adminPanel = createAdminPanel({
   monuments: rockMonuments,
   setDayTime: (value) => { state.adminDayTime = value; },
   storm: stormSystem,
+  allWeapons: () => raptorWeapons.ordnance.allWeapons,
+  toggleWeapons: () => raptorWeapons.ordnance.toggleWeapons(),
+  visitField: () => {
+    if (mp.connected) return;
+    if (flight.pilot?.armed) {
+      flight.landAtField();
+    } else if (!flight.piloting && !wormRide.active) {
+      const { x, y, z } = ThopterKit.field;
+      foldGlider();
+      climbing.reset();
+      player.position.set(x - 43, y + 0.25, z + 42);
+      player.userData.velocity.set(0, 0, 0);
+      camera.rotation.set(-0.12, -Math.PI / 2, 0, "YXZ");
+      syncMobileLookFromCamera();
+    }
+  },
   callWorm: () => {
     const p = player.position;
     worm.state = "retreat";
@@ -505,7 +524,11 @@ const adminPanel = createAdminPanel({
     worm.velocity.set(6, 0, -6);
     worm.targetHotspot = new THREE.Vector3(p.x + 900, 0, p.z - 900);
   },
-  restore: () => { state.playerHealth = CONFIG.playerMaxHealth; climbing.state.energy = 1; },
+  restore: () => {
+    state.playerHealth = CONFIG.playerMaxHealth;
+    climbing.state.energy = 1;
+    if (!mp.connected && flight.pilot?.armed) ThopterKit.service(flight.pilot);
+  },
 });
 setInterval(adminPanel.refresh, 1500); // hides itself once a server connection is made
 
@@ -582,6 +605,7 @@ function animate() {
   if (flight.piloting) updateFlight(delta);
   else if (glider.active || glider.wormLeap || !updateWormRide(delta)) updateMovement(delta);
   flight.update(delta, { interact: keyState.KeyE && !state.paused && controls.isLocked });
+  syncFlightButtons?.();
   sietchDoors.update(delta, keyState.KeyE && !state.paused && controls.isLocked && !flight.piloting);
   if (sietchDoors.prompt && !flight.piloting) flight.say(sietchDoors.prompt, 0.12);
   raptorWeapons.update(delta);

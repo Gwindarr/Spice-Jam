@@ -247,6 +247,7 @@ function connectMultiplayer(serverUrl) {
   });
 
   socket.on("disconnect", (reason, details) => {
+    raptorWeapons.ordnance.reset();
     wormRide.riderId = null;
     stopLocalRide(NaN, NaN, "lost");
     if (reason === "io server disconnect" && !mp.sessionReplaced) {
@@ -321,6 +322,7 @@ function connectMultiplayer(serverUrl) {
     state.spiceScore = snapshot.scores[team] ?? 0;
     applyNetworkWormState(snapshot.worm);
     flight.applyState(snapshot.raptors);
+    raptorWeapons.ordnance.reset(snapshot.ordnance);
     const self = snapshot.players?.find((p) => p.id === id);
     if (self && Number.isFinite(Number(self.spiceCarry))) {
       state.spiceCarry = THREE.MathUtils.clamp(Math.floor(Number(self.spiceCarry) || 0), 0, CONFIG.spiceMaxCarry);
@@ -344,6 +346,9 @@ function connectMultiplayer(serverUrl) {
   socket.on("raptorState", (list) => flight.applyState(list));
   socket.on("raptorBoarded", ({ id }) => flight.boarded(id));
   socket.on("raptorRejected", ({ reason }) => flight.rejected(reason));
+  socket.on("thopterStores", flight.applyStores);
+  socket.on("thopterLaunch", raptorWeapons.ordnance.launch);
+  socket.on("thopterImpact", raptorWeapons.ordnance.impact);
   socket.on("raptorFired", (shot) => raptorWeapons.remoteShot(shot));
   socket.on("raptorThumperDropped", (fall) => raptorWeapons.dropped(fall));
   socket.on("raptorThumperLanded", (landing) => raptorWeapons.landed(landing));
@@ -472,8 +477,8 @@ function connectMultiplayer(serverUrl) {
     broadcastWormRadio("Worm consumed the thumper.");
   });
 
-  socket.on("holtzmanDetonation", ({ x, y, z, from }) => {
-    if (from === socket.id) return;
+  socket.on("holtzmanDetonation", ({ x, y, z, from, fromCraft }) => {
+    if (from === socket.id && !fromCraft) return;
     const px = Number(x);
     const pz = Number(z);
     if (!Number.isFinite(px) || !Number.isFinite(pz)) return;
@@ -608,6 +613,7 @@ function connectMultiplayer(serverUrl) {
         state.wormRecoveryTimer = CONFIG.wormDevourMessageDuration;
       }
       if (newRound) {
+        raptorWeapons.ordnance.reset();
         setThumperActive(false);
         climbing.reset();
         flight.forceExit();

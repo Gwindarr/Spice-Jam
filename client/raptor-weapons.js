@@ -15,6 +15,7 @@ import { npcs } from "./npcs.js";
 import { mp, remotePlayers, state, ui } from "./state.js";
 import { hitTarget, triggerRemoteShieldBlockFeedback } from "./targets.js";
 import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "./terrain.js";
+import { createOrdnance } from "./thopter-ordnance.js";
 import { plantThumper } from "./thumper.js";
 
 const MAX_DARTS = 80;
@@ -124,6 +125,7 @@ export function createRaptorWeapons() {
   sight.id = "raptorSight";
   document.body.appendChild(sight);
 
+  const ordnance = createOrdnance();
   const falling = new Map();    // thumpers in the air: drop id -> { ... }
   const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3();
   const muzzle = new THREE.Vector3(), gunDir = new THREE.Vector3(0, 0, 1), target = new THREE.Vector3();
@@ -187,6 +189,8 @@ export function createRaptorWeapons() {
 
   function shoot(craft) {
     shotId += 1;
+    craft.ammo--;
+    if (!craft.ammo) flight.say("Guns empty · Land on a home pad to reload");
     craft.heat = Math.min(1, craft.heat + CONFIG.raptorGunHeat);
     craft.quiet = 0;
     if (craft.heat >= 1) {
@@ -420,18 +424,14 @@ export function createRaptorWeapons() {
       craft.model.group.updateWorldMatrix(true, true);
       if (armed) aim(craft);
       else turnGuns(craft, gunDir.set(Math.sin(craft.yaw), 0, Math.cos(craft.yaw)));
-      if (held && armed && ready() && !craft.jammed && wait <= 0) {
+      if (held && armed && ready() && craft.fuel && craft.ammo && !craft.jammed && wait <= 0) {
         wait += 1 / CONFIG.raptorGunRate;
         shoot(craft);
-      }
-      // In solo play the Raptor reloads on its pad.
-      if (!mp.connected && craft.thumperRack && !craft.thumper && !armed
-          && Math.hypot(player.position.x - craft.pad.x, player.position.z - craft.pad.z) < CONFIG.raptorRearmRange) {
-        craft.thumper = true;
       }
       if (craft.thumper && !hadThumper) flight.say("Thumper loaded");
       hadThumper = craft.thumper;
     }
+    ordnance.update(delta, craft, muzzle, gunDir);
     updateDarts(delta);
     updateFalling(delta);
     updateMark(craft);
@@ -453,10 +453,19 @@ export function createRaptorWeapons() {
   return {
     update,
     dropThumper,
+    ordnance,
+    get cooldown() { return flight.pilot?.cooldown || 0; },
+    secondary() {
+      const craft = pilotCraft();
+      if (!craft || !ready()) return;
+      if (craft.mode !== "landed") aim(craft);
+      ordnance.fire(craft, gunDir);
+    },
     pull() {
       const craft = pilotCraft();
       if (!craft || !ready()) { if (flight.piloting && ready()) flight.say("This craft is unarmed"); return false; }
       if (craft.mode === "landed") { flight.say("Take off to fire"); return false; }
+      if (!craft.ammo || !craft.fuel) { flight.say("Land on a home pad to resupply"); return false; }
       held = true;
       return true;
     },

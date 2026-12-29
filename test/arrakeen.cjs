@@ -64,7 +64,33 @@ const path = require('node:path');
     await page.waitForTimeout(500);
     await page.keyboard.press('KeyE', { delay: 150 });
     await page.waitForFunction(async () => (await import('/client/main.js')).flight.piloting);
+    await page.waitForSelector('#thopterRack:not([hidden])');
+    const kit = () => page.evaluate(async () => {
+      const { flight } = await import('/client/main.js');
+      const { weapon, payload } = flight.pilot;
+      return [weapon, payload, (await import('/client/state.js')).state.spiceCarry];
+    });
+    const carry = (await kit())[2];
+    for (const [key, name, count] of [['Digit2', 'lasgun', 18], ['Digit3', 'mine', 5], ['Digit4', 'scout', 0], ['Digit1', 'missile', 6]]) {
+      await page.keyboard.press(key);
+      assert.deepEqual(await kit(), [name, count, carry]);
+    }
     await holdUntil(['Space'], p => p.y > 40);
+    await page.keyboard.press('Digit3');
+    assert.deepEqual(await kit(), ['missile', 6, carry]);
+    const admin = name => page.evaluate(name => {
+      [...document.querySelectorAll('#adminPanel button')].find(b => b.textContent === name).click();
+    }, name);
+    await admin('All weapons');
+    await page.keyboard.press('Digit3');
+    assert.deepEqual(await kit(), ['mine', 5, carry]);
+    await admin('All weapons');
+    await page.keyboard.press('Digit2');
+    assert.deepEqual(await kit(), ['mine', 5, carry]);
+    await admin('Arrakeen field');
+    await page.waitForSelector('#thopterRack:not([hidden])');
+    await page.keyboard.press('Digit2');
+    assert.deepEqual(await kit(), ['lasgun', 18, carry]);
     assert.deepEqual(errors, []);
     console.log('Arrakeen gate, Residency steps, wall stairs, house climb, landing field and take-off passed');
   } finally {

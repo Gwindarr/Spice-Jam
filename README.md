@@ -99,18 +99,19 @@ camera through `client/terrain.js`, while the server uses the same functions
 for ground and surface checks. The inner rock formations and spice nodes still
 load at startup. The prototype keeps the single shared worm and race clock.
 
-## Arrakeen (solo)
+## Arrakeen
 
-The walled city stands on levelled rock at the southern foot of the Shield Wall. Open the
-atlas and pick **Arrakeen** to start outside the main gate. The avenue runs north to the
+The walled city stands on levelled rock at the southern foot of the Shield Wall.
+Fly toward the **Arrakeen outfitter** marker in solo or multiplayer. In solo play, you can
+also open the atlas and pick **Arrakeen** to start outside the main gate. The avenue runs north to the
 Residency, the bazaar street crosses it, and the east gate leads to the landing field,
 where a Raptor Scout waits beside a parked lighter. Stairs inside the main gate climb to
 the top of the wall, and house walls can be climbed like rock.
 
 `client/arrakeen.js` holds the layout, in metres from the city's centre, and
 `client/city-kit.js` builds and merges the shapes and their collision. `world.js` levels
-the ground wherever a terrain's `city` is set. Only solo play sets it: before the city can
-go online, the server needs to know about its buildings for height limits and line of sight.
+the ground wherever a terrain's `city` is set. The server uses the same solid geometry
+for building height limits and line of sight in `city-collision.js`.
 
 ## Shield Wall sietch (solo)
 
@@ -260,7 +261,7 @@ and worm interactions remain shared.
 The Raptor Scout can climb to 450 m elevation. Hold **Space** on the approach
 to clear the Shield Wall. The same ceiling applies on both sides of the ridge.
 
-Each base also has a Dragonfly Thopter, which flies like the Raptor, and a Guild
+Each base also has a Dragonfly Thopter, which turns and strafes faster, and a Guild
 Lighter, which can reach orbit and dock in the Heighliner (`client/space.js`). Hold
 **Space + Shift** to climb to space. Up there the ship's nose goes wherever you
 look, even at rest: look at the planet and press **W** to fly home. Its belly jets
@@ -293,11 +294,38 @@ flying destroy each other. The worm swallows a craft, and its pilot, that is on 
 less than 90 units above it; a craft on its pad is left alone. A destroyed craft takes
 its pilot with it and is back on its pad 30 seconds later. The numbers are in `tuning.js`.
 
-The Raptor Scout and Dragonfly both carry twin nose guns. Take off and hold **left click**
-or the **Attack** button to fire. The guns turn a little to follow the sight and jam if
+### Thopter combat and outfitting
+
+The Raptor carries more speed into a pass. The Dragonfly can turn tighter, slide
+sideways faster and change height faster. Look to steer, use **A/D** to strafe without
+turning away from the target, **Shift** to boost, **S** to brake, and **Space/C** to rise or dive.
+On touchscreens, hold **Up** to launch, push the stick past the forward edge of its ring
+to boost, and pull it back to slow down and land.
+
+Both thopters have twin nose guns and 192 rounds. Take off and hold **left click**
+or the **Guns** button to fire. The guns turn a little to follow the sight and jam if
 they overheat. Darts take time to arrive. Nine hits bring down a full-health aircraft in
 one second of sustained fire. Seven hits kill someone on foot, though shields stop the
 darts. Strafing the sand can draw the worm to the target. Firing also makes a low craft louder.
+
+Land on the circular field east of Arrakeen to refit for free. Press **1–4** or tap a
+loadout. The Raptor starts with missiles and the Dragonfly starts with a lasgun.
+Press **F**, right click, or tap the secondary weapon button to fire once.
+
+| Key | Loadout | Speed | Fuel use | Strength and tradeoff |
+|---|---|---:|---:|---|
+| 1 | 6 guided missiles | −15% | +30% | Two hits destroy an aircraft. Watch for LOCK before firing. Sharp turns can break tracking. |
+| 2 | 18 lasgun pulses | −8% | +20% | Instant precision hits. Hitting a shield causes a Holtzman detonation. |
+| 3 | 5 proximity mines | −5% | +10% | Leave a trap behind you. It arms after 0.9 s and lasts 40 s. Forward attacks rely on the guns. |
+| 4 | Guns only | Full | Normal | Best speed and range. No secondary weapon. |
+
+Land at a home thopter pad or the Arrakeen field to refuel and reload. A home pad
+keeps the chosen weapon. Boost uses fuel fastest. An empty tank forces a descent.
+Get out after landing to return the stranded craft to its pad.
+
+For solo testing, **Admin → All weapons** lets you switch kits in flight.
+**Admin → Arrakeen field** takes you to the outfitter. The shared rules and balance
+values live in `client/thopter-kit.js`.
 
 The Raptor also carries a thumper. Press **Q** to drop it. The ring on the sand shows where
 it may land and widens with altitude. It breaks on rock. Landing on the team's own pad

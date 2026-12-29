@@ -15,9 +15,9 @@
     frontierStart: 23,
     landmarkCount: 8,
     outpostCount: 34,
-    // Arrakeen stands on levelled rock at the southern foot of the Shield Wall. Only a terrain
-    // whose `city` is set to this has it; the page sets it in solo play.
-    arrakeen: { x: 1290, z: -2190, halfX: 430, halfZ: 165, y: 24, blend: 58 },
+    // The field coordinates are relative to Arrakeen's centre.
+    arrakeen: { x: 1290, z: -2190, halfX: 430, halfZ: 165, y: 24, blend: 58,
+      field: { x: 296, z: -28, radius: 88, height: 4 } },
   };
   // Each team's base mesa has three craft parked on the sand: the classic Raptor Scout,
   // the newer-model 4-wing Dragonfly Thopter, and an orbital-capable Guild Lighter shuttle.
@@ -29,6 +29,13 @@
     { id: "harkonnen-dragonfly", model: "dragonfly", x: CONFIG.bases.harkonnen.x - 28, z: CONFIG.bases.harkonnen.z - 48, yaw: 0 },
     { id: "harkonnen-lighter", model: "lighter", x: CONFIG.bases.harkonnen.x + 36, z: CONFIG.bases.harkonnen.z - 56, yaw: 0 },
   ];
+  function aircraftPads(terrain) {
+    const city = terrain.city;
+    if (!city) return RAPTOR_PADS;
+    const field = city.field;
+    return [...RAPTOR_PADS, { id: "arrakeen", model: "raptor",
+      x: city.x + field.x - 34, z: city.z + field.z + 42, yaw: Math.PI / 2 }];
+  }
   // Fixed equipment shared by solo play and the server. A rack can be empty after a drop.
   function craftWeapons(model) {
     return { armed: model === "raptor" || model === "dragonfly", thumperRack: model === "raptor" };
@@ -404,5 +411,5 @@ function createRockPatches() {
     if (lead > maxLead) { lx *= maxLead / lead; lz *= maxLead / lead; }
     return { x: target.x + lx, z: target.z + lz };
   }
-  return {Atlas, CONFIG, isBedrock, isOnBasePlatform, wormAttackStyle, wormLeadPoint, wormRideSpeed, stepWormRide, RAPTOR_PADS, craftWeapons, HEIGHLINER, heighlinerDeckHeight, heighlinerFloor, isOnHeighlinerDeck, isInsideHeighliner, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
+  return {Atlas, CONFIG, isBedrock, isOnBasePlatform, wormAttackStyle, wormLeadPoint, wormRideSpeed, stepWormRide, RAPTOR_PADS, aircraftPads, craftWeapons, HEIGHLINER, heighlinerDeckHeight, heighlinerFloor, isOnHeighlinerDeck, isInsideHeighliner, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
 });
