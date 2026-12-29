@@ -333,10 +333,28 @@ body.caladan-active > #caladan {
   transform: translateX(-50%);
   width: min(300px, 80vw);
 }
+.sea-waypoint,
 .patrol-target {
   position: absolute;
   transform: translate(-50%, -50%);
   filter: drop-shadow(0 1px 2px #00111f);
+}
+.sea-waypoint {
+  pointer-events: none;
+  color: #ffdea6;
+  --signal: currentColor;
+}
+.sea-waypoint i {
+  display: block;
+  width: 14px;
+  height: 14px;
+  transform: rotate(45deg);
+  border: 2px solid;
+}
+.sea-waypoint span {
+  padding: 3px 7px;
+  background: #061826c9;
+  border-radius: 3px;
 }
 .patrol-target i {
   display: block;
@@ -358,6 +376,7 @@ body.caladan-active > #caladan {
     0 100%
   );
 }
+.sea-waypoint.edge i,
 .patrol-target.edge i {
   width: 18px;
   height: 18px;
@@ -365,6 +384,7 @@ body.caladan-active > #caladan {
   border-width: 3px 3px 0 0;
   transform: rotate(calc(var(--angle) + 45deg));
 }
+.sea-waypoint span,
 .patrol-target span {
   position: absolute;
   bottom: calc(100% + 3px);

@@ -455,6 +455,7 @@ if (queryParams.has("solo")) {
   const port = guildPort(terrain.city);
   caladan = createCaladan({
     renderer, camera, player, controls, port, sfx, mobile: IS_MOBILE, clearInput: clearMovementInput,
+    arriveByLighter: flight.arriveByLighter,
   });
   if (queryParams.has("port") || queryParams.has("caladan")) {
     player.position.set(port.x, port.y + CONFIG.playerStandHeight, port.z);
@@ -526,6 +527,7 @@ function animate() {
     passage: caladan?.depart,
     piloting: flight.piloting,
     isLighter: flight.isLighter,
+    landed: flight.mode === "landed",
     interact: keyState.KeyE && !state.paused && controls.isLocked,
     locked: controls.isLocked,
   });

@@ -147,6 +147,8 @@ async function checkCaladan() {
     await page.waitForSelector("#navigatorPrompt.show");
     const deck = await departurePoint();
     await jump();
+    assert.match(await page.locator("[data-gauge]").textContent(), /GUILD LIGHTER.*1444 m alt/);
+    assert.equal(await page.locator("[data-place]").textContent(), "Guild Heighliner");
     await returnHome(deck);
     console.log("Navigator round trip passed");
 
@@ -191,11 +193,54 @@ async function checkCaladan() {
     await page.keyboard.press("e");
     await waitForAction("Board Guild Lighter");
     await page.keyboard.press("e");
+    // A burn from the port levels off opposite the bay. Height alone
+    // must never activate Guild passage.
+    await page.keyboard.down("Shift");
     await page.keyboard.down("Space");
-    await waitForAction("Passage to Arrakis");
+    await page.waitForFunction(() => document.querySelector("[data-place]").textContent === "Stratosphere");
+    await waitForAction("Face bay");
+    await page.waitForFunction(
+      () => / 0 m\/s.*1444 m alt/.test(document.querySelector("[data-gauge]").textContent),
+      null,
+      { timeout: 80000 }
+    );
     await page.keyboard.up("Space");
+    await page.keyboard.up("Shift");
+    assert.equal(await page.locator("[data-place]").textContent(), "Caladan orbit");
+    assert.match(await page.locator(".sea-waypoint").textContent(), /Heighliner/);
+    await waitForAction("Face bay");
+    await page.keyboard.down("w");
+    await waitForAction("Passage to Arrakis");
+    await page.keyboard.up("w");
+    assert.equal(await page.locator("[data-place]").textContent(), "Guild Heighliner");
     await page.keyboard.press("e");
-    await page.waitForSelector("#caladanGate");
+    await page.waitForFunction(() => !document.body.classList.contains("caladan-active"));
+    assert.ok(
+      await page.evaluate(async () => {
+        const { flight, player } = await import("/client/main.js");
+        const { x, y, z } = player.position;
+        return flight.isLighter && flight.mode === "landed" && GameWorld.isOnHeighlinerDeck(x, y, z);
+      }),
+      "The Lighter arrives on the Arrakis Heighliner deck"
+    );
+    await page.keyboard.down("Space");
+    await page.waitForSelector("#navigatorPrompt.show");
+    await page.keyboard.up("Space");
+    await jump();
+    await gauge(/GUILD LIGHTER.*1444 m alt/);
+    await page.keyboard.down("w");
+    await page.waitForFunction(() => document.querySelector(".sea-hint").textContent.includes("descend to the pad"));
+    await page.keyboard.up("w");
+    await page.keyboard.down("c");
+    await page.waitForFunction(() => / 64 m alt/.test(document.querySelector("[data-gauge]").textContent), null, {
+      timeout: 100000,
+    });
+    await page.keyboard.up("c");
+    await waitForAction("Dock");
+    assert.doesNotMatch(await page.locator("[data-gauge]").textContent(), /HULL/);
+    await page.keyboard.press("e");
+    await waitForAction("Board Guild Lighter");
+    console.log("Lighter ascent, bay approach, two-way orbital passage and safe landing passed");
     await page.goto(base + "/?solo&caladan&storm&seed=abcdef");
     await page.click("[data-swap]");
     await gauge(/DRAGONFLY/);
@@ -254,7 +299,6 @@ async function checkCaladan() {
     assert.deepEqual(results, [0, "Raider captured", "Aircraft lost", "Raider escaped"]);
     console.log("Pursuit line of sight, capture, crash and timeout passed");
     await page.close();
-    console.log("Raptor landing, Guild Lighter boarding, docking, ascent and return passed");
 
     const touch = await makePage({ hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } });
     await touch.goto(base + "/?solo&caladan&seed=abcdef");

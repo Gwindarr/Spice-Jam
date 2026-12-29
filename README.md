@@ -103,8 +103,9 @@ load at startup. The prototype keeps the single shared worm and race clock.
 
 Open [Caladan](http://127.0.0.1:3001/?solo&caladan) to launch directly, or start at
 [Arrakeen's landing field](http://127.0.0.1:3001/?solo&port) and press **E**.
-The Atlas also has a **Spaceport** pin. A second departure point is the Navigator
-aboard the Guild Heighliner. The desert simulation waits for you during the visit.
+The Atlas also has a **Spaceport** pin. The surface shortcut starts you in
+a thopter. Travel from the Arrakis Heighliner starts you in a Guild Lighter
+in Caladan orbit. The desert simulation waits for you during the visit.
 
 Pick the Raptor or [Dragonfly](http://127.0.0.1:3001/?solo&caladan&dragonfly)
 before launch. You can switch from the pause screen to restart with the other
@@ -121,6 +122,7 @@ appears at 75% hull. At 50% the smoke darkens and sparks fly. At 25% both
 engines catch fire. The effects leave steering and throttle unchanged. A loss
 report shows the last hit and remaining hull through respawn. It distinguishes
 impacts from storm damage.
+
 Press **E** to dive over water or step out on land. The Drowned Court is just
 ahead of the arrival point. **E** recalls your thopter at your current position.
 **T** toggles a storm, **X** resets to the arrival point and **R** returns to
@@ -141,8 +143,21 @@ Raptor's glide. Steer into the crosswind to hold a line.
 The castle is to the left of the arch. Climb above the round landing pad and
 press **E** to land, or start on foot at [Caladan Spaceport](http://127.0.0.1:3001/?solo&caladan&harbour).
 Walk across the causeway to the castle courtyard or press **E** beside the Guild
-Lighter to board. Hold **Space** to climb to 350 m, then press **E** for passage
-to Arrakis. Below 350 m, **E** returns the Lighter to the pad.
+Lighter to board.
+
+### Fly between the Heighliners
+
+1. From Caladan Spaceport, hold **Space + Shift** to burn straight up. The
+   Lighter levels off at 1,444 m opposite the bay. Release and press **Space**
+   again to fly higher. **E** faces the bay if you turned during ascent.
+2. Hold **W** to enter the marked bay. Over the magnetic deck, press **E**
+   for passage to the Arrakis Heighliner. You arrive on the landing ring.
+3. On Arrakis, **W** takes you out of the bay. To travel back to Caladan,
+   press **E** while hovering in the hold, or disembark from a landed
+   Lighter and press **E** near the Navigator.
+4. On arrival at Caladan, hold **W** to fly out toward the spaceport.
+   When the pad is below you, hold **C** to descend. Below 150 m, press
+   **E** to dock. Use **R** for a quick return to your original departure point.
 
 Choose **Pirate pursuit** at the spaceport or [launch the chase](http://127.0.0.1:3001/?solo&caladan&patrol).
 A raider has stolen cargo from a trade Lighter. Boost through the arch, follow

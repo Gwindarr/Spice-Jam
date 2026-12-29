@@ -24,6 +24,38 @@ export const noise = `
   }
 `;
 
+// Intersect the view ray with a water world. The ship stays in the same
+// camera space through ascent, orbit and re-entry. Only the sky changes.
+const orbitSky = `
+  vec3 orbit(vec3 ray) {
+    vec2 cell = vec2(atan(ray.x,ray.z), asin(clamp(ray.y,-1.,1.))) * 245.;
+    float star = smoothstep(.989,1.,hash(floor(cell))) * exp(-24.*dot(fract(cell)-.5,fract(cell)-.5));
+    float sun = max(0.,dot(ray,sunDir));
+    vec3 space = vec3(.0006,.0012,.004) + star*vec3(.85,.92,1.);
+    space += vec3(1.,.83,.62) * (.055*pow(sun,24.) + .23*pow(sun,240.) + 5.*smoothstep(.99975,.99989,sun));
+    vec3 origin = (cameraPosition + vec3(0.,3450.,130.))/3600.;
+    float along = dot(origin,ray);
+    float hit = 1. + along*along - dot(origin,origin);
+    if (along >= 0.) return space;
+    float light = smoothstep(-.3,.65,dot(normalize(origin-ray*along),sunDir));
+    vec3 rim = mix(vec3(.02,.13,.37),vec3(.28,.79,1.),light);
+    if (hit < 0.) return space + rim * exp(80.*hit);
+    vec3 normal = normalize(origin-ray*(along+sqrt(hit)));
+    vec2 uv = normal.xz + normal.y*vec2(.18,-.37);
+    float h = fbm(uv*6.+17.) + .15*fbm(uv*60.);
+    vec3 sea = mix(vec3(.002,.035,.15),vec3(.018,.34,.41),smoothstep(.56,.73,h));
+    vec3 land = mix(vec3(.035,.11,.062),vec3(.33,.34,.25),smoothstep(.73,.91,h));
+    vec3 col = mix(sea,land,smoothstep(.72,.735,h));
+    vec2 wind = uv*vec2(6.,12.) + vec2(clock*.0015,0.);
+    wind.y += sin(wind.x*2.)*.35 + fbm(wind)*2.;
+    float clouds = smoothstep(.42,.78,fbm(wind) + .18*fbm(wind*10.));
+    col = mix(col,vec3(.91,.95,1.),clouds);
+    col *= .07 + 1.35*max(0.,dot(normal,sunDir));
+    col += vec3(1.,.76,.53)*pow(max(0.,dot(reflect(ray,normal),sunDir)),220.)*(1.-clouds);
+    return mix(col,rim,exp(-6.*sqrt(hit)));
+  }
+`;
+
 export function createSea(scene, light, shore, mobile) {
   const clock = { value: 0 },
     storm = { value: 0 },
@@ -47,6 +79,7 @@ export function createSea(scene, light, shore, mobile) {
       varying vec3 ray;
       uniform vec3 sunDir;
       uniform float clock, storm, flash;
+      ${orbitSky}
       void main() {
         vec3 v = normalize(ray);
         float h = max(0., v.y), s = max(0.,dot(v,sunDir));
@@ -64,6 +97,8 @@ export function createSea(scene, light, shore, mobile) {
         col += vec3(1.,.47,.13)*day*day*(.25*pow(s,18.) + 1.32*pow(s,164.) + 9.*smoothstep(.99977,.99983,s));
         col += flash*.24;
         if(cameraPosition.y<0. && v.y<.01) col=vec3(.009,.078,.15);
+        col = mix(col,vec3(.41,.58,.76),smoothstep(460.,680.,cameraPosition.y));
+        if (cameraPosition.y > 680.) col = mix(col,orbit(v),smoothstep(680.,1020.,cameraPosition.y));
         gl_FragColor = vec4(col,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -158,6 +193,7 @@ export function createSea(scene, light, shore, mobile) {
         col *= 1.-storm*.51;
         col += flash*.17;
         col = mix(col,vec3(.47,.64,.72)*(1.-storm*.72),smoothstep(390.,1850.,dist));
+        col = mix(col,vec3(.41,.58,.76),smoothstep(460.,680.,cameraPosition.y));
         if (cameraPosition.y < 0.) {
           col = mix(vec3(.01,.09,.155),vec3(.19,.72,.73),smoothstep(.12,.9,-dot(eye,normal)));
           col += pow(max(0., dot(-eye,normalize(vec3(-.35,.85,-.34)))+slope.x*.3),29.)*.7;
@@ -178,7 +214,8 @@ export function createSea(scene, light, shore, mobile) {
     storm.value = weather;
     flash.value = lightning;
     sky.position.copy(camera.position);
-    if (camera.position.y < 0) return;
+    water.visible = camera.position.y < 680;
+    if (!water.visible || camera.position.y < 0) return;
     mirror.copy(camera, false);
     mirror.position.y *= -1;
     camera.getWorldDirection(look);

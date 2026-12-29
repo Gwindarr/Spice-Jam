@@ -159,6 +159,15 @@ export function playFoldspaceChord() {
   }
 }
 
+// A Lighter must be over the magnetic deck, inside the open hold.
+export function inGuildBay(p, centre) {
+  const ship = GameWorld.HEIGHLINER;
+  return Math.abs(p.z - centre.z) <= ship.deckHalfLength &&
+    Math.abs(p.x - centre.x) < ship.deckHalfWidth &&
+    p.y - centre.y >= ship.deckY - ship.y &&
+    Math.hypot(p.x - centre.x, p.y - centre.y) < ship.innerRadius - 8;
+}
+
 export function createSpaceSystem(deps) {
   const {
     scene, camera, player, skyDome, stars, atmosphere,
@@ -480,7 +489,7 @@ export function createSpaceSystem(deps) {
     return GameWorld.isInsideHeighliner(player.position.x, player.position.y, player.position.z);
   }
 
-  function update(delta, { piloting = false, isLighter = false, interact = false, locked = false, passage } = {}) {
+  function update(delta, { piloting = false, isLighter = false, landed = false, interact = false, locked = false, passage } = {}) {
     const camY = camera.position.y;
     spaceFactor = smoothstep(500, 1150, camY); // clear of the Shield Wall and the ornithopters' ceiling
 
@@ -611,10 +620,11 @@ export function createSpaceSystem(deps) {
     );
     const nearNavigator = !piloting && navDist < 24 && foldTimer <= 0;
 
+    const inBay = passage && isLighter && !landed && inGuildBay(player.position, heighlinerConfig);
     if (guildPeaceNoticeTimer > 0) {
       navPromptEl.textContent = "GUILD PEACE — WEAPONS SEALED ABOARD HEIGHLINER";
       navPromptEl.classList.add("show");
-    } else if (nearNavigator) {
+    } else if (nearNavigator || inBay) {
       navPromptEl.textContent = passage ? "GUILD PASSAGE · CALADAN (E)" : "COMMUNE WITH GUILD NAVIGATOR · FOLD SPACE (E)";
       navPromptEl.classList.add("show");
       if (pressed && locked) (passage ?? triggerFoldspace)();

@@ -69,7 +69,7 @@ export function createFlight(deps) {
   const probe = new THREE.Vector3();
   const velocity = player.userData.velocity;
 
-  const crafts = pads.map((pad) => {
+  function createCraft(pad) {
     const modelType = pad.model === "lighter" ? "lighter" : (pad.model === "dragonfly" ? "dragonfly" : "raptor");
     const createModel = modelType === "lighter"
       ? createGuildLighter
@@ -105,7 +105,8 @@ export function createFlight(deps) {
       armed: modelType === "raptor", // only the Raptor carries guns and a thumper
       thumper: modelType === "raptor",
     };
-  });
+  }
+  const crafts = pads.map(createCraft);
 
   let pilot = null;        // the craft the local player is flying
   let pending = "";        // "board" or "exit" while waiting for the server's answer
@@ -672,6 +673,24 @@ export function createFlight(deps) {
   };
 
   Object.assign(api, {
+    // Solo passage brings a Lighter to the forward landing ring. Reuse the
+    // outbound craft or the Guild shuttle without taking a surface pad.
+    arriveByLighter() {
+      if (online()) return;
+      const { x, deckY, z } = GameWorld.HEIGHLINER;
+      const pad = { id: "guild-passage", model: "lighter", x, z: z + 75, yaw: 0 };
+      let craft = pilot || crafts.find(c => c.modelType === "lighter" && !c.down &&
+        GameWorld.isOnHeighlinerDeck(c.x, c.y, c.z)) || crafts.find(c => c.id === pad.id);
+      if (!craft) {
+        craft = createCraft(pad);
+        crafts.push(craft);
+      }
+      Object.assign(craft, { x, y: deckY, z: pad.z, yaw: 0, health: craft.maxHealth, reentry: 0, power: 0, climbInput: 0 });
+      setDown(craft, false);
+      takeSeat(craft);
+      api.cam = 1;
+      noticeTime = 0; // Show the current deck or flight controls immediately.
+    },
     fly,
     update,
     applyState,

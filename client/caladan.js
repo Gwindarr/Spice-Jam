@@ -1,17 +1,28 @@
-// Solo Guild passage. Keep the desert scene and pilot exactly where the trip
-// started. Its simulation and gameplay inputs are suspended during the visit.
+// Suspend the desert scene during the visit. A quick return restores the
+// departure point. A Guild passage brings the Lighter into the other hold.
 import * as THREE from "three";
 import { aircraft } from "./aircraft.js";
 import { createCaladanFlight } from "./caladan-flight.js";
 import { playFoldspaceChord } from "./space.js";
 
-export function createCaladan({ renderer, camera, controls, player, port, sfx, mobile, clearInput }) {
+export function createCaladan({
+  renderer,
+  camera,
+  controls,
+  player,
+  port,
+  sfx,
+  mobile,
+  clearInput,
+  arriveByLighter,
+}) {
   const shell = document.createElement("section");
   shell.id = "caladan";
   shell.innerHTML = `
     <div class="sea-heading"><span>✧ &nbsp; WESTERN ARCHIPELAGO</span><h1>Caladan</h1></div>
     <div class="sea-gauges"><span data-place></span><span data-gauge></span><span data-fuel></span><span data-wind></span></div>
     <div class="sea-loss" role="status"></div>
+    <div class="sea-waypoint" hidden><i></i><span></span></div>
     <div class="sea-start">
       <div><button type="button" data-start>Launch Raptor</button>
         <button type="button" data-swap hidden></button>
@@ -24,7 +35,7 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
       <div><button data-hold="KeyW">▲</button><button data-hold="KeyS">▼</button></div>
       <div><button data-action="KeyG" hidden>Glide</button><button data-hold="Space">＋</button><button data-hold="KeyC">−</button></div>
       <div><button data-action="KeyE">Dive</button><button data-action="KeyT">Weather</button>
-      <button data-action="KeyX">Home</button><button data-action="KeyR">Arrakis</button></div>
+      <button data-action="KeyX">Home</button><button data-action="KeyR">Quick return</button></div>
     </div>
     <div class="sea-fold"><canvas></canvas><span></span></div>`;
   document.body.appendChild(shell);
@@ -42,6 +53,8 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
   const gauge = shell.querySelector("[data-gauge]");
   const fuel = shell.querySelector("[data-fuel]");
   const loss = shell.querySelector(".sea-loss");
+  const marker = shell.querySelector(".sea-waypoint");
+  const markerLabel = marker.querySelector("span");
   const interact = shell.querySelector('[data-action="KeyE"]');
   const write = (node, text) => {
     if (node.textContent !== text) node.textContent = text;
@@ -58,6 +71,7 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
   let flight,
     active = false,
     outbound = false,
+    orbital = false,
     transit = -1,
     entered = false;
   let drag = null;
@@ -78,15 +92,18 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
           sfx.spiceBlow.play({ playbackRate: 1.5 });
         } else sfx.maulaImpact.play({ playbackRate: 1.2 });
       });
-      flight.reset(camera, startAtHarbour);
+      if (orbital) flight.arriveInOrbit(camera);
+      else flight.reset(camera, startAtHarbour);
     } else {
       stopPatrol();
-      camera.rotation.copy(savedLook);
+      if (orbital) arriveByLighter();
+      else camera.rotation.copy(savedLook);
     }
   }
-  function passage(toSea) {
+  function passage(toSea, byLighter = false) {
     if (transit >= 0) return;
     outbound = toSea;
+    orbital = byLighter;
     transit = 0;
     clearInput();
     prompt.hidden = true;
@@ -159,7 +176,7 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
     if (code === "KeyX") flight.reset(camera);
     if (code === "KeyE") {
       if (flight.crashed) flight.reset(camera);
-      else if (flight.canFold()) passage(false);
+      else if (flight.canFold()) passage(false, true);
       else flight.interact(camera);
     }
   }
@@ -301,6 +318,15 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
     );
     write(interact, label);
     write(loss, flight.loss);
+    const point = running && flight.waypoint;
+    marker.hidden = !point;
+    if (point) {
+      marker.style.left = point.x + "%";
+      marker.style.top = point.y + "%";
+      marker.classList.toggle("edge", point.edge);
+      marker.style.setProperty("--angle", point.angle + "rad");
+      write(markerLabel, point.label);
+    }
     const tank = flight.fuel;
     const power = flight.gliding
       ? "Engines off"
@@ -351,7 +377,7 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
         hint +
         "     ·     T  " +
         (flight.storm ? "Clear skies" : "Storm") +
-        "     ·     X  Reset     ·     R  Arrakis"
+        "     ·     X  Reset     ·     R  Quick return"
     );
     return true;
   }
@@ -376,5 +402,5 @@ export function createCaladan({ renderer, camera, controls, player, port, sfx, m
     if (params.has("storm") && !flight.storm) flight.toggleWeather();
     if (params.has("patrol")) startPatrol();
   }
-  return { update, checkPort, preview, depart: () => passage(true) };
+  return { update, checkPort, preview, depart: () => passage(true, true) };
 }
