@@ -170,8 +170,10 @@ export function createCaladan({
     write(start, "Launch pursuit");
     write(
       caption,
-      (mobile ? "Hold Guns" : "Hold left click or F") +
-        " to disable the raider’s engines. Move within 55 m and " +
+      raids[raid].region +
+        " · " +
+        (mobile ? "Hold Guns" : "Hold left click or F") +
+        " to disable engines. Dodge incoming fire. Close to 55 m and " +
         (mobile ? "tap Recover cargo." : "press E to recover the cargo.")
     );
     write(resetButton, "Retry");

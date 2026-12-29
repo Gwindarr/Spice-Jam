@@ -309,6 +309,13 @@ body.caladan-active > #caladan {
   justify-content: space-between;
   align-items: baseline;
 }
+.patrol-threat:not([hidden]) {
+  margin-top: 7px;
+  color: #fff7dc;
+  background: #912c18de;
+  padding: 4px 7px;
+  border-left: 3px solid #ffbf70;
+}
 .patrol b {
   font:
     normal 23px/1.2 Georgia,
@@ -449,6 +456,18 @@ body.caladan-active > #caladan {
     24% 100%,
     0 100%
   );
+}
+.patrol-target.incoming {
+  --signal: #ff6341;
+}
+.patrol-target.incoming:not(.edge) .patrol-fuse {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 4px);
+  width: 100%;
+  height: 4px;
+  background: var(--signal);
+  transform: scaleX(var(--windup));
 }
 .sea-waypoint.edge i,
 .patrol-target.edge i {

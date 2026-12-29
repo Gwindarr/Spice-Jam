@@ -165,12 +165,19 @@ Choose **Patrol boat** before launch or [start at sea](http://127.0.0.1:3001/?so
 **B** also boards a boat from the spaceport or while swimming in deep water.
 Steer with the camera or **A/D**, use **W/S** for forward and reverse, and
 hold **Shift** to boost. **E** lets you dive off the boat. The archipelago
-extends 2.3 km from the centre. A spaceport marker guides you back from the outer islands.
+extends 4.6 km from the centre. A spaceport marker guides you back from the outer islands.
 
 Pick a **Target** and launch **Pirate pursuit** in either thopter or the boat.
-The [skiff](http://127.0.0.1:3001/?solo&caladan&boat&patrol=skiff) takes the
-east channel, the [armoured corsair](http://127.0.0.1:3001/?solo&caladan&patrol=corsair)
-escapes north and the [air raider](http://127.0.0.1:3001/?solo&caladan&patrol=air) flies over the islands.
+Each chase starts by a freighter in a different part of the outer archipelago.
+The status panel shows the distance the pirate has left before escaping.
+
+- The [skiff](http://127.0.0.1:3001/?solo&caladan&boat&patrol=skiff) weaves between rock stacks in East Narrows and accelerates when hit.
+- The [armoured corsair](http://127.0.0.1:3001/?solo&caladan&patrol=corsair) follows the cliffs of North Sound. Its cannon hits hardest and reloads fastest.
+- The [air raider](http://127.0.0.1:3001/?solo&caladan&patrol=air) changes altitude over West Spires. It flies low enough for a boat to intercept.
+
+When the target brackets turn red, change direction or duck behind an island.
+The pirate aims at your predicted position and fires as the red bar runs out.
+
 
 Aim with the camera and hold **left click**, **F** or **Guns** on touch.
 The sight turns green when the guns lead the target. Fire in bursts to avoid

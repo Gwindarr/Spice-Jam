@@ -9,6 +9,7 @@ import { buildIslands, ruins, sailingRadius } from "./caladan-islands.js";
 import { createBoat } from "./caladan-boats.js";
 import { createCaladanGuns } from "./caladan-guns.js";
 import { createPatrol } from "./caladan-patrol.js";
+import { raids } from "./caladan-routes.js";
 import { createSea } from "./caladan-sea.js";
 import { createCaladanOrbit } from "./caladan-orbit.js";
 import { FLIGHT } from "./flight.js";
@@ -82,7 +83,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
   const orbit = createCaladanOrbit(scene, harbour.pad);
   const cloud = new THREE.Color(0.41, 0.58, 0.76);
   const sunDir = new V(0.22, 0.184, -0.96).normalize();
-  const sea = createSea(scene, sunDir, island.land, mobile);
+  const sea = createSea(scene, sunDir, island.land, mobile, sailingRadius);
   const ambience = new THREE.HemisphereLight(0xe2f5ff, 0x78999e, 2);
   const sun = new THREE.DirectionalLight(0xffdda3, 3);
   sun.position.copy(sunDir);
@@ -622,7 +623,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
       fog.density = 0.029;
     }
     const mission = patrol?.active ? patrol : null;
-    mission?.update(input ? dt : 0, p, camera, down > 0, time, weather);
+    mission?.update(input ? dt : 0, p, v, camera, down > 0, time, weather);
     if (input) {
       camera.updateMatrixWorld();
       guns.update(
@@ -637,7 +638,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
       );
     }
     surface.visible = altitude < 680;
-    if (surface.visible) island.update(time, underwater);
+    if (surface.visible) island.update(time, underwater, camera.position);
     orbit.update(dt, camera);
     particles(dt, camera.position, underwater, weather);
     if (fill.shadow.autoUpdate !== pilotingLighter) {
@@ -700,8 +701,14 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     },
     startPatrol(view, shell, kind, afloat) {
       reset(view);
+      const { origin, yaw: course } = raids[kind];
+      p.set(origin[0], spawn.y, origin[1]);
+      yaw = view.rotation.y = course;
       if (afloat) boardBoat(view);
-      patrol ??= createPatrol(scene, island, shell);
+      patrol ??= createPatrol(scene, island, shell, (damage, cause) => {
+        damageHull(damage, cause);
+        return down > 0;
+      });
       patrol.start(afloat ? "boat" : type, kind);
     },
     recoverCargo() {
@@ -781,6 +788,10 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
       if (p.y > 450) return "Stratosphere";
       if (atPort()) return "Caladan Spaceport";
       if (atEdge) return "Outer shoals · Turn inland";
+      if (p.z < -2450) return raids.corsair.region;
+      if (p.x > 2450) return raids.skiff.region;
+      if (p.x < -2450) return raids.air.region;
+      if (p.z > 2450) return "South Coves";
       if (hypot(p.x, p.z) > 1450) return "Outer Isles";
       if (hypot(p.x, p.z) > 860) return "Trade Straits";
       if (hypot(p.x - ruins.x, p.z - ruins.z) < 76) return p.y < 0 ? "Drowned Court" : "Court Shoals";

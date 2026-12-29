@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { buildHarbour } from "./caladan-harbour.js";
 import { noise } from "./caladan-sea.js";
+import { buildCoasts } from "./caladan-routes.js";
 import { mulberry32 } from "./seed.js";
 
 const { sin, cos, hypot, PI } = Math;
@@ -10,7 +11,7 @@ const { smoothstep } = THREE.MathUtils;
 const TAU = PI * 2;
 const archZ = -86;
 export const ruins = { x: 0, z: 244, y: -25 };
-export const sailingRadius = 2300;
+export const sailingRadius = 4600;
 
 export function buildIslands(scene, mobile) {
   const rand = mulberry32(0x5eacca);
@@ -98,6 +99,22 @@ export function buildIslands(scene, mobile) {
     const r = 1740 + outer() * 610;
     island(r * sin(a), r * cos(a), 65 + outer() * 135, 75 + outer() * 155, 65 + outer() * 240);
   }
+  buildCoasts(island, mulberry32(0x5a11));
+
+  // The water depth map, projectiles and flight probes sample this often.
+  // Index the complete irregular shoreline, including the submerged shelf.
+  const cells = new Map();
+  const cell = (x) => Math.floor(x / 256);
+  const key = (i, j) => i * 128 + j;
+  for (const i of islands) {
+    for (let u = cell(i.x - 1.7 * i.w); u <= cell(i.x + 1.7 * i.w); u++) {
+      for (let v = cell(i.z - 1.7 * i.d); v <= cell(i.z + 1.7 * i.d); v++) {
+        const id = key(u, v);
+        if (!cells.has(id)) cells.set(id, []);
+        cells.get(id).push(i);
+      }
+    }
+  }
   function island(x, z, w, d, h) {
     const data = { x, z, w, d, h, phase: rand() * TAU };
     islands.push(data);
@@ -120,7 +137,9 @@ export function buildIslands(scene, mobile) {
   }
   function land(x, z) {
     let y = seabed(x, z);
-    for (const i of islands) {
+    const local = cells.get(key(cell(x), cell(z)));
+    if (!local) return y;
+    for (const i of local) {
       if (Math.abs(i.x - x) > 1.7 * i.w || Math.abs(i.z - z) > 1.7 * i.d) continue;
       y = Math.max(y, profile(i, x, z));
     }
@@ -148,6 +167,8 @@ export function buildIslands(scene, mobile) {
       const bands = sin(h * 1.7 + 0.17 * u + 0.08 * v) + 0.65 * sin(h * 0.63 + sin(u * 0.104));
       color.set(under ? 0x638a81 : h < 4 ? 0x354549 : 0x535653);
       color.lerp(grass, moss).multiplyScalar(0.83 + 0.18 * rand() + 0.1 * bands + 0.14 * sin(0.11 * u + 0.04 * v));
+      if (v < -2500 && h > 205)
+        color.lerp(snow, smoothstep(h + bands * 15, 205, 280) * smoothstep(slope, 0.15, 0.65));
       if (h < 1) color.multiplyScalar(0.68);
       color.toArray(colors, 3 * j);
       if (
@@ -155,7 +176,7 @@ export function buildIslands(scene, mobile) {
         slope > 0.83 &&
         h > 7 &&
         rand() < 0.31 &&
-        hypot(x, z) < 790 &&
+        (hypot(x, z) < 790 || (x > 2500 && h < 130)) &&
         hypot(u - keep.x, v - keep.z) > 124 &&
         Math.abs(u - falls.x) > 10
       ) {
@@ -170,10 +191,11 @@ export function buildIslands(scene, mobile) {
     return mesh;
   }
   const grass = new THREE.Color(0x749438);
+  const snow = new THREE.Color(0xe4eeee);
   for (const i of islands) {
     const far = hypot(i.x, i.z) > 800;
     const count = far ? (mobile ? 22 : 32) : i.w < 56 ? 36 : mobile ? 54 : 85;
-    patch(i.x, i.z, i.w * 3.2, i.d * 3.2, count, (x, z) => profile(i, x, z));
+    i.mesh = patch(i.x, i.z, i.w * 3.2, i.d * 3.2, count, (x, z) => profile(i, x, z));
     if (far) continue;
     for (let j = 0; j < 95; j++) {
       const angle = rand() * TAU,
@@ -380,7 +402,11 @@ export function buildIslands(scene, mobile) {
   );
   submerged.add(fish);
   const dummy = new THREE.Object3D();
-  function update(time, under) {
+  function update(time, under, camera) {
+    for (const i of islands) {
+      const reach = (under ? 200 : 2200) + Math.max(i.w, i.d) * 1.6;
+      i.mesh.visible = (camera.x - i.x) ** 2 + (camera.z - i.z) ** 2 < reach ** 2;
+    }
     waterTime.value = time;
     for (const timer of streams) timer.value = time;
     spray.position.y = sin(time * 2) * 1.2;

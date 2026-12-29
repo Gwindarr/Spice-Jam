@@ -68,7 +68,7 @@ export function waveHeight(x, z, time, weather) {
   return h * (1 + weather * 0.9);
 }
 
-export function createSea(scene, light, shore, mobile) {
+export function createSea(scene, light, shore, mobile, radius) {
   const clock = { value: 0 },
     storm = { value: 0 },
     flash = { value: 0 };
@@ -120,21 +120,30 @@ export function createSea(scene, light, shore, mobile) {
   sky.renderOrder = -10;
   scene.add(sky);
 
-  // Keep the dense part of the grid over the islands and stretch the last
-  // few rows out to the horizon. Shoal data is sampled only once.
+  // Keep the dense grid around the camera even at the far end of a patrol.
+  // Shore depth stays in world coordinates as the water mesh moves.
+  const span = 2 * (radius + 512);
+  const size = mobile ? 768 : 1280;
+  const depths = new Uint8Array(size * size);
+  for (let j = 0; j < size; j++) {
+    for (let i = 0; i < size; i++) {
+      const h = shore(((i + 0.5) / size - 0.5) * span, ((j + 0.5) / size - 0.5) * span);
+      depths[j * size + i] = THREE.MathUtils.clamp((h + 42) * 5, 0, 240);
+    }
+  }
+  const chart = new THREE.DataTexture(depths, size, size, THREE.RedFormat);
+  chart.minFilter = chart.magFilter = THREE.LinearFilter;
+  chart.needsUpdate = true;
   const segments = mobile ? 280 : 480;
   const grid = new THREE.PlaneGeometry(2, 2, segments, segments);
   grid.rotateX(-Math.PI / 2);
   const pos = grid.attributes.position;
-  const bottom = new Float32Array(pos.count);
-  const extent = (v) => v * 1830 + 850 * v ** 3 + 2400 * v ** 21;
+  const extent = (v) => v * 960 + 1340 * v ** 5 + 2400 * v ** 21;
   for (let i = 0; i < pos.count; i++) {
     const x = extent(pos.getX(i)),
       z = extent(pos.getZ(i));
     pos.setXYZ(i, x, 0, z);
-    bottom[i] = Math.min(6, shore(x, z));
   }
-  grid.setAttribute("bottom", new THREE.BufferAttribute(bottom, 1));
   const mirror = new THREE.PerspectiveCamera();
   const reflection = new THREE.WebGLRenderTarget(mobile ? 384 : 768, mobile ? 224 : 448);
   const projection = new THREE.Matrix4();
@@ -142,28 +151,36 @@ export function createSea(scene, light, shore, mobile) {
     grid,
     new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
-      uniforms: { ...uniforms, reflected: { value: reflection.texture }, projection: { value: projection } },
+      uniforms: {
+        ...uniforms,
+        reflected: { value: reflection.texture },
+        projection: { value: projection },
+        chart: { value: chart },
+        span: { value: span },
+      },
       vertexShader: `
       uniform float clock, storm;
       uniform mat4 projection;
-      attribute float bottom;
+      uniform sampler2D chart;
+      uniform float span;
       varying vec4 mirrorUv;
       varying float depth;
       varying vec3 world, waveNormal;
       void wave(vec2 d, float k, float a, inout vec3 p, inout vec2 slope) {
-        float phase = k * dot(d, position.xz) - clock * sqrt(9.81*k);
+        float phase = k * dot(d, p.xz) - clock * sqrt(9.81*k);
         p.y += a*sin(phase);
         slope += d * (a*k*cos(phase));
       }
       void main(){
-        vec3 p = position;
+        vec3 p = (modelMatrix * vec4(position,1.)).xyz;
+        float bottom=texture2D(chart,p.xz/span+.5).r*51.-42.;
         vec2 slope = vec2(0.);
         float scale = (1.+storm*.9)*(.45+.55*smoothstep(0.,14.,-bottom));
         ${swells.map(([x, z, k, a]) => `wave(vec2(${x},${z}),${k},${a}*scale,p,slope);`).join("\n")}
         waveNormal = vec3(-slope.x,1.,-slope.y);
         depth = p.y-bottom;
         world = p;
-        mirrorUv = projection * vec4(position,1.);
+        mirrorUv = projection * vec4(p.x,0.,p.z,1.);
         gl_Position = projectionMatrix*viewMatrix*vec4(p,1.);
       }`,
       fragmentShader:
@@ -224,6 +241,8 @@ export function createSea(scene, light, shore, mobile) {
     storm.value = weather;
     flash.value = lightning;
     sky.position.copy(camera.position);
+    const step = 1920 / segments;
+    water.position.set(Math.round(camera.position.x / step) * step, 0, Math.round(camera.position.z / step) * step);
     water.visible = camera.position.y < 680;
     if (!water.visible || camera.position.y < 0) return;
     mirror.copy(camera, false);

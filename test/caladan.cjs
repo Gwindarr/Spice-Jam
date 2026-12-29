@@ -269,22 +269,42 @@ async function checkCaladan() {
     await page.waitForSelector("#caladan.on-patrol");
     const results = await page.evaluate(async () => {
       const { Vector3, Scene } = await import("three");
-      const { createIntercept, escapeRoute, raids } = await import("/client/caladan-patrol.js");
-      const { buildIslands } = await import("/client/caladan-islands.js");
+      const { createIntercept, createCounterfire, escapeRoute, raids } = await import("/client/caladan-patrol.js");
+      const { buildIslands, sailingRadius } = await import("/client/caladan-islands.js");
       const islands = buildIslands(new Scene(), false);
+      // Test steady flight, breaking course after the warning and cover after launch.
+      for (const mode of ["straight", "turn", "cover"]) {
+        const source = new Vector3(0, 4, 0),
+          pilot = new Vector3(0, 3, 270),
+          velocity = new Vector3(0, 0, -55);
+        let cover = false;
+        const gun = createCounterfire(raids.skiff, { ground: (x, z) => (cover && z > 80 && z < 120 ? 90 : -10) });
+        gun.update(1 / 60, source, pilot, velocity);
+        if (!gun.incoming || gun.flying) throw Error("Missing return fire warning");
+        let hit = false;
+        for (let i = 0; i < 120; i++) {
+          if (mode === "turn" && i === 24) velocity.x = 35;
+          if (mode === "cover" && gun.flying) cover = true;
+          pilot.addScaledVector(velocity, 1 / 60);
+          if (gun.update(1 / 60, source, pilot, velocity)) hit = true;
+        }
+        if (hit !== (mode === "straight")) throw Error("Unexpected return fire result " + mode);
+      }
       return Object.keys(raids).map((kind) => {
         const route = escapeRoute(kind);
         const pilot = new Vector3();
         let wall = -10;
         const water = { ground: () => wall };
         const run = createIntercept(route, water, kind);
-        if (kind !== "air") {
-          for (let i = 0; i <= 400; i++) {
-            const { x, z } = route.getPointAt(i / 400);
-            for (let a = 0; a < 6.28; a += 0.45) {
-              if (islands.ground(x + 11 * Math.sin(a), z + 11 * Math.cos(a), 2) >= -2)
-                throw Error(kind + " grounded");
-            }
+        // The air raider must also be reachable with a patrol boat.
+        if (route.getLength() < 4000) throw Error("Short escape route");
+        for (const { x, z } of route.getSpacedPoints(900)) {
+          const r = Math.hypot(x, z);
+          if (r < 2300 || r > sailingRadius - 80) throw Error(kind + " outside new patrol area");
+          for (let a = 0; a < 6.28; a += 0.35) {
+            const width = raids[kind].weave + 14;
+            if (islands.ground(x + width * Math.sin(a), z + width * Math.cos(a), 2) >= -2)
+              throw Error(kind + " grounded");
           }
         }
         for (let i = 0; i < 240; i++) {
@@ -305,7 +325,7 @@ async function checkCaladan() {
         const crashed = createIntercept(route, water, kind);
         crashed.update(0, pilot, true);
         const timeout = createIntercept(route, water, kind);
-        timeout.update(timeout.duration, pilot, false);
+        timeout.update(timeout.escapeDistance / timeout.speed + 1, pilot, false);
         return [passive, miss, blocked, recovered, run.result, crashed.result, timeout.result];
       });
     });
@@ -325,9 +345,25 @@ async function checkCaladan() {
     await page.click("[data-start]");
     await atSea();
     await gauge(/PATROL BOAT/);
+    // Cut inside the first headland, then steer from the on-screen marker.
+    await page.evaluate(async () => {
+      const { camera } = await import("/client/main.js");
+      const marker = document.querySelector(".patrol-target");
+      const clock = document.querySelector(".patrol time");
+      function steer() {
+        if (marker.hidden || !document.querySelector("#caladan.on-patrol")) return;
+        if (parseFloat(clock.textContent) > 12 || clock.textContent === "STOPPED") {
+          const offset = parseFloat(marker.style.left) / 50 - 1;
+          camera.rotation.y -= Math.atan(((offset * innerWidth) / innerHeight) * 0.78);
+        }
+        requestAnimationFrame(steer);
+      }
+      steer();
+    });
     await page.keyboard.down("Shift");
     await page.keyboard.down("w");
-    await page.waitForSelector(".sea-sight.tracking");
+    await page.waitForSelector(".patrol-threat:not([hidden])", { timeout: 60000 });
+    await page.waitForSelector(".sea-sight.tracking", { timeout: 60000 });
     await page.mouse.down();
     await waitForAction("Recover cargo");
     await page.mouse.up();
@@ -342,7 +378,8 @@ async function checkCaladan() {
     await page.keyboard.press("e");
     await page.waitForSelector("#caladan.running:not(.on-patrol)");
     await gauge(/PATROL BOAT/);
-    assert.notEqual(await page.locator("[data-place]").textContent(), "Court Shoals");
+    assert.equal(await page.locator("[data-place]").textContent(), "East Narrows");
+    await page.waitForSelector(".sea-waypoint:not([hidden])");
     await page.keyboard.press("e");
     await gauge(/DIVING/);
     await page.keyboard.press("b");

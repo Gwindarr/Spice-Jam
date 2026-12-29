@@ -2,87 +2,12 @@ import * as THREE from "three";
 import { createDragonflyThopter } from "../assets/dragonfly-thopter.js";
 import { createBoat } from "./caladan-boats.js";
 import { waveHeight } from "./caladan-sea.js";
+import { raids, escapeRoute, chartPoint } from "./caladan-routes.js";
+export { raids, escapeRoute };
 
 const V = THREE.Vector3;
 const { clamp } = THREE.MathUtils;
 const recoveryRange = 55;
-export const raids = {
-  skiff: { name: "Pirate skiff", speed: 36, hits: 6, radius: 6 },
-  corsair: { name: "Armoured corsair", speed: 25, hits: 14, radius: 8 },
-  air: { name: "Air raider", speed: 48, hits: 8, radius: 6 },
-};
-function airRoute() {
-  // Through the Needle, east behind the falls, out around the headland
-  // and south across the shipping channel to the edge of the archipelago.
-  return new THREE.CatmullRomCurve3(
-    [
-      [0, 47, 56],
-      [0, 41, -35],
-      [0, 40, -106],
-      [22, 47, -168],
-      [87, 64, -196],
-      [122, 76, -280],
-      [180, 85, -367],
-      [325, 64, -390],
-      [365, 60, -303],
-      [387, 50, -151],
-      [363, 48, -21],
-      [252, 58, 70],
-      [206, 45, 154],
-      [173, 51, 247],
-      [220, 69, 345],
-      [374, 51, 403],
-      [553, 67, 400],
-      [710, 102, 408],
-    ].map((a) => new V(...a))
-  );
-}
-
-export function escapeRoute(kind = "skiff") {
-  if (kind === "air") return airRoute();
-  // The skiff cuts east through the shallows. The heavier corsair
-  // follows the deep northern shipping lane through the outer islands.
-  const channel =
-    kind === "corsair"
-      ? [
-          [38, -279],
-          [16, -382],
-          [-58, -499],
-          [-31, -668],
-          [62, -858],
-          [124, -1120],
-          [48, -1300],
-          [-182, -1412],
-          [-370, -1590],
-          [-560, -1600],
-        ]
-      : [
-          [0, 62],
-          [0, -45],
-          [0, -130],
-          [24, -209],
-          [88, -244],
-          [153, -292],
-          [178, -359],
-          [276, -393],
-          [343, -351],
-          [364, -273],
-          [365, -180],
-          [313, -101],
-          [318, -12],
-          [291, 60],
-          [234, 94],
-          [164, 129],
-          [120, 151],
-          [87, 205],
-          [105, 277],
-          [191, 348],
-          [314, 402],
-          [520, 389],
-          [721, 375],
-        ];
-  return new THREE.CatmullRomCurve3(channel.map(([x, z]) => new V(x, 2, z)));
-}
 
 function clearPath(from, to, islands, point) {
   const steps = Math.ceil(from.distanceTo(to) / 3);
@@ -93,15 +18,80 @@ function clearPath(from, to, islands, point) {
   return true;
 }
 
-export function createIntercept(route, islands, kind = "skiff") {
+// The gunner commits to a predicted point when the warning appears.
+// Breaking course or putting a headland between you and the shot defeats it.
+export function createCounterfire(spec, islands) {
+  const aim = new V(),
+    origin = new V(),
+    probe = new V(),
+    previous = new V(),
+    closest = new V();
+  const segment = new THREE.Line3();
+  const warning = 0.8;
+  let remaining = 0,
+    travel = 0,
+    reload = 0;
+  const gun = {
+    shell: new V(),
+    aim,
+    hit: 0,
+    get incoming() {
+      return remaining > 0;
+    },
+    get flying() {
+      return remaining > 0 && remaining <= travel;
+    },
+    get windup() {
+      return clamp((remaining - travel) / warning, 0, 1);
+    },
+    update(dt, source, pilot, velocity) {
+      if (dt <= 0) return false;
+      gun.hit = Math.max(0, gun.hit - dt);
+      if (remaining <= 0) {
+        reload -= dt;
+        const range = pilot.distanceTo(source);
+        if (reload > 0 || range > 335 || !clearPath(source, pilot, islands, probe)) return false;
+        travel = clamp(range / 360, 0.3, 0.88);
+        remaining = warning + travel;
+        aim.copy(pilot).addScaledVector(velocity, remaining);
+        aim.y = Math.max(2, aim.y);
+        return false;
+      }
+      if (remaining > travel) {
+        origin.copy(source);
+        origin.y += 2.2;
+        gun.shell.copy(origin);
+      }
+      remaining = Math.max(0, remaining - dt);
+      if (remaining > travel) return false;
+      previous.copy(gun.shell);
+      gun.shell.lerpVectors(origin, aim, 1 - remaining / travel);
+      segment.set(previous, gun.shell).closestPointToPoint(pilot, true, closest);
+      const blocked = !clearPath(previous, gun.shell, islands, probe);
+      const hit = !blocked && closest.distanceToSquared(pilot) < 10 ** 2;
+      if (hit || blocked || !remaining) {
+        remaining = 0;
+        reload = spec.reload;
+        if (hit) gun.hit = 0.85;
+      }
+      return hit;
+    },
+  };
+  return gun;
+}
+
+export function createIntercept(route, islands, kind = "skiff", boat = false) {
   const spec = raids[kind],
-    length = route.getLength(),
-    duration = length / spec.speed;
-  const position = new V(),
-    point = new V();
+    length = route.getLength();
+  // Low-flying raiders follow a slower line when pursued by a boat.
+  const cruise = boat && kind === "air" ? 52 : spec.speed;
+  const position = route.getPointAt(0),
+    point = new V(),
+    previous = new V(),
+    tangent = new V();
   const run = {
     position,
-    duration,
+    velocity: new V(),
     kind,
     spec,
     time: 0,
@@ -110,7 +100,7 @@ export function createIntercept(route, islands, kind = "skiff") {
     result: "",
     hits: 0,
     canRecover: false,
-    descent: 0,
+    evade: 0,
     get disabled() {
       return this.hits === spec.hits;
     },
@@ -118,11 +108,17 @@ export function createIntercept(route, islands, kind = "skiff") {
       return this.hits / spec.hits;
     },
     get speed() {
-      return this.disabled ? 0 : spec.speed * (this.damage >= 0.5 ? 0.68 : 1);
+      if (this.disabled) return 0;
+      const sprint = kind === "corsair" ? 0 : Math.sin((Math.PI * this.evade) / 2.4) * (kind === "air" ? 15 : 12);
+      return cruise * (this.damage >= 0.7 ? 0.82 : 1) + sprint;
+    },
+    get escapeDistance() {
+      return (1 - this.progress) * length;
     },
     strike(p) {
       if (this.result || this.disabled || position.distanceToSquared(p) > spec.radius ** 2) return false;
       this.hits++;
+      if (this.evade <= 0) this.evade = 2.4;
       return true;
     },
     recover() {
@@ -132,30 +128,45 @@ export function createIntercept(route, islands, kind = "skiff") {
     },
     update(dt, pilot, crashed, time = 0, weather = 0) {
       if (this.result) return;
+      previous.copy(position);
       if (!this.disabled) {
-        this.time = Math.min(duration, this.time + dt);
+        this.time += dt;
+        this.evade = Math.max(0, this.evade - dt);
         this.progress = Math.min(1, this.progress + (this.speed * dt) / length);
+        route.getPointAt(this.progress, position);
+        route.getTangentAt(this.progress, tangent);
+        const pressure = 1 - THREE.MathUtils.smoothstep(this.distance, 140, 410);
+        const dodge = Math.sin(this.time * 1.23 + 0.45 * Math.sin(this.time * 0.83));
+        const lateral = pressure * spec.weave * dodge;
+        position.x -= tangent.z * lateral;
+        position.z += tangent.x * lateral;
+        if (kind === "air") position.y += pressure * 7 * Math.sin(this.time * 1.87);
+        if (dt > 0) this.velocity.subVectors(position, previous).divideScalar(dt);
+      } else if (kind === "air") {
+        position.y = Math.max(12, islands.ground(position.x, position.z, position.y) + 5, position.y - dt * 12);
       }
-      route.getPointAt(this.progress, position);
-      if (kind !== "air") position.y = 2.1 + waveHeight(position.x, position.z, time, weather);
-      else if (this.disabled) {
-        this.descent += dt * 12;
-        position.y = Math.max(12, islands.ground(position.x, position.z, position.y) + 5, position.y - this.descent);
+      if (kind !== "air") {
+        position.y = 2.1 + waveHeight(position.x, position.z, time, weather);
+        this.velocity.y = 0;
       }
       this.distance = pilot.distanceTo(position);
       this.canRecover = this.disabled && this.distance <= recoveryRange && clearPath(pilot, position, islands, point);
       if (crashed) this.result = "Patrol lost";
-      else if (!this.disabled && (this.time >= duration || this.progress >= 1)) this.result = "Raider escaped";
+      else if (this.progress >= 1 && !this.disabled) this.result = "Raider escaped";
     },
   };
-  route.getPointAt(0, position);
   return run;
 }
 
-export function createPatrol(scene, islands, shell) {
+export function createPatrol(scene, islands, shell, onHit) {
   const convoy = new THREE.Group();
   const trader = createBoat("freighter");
-  const traderPos = new V(-46, 0, 129);
+  const traderPos = new V();
+  const tracer = new THREE.Mesh(
+    new THREE.BoxGeometry(1.3, 1.3, 18),
+    new THREE.MeshBasicMaterial({ color: 0xff4921, toneMapped: false })
+  );
+  convoy.add(tracer);
   convoy.add(trader.group);
   scene.add(convoy);
   const fleet = {};
@@ -164,18 +175,20 @@ export function createPatrol(scene, islands, shell) {
   hud.innerHTML = `
     <div class="patrol-status"><div class="patrol-line"><b></b><time></time></div>
       <div class="patrol-bar"><i></i></div><span></span>
+      <div class="patrol-threat" hidden></div>
     </div>
-    <div class="patrol-target"><i></i><span></span></div>`;
+    <div class="patrol-target"><i></i><span></span><div class="patrol-fuse"></div></div>`;
   shell.appendChild(hud);
   const title = hud.querySelector("b"),
     clock = hud.querySelector("time"),
     bar = hud.querySelector(".patrol-bar i"),
     detail = hud.querySelector(".patrol-status span"),
+    threat = hud.querySelector(".patrol-threat"),
     target = hud.querySelector(".patrol-target"),
     label = target.querySelector("span");
   const tangent = new V(),
     projected = new V();
-  let route, run, raider, bestKey;
+  let route, run, raider, bestKey, gun;
 
   // Slow a direct approach without deflecting the bow sideways. A glancing
   // contact can slide along the hull, and reversing always clears it.
@@ -220,7 +233,7 @@ export function createPatrol(scene, islands, shell) {
       return run.result;
     },
     get boost() {
-      return run.distance > 115;
+      return run.distance > 85 && !run.disabled;
     },
     get target() {
       return run.disabled || run.result ? null : run.position;
@@ -241,18 +254,17 @@ export function createPatrol(scene, islands, shell) {
       if (run.kind !== "air" || run.disabled) slowAlongside(p, v, run.position, run.kind === "corsair" ? 26 : 22);
     },
     intercept(out, speed) {
-      const lead = ((run.distance / speed) * run.speed) / route.getLength();
-      route.getPointAt(Math.min(1, run.progress + lead), out);
-      if (run.kind !== "air") out.y = run.position.y;
+      // Estimate from current motion. A turn can still throw the shot off.
+      out.copy(run.position).addScaledVector(run.velocity, run.distance / speed);
     },
     start(type, kind) {
-      bestKey = "caladan.raid.v2." + kind + "." + type;
-      route = escapeRoute(kind);
-      if (type === "boat" && kind === "air") {
-        route = escapeRoute("skiff");
-        route.points.forEach((p, i) => (p.y = 31 + Math.sin(i * 0.9) * 9));
-      }
-      run = createIntercept(route, islands, kind);
+      bestKey = "caladan.raid.v3." + kind + "." + type;
+      route = escapeRoute(kind, type === "boat");
+      run = createIntercept(route, islands, kind, type === "boat");
+      gun = createCounterfire(run.spec, islands);
+      traderPos.copy(chartPoint(run.spec, -61, 135));
+      tracer.visible = false;
+      threat.hidden = true;
       if (raider) raider.group.visible = false;
       if (!fleet[kind]) {
         const model =
@@ -272,12 +284,21 @@ export function createPatrol(scene, islands, shell) {
       hud.hidden = true;
       convoy.visible = false;
     },
-    update(dt, pilot, camera, crashed, time, weather) {
+    update(dt, pilot, velocity, camera, crashed, time, weather) {
       if (!convoy.visible) return;
       const done = hud.classList.contains("finished");
+      if (!crashed && !run.disabled && !run.result && gun.update(dt, run.position, pilot, velocity)) {
+        crashed = onHit(run.spec.damage, run.spec.name + " cannon fire");
+      }
       run.update(dt, pilot, crashed, time, weather);
+      tracer.visible = gun.flying && !run.result && !run.disabled;
+      if (tracer.visible) {
+        tracer.position.copy(gun.shell);
+        tracer.lookAt(gun.aim);
+      }
       raider.group.visible = !run.result || run.disabled;
-      route.getTangentAt(run.progress, tangent);
+      if (run.velocity.lengthSq() > 1) tangent.copy(run.velocity).normalize();
+      else route.getTangentAt(run.progress, tangent);
       const yaw = Math.atan2(tangent.x, tangent.z);
       if (run.kind === "air") {
         raider.group.position.copy(run.position);
@@ -288,21 +309,29 @@ export function createPatrol(scene, islands, shell) {
           jetPower: run.disabled ? 0 : 0.74,
         });
       } else if (raider.group.visible) raider.update(dt, time, weather, run.position, yaw, run.speed, run.damage);
-      trader.update(dt, time, weather, traderPos, 2.55, 0);
+      trader.update(dt, time, weather, traderPos, run.spec.yaw + 2.55, 0);
       if (done) return;
       camera.updateMatrixWorld();
       mark(camera);
       hud.classList.toggle("tracking", run.disabled);
+      threat.hidden = !!run.result || run.disabled || (!gun.incoming && !gun.hit);
+      target.classList.toggle("incoming", gun.incoming && !run.disabled);
+      if (gun.incoming) target.style.setProperty("--windup", gun.windup);
+      if (!threat.hidden)
+        threat.textContent = gun.hit ? "Cannon hit · −" + run.spec.damage + " HP" : "Incoming fire · Turn now";
       bar.style.transform = "scaleX(" + (1 - run.damage) + ")";
       title.textContent = run.disabled ? "Engines disabled" : run.spec.name;
-      clock.textContent = run.disabled ? "STOPPED" : (run.duration - run.time).toFixed(1) + " s";
+      clock.textContent = run.disabled ? "STOPPED" : run.time.toFixed(1) + " s";
+      const left = run.spec.hits - run.hits;
       detail.textContent = run.disabled
         ? run.canRecover
           ? "Recover the cargo"
           : "Close to " + recoveryRange + " m to recover cargo"
-        : "Fire at engines · " +
-          (run.spec.hits - run.hits) +
-          (run.spec.hits - run.hits === 1 ? " hit left" : " hits left");
+        : left +
+          (left === 1 ? " hit" : " hits") +
+          " left · Escape in " +
+          (run.escapeDistance / 1000).toFixed(2) +
+          " km";
       if (!run.result) return;
       const won = run.result === "Cargo recovered";
       let record = false;

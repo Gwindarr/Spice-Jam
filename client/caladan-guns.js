@@ -58,9 +58,16 @@ export function createCaladanGuns(scene, islands, sfx, mobile) {
     // Correct for the chase camera and lead a moving target in the sights.
     // Darts still have to clear the shoreline and actually hit the vessel.
     if (patrol?.target) {
-      toward.subVectors(patrol.target, camera.position);
-      const distance = toward.length();
-      if (distance < 184 && toward.normalize().dot(direction) > (mobile ? 0.967 : 0.989)) {
+      toward.copy(patrol.target).applyMatrix4(camera.matrixWorldInverse);
+      // Keep vertical tolerance for bobbing and the high chase camera.
+      // Turning across the wake requires the pilot to track the target.
+      const depth = -toward.z;
+      if (
+        depth > 0 &&
+        depth < 185 &&
+        Math.abs(toward.x) < depth * (mobile ? 0.115 : 0.055) &&
+        Math.abs(toward.y) < depth * (mobile ? 0.21 : 0.145)
+      ) {
         patrol.intercept(aim, tune.raptorGunSpeed);
         sight.tracking = true;
       }
