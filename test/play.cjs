@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 
 const HOOK = `
-window.__t = { breachStyle, trainingDummy, lasgunBeam, THREE, ray: raycastWorldCollision, state, mp, player, camera, controls, worm, climbing, flight, glider, wormRide, remotePlayers, raptorWeapons, thumper, npcs,
+window.__t = { scene, breachStyle, trainingDummy, lasgunBeam, THREE, ray: raycastWorldCollision, state, mp, player, camera, controls, worm, climbing, flight, glider, wormRide, remotePlayers, raptorWeapons, thumper, npcs,
   homeDepot, wormBody, rideReins, monuments: rockMonuments, samplePlayerGroundHeight, sampleGroundHeight };
 animate();
 `;
@@ -347,7 +347,16 @@ animate();
       Object.assign(o, { x: p.x, y: p.y + 2, z: p.z - 120 }); o.model.group.position.set(o.x, o.y + 3.95, o.z);
       const d = t.camera.position.distanceTo(o.model.group.position);
       t.camera.rotation.set(Math.asin((o.y + 3 - t.camera.position.y) / d), 0, 0); c.mode = 'hover';
-    }, () => window.__t.flight.crafts[1].down, 'the guns destroy another craft');
+    }, () => {
+      const t = window.__t, craft = t.flight.crafts[1];
+      const armor = craft.model.hullMeshes[0].material;
+      const debris = t.scene.getObjectByName('Craft sparks and shrapnel');
+      if (!craft.down && armor.color.r < 1 && debris.visible) t.sawArmorHit = true;
+      return craft.down;
+    }, 'the guns destroy another craft');
+    assert.ok(await solo.evaluate(() => window.__t.sawArmorHit), 'sparks and scorch before destruction');
+    assert.ok(await solo.evaluate(() => window.__t.scene.getObjectByName('Craft fire and smoke').visible),
+      'the blast survives the hull disappearing');
     assert.ok((await armament(solo)).thumper);
     await tap(solo, 'KeyQ');
     assert.equal((await armament(solo)).thumper, false, 'the thumper leaves the craft');
@@ -363,6 +372,11 @@ animate();
     await tap(solo, 'KeyE');
     await until(solo, 'gets out after the weapons check', s => !s.piloting);
     await solo.evaluate(() => { window.__t.flight.crafts[1].downFor = 0; window.__t.state.noiseHotspots.length = 0; });
+
+    await solo.waitForFunction(() => {
+      const craft = window.__t.flight.crafts[1], armor = craft.model.hullMeshes[0].material;
+      return !craft.down && armor.color.r === 1 && armor.emissive.r === 0;
+    });
 
     // The worm and the craft. High over a breach the pilot is safe; landed on the sand, both are swallowed.
     const callWorm = (page, x, z) => page.evaluate(([x, z]) => {

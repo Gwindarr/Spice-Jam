@@ -572,11 +572,12 @@ test('raptor guns: a hit must match a dart that was fired, and counts once', () 
   assert.ok(w.fire(pilot, { shot: 7, direction: { x: 0, y: 0, z: 1 } }, 12000));
   assert.equal(w.hitCraft(pilot, craft, 7, 12900), 0, 'not its own hull');
   assert.equal(w.hitCraft(pilot, other, 7, 12900), Tuning.raptorGunHullDamage);
-  const seconds = Tuning.raptorHealth / Tuning.raptorGunHullDamage / Tuning.raptorGunRate;
-  assert.ok(seconds > 1 && seconds < 1.6, 'a second and a quarter of hits downs a craft');
+  const hits = Math.ceil(Tuning.raptorHealth / Tuning.raptorGunHullDamage);
+  assert.equal(hits, 9, 'nine rounds destroy a full hull');
+  assert.equal((hits - 1) / Tuning.raptorGunRate, 1, 'one second between first and last hits');
   const onFoot = 100 / Tuning.raptorGunFootDamage / Tuning.raptorGunRate;
   assert.ok(onFoot > 0.7 && onFoot < 1.3, 'and about a second of hits kills someone on foot');
-  assert.ok(seconds * Tuning.raptorGunRate * Tuning.raptorGunHeat < 1, 'without jamming first');
+  assert.ok(hits * Tuning.raptorGunHeat < 1, 'without jamming first');
 });
 
 test('raptor guns: sustained fire into sand builds one noise the worm can follow', () => {

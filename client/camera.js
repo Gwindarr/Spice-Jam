@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { raptorObstruction, raycastWorldCollision } from "./collision.js";
 import { CONFIG } from "./config.js";
-import { CAMERA_BASE_FOV, camera, climbing, flight, player, wormBody } from "./main.js";
+import { CAMERA_BASE_FOV, camera, climbing, craftFX, flight, player, wormBody } from "./main.js";
 import { tempForward, tempRight, tempUp } from "./scratch.js";
 import { glider, state, worm, wormRide } from "./state.js";
 import { sampleGroundHeight, smoothstep } from "./terrain.js";
@@ -22,17 +22,16 @@ const tempDown = new THREE.Vector3(0, -1, 0);
 
 let glideBlend = 0;
 let glidePitch = 0;
-const glideView = new THREE.PerspectiveCamera();
+const effectView = new THREE.PerspectiveCamera();
 
 export function renderCamera() {
-  if (glideBlend > 0.001) {
-    glideView.copy(camera, false);
-    glideView.rotation.x = THREE.MathUtils.lerp(camera.rotation.x, glidePitch, glideBlend);
-    glideView.rotation.z = -glider.bank * 0.10 * glideBlend;
-    return glideView;
-  }
-  // Grabbing a wall never takes over mouse or touch look.
-  return camera;
+  // Apply recoil to the rendered view only. Mouse aim and the next shot stay stable.
+  if (glideBlend <= 0.001 && !craftFX.shaking) return camera;
+  effectView.copy(camera, false);
+  effectView.rotation.x = THREE.MathUtils.lerp(camera.rotation.x, glidePitch, glideBlend);
+  effectView.rotation.z = -glider.bank * 0.10 * glideBlend;
+  craftFX.shakeView(effectView);
+  return effectView;
 }
 
 function resolveCameraObstruction(origin, target, out = target) {

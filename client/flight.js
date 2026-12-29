@@ -121,7 +121,6 @@ export function createFlight(deps) {
   let noticeTime = 0;
   let crashWait = 0;       // seconds before another crash can count
   let lastStrikeAt = 0;
-  const blast = createBlast();
   const api = {
     crafts,
     cam: 0, // 0..1, eases the camera out to a chase view
@@ -463,7 +462,6 @@ export function createFlight(deps) {
     interactWasDown = input.interact;
     exitLock = Math.max(0, exitLock - delta);
     crashWait = Math.max(0, crashWait - delta);
-    blast.update(delta);
     noticeTime = Math.max(0, noticeTime - delta);
     api.cam = THREE.MathUtils.damp(api.cam, pilot ? 1 : 0, 2.5, delta);
 
@@ -565,7 +563,6 @@ export function createFlight(deps) {
   // Shows or hides a craft as destroyed. A craft that has just gone down blows up where it is.
   function setDown(craft, down, ours = false) {
     if (down && !craft.down) {
-      blast.at(craft.model.group.position);
       onDestroyed?.(craft.model.group.position, craft, ours);
     }
     craft.down = down;
@@ -577,7 +574,8 @@ export function createFlight(deps) {
   // Solo play has no server, so the page keeps the craft's health itself.
   function damageLocal(craft, amount) {
     if (craft.down || !(amount > 0)) return;
-    craft.health -= amount;
+    if (craft === pilot) onDamaged?.();
+    craft.health = Math.max(0, craft.health - amount);
     if (craft.health > 0) return;
     const ours = craft === pilot;
     if (ours) leaveSeat();
@@ -585,10 +583,10 @@ export function createFlight(deps) {
   }
 
   // Where the segment from start to end enters a craft's hull box (grown by pad), nearest first.
-  function hitTest(start, end, pad = 0) {
+  function hitTest(start, end, pad = 0, shooter = pilot) {
     let best = null;
     for (const craft of crafts) {
-      if (craft.down || craft === pilot) continue;
+      if (craft.down || craft === shooter) continue;
       const g = craft.model.group.position;
       const yaw = craft.model.group.rotation.y;
       const sin = Math.sin(yaw), cos = Math.cos(yaw);
@@ -641,66 +639,6 @@ export function createFlight(deps) {
     lastStrikeAt = now;
     sendMove(); // the server checks where we are and which way we face
     emit("hitRaptor", { id: craft.id, attackType });
-  }
-
-  // A fireball, dark smoke that rises, a flash of light and flying debris, reused for every explosion.
-  function createBlast() {
-    const group = new THREE.Group();
-    const glow = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false, toneMapped: false });
-    const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), glow(0xff6a14, 1));
-    const core = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), glow(0xfff0b0, 1));
-    const puffGeometry = new THREE.IcosahedronGeometry(1, 2);
-    const puffs = Array.from({ length: 7 }, (_, i) => {
-      const mesh = new THREE.Mesh(puffGeometry, new THREE.MeshBasicMaterial({ color: 0x1d1712, transparent: true, depthWrite: false }));
-      const angle = (i / 7) * Math.PI * 2;
-      return { mesh, x: Math.cos(angle) * (i ? 5 : 0), z: Math.sin(angle) * (i ? 5 : 0), rise: 9 + (i % 3) * 5, size: 5 + (i % 4) * 1.6 };
-    });
-    const light = new THREE.PointLight(0xff9040, 0, 260, 1.6);
-    const count = 90;
-    const positions = new Float32Array(count * 3), speeds = new Float32Array(count * 3);
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    const debris = new THREE.Points(geometry, new THREE.PointsMaterial({ color: 0xffb050, size: 1.6, transparent: true, depthWrite: false, toneMapped: false }));
-    debris.frustumCulled = false;
-    group.add(...puffs.map((p) => p.mesh), ball, core, light, debris);
-    group.visible = false;
-    scene.add(group);
-    let age = Infinity;
-    return {
-      at(position) {
-        group.position.copy(position);
-        for (let i = 0; i < count; i += 1) {
-          const a = Math.random() * Math.PI * 2, up = 0.2 + Math.random() * 0.9, v = 25 + Math.random() * 55;
-          positions.set([0, 0, 0], i * 3);
-          speeds.set([Math.cos(a) * v * (1 - up * 0.5), up * v, Math.sin(a) * v * (1 - up * 0.5)], i * 3);
-        }
-        age = 0;
-        group.visible = true;
-      },
-      update(delta) {
-        if (age === Infinity) return;
-        age += delta;
-        const t = age / 3.2;
-        if (t >= 1) { age = Infinity; group.visible = false; return; }
-        const burst = 1 - Math.pow(1 - Math.min(1, age / 0.35), 3); // fast out, then it hangs
-        ball.scale.setScalar(2 + 13 * burst);
-        ball.material.opacity = Math.max(0, 1 - age / 0.9);
-        core.scale.setScalar(1 + 8 * burst);
-        core.material.opacity = Math.max(0, 1 - age / 0.45);
-        for (const puff of puffs) {
-          puff.mesh.position.set(puff.x * (1 + t * 1.5), 2 + puff.rise * Math.sqrt(t) * 2.2, puff.z * (1 + t * 1.5));
-          puff.mesh.scale.setScalar(puff.size * (0.4 + 1.5 * Math.sqrt(t)));
-          puff.mesh.material.opacity = 0.85 * Math.min(1, age / 0.25) * (1 - t) ** 1.5;
-        }
-        light.intensity = 1200 * Math.max(0, 1 - age / 0.7);
-        for (let i = 0; i < count; i += 1) {
-          speeds[i * 3 + 1] -= 60 * delta;
-          for (let k = 0; k < 3; k += 1) positions[i * 3 + k] += speeds[i * 3 + k] * delta;
-        }
-        geometry.attributes.position.needsUpdate = true;
-        debris.material.opacity = Math.max(0, 1 - age / 1.6);
-      },
-    };
   }
 
   const REFUSALS = {

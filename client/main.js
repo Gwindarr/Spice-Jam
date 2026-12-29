@@ -6,6 +6,7 @@ import { createAdminPanel } from "./admin.js";
 import { buildArrakeen } from "./arrakeen.js";
 import { createSfxBank } from "./audio.js";
 import { renderCamera, updateCameraRig } from "./camera.js";
+import { createCraftFX } from "./craft-fx.js";
 import { createClimbing } from "./climbing.js";
 import {
   buildRockInstances, generateCollisionBVH, getPlayerSurfaceType, getWorldCollisionHitNormal, raycastWorldCollision,
@@ -255,6 +256,9 @@ placeSietch();
 export const wormMaterials = createWormMaterials();
 export const wormHazard = createWormHazard();
 export const dustFX = createDustSystem(scene, { capacity: IS_MOBILE ? 900 : 2600 });
+export const craftFX = createCraftFX({
+  scene, camera, dustFX, groundAt: sampleGroundHeight, noise: sandMaterial.userData.uniforms.uNoise.value,
+});
 export const wormBody = createWormBody(scene, {
   materials: wormMaterials,
   groundHeight: sampleGroundHeight,
@@ -280,10 +284,12 @@ export const flight = createFlight({
   normalOf: (hit, out) => getWorldCollisionHitNormal(hit, out),
   onDamaged: () => {
     state.damageFlashTimer = Math.max(state.damageFlashTimer, 0.16);
-    sfx.maulaImpact.play({ volumeMultiplier: 1, playbackRate: 1.2 });
+    sfx.armorHit.play();
+    craftFX.shock(0.3);
   },
   onDestroyed: (position, craft, wasOurs) => {
-    sfx.spiceBlow.play({ volumeMultiplier: THREE.MathUtils.clamp(260 / (60 + camera.position.distanceTo(position)), 0.12, 1), playbackRate: 1.5 });
+    craftFX.explode(position);
+    sfx.craftBlast.play({ volumeMultiplier: Math.min(1, 240 / (60 + camera.position.distanceTo(position))) });
     if (wasOurs && !mp.connected) { // solo: the pilot goes down with the craft
       state.playerHealth = 0;
       state.holtzmanDeathTimer = 2.0;
@@ -572,6 +578,7 @@ function animate() {
   updateNoiseHotspots(delta);
   if (!mp.connected) updateWormActor(delta);
   updateWormBreach(delta);
+  craftFX.update(delta, flight.crafts);
   updateDesertFX(delta);
   updateTerrainTiles(camera.position.x, camera.position.z);
   updateSpiceObjective(delta);

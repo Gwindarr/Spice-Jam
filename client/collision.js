@@ -568,6 +568,10 @@ export function updateRaptorSupport(standingCraft) {
   return Math.hypot(carryVelocity.x, carryVelocity.z) > 0.5;
 }
 
+export function raycastHull(craft, origin, direction, limit) {
+  return raycastCollider(getHullMesh(craft), origin, direction, limit);
+}
+
 // The camera shares the walkable geometry. Combat uses flight.hitTest.
 export function raptorObstruction(crafts, origin, direction, limit) {
   let nearest = Infinity;
@@ -575,7 +579,7 @@ export function raptorObstruction(crafts, origin, direction, limit) {
     if (craft.down) continue;
     const reach = hullMeshes.get(craft.modelType || "raptor")?.reach;
     if (reach && origin.distanceToSquared(craft.model.group.position) > (limit + reach) ** 2) continue;
-    const hit = raycastCollider(getHullMesh(craft), origin, direction, limit);
+    const hit = raycastHull(craft, origin, direction, limit);
     if (hit) nearest = Math.min(nearest, hit.distance);
   }
   return nearest;

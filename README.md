@@ -266,8 +266,10 @@ but hard acceleration can slide you off the back. You keep some of the craft's
 momentum when you leave the roof, and normal fall damage applies.
 Moving wings and landing gear do not provide footing. Combat uses a separate hitbox.
 
-The Raptor Scout has health, kept by the server (`vehicles.js`). Weapons do the same
-damage to its hull as to a player, and a pilot aboard is not hurt while the hull holds.
+The server tracks each aircraft's health (`vehicles.js`). The hull protects its pilot
+until it breaks. Hits flash against the armor, damaged engines trail smoke, and
+a badly damaged craft catches fire. These effects and the blast on destruction
+are visual only (`client/craft-fx.js`).
 Flying into rock damages it by closing speed, and two craft that touch while either is
 flying destroy each other. The worm swallows a craft, and its pilot, that is on sand or
 less than 90 units above it; a craft on its pad is left alone. A destroyed craft takes
@@ -275,8 +277,9 @@ its pilot with it and is back on its pad 30 seconds later. The numbers are in `t
 
 Its pilot has two weapons, checked by `raptor-weapons.js` and drawn by
 `client/raptor-weapons.js`. **Click** fires the nose guns: darts that take time to arrive,
-turn only a little from the nose and jam if fired for too long. About a second of steady hits kills someone on
-foot, though shields stop them. **Q** drops a thumper; the ring on the sand shows where it may
+turn only a little from the nose and jam if fired for too long. Nine hits bring down a
+full-health aircraft in one second of sustained fire. Seven hits kill someone on foot,
+though shields stop the darts. **Q** drops a thumper; the ring on the sand shows where it may
 land, wider the higher the craft is. It breaks on rock. Landing on the team's own pad loads
 another. Darts that hit sand make a noise there that grows with sustained fire, so strafing
 draws the worm to the target, and firing makes a low craft louder.

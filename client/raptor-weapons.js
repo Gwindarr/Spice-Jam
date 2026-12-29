@@ -2,23 +2,23 @@
 // what they hit, the thumper under the hull, its bomb sight and its fall. Online the server
 // checks every shot and hit and decides where a thumper lands (raptor-weapons.js in the root).
 import * as THREE from "three";
-import { getWorldCollisionHitNormal, raycastWorldCollision } from "./collision.js";
+import { getWorldCollisionHitNormal, raycastHull, raycastWorldCollision } from "./collision.js";
 import { CONFIG } from "./config.js";
 import { segmentHitsSphere } from "./knife.js";
 import {
-  camera, controls, dustFX, flight, player, scene, sfx, shieldedDummies, trainingDummy,
+  camera, controls, craftFX, dustFX, flight, player, scene, sfx, shieldedDummies, trainingDummy,
 } from "./main.js";
 import { triggerMaulaDustPuff } from "./maula.js";
 import { sendMoveUpdate } from "./multiplayer.js";
 import { emitNoiseHotspot, emitNoiseImpulse } from "./noise.js";
 import { npcs } from "./npcs.js";
-import { mp, remotePlayers, state } from "./state.js";
+import { mp, remotePlayers, state, ui } from "./state.js";
 import { hitTarget, triggerRemoteShieldBlockFeedback } from "./targets.js";
 import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "./terrain.js";
 import { plantThumper } from "./thumper.js";
 
 const MAX_DARTS = 80;
-const TRACER = 13;            // length of a dart's streak
+const TRACER = 23;            // length of a dart's streak
 const MUZZLE_X = 0.24;        // the guns, in the craft model's own units
 const PIVOT = new THREE.Vector3(0, -0.98, 2.95);
 const BARREL = 1.05;
@@ -33,7 +33,7 @@ export function createRaptorWeapons() {
   const steel = new THREE.MeshStandardMaterial({ color: 0x3b3d3c, roughness: 0.42, metalness: 0.6 });
   const brass = new THREE.MeshStandardMaterial({ color: 0xb08a4a, roughness: 0.4, metalness: 0.6 });
   const wood = new THREE.MeshStandardMaterial({ color: 0x5a422f, roughness: 0.85, metalness: 0.1 });
-  const glow = new THREE.MeshBasicMaterial({ color: 0xffc46a, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2.2, 0.48), transparent: true, opacity: 0.93, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
   const mesh = (geometry, material, x = 0, y = 0, z = 0) => {
     const m = new THREE.Mesh(geometry, material);
     m.position.set(x, y, z);
@@ -45,7 +45,7 @@ export function createRaptorWeapons() {
     jacket: along(new THREE.CylinderGeometry(0.095, 0.115, 0.5, 12)),
     barrel: along(new THREE.CylinderGeometry(0.045, 0.05, 0.8, 10)),
     ring: along(new THREE.CylinderGeometry(0.075, 0.075, 0.05, 12)),
-    flash: along(new THREE.ConeGeometry(0.26, 1.15, 8)).translate(0, 0, 0.57),
+    flash: along(new THREE.ConeGeometry(0.46, 1.9, 8)).translate(0, 0, 0.95),
     drum: along(new THREE.CylinderGeometry(0.2, 0.2, 0.2, 14)),
     can: along(new THREE.CylinderGeometry(0.17, 0.2, 1.7, 12)),
     band: along(new THREE.CylinderGeometry(0.215, 0.215, 0.08, 12)),
@@ -83,11 +83,27 @@ export function createRaptorWeapons() {
 
   // ── Darts, drawn together ──
   const darts = [];
-  const streaks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.42, TRACER),
-    new THREE.MeshBasicMaterial({ color: 0xffd08a, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }), MAX_DARTS);
-  streaks.frustumCulled = false;
-  streaks.count = 0;
-  scene.add(streaks);
+  // Taper the ember behind a white-hot head. The wider sheath keeps the
+  // round readable looking straight down its path, even without bloom.
+  function tracers(radius, intensity) {
+    const shape = along(new THREE.CylinderGeometry(radius, radius * 0.1, TRACER, 8));
+    const colors = [];
+    const vertices = shape.attributes.position;
+    for (let i = 0; i < vertices.count; i++) {
+      if (vertices.getZ(i) > 0) colors.push(6, 3.3, 0.85, intensity);
+      else colors.push(2.2, 0.19, 0.005, 0);
+    }
+    shape.setAttribute("color", new THREE.Float32BufferAttribute(colors, 4));
+    const mesh = new THREE.InstancedMesh(shape, new THREE.MeshBasicMaterial({
+      vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    }), MAX_DARTS);
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    scene.add(mesh);
+    return mesh;
+  }
+  const streaks = tracers(0.28, 1), halos = tracers(0.67, 0.14);
+  halos.instanceMatrix = streaks.instanceMatrix;
 
   // ── Bomb sight: a ring on the sand as wide as the drop may miss by ──
   const mark = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 56).rotateX(-Math.PI / 2),
@@ -155,9 +171,12 @@ export function createRaptorWeapons() {
     muzzleOf(craft, mount.next, v3);
     mount.next = 1 - mount.next;
     gun.kick = 1;
+    gun.flash.visible = true;
+    gun.flash.scale.setScalar(0.85 + Math.random() * 0.35);
+    craftFX.muzzle(v3, craft === flight.pilot);
     gun.flash.rotation.z = Math.random() * Math.PI;
     if (darts.length >= MAX_DARTS) darts.shift();
-    darts.push({ position: v3.clone(), direction: direction.clone(), travelled: 0, shot });
+    darts.push({ shooter: craft, position: v3.clone(), direction: direction.clone(), travelled: 0, shot });
     sfx.raptorGun.play({ volumeMultiplier: craft === flight.pilot ? 1 : loudness(v3) });
   }
 
@@ -180,16 +199,23 @@ export function createRaptorWeapons() {
   // ── What a dart hits. Returns true when it stops there. ──
   const at = new THREE.Vector3();
   function strikeTargets(dart, start, end) {
-    const hull = flight.hitTest(start, end, 0.6);
+    const hull = flight.hitTest(start, end, 0.6, dart.shooter);
     if (hull) {
-      if (mp.connected) mp.emit("raptorHit", { shot: dart.shot, craftId: hull.craft.id });
-      else flight.strike(hull.craft, "raptorGuns", CONFIG.raptorGunHullDamage);
-      state.hitMarkerTimer = 0.18;
-      at.copy(start).addScaledVector(dart.direction, hull.distance);
-      triggerMaulaDustPuff(at, v3.copy(dart.direction).negate());
-      sfx.maulaImpact.play({ volumeMultiplier: 0.9, playbackRate: 1.7 });
+      // Preserve the forgiving combat box. Place the flash on visible armor
+      // when the ray also intersects the detailed hull inside it.
+      const contact = raycastHull(hull.craft, start, dart.direction, hull.distance + 25);
+      at.copy(start).addScaledVector(dart.direction, contact?.distance ?? hull.distance);
+      craftFX.impact(at, v3.copy(dart.direction).negate(), true);
+      // The struck pilot hears the hit when the server confirms damage.
+      if (hull.craft !== flight.pilot) sfx.armorHit.play({ volumeMultiplier: loudness(at) });
+      if (dart.shot) {
+        if (mp.connected) mp.emit("raptorHit", { shot: dart.shot, craftId: hull.craft.id });
+        else flight.strike(hull.craft, "raptorGuns", CONFIG.raptorGunHullDamage);
+        state.hitMarkerTimer = 0.1;
+      }
       return true;
     }
+    if (!dart.shot) return false; // other pilots' rounds only produce effects here
     for (const [, rp] of remotePlayers) {
       if (rp.dead || rp.data.vehicle) continue;
       at.copy(rp.mesh.position).y += 2.8;
@@ -197,7 +223,7 @@ export function createRaptorWeapons() {
       if (rp.data.shieldActive) triggerRemoteShieldBlockFeedback(rp, at);
       else {
         mp.emit("raptorHit", { shot: dart.shot, targetId: rp.data.id });
-        state.hitMarkerTimer = 0.18;
+        state.hitMarkerTimer = 0.1;
         sfx.maulaImpact.play({ volumeMultiplier: 0.9, playbackRate: 1.3 });
       }
       return true;
@@ -247,7 +273,7 @@ export function createRaptorWeapons() {
         surface = getSurfaceType(end.x, end.z);
         normal = null;
       }
-      if (dart.shot && strikeTargets(dart, start, end)) stop = true;
+      if (strikeTargets(dart, start, end)) stop = true;
       else if (surface) {
         stop = true;
         if (surface === "sand") {
@@ -255,14 +281,15 @@ export function createRaptorWeapons() {
           if (dart.shot && !mp.connected) sandNoise(end.x, end.z);
         } else {
           triggerMaulaDustPuff(end, normal || v3.set(0, 1, 0));
-          if (Math.random() < 0.4) sfx.maulaImpact.play({ volumeMultiplier: loudness(end) * 0.7 });
+          craftFX.impact(end, normal || v3.set(0, 1, 0), false);
+          sfx.armorHit.play({ volumeMultiplier: loudness(end) * 0.32, playbackRate: 0.63 });
         }
       }
       dart.position.copy(end);
       dart.travelled += step;
       if (stop || !isInsideWorldBounds(end.x, end.z, 4)) darts.splice(i, 1);
     }
-    streaks.count = darts.length;
+    halos.count = streaks.count = darts.length;
     darts.forEach((dart, i) => {
       q1.setFromUnitVectors(FORWARD, dart.direction);
       const length = Math.min(1, dart.travelled / TRACER);
@@ -374,14 +401,15 @@ export function createRaptorWeapons() {
       } else if (!c.occupant) Object.assign(c, { heat: 0, jammed: false });
       mount.canister.visible = c.thumper;
       for (const gun of mount.guns) {
-        gun.kick = Math.max(0, gun.kick - (delta * 14));
-        gun.flash.visible = gun.kick > 0.45;
-        gun.pivot.position.z = PIVOT.z - (gun.kick * 0.12);
+        gun.kick = Math.max(0, gun.kick - (delta * 10));
+        gun.flash.visible = gun.kick > 0.4;
+        gun.pivot.position.z = PIVOT.z - (gun.kick * 0.21);
       }
     }
     if (craft !== lastCraft) { held = false; lastCraft = craft; hadThumper = craft?.thumper; }
 
-    wait = Math.max(0, wait - delta);
+    // Carry fractional frame time through a burst to keep the same cadence at low FPS.
+    wait = wait > 0 ? wait - delta : 0;
     const armed = Boolean(craft) && craft.mode !== "landed";
     if (craft) {
       craft.model.group.updateWorldMatrix(true, true);
@@ -401,10 +429,14 @@ export function createRaptorWeapons() {
     updateMark(craft);
 
     sight.classList.toggle("show", armed);
+    ui.hitMarker.classList.toggle("guns", armed);
+    if (!armed && ui.hitMarker.style.left) {
+      ui.hitMarker.style.left = ui.hitMarker.style.top = "";
+    }
     if (armed) {
       v1.copy(muzzle).addScaledVector(gunDir, Math.max(30, muzzle.distanceTo(target))).project(camera);
-      sight.style.left = `${((v1.x * 0.5) + 0.5) * 100}%`;
-      sight.style.top = `${((-v1.y * 0.5) + 0.5) * 100}%`;
+      ui.hitMarker.style.left = sight.style.left = `${((v1.x * 0.5) + 0.5) * 100}%`;
+      ui.hitMarker.style.top = sight.style.top = `${((-v1.y * 0.5) + 0.5) * 100}%`;
       sight.style.setProperty("--heat", `${Math.round(craft.heat * 360)}deg`);
       sight.classList.toggle("jammed", craft.jammed);
     }

@@ -49,6 +49,8 @@ function createAudioEffect(sources, options = {}) {
     for (let i = 0; i < poolSize; i += 1) {
       const audio = new Audio(source);
       audio.preload = "auto";
+      // Short transients need pitch variation without the browser stretching the sample.
+      if (options.varyPitch) audio.preservesPitch = false;
       pool.push(audio);
     }
   }
@@ -104,7 +106,9 @@ export function createSfxBank() {
       "assets/audio/kenney/weapons/footstep_concrete_001.ogg",
       "assets/audio/kenney/weapons/footstep_concrete_002.ogg",
     ], { volume: 0.28, poolSize: 3, playbackRateMin: 1.4, playbackRateMax: 1.8 }),
-    raptorGun: createAudioEffect("assets/audio/kenney/weapons/impactPunch_medium_001.ogg", { volume: 0.62, poolSize: 7, playbackRateMin: 0.98, playbackRateMax: 1.12 }),
+    raptorGun: createAudioEffect("assets/audio/raptor/cannon.mp3", { volume: 0.77, poolSize: 8, varyPitch: true, playbackRateMin: 0.91, playbackRateMax: 1.04 }),
+    armorHit: createAudioEffect("assets/audio/raptor/armor.mp3", { volume: 0.85, poolSize: 7, varyPitch: true, playbackRateMin: 0.8, playbackRateMax: 1.14 }),
+    craftBlast: createAudioEffect("assets/audio/raptor/detonation.mp3", { volume: 1, poolSize: 3, varyPitch: true, playbackRateMin: 0.93, playbackRateMax: 1.03 }),
     lasgunFire: createAudioEffect("assets/audio/kenney/weapons/laserLarge_002.ogg", { volume: 0.44, poolSize: 2, playbackRateMin: 0.9, playbackRateMax: 1.02 }),
     lasgunHum: createLasgunHum(),
     holtzmanBlast: createHoltzmanBlast(),
