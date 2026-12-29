@@ -649,7 +649,8 @@ export function createDragonflyThopter(THREE, options = {}) {
   flameGeo.setAttribute("aT", new THREE.Float32BufferAttribute(fl.t, 1));
   flameGeo.setAttribute("aLayer", new THREE.Float32BufferAttribute(fl.layer, 1));
   const flameMat = keep(new THREE.ShaderMaterial({
-    uniforms: { uPower: { value: 0 }, uTime: { value: 0 } },
+    uniforms: { uPower: { value: 0 }, uTime: { value: 0 },
+      uExhaust: { value: new THREE.Color(options.exhaustColor ?? 0xffffff).convertLinearToSRGB() } },
     vertexShader: `attribute float aT; attribute float aLayer; uniform float uTime; varying float vT; varying float vL;
       void main() {
         vT = aT; vL = aLayer;
@@ -658,12 +659,13 @@ export function createDragonflyThopter(THREE, options = {}) {
         p.y += cos(uTime * 46.0 + p.z * 5.0) * 0.03 * aT;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }`,
-    fragmentShader: `uniform float uPower; uniform float uTime; varying float vT; varying float vL;
+    fragmentShader: `uniform float uPower; uniform float uTime; uniform vec3 uExhaust; varying float vT; varying float vL;
       void main() {
         vec3 core = mix(vec3(1.0, 0.94, 0.72), vec3(1.0, 0.62, 0.16), smoothstep(0.0, 0.65, vT));
         vec3 outer = mix(vec3(1.0, 0.56, 0.12), vec3(0.85, 0.22, 0.04), smoothstep(0.05, 0.7, vT));
         vec3 c = mix(outer, core, vL);
         float a = pow(1.0 - vT, 1.35) * uPower * (0.86 + 0.14 * sin(vT * 30.0 - uTime * 62.0)) * mix(0.62, 0.95, vL);
+        ${options.exhaustColor == null ? "" : "c = uExhaust * mix(.65,.92,vL);"}
         gl_FragColor = vec4(c * a * 1.4, a * 0.78);
       }`,
     transparent: true,

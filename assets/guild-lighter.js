@@ -121,28 +121,34 @@ export function createGuildLighter(THREE, options = {}) {
     metalness: 0.1,
   }));
   const navLightMat = track(new THREE.MeshBasicMaterial({
-    color: 0xffbe66,
+    color: options.exhaustColor ?? 0xffbe66,
+    toneMapped: options.exhaustColor == null,
   }));
+  // Avoid washing out the selected colour where both faces of the cones overlap.
+  const plumeBlend = options.exhaustColor == null ? THREE.AdditiveBlending : THREE.NormalBlending;
   const thrusterGlowMat = track(new THREE.MeshBasicMaterial({
-    color: 0x8fd6ff,
+    color: options.exhaustColor ?? 0x8fd6ff,
+    toneMapped: options.exhaustColor == null,
     transparent: true,
     opacity: 0.85,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   }));
   const plumeOuterMat = track(new THREE.MeshBasicMaterial({
-    color: 0xff9c42,
+    color: options.exhaustColor ?? 0xff9c42,
+    toneMapped: options.exhaustColor == null,
     transparent: true,
     opacity: 0.55,
-    blending: THREE.AdditiveBlending,
+    blending: plumeBlend,
     depthWrite: false,
     side: THREE.DoubleSide,
   }));
   const plumeInnerMat = track(new THREE.MeshBasicMaterial({
-    color: 0xbfeaff,
+    color: options.exhaustColor ?? 0xbfeaff,
+    toneMapped: options.exhaustColor == null,
     transparent: true,
     opacity: 0.85,
-    blending: THREE.AdditiveBlending,
+    blending: plumeBlend,
     depthWrite: false,
     side: THREE.DoubleSide,
   }));
@@ -295,6 +301,8 @@ export function createGuildLighter(THREE, options = {}) {
   const glowTex = track(makePlumeTexture(THREE, "rgba(210,242,255,1)", "rgba(255,154,64,0.55)"));
   const burnSpriteMat = track(new THREE.SpriteMaterial({
     map: glowTex,
+    color: options.exhaustColor ?? 0xffffff,
+    toneMapped: options.exhaustColor == null,
     transparent: true,
     opacity: 0,
     blending: THREE.AdditiveBlending,

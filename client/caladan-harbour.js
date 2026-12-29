@@ -2,6 +2,8 @@
 // The local +Z axis points out to sea from the main gate.
 import * as THREE from "three";
 import { noise } from "./caladan-sea.js";
+import { wetGround, reflectOvercast } from "./caladan-wet.js";
+import { addLampHalos } from "./caladan-spray.js";
 import { createGuildLighter } from "../assets/guild-lighter.js";
 
 const { sin, cos, PI, hypot, abs } = Math;
@@ -9,14 +11,14 @@ const apron = 161,
   radius = 59,
   berth = 23,
   scale = 3.5;
-const stone = 0xa09982,
-  light = 0xc9b999,
-  basalt = 0x434843,
-  slate = 0x203e42;
-const brass = 0xac7c36,
-  amber = 0xffb04b,
-  ivory = 0xffebae,
-  red = 0x822b1d;
+const stone = 0x70777c,
+  light = 0x879095,
+  basalt = 0x282e34,
+  slate = 0x25343e;
+const brass = 0x71614f,
+  amber = 0xff9436,
+  gold = 0xffaa4c,
+  red = 0x522d26;
 const inside = (x, z, w, d) => abs(x) <= w / 2 && abs(z) <= d / 2;
 
 // Lay out the masonry in metres so joints line up between instanced slabs
@@ -48,13 +50,14 @@ function masonry(shader) {
 
 export function buildHarbour(scene, keep, batch) {
   const deck = keep.h + 9;
+  const paving = wetGround(deck);
   const slabs = [],
     roofs = [],
     lights = [],
     drums = [],
     solids = [];
   const box = (x, y, z, w, h, d, c, yaw = 0) => slabs.push([keep.x + x, deck + y, keep.z + z, w, h, d, c, yaw]);
-  const glow = (x, y, z, w, h, d, c = ivory, yaw = 0) =>
+  const glow = (x, y, z, w, h, d, c = amber, yaw = 0) =>
     lights.push([keep.x + x, deck + y, keep.z + z, w, h, d, c, yaw]);
   const drum = (x, y, z, r, h, c) => drums.push([keep.x + x, deck + y, keep.z + z, r, h, r, c]);
   function block(x, z, w, d, top) {
@@ -76,8 +79,8 @@ export function buildHarbour(scene, keep, batch) {
           const length = 0.21 * h;
           box(x + a, y, z + s * (w * 0.5 + 0.48), w * 0.112, length, 1, basalt);
           box(x + s * (w * 0.5 + 0.48), y, z + a, 1, length, w * 0.112, basalt);
-          glow(x + a, y, z + s * (w * 0.5 + 1.02), 0.54, length * 0.81, 0.1);
-          glow(x + s * (w * 0.5 + 1.02), y, z + a, 0.1, length * 0.81, 0.54);
+          glow(x + a, y, z + s * (w * 0.5 + 1.02), 0.88, length * 0.81, 0.1);
+          glow(x + s * (w * 0.5 + 1.02), y, z + a, 0.1, length * 0.81, 0.88);
         }
       }
     }
@@ -99,7 +102,7 @@ export function buildHarbour(scene, keep, batch) {
   // A broad foundation anchors the outer walls all the way down the headland.
   box(0, -25, 0, 184, 48, 146, basalt);
   box(0, -4, 0, 187, 7.8, 148, stone);
-  box(0, -0.4, 0, 185, 0.8, 146, 0x807e70);
+  box(0, -0.4, 0, 185, 0.8, 146, 0x434a50);
   // Main hall and its asymmetric cluster of tall copper roofs.
   box(-4, 31, -30, 102, 62, 53, stone);
   block(-4, -30, 102, 53, 62);
@@ -177,7 +180,7 @@ export function buildHarbour(scene, keep, batch) {
   for (const s of [-1, 1]) block(10 * s, 90, 1, 35, 1.7);
   drum(0, -6, apron, radius - 3, 9, basalt);
   drum(0, -2, apron, radius, 3, stone);
-  drum(0, -0.3, apron, radius, 0.6, 0x565e5d);
+  drum(0, -0.3, apron, radius, 0.6, 0x3a4249);
   drum(0, -deck * 0.5 - 3, apron, 24, deck + 5, basalt);
   for (let j = 0; j < 36; j++) {
     const a = (j * PI) / 18;
@@ -186,7 +189,7 @@ export function buildHarbour(scene, keep, batch) {
       z = cos(a);
     if (j % 3 === 0) drum(x * 46, -deck / 2 - 3, apron + z * 46, 5, deck + 4, basalt);
     box(x * 56, 0.11, apron + z * 56, 8, 0.24, 1.4, basalt, a);
-    glow(x * 56, 0.29, apron + z * 56, 3.4, 0.16, 0.8, j % 3 ? amber : ivory, a);
+    glow(x * 56, 0.29, apron + z * 56, 3.4, 0.24, 0.8, j % 3 ? amber : gold, a);
   }
   // Inlaid circular touchdown markings, with a broken ring and taxi stripes.
   for (const [r, w] of [
@@ -196,7 +199,7 @@ export function buildHarbour(scene, keep, batch) {
   ]) {
     const line = new THREE.Mesh(
       new THREE.RingGeometry(r - w, r, 80),
-      new THREE.MeshBasicMaterial({ color: r === 25 ? amber : ivory })
+      new THREE.MeshBasicMaterial({ color: r === 25 ? amber : 0xa46636, toneMapped: false })
     );
     line.rotation.x = -PI / 2;
     line.position.set(keep.x + berth, deck + 0.045, keep.z + apron);
@@ -207,7 +210,7 @@ export function buildHarbour(scene, keep, batch) {
     box(berth + 27 * sin(a), 0.04, apron + 27 * cos(a), j % 3 ? 1 : 3, 0.08, 2.8, 0xeac479, a);
   }
   for (const s of [-1, 1]) {
-    for (let j = 0; j < 10; j++) glow(s * 7, 0.08, apron - 48 + j * 3.5, 0.38, 0.08, 1.6, ivory);
+    for (let j = 0; j < 10; j++) glow(s * 7, 0.08, apron - 48 + j * 3.5, 0.38, 0.08, 1.6, gold);
   }
   // Control tower, observation gallery, fuel silos and cargo sheds.
   const tx = -31,
@@ -225,10 +228,10 @@ export function buildHarbour(scene, keep, batch) {
   block(tx, tz, 13, 13, 41);
   for (let i = 0; i < 18; i++) {
     const a = (i * PI) / 9;
-    glow(tx + 8 * sin(a), 38, tz + 8 * cos(a), 2.1, 0.72, 0.36, 0xffd883, a);
+    glow(tx + 8 * sin(a), 38, tz + 8 * cos(a), 2.1, 0.72, 0.36, gold, a);
   }
   box(tx, 46, tz, 0.7, 12, 0.7, basalt);
-  glow(tx, 52, tz, 1.2, 1.4, 1.2, 0xff4c22);
+  glow(tx, 52, tz, 1.2, 1.4, 1.2, amber);
   for (const z of [apron, apron + 19]) {
     box(-40, 6, z, 18, 12, 16, stone);
     box(-40, 12, z, 19, 1.5, 17, slate);
@@ -243,14 +246,49 @@ export function buildHarbour(scene, keep, batch) {
     block(x, apron + 37, 6, 6, 8);
   }
   const walls = batch(new THREE.BoxGeometry(), slabs);
-  walls.material.onBeforeCompile = masonry;
   const tiles = batch(new THREE.ConeGeometry(1, 1, 4).rotateY(PI / 4), roofs);
-  batch(new THREE.BoxGeometry(), lights, scene, true);
+  reflectOvercast(tiles);
+  const lamps = batch(new THREE.BoxGeometry(), lights, scene, true);
+  addLampHalos(scene, lights);
+  lamps.material.toneMapped = false;
+  lamps.material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <fog_vertex>",
+      "mvPosition.xyz *= .63;\n#include <fog_vertex>"
+    );
+  };
   const port = batch(new THREE.CylinderGeometry(1, 1, 1, 48), drums);
-  port.material.onBeforeCompile = masonry;
+  for (const mesh of [walls, port]) {
+    mesh.material.roughness = 0.85;
+    mesh.material.onBeforeCompile = (shader) => {
+      masonry(shader);
+      paving.apply(shader, "stonePos");
+      // Spill from the perimeter lamps and twin rows of taxi lights.
+      shader.uniforms.apronCenter = { value: new THREE.Vector2(keep.x, keep.z + apron) };
+      shader.fragmentShader =
+        "uniform vec2 apronCenter;\n" +
+        shader.fragmentShader.replace(
+          "#include <opaque_fragment>",
+          `
+        if (lowGround>.0) {
+          vec2 q = stonePos.xz - apronCenter;
+          float a = atan(q.x,q.y);
+          float angle = floor(a*5.72958+.5)*.174533;
+          vec2 lamp = 56.*vec2(sin(angle),cos(angle));
+          float rim = length(q-lamp);
+          float taxi = length(vec2(abs(q.x)-7.,mod(q.y+48.+1.75,3.5)-1.75));
+          float pool = step(-53.76,lamp.y)*exp(-rim*.66)
+            + step(-50.,q.y)*step(q.y,-15.)*exp(-taxi*1.23);
+          outgoingLight += lowGround*pool*vec3(.58,.126,.017);
+        }
+        #include <opaque_fragment>`
+        );
+    };
+  }
   for (const mesh of [walls, tiles, port]) mesh.castShadow = mesh.receiveShadow = true;
 
-  const lighter = createGuildLighter(THREE, { mode: "landed" });
+  const lighter = createGuildLighter(THREE, { mode: "landed", exhaustColor: amber });
+  reflectOvercast(lighter.group);
   const pad = new THREE.Vector3(keep.x + berth, deck + scale * 1.58, keep.z + apron);
   const arrival = new THREE.Vector3(keep.x - 6, deck + 2.3, pad.z + 22);
   const orientation = PI * 0.53; // Prow points out along the east approach.
@@ -289,5 +327,5 @@ export function buildHarbour(scene, keep, batch) {
       5.55 * scale + 2 * padding
     );
   }
-  return { deck, pad, arrival, lighter, orientation, park, onApron, nearHull, ground };
+  return { deck, pad, arrival, lighter, orientation, park, onApron, nearHull, ground, paving };
 }

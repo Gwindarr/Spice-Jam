@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { swellHeight, waveHeight } from "./caladan-sea.js";
+import { reflectOvercast } from "./caladan-wet.js";
 
 const { sin, cos } = Math;
 const { clamp } = THREE.MathUtils;
@@ -57,7 +58,7 @@ function createWake(parent) {
       void main(){
         float spray=fract(sin(dot(floor(local.xz*48.),vec2(37.,97.)))*15413.);
         float edge=1.-smoothstep(.22,1.,length(local.xz));
-        gl_FragColor=vec4(.71,.93,1.,edge*(.24+.68*spray));
+        gl_FragColor=vec4(.62,.70,.74,edge*(.24+.68*spray));
       }`,
   });
   const foam = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 5), material, 120);
@@ -110,11 +111,11 @@ export function createBoat(kind) {
     heavy = kind === "corsair",
     patrol = kind === "patrol";
   const scale = merchant ? 2.35 : heavy ? 1.35 : 1;
-  const accent = patrol ? 0x26c8be : merchant ? 0xcd883b : 0xec3e1e;
-  const paint = patrol ? 0xd5c39c : merchant ? 0x633d30 : 0x262e38;
+  const accent = patrol ? 0x49707c : merchant ? 0xab763f : 0xc64527;
+  const paint = patrol ? 0xa2adb0 : merchant ? 0x49413d : 0x262e38;
   const steel = 0x333f4a,
     glass = 0x102c39,
-    rail = 0xd5ac69;
+    rail = 0x87949a;
   const hull = new THREE.Mesh(
     hullGeometry(),
     new THREE.MeshStandardMaterial({
@@ -200,6 +201,7 @@ export function createBoat(kind) {
   }
   setCargo(!patrol);
   body.add(fittings);
+  reflectOvercast(body);
   body.scale.setScalar(scale);
   const wake = createWake(group);
   const smoke = new THREE.InstancedMesh(

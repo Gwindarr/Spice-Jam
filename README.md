@@ -125,7 +125,7 @@ impacts from storm damage.
 
 Press **E** to dive over water or step out on land. The Drowned Court is just
 ahead of the arrival point. **E** recalls your thopter at your current position.
-**T** toggles a storm, **X** resets to the arrival point and **R** returns to
+**T** switches between light rain and a storm, **X** resets to the arrival point and **R** returns to
 your departure spot on Arrakis. On touchscreens drag to steer and use the buttons.
 
 In the Raptor, **G** cuts the engines in any weather. Build speed first, then
@@ -135,7 +135,9 @@ faster than cruise. An empty tank leaves reserve power for a slow flight home.
 Land at the spaceport to refuel. Diving and recalling the Raptor keeps the
 same fuel level.
 
-During a [storm](http://127.0.0.1:3001/?solo&caladan&storm), sustained
+Caladan starts under low cloud with light rain and mist along the cliffs.
+Look for the amber beacons around the landing pad and the lit castle windows
+on the approach. During a [storm](http://127.0.0.1:3001/?solo&caladan&storm), sustained
 powered flight above 30 m/s builds wing strain. At 100%, the thopter takes
 damage. Hover or glide to unload the wings. The storm wind can sustain the
 Raptor's glide. Steer into the crosswind to hold a line.

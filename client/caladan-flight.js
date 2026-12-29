@@ -12,7 +12,8 @@ import { createCaladanGuns } from "./caladan-guns.js";
 import { createPatrol } from "./caladan-patrol.js";
 import { raids } from "./caladan-routes.js";
 import { createShipping, slowAlongside } from "./caladan-trade.js";
-import { createSea, swellHeight } from "./caladan-sea.js";
+import { createSea, swellHeight, cloudDeck, horizon } from "./caladan-sea.js";
+import { reflectOvercast } from "./caladan-wet.js";
 import { createCaladanOrbit } from "./caladan-orbit.js";
 import { FLIGHT } from "./flight.js";
 
@@ -29,14 +30,15 @@ function weatherEffects(scene) {
     const x = random() * 96 - 48,
       y = random() * 80 - 40,
       z = random() * 96 - 48;
-    streaks.set([x, y, z, x + 0.64, y - 2.9, z - 0.22], i);
+    streaks.set([x, y, z, x + 0.34, y - 1.6, z - 0.13], i);
   }
   const rainGeo = new THREE.BufferGeometry();
   rainGeo.setAttribute("position", new THREE.BufferAttribute(streaks, 3));
   const rain = new THREE.LineSegments(
     rainGeo,
     new THREE.LineBasicMaterial({
-      color: 0xb5dfed,
+      color: 0x344450,
+      toneMapped: false,
       transparent: true,
       opacity: 0.4,
       depthWrite: false,
@@ -55,19 +57,22 @@ function weatherEffects(scene) {
   scene.add(rain, bubbles);
   return (dt, eye, under, amount) => {
     bubbles.visible = under;
-    rain.visible = !under && amount > 0.02;
+    const rainBand = 1 - THREE.MathUtils.smoothstep(eye.y, 310, 490);
+    rain.visible = !under && rainBand > 0;
     if (under) {
       bubbles.position.copy(eye);
       bubbles.rotation.y += dt * 0.024;
     } else if (rain.visible) {
       rain.position.copy(eye);
-      rain.material.opacity = 0.42 * amount;
-      for (let i = 0; i < streaks.length; i += 6) {
-        const y = streaks[i + 1] - dt * 59;
+      rain.material.opacity = (0.42 + 0.15 * amount) * rainBand;
+      const count = Math.round(610 + amount * 590);
+      rainGeo.setDrawRange(0, count * 2);
+      for (let i = 0; i < count * 6; i += 6) {
+        const y = streaks[i + 1] - dt * (78 + 24 * amount);
         streaks[i + 1] = y < -40 ? y + 80 : y;
-        streaks[i + 4] = streaks[i + 1] - 2.9;
-        streaks[i] = streaks[i] > 48 ? -48 : streaks[i] + dt * 13;
-        streaks[i + 3] = streaks[i] + 0.64;
+        streaks[i + 4] = streaks[i + 1] - 1.6 - amount * 0.55;
+        streaks[i] = streaks[i] > 48 ? -48 : streaks[i] + dt * (16 + amount * 18);
+        streaks[i + 3] = streaks[i] + 0.34 + amount * 0.38;
       }
       rainGeo.attributes.position.needsUpdate = true;
     }
@@ -83,13 +88,17 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
   const { harbour } = island;
   scene.add(harbour.lighter.group);
   const orbit = createCaladanOrbit(scene, harbour.pad);
-  const cloud = new THREE.Color(0.41, 0.58, 0.76);
-  const sunDir = new V(0.22, 0.184, -0.96).normalize();
-  const sea = createSea(scene, sunDir, island.land, mobile, sailingRadius);
-  const ambience = new THREE.HemisphereLight(0xe2f5ff, 0x78999e, 2);
-  const sun = new THREE.DirectionalLight(0xffdda3, 3);
+  const cloud = new THREE.Color(cloudDeck);
+  const orbitalSky = new THREE.Color(0xc6e1ff);
+  const fog = (scene.fog = new THREE.FogExp2(horizon, 0.00255));
+  const fair = new THREE.Color(horizon),
+    grey = new THREE.Color(0x414f5a);
+  const sunDir = new V(-0.44, 0.54, -0.96).normalize();
+  const sea = createSea(scene, sunDir, island, mobile, sailingRadius);
+  const ambience = new THREE.HemisphereLight(0x4a5a68, 0x181d20, 1);
+  const sun = new THREE.DirectionalLight(0xc8d8e6, 1.8);
   sun.position.copy(sunDir);
-  const fill = new THREE.DirectionalLight(0xffe1c0, 1.3);
+  const fill = new THREE.DirectionalLight(0xa2b1c1, 0.78);
   // Keep the oblique shadows local to the harbour. The sea reflection
   // skips the shadow pass, and the island meshes don't cast into this map.
   fill.target.position.set(island.keep.x, harbour.deck + 24, island.keep.z + 68);
@@ -120,7 +129,8 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     type = next;
     if (hangar[type]) return;
     const create = type === "dragonfly" ? createDragonflyThopter : createRaptorScout;
-    const model = create(THREE, { shadows: false, particles: false });
+    const model = create(THREE, { shadows: false, particles: false, exhaustColor: 0xff9436 });
+    reflectOvercast(model.group);
     model.group.scale.setScalar(type === "dragonfly" ? 1.54 : 1.29);
     scene.add(model.group);
     guns.fit(model, type);
@@ -145,9 +155,6 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
   const canGlide = () => raptor() && !down && !(patrol?.active && patrol.result);
   let down = 0,
     hitWait = 0;
-  const fog = (scene.fog = new THREE.FogExp2(0x91adca, 0.0016));
-  const fair = new THREE.Color(0x99b8cc),
-    grey = new THREE.Color(0x597587);
   const p = spawn.clone(),
     v = new V(),
     desired = new V(),
@@ -682,12 +689,13 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     const altitude = camera.position.y;
     weather = damp(weather, storm ? 1 - THREE.MathUtils.smoothstep(altitude, 380, 620) : 0, 1.5, dt);
     const flash = weather * Math.pow(Math.max(0, sin(time * 0.755)), 480) * (0.56 + 0.35 * sin(time * 56));
-    sun.intensity = underwater ? 0.48 : 4.25 * (1 - 0.94 * weather);
-    ambience.color.setHex(underwater ? 0x55cddf : 0xc6e1ff);
-    ambience.intensity = underwater ? 2.32 : 1.34 - weather * 0.42 + flash * 4;
-    fill.intensity = underwater ? 0.57 : 1.8 - weather * 1.59;
+    const orbitLight = THREE.MathUtils.smoothstep(altitude, 620, 1020);
+    sun.intensity = underwater ? 0.48 : 1.8 - weather * 1.03 + orbitLight * 2.45;
+    ambience.color.setHex(underwater ? 0x55cddf : 0x4a5a68).lerp(orbitalSky, orbitLight);
+    ambience.intensity = underwater ? 2.32 : 1.05 - weather * 0.28 + flash * 7;
+    fill.intensity = underwater ? 0.57 : 0.78 - weather * 0.38 + orbitLight;
     fog.color.copy(fair).lerp(grey, weather);
-    fog.density = 0.00125 + weather * 0.0018;
+    fog.density = 0.00255 + weather * 0.00145;
     if (altitude > 460) {
       const haze = THREE.MathUtils.smoothstep(altitude, 460, 680);
       fog.color.lerp(cloud, haze);

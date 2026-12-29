@@ -3,6 +3,8 @@
 import * as THREE from "three";
 import { buildHarbour } from "./caladan-harbour.js";
 import { noise } from "./caladan-sea.js";
+import { wetGround } from "./caladan-wet.js";
+import { addShoreMist } from "./caladan-spray.js";
 import { buildCoasts } from "./caladan-routes.js";
 import { buildOuterCoast, sailingRadius, shelteredRadius } from "./caladan-coast.js";
 import { mulberry32 } from "./seed.js";
@@ -17,7 +19,8 @@ export { sailingRadius };
 export function buildIslands(scene, mobile) {
   const rand = mulberry32(0x5eacca);
   const distant = mulberry32(0xc0a57);
-  const rock = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true });
+  const rock = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.49, flatShading: true });
+  const coast = wetGround();
   const waterTime = { value: 0 };
   function weathered(material) {
     material.onBeforeCompile = (shader) => {
@@ -45,7 +48,7 @@ export function buildIslands(scene, mobile) {
         float shelf=sin(w.y*2.8+w.x*.13+w.z*.12+grain*3.);
         float lichen=smoothstep(.58,.72,fbm(w.xz*.11+w.y*.016)+.09*grain);
         diffuseColor.rgb *= .52+grain*.72+shelf*.13+.15*n(p*4.);
-        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.086,.155,.027),.48*lichen);
+        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.025,.036,.023),.48*lichen);
         if(w.y<0.) {
           vec2 q=w.xz*.29+w.y*.13;
           float caustic = abs(n(q+waterTime*.4)-n(q*1.4-waterTime*.32));
@@ -54,6 +57,17 @@ export function buildIslands(scene, mobile) {
           diffuseColor.rgb *= mix(vec3(1.),vec3(.17,.96,1.14),submerged);
         }`
         );
+      coast.apply(shader, "location3");
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <opaque_fragment>",
+        `
+        // Broad sky sheen on the rain-soaked faces, strongest at grazing angles.
+        float grazingLight = 1.-abs(dot(normalize(cameraPosition-w),face));
+        float wetRock = smoothstep(1.,6.,w.y)*(1.-smoothstep(.62,.94,face.y));
+        outgoingLight -= reflectedLight.directSpecular*.76*wetRock;
+        outgoingLight += vec3(.019,.025,.033)*wetRock*(.19+.81*pow(grazingLight,3.))*(.45+grain);
+        #include <opaque_fragment>`
+      );
     };
     return material;
   }
@@ -171,7 +185,7 @@ export function buildIslands(scene, mobile) {
       const slope = g.attributes.normal.getY(j);
       const moss = smoothstep(slope, 0.48, 0.93) * smoothstep(h, 2, 17);
       const bands = sin(h * 1.7 + 0.17 * u + 0.08 * v) + 0.65 * sin(h * 0.63 + sin(u * 0.104));
-      color.set(under ? 0x638a81 : h < 4 ? 0x354549 : 0x535653);
+      color.set(under ? 0x455960 : h < 4 ? 0x1c1e20 : bands > 0 ? 0x282e34 : 0x1b1f24);
       color.lerp(grass, moss).multiplyScalar(0.83 + 0.18 * scatter() + 0.1 * bands + 0.14 * sin(0.11 * u + 0.04 * v));
       if (v < -2500 && h > 205)
         color.lerp(snow, smoothstep(h + bands * 15, 205, 280) * smoothstep(slope, 0.15, 0.65));
@@ -187,7 +201,7 @@ export function buildIslands(scene, mobile) {
         Math.abs(u - falls.x) > 10
       ) {
         const scale = 2 + scatter() * 7;
-        conifers.push([u, h - 1, v, scale * 0.38, scale, scale * 0.38, scatter() > 0.6 ? 0x264235 : 0x1c392f]);
+        conifers.push([u, h - 1, v, scale * 0.38, scale, scale * 0.38, scatter() > 0.6 ? 0x2c352a : 0x202b26]);
       }
     }
     g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
@@ -196,7 +210,8 @@ export function buildIslands(scene, mobile) {
     scene.add(mesh);
     return mesh;
   }
-  const grass = new THREE.Color(0x749438);
+  const grass = new THREE.Color(0x3a4235);
+  const shoreMist = addShoreMist(scene, islands, profile, land, waterTime);
   const snow = new THREE.Color(0xe4eeee);
   for (const i of islands) {
     const far = hypot(i.x, i.z) > 800;
@@ -211,7 +226,7 @@ export function buildIslands(scene, mobile) {
         y = profile(i, x, z);
       if (y < -7 || hypot(x - keep.x, z - keep.z) < 124) continue;
       const w = 1.7 + rand() * Math.min(8, i.w * 0.23);
-      boulders.push([x, y - 2, z, w, w * (1 + rand() * 1.6), w * 0.8, rand() > 0.5 ? 0x495350 : 0x373f40]);
+      boulders.push([x, y - 2, z, w, w * (1 + rand() * 1.6), w * 0.8, rand() > 0.5 ? 0x282e34 : 0x1b1f24]);
     }
   }
 
@@ -234,7 +249,7 @@ export function buildIslands(scene, mobile) {
       const y = sin(a) * (76 + (12 + k) * cos(b)) - 2;
       const z = archZ + (15 + k) * sin(b) + 4 * sin(a * 3);
       vertices.push(x, y, z);
-      tint.set(cos(b) * sin(a) > 0.64 ? 0x647c43 : 0x424a49).multiplyScalar(0.6 + 0.42 * rand());
+      tint.set(cos(b) * sin(a) > 0.64 ? 0x2c352a : 0x282e34).multiplyScalar(0.65 + 0.42 * rand());
       tint.toArray(colors, colors.length);
       if (i === ribs) continue;
       const u = i * sides + j,
@@ -347,7 +362,7 @@ export function buildIslands(scene, mobile) {
       fragmentShader: `varying vec2 v;uniform float time;
         void main(){
           float s=.72+.19*sin(v.x*89.+sin(25.*v.y+time*4.))+.09*sin(90.*v.y+time*14.+sin(v.x*51.));
-          gl_FragColor=vec4(.72,.91,1.,s*smoothstep(0.,.14,min(v.x,1.-v.x)));
+          gl_FragColor=vec4(.44,.52,.56,s*.78*smoothstep(0.,.14,min(v.x,1.-v.x)));
         }`,
     });
     scene.add(new THREE.Mesh(waterfall, material));
@@ -361,8 +376,16 @@ export function buildIslands(scene, mobile) {
   sprayGeometry.setAttribute("position", new THREE.Float32BufferAttribute(mist, 3));
   const spray = new THREE.Points(
     sprayGeometry,
-    new THREE.PointsMaterial({ size: 4, color: 0xc6efff, transparent: true, opacity: 0.09, depthWrite: false })
+    new THREE.PointsMaterial({ size: 6, color: 0xafc0c8, transparent: true, opacity: 0.14, depthWrite: false })
   );
+  spray.material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      `
+      diffuseColor.a *= 1.-smoothstep(.06,.50,distance(gl_PointCoord,vec2(.5)));
+      #include <opaque_fragment>`
+    );
+  };
   scene.add(spray);
   const school = new THREE.BufferGeometry();
   // Silver fish with a deep body, narrow tail stock and forked fins.
@@ -414,6 +437,7 @@ export function buildIslands(scene, mobile) {
       i.mesh.visible = (camera.x - i.x) ** 2 + (camera.z - i.z) ** 2 < reach ** 2;
     }
     waterTime.value = time;
+    shoreMist.visible = !under && camera.y < 360;
     for (const timer of streams) timer.value = time;
     spray.position.y = sin(time * 2) * 1.2;
     submerged.visible = under;
@@ -447,5 +471,5 @@ export function buildIslands(scene, mobile) {
         Math.abs(x - box.x) < box.w + 0.4 && Math.abs(y - box.y) < box.h + 0.4 && Math.abs(z - box.z) < box.d + 0.4
     );
   }
-  return { land, ground, roof, inRuins, update, keep, falls, harbour };
+  return { land, ground, roof, inRuins, update, keep, falls, harbour, coast };
 }

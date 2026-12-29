@@ -547,7 +547,7 @@ export function createCaladan({
         (flight.canBoardBoat ? "B  Patrol boat    ·    " : "") +
         hint +
         "     ·     T  " +
-        (flight.storm ? "Clear skies" : "Storm") +
+        (flight.storm ? "Light rain" : "Storm") +
         "     ·     X  Reset     ·     R  Quick return"
     );
     return true;

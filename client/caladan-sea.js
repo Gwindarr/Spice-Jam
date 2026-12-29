@@ -84,17 +84,30 @@ export function waveHeight(x, z, time, weather) {
   return sampleWaves(swells, x, z, time) * (1 + weather * 0.9) + swellHeight(x, z, time, weather);
 }
 
-export function createSea(scene, light, shore, mobile, radius) {
+export const horizon = 0x5b6b78;
+export const cloudDeck = 0x43515c;
+
+export function createSea(scene, light, island, mobile, radius) {
   const clock = { value: 0 },
     storm = { value: 0 },
     flash = { value: 0 };
-  const uniforms = { clock, storm, flash, sunDir: { value: light } };
+  const uniforms = {
+    clock,
+    storm,
+    flash,
+    sunDir: { value: light },
+    horizon: { value: new THREE.Color(horizon) },
+    zenith: { value: new THREE.Color(0x26323d) },
+    overcast: { value: new THREE.Color(cloudDeck) },
+    haze: { value: scene.fog.color },
+  };
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(3400, 40, 24),
     new THREE.ShaderMaterial({
       uniforms,
       side: THREE.BackSide,
       depthWrite: false,
+      toneMapped: false,
       vertexShader: `
       varying vec3 ray;
       void main() {
@@ -105,27 +118,25 @@ export function createSea(scene, light, shore, mobile, radius) {
         noise +
         `
       varying vec3 ray;
-      uniform vec3 sunDir;
+      uniform vec3 sunDir, horizon, zenith, overcast, haze;
       uniform float clock, storm, flash;
       ${orbitSky}
       void main() {
         vec3 v = normalize(ray);
-        float h = max(0., v.y), s = max(0.,dot(v,sunDir));
-        vec3 horizon = mix(vec3(.35,.61,.88),vec3(1.46,.66,.32),pow(s,10.));
-        vec3 col = mix(horizon, vec3(.024,.126,.37), 1.-exp(-h*5.4));
-        float day = 1.-storm*.91;
-        col = mix(vec3(.08,.14,.20),col,day);
-        vec2 p = v.xz * 1.65 / (h+.052) + vec2(clock*.009,0.);
-        float mass = fbm(p);
-        float clouds = smoothstep(.36-storm*.17,.68, mass);
-        float lit = smoothstep(.0,.25, mass - fbm(p-sunDir.xz*.19)+.08);
-        vec3 base = mix(vec3(.13,.21,.36),vec3(.51,.30,.23),pow(s,5.));
-        vec3 cloud = mix(base,vec3(1.,.98,.91)+vec3(1.3,.76,.35)*pow(s,6.),lit);
-        col = mix(col,cloud*day+flash,clouds*smoothstep(.008,.12,h));
-        col += vec3(1.,.47,.13)*day*day*(.25*pow(s,18.) + 1.32*pow(s,164.) + 9.*smoothstep(.99977,.99983,s));
-        col += flash*.24;
-        if(cameraPosition.y<0. && v.y<.01) col=vec3(.009,.078,.15);
-        col = mix(col,vec3(.41,.58,.76),smoothstep(460.,680.,cameraPosition.y));
+        float h = max(0., v.y);
+        vec2 p = v.xz * vec2(1.35,2.0)/(h+.08);
+        vec2 wind = vec2(-.019,.006)*clock*(1.+storm);
+        float bank = fbm(p*.58 + wind);
+        float scud = fbm(p*1.9 + 2.4*wind + bank*.85);
+        float gap = smoothstep(.26,.76,bank*.72+scud*.28);
+        float light = pow(max(0.,dot(v,sunDir)),8.);
+        vec3 col = mix(horizon,zenith,1.-exp(-3.5*h));
+        col *= mix(1.,.54 + .85*gap + .18*(scud-.5),smoothstep(.01,.19,h));
+        col += vec3(.073,.085,.094)*light*(.36+gap);
+        col *= 1.-.49*storm;
+        col = mix(haze,col,smoothstep(.0,.11,h));
+        col += flash*(.12+.48*gap);
+        col = mix(col,overcast,smoothstep(460.,680.,cameraPosition.y));
         if (cameraPosition.y > 680.) col = mix(col,orbit(v),smoothstep(680.,1020.,cameraPosition.y));
         gl_FragColor = vec4(col,1.);
         #include <tonemapping_fragment>
@@ -143,7 +154,7 @@ export function createSea(scene, light, shore, mobile, radius) {
   const depths = new Uint8Array(size * size);
   for (let j = 0; j < size; j++) {
     for (let i = 0; i < size; i++) {
-      const h = shore(((i + 0.5) / size - 0.5) * span, ((j + 0.5) / size - 0.5) * span);
+      const h = island.land(((i + 0.5) / size - 0.5) * span, ((j + 0.5) / size - 0.5) * span);
       depths[j * size + i] = THREE.MathUtils.clamp((h + 42) * 5, 0, 240);
     }
   }
@@ -162,13 +173,20 @@ export function createSea(scene, light, shore, mobile, radius) {
   }
   const mirror = new THREE.PerspectiveCamera();
   const reflection = new THREE.WebGLRenderTarget(mobile ? 384 : 768, mobile ? 224 : 448);
-  const projection = new THREE.Matrix4();
+  const { coast, harbour } = island;
+  const { paving, pad } = harbour;
+  const projection = coast.projection.value;
+  const puddleView = new THREE.WebGLRenderTarget(mobile ? 256 : 512, mobile ? 144 : 288);
   const water = new THREE.Mesh(
     grid,
     new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
+      toneMapped: false,
       uniforms: {
         ...uniforms,
+        deep: { value: new THREE.Color(0x132028) },
+        shoal: { value: new THREE.Color(0x1c2d36) },
+        density: { value: scene.fog.density },
         reflected: { value: reflection.texture },
         projection: { value: projection },
         chart: { value: chart },
@@ -205,7 +223,8 @@ export function createSea(scene, light, shore, mobile, radius) {
         noise +
         `
       uniform float clock, storm, flash;
-      uniform vec3 sunDir;
+      uniform vec3 sunDir, deep, shoal, haze, overcast;
+      uniform float density;
       uniform sampler2D reflected;
       varying vec4 mirrorUv;
       varying float depth;
@@ -223,23 +242,23 @@ export function createSea(scene, light, shore, mobile, radius) {
                    + ripple(p*vec2(.16,.32)+flow*.56)*.11;
         vec3 normal = normalize(waveNormal + vec3(slope.x,0.,slope.y)*(1.+storm));
         float incidence = max(0., dot(normal,eye));
-        float shine = pow(max(0., dot(reflect(-sunDir,normal),eye)), 310.);
-        float fresnel = .06+.62*pow(1.-incidence,3.8);
-        vec2 uv = mirrorUv.xy / max(.01,mirrorUv.w)*.5+.5 + normal.xz*vec2(.09,.24);
+        float shine = pow(max(0., dot(reflect(-sunDir,normal),eye)), 145.);
+        float fresnel = .07+.61*pow(1.-incidence,3.6);
+        vec2 uv = mirrorUv.xy / max(.01,mirrorUv.w)*.5+.5 + normal.xz*vec2(.065,.16);
         vec3 sky = texture2D(reflected,clamp(uv,.003,.997)).rgb;
         float shallow = 1.-smoothstep(1.,36.,depth+3.*n(p*.09));
-        vec3 col = mix(vec3(.003,.047,.14),vec3(.007,.37,.335),shallow);
-        col = mix(col,sky*vec3(.58,.79,.98),fresnel);
-        col += vec3(1.,.71,.39)*shine*3.5*(1.-storm);
+        vec3 col = mix(deep,shoal,shallow);
+        col = mix(col,sky*vec3(.76,.84,.89),fresnel);
+        col += vec3(.086,.102,.116)*shine*(1.-storm);
         float froth = n(p*.92+flow)*.58 + n(p*.39-flow)*.42;
-        float surf = 1.-smoothstep(-.2,6.,depth + froth*7.-4.);
-        float crest = smoothstep(.76,1.,froth)*smoothstep(.45,1.1,world.y);
-        crest += smoothstep(2.,4.6,world.y)*smoothstep(.42,.85,froth);
-        col = mix(col, vec3(.83,.95,1.),min(.92,surf+.81*crest));
-        col *= 1.-storm*.51;
+        float surf = 1.-smoothstep(.35,4.4,depth + 3.*froth-1.6);
+        float crest = smoothstep(.78,1.,froth)*smoothstep(.58,1.3,world.y);
+        crest += smoothstep(2.,4.6,world.y)*smoothstep(.54,.94,froth);
+        col = mix(col, vec3(.50,.60,.63),min(.78,surf*.73+.48*crest));
+        col *= 1.-storm*.36;
         col += flash*.17;
-        col = mix(col,vec3(.47,.64,.72)*(1.-storm*.72),smoothstep(390.,1850.,dist));
-        col = mix(col,vec3(.41,.58,.76),smoothstep(460.,680.,cameraPosition.y));
+        col = mix(col,haze,1.-exp(-pow(dist*density*.84,2.)));
+        col = mix(col,overcast,smoothstep(460.,680.,cameraPosition.y));
         if (cameraPosition.y < 0.) {
           col = mix(vec3(.01,.09,.155),vec3(.19,.72,.73),smoothstep(.12,.9,-dot(eye,normal)));
           col += pow(max(0., dot(-eye,normalize(vec3(-.35,.85,-.34)))+slope.x*.3),29.)*.7;
@@ -254,40 +273,52 @@ export function createSea(scene, light, shore, mobile, radius) {
   scene.add(water);
 
   const look = new THREE.Vector3();
-  const clip = [new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.15)];
-  function reflect(renderer, camera, time, weather, lightning) {
-    clock.value = time;
-    storm.value = weather;
-    flash.value = lightning;
-    sky.position.copy(camera.position);
-    const step = 1920 / segments;
-    water.position.set(Math.round(camera.position.x / step) * step, 0, Math.round(camera.position.z / step) * step);
-    water.visible = camera.position.y < 680;
-    if (!water.visible || camera.position.y < 0) return;
+  const clip = [new THREE.Plane(new THREE.Vector3(0, 1, 0))];
+  function mirrorPlane(renderer, camera, plane, buffer) {
     mirror.copy(camera, false);
-    mirror.position.y *= -1;
+    mirror.position.y = 2 * plane.level - camera.position.y;
     camera.getWorldDirection(look);
     look.y *= -1;
     mirror.up.set(0, -1, 0);
     mirror.lookAt(look.add(mirror.position));
     mirror.updateMatrixWorld();
-    projection.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse);
+    plane.projection.value.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse);
+    sky.position.copy(mirror.position);
+    clip[0].constant = plane === coast ? 0.15 : -plane.level - 0.02;
+    renderer.setRenderTarget(buffer);
+    renderer.render(scene, mirror);
+  }
+  function reflect(renderer, camera, time, weather, lightning) {
+    clock.value = time;
+    storm.value = weather;
+    flash.value = lightning;
+    water.material.uniforms.density.value = scene.fog.density;
+    sky.position.copy(camera.position);
+    const step = 1920 / segments;
+    water.position.set(Math.round(camera.position.x / step) * step, 0, Math.round(camera.position.z / step) * step);
+    water.visible = camera.position.y < 680;
+    if (!water.visible || camera.position.y < 0) return;
+    // Don't sample a render target while writing to it. Skip the extra
+    // reflection once the deck is below the horizon or lost in fog.
+    const nearDeck = camera.position.y > paving.level && camera.position.distanceTo(pad) < 295;
+    coast.map.value = paving.map.value = null;
     const target = renderer.getRenderTarget(),
       planes = renderer.clippingPlanes;
     const shadows = renderer.shadowMap.enabled;
     try {
       water.visible = false;
-      sky.position.copy(mirror.position);
       renderer.shadowMap.enabled = false;
       renderer.clippingPlanes = clip;
-      renderer.setRenderTarget(reflection);
-      renderer.render(scene, mirror);
+      mirrorPlane(renderer, camera, coast, reflection);
+      if (nearDeck) mirrorPlane(renderer, camera, paving, puddleView);
     } finally {
       renderer.setRenderTarget(target);
       renderer.clippingPlanes = planes;
       renderer.shadowMap.enabled = shadows;
       sky.position.copy(camera.position);
       water.visible = true;
+      coast.map.value = reflection.texture;
+      if (nearDeck) paving.map.value = puddleView.texture;
     }
   }
   return { reflect };

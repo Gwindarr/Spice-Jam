@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { createDragonflyThopter } from "../assets/dragonfly-thopter.js";
 import { createBoat } from "./caladan-boats.js";
+import { reflectOvercast } from "./caladan-wet.js";
 import { slowAlongside } from "./caladan-trade.js";
 import { waveHeight } from "./caladan-sea.js";
 import { raids, escapeRoute, chartPoint } from "./caladan-routes.js";
@@ -295,8 +296,13 @@ export function createPatrol(scene, islands, shell, onHit) {
       if (raider) raider.group.visible = false;
       if (!fleet[kind]) {
         const model =
-          kind === "air" ? createDragonflyThopter(THREE, { shadows: false, particles: false }) : createBoat(kind);
-        if (kind === "air") model.group.scale.setScalar(2.15);
+          kind === "air"
+            ? createDragonflyThopter(THREE, { shadows: false, particles: false, exhaustColor: 0xff9436 })
+            : createBoat(kind);
+        if (kind === "air") {
+          model.group.scale.setScalar(2.15);
+          reflectOvercast(model.group);
+        }
         fleet[kind] = model;
         convoy.add(model.group);
       }

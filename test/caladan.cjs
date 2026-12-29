@@ -124,7 +124,7 @@ async function checkCaladan() {
     await page.keyboard.press("t");
     await page.keyboard.press("g");
     await page.waitForFunction(() => !document.querySelector("[data-fuel]").textContent.includes("Engines off"));
-    console.log("Clear-weather glide, fuel cutoff and weather change passed");
+    console.log("Light-rain glide, fuel cutoff and weather change passed");
     await page.keyboard.press("x");
     await page.keyboard.press("e");
     await page.waitForFunction(() => document.querySelector("[data-gauge]").textContent.includes("DIVING"));
@@ -133,7 +133,7 @@ async function checkCaladan() {
     await page.keyboard.up("c");
     await page.keyboard.press("e");
     await page.keyboard.press("t");
-    await page.waitForFunction(() => document.querySelector(".sea-keys").textContent.includes("Clear skies"));
+    await page.waitForFunction(() => document.querySelector(".sea-keys").textContent.includes("Light rain"));
     assert.deepEqual(await departurePoint(), port, "Desert simulation advanced while away");
     await returnHome(port);
     console.log("Spaceport, arch traversal, dive, recall, weather and return passed");
