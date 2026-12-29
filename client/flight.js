@@ -139,7 +139,8 @@ export function createFlight(deps) {
     const deck = typeof GameWorld !== "undefined" && GameWorld.heighlinerDeckHeight
       ? GameWorld.heighlinerDeckHeight(x, z)
       : -Infinity;
-    if (deck > -Infinity && Number.isFinite(y) && y >= deck - 6) return deck;
+    // Above the hold's ceiling the deck is out of reach: there the hull's roof is the floor.
+    if (deck > -Infinity && Number.isFinite(y) && y >= deck - 6 && y <= deck + GameWorld.HEIGHLINER.holdHeight) return deck;
     const ground = groundAt(x, z);
     const from = Number.isFinite(y) ? y + 2.5 : ground + 400;
     origin.set(x, from, z);

@@ -122,7 +122,7 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0, crafts = [
   if (flying) {
     if (data.y > (isLighter ? World.HEIGHLINER.orbitalCeiling : Tuning.raptorMaxElevation)) return false;
   } else if (onDeck) {
-    if (data.y > World.heighlinerDeckHeight(data.x, data.z) + CEILING_OPEN) return false;
+    if (data.y > World.heighlinerFloor(data.x, data.y, data.z) + CEILING_OPEN) return false;
   } else if (!support && !leaving && data.y > ground + footCeiling(player, data, terrain)) {
     // A person jumping off the Shield Wall can briefly be well above
     // the local limit. Anchor the falling ceiling to the last valid pose.

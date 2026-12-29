@@ -448,7 +448,10 @@ export function createSpaceSystem(deps) {
   const STRATO_INDIGO = new THREE.Color(0x132245);
   const STRATO_HORIZON = new THREE.Color(0x283654);
   const tempColor = new THREE.Color();
-  const beaconTarget = new THREE.Vector3(heighlinerConfig.x, heighlinerConfig.y - 6, heighlinerConfig.z + heighlinerConfig.length * 0.5);
+  // The beacon marks the bay mouth, the only way into the hull.
+  const bayMouth = heighlinerConfig.bay;
+  const beaconTarget = new THREE.Vector3(heighlinerConfig.x + bayMouth.side * (heighlinerConfig.halfWidth + 20),
+    heighlinerConfig.deckY + bayMouth.height / 2, heighlinerConfig.z + bayMouth.z);
   const projVec = new THREE.Vector3();
 
   let spaceFactor = 0;
@@ -593,7 +596,7 @@ export function createSpaceSystem(deps) {
     // 4. Heighliner visibility & interior animation
     const distToHeighliner = camera.position.distanceTo(heighliner.group.position);
     updateShipVisibility(distToHeighliner);
-    const nearFactor = 1.0 - smoothstep(320, 900, distToHeighliner);
+    const nearFactor = 1.0 - smoothstep(520, 1100, distToHeighliner);
     if (heighliner.group.visible) {
       heighliner.update(delta, { cameraPos: camera.position, warpFactor, nearFactor });
     }

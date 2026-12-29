@@ -49,7 +49,7 @@ function createVehicles({ terrain, broadcast, onDestroyed = () => {}, later = (f
   function exit(player) {
     const craft = craftOf(player);
     if (!craft || craft.mode !== 'landed') return false;
-    const deckY = World.heighlinerDeckHeight(player.x, player.z);
+    const deckY = World.heighlinerFloor(player.x, player.y, player.z);
     const onDeck = deckY > -Infinity && Math.abs(player.y - deckY) <= 6;
     const ground = World.groundHeight(terrain, player.x, player.z);
     if (!onDeck && player.y > ground + Rules.footCeiling(player, player, terrain)) return false;

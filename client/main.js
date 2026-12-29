@@ -224,6 +224,7 @@ const arrakeen = terrain.city ? buildArrakeen(terrain.city, { shadows: CONFIG.sh
 if (arrakeen) scene.add(arrakeen.group);
 export let worldCollisionMesh;
 let sietch;
+let heighlinerCollider = null;
 export const sietchDoors = createSietchDoors({ player, radius: CONFIG.playerCollisionRadius });
 function placeSietch() {
   if (queryParams.has("solo")) {
@@ -248,6 +249,7 @@ function placeSietch() {
   const shapes = new THREE.Group().add(rockCollisionMesh);
   if (arrakeen) shapes.add(arrakeen.collisionMesh);
   if (site) shapes.add(sietch.collider);
+  if (heighlinerCollider) shapes.add(heighlinerCollider);
   sietchDoors.attach(site ? sietch : null, site);
   worldCollisionMesh = generateCollisionBVH(shapes);
 }
@@ -379,6 +381,9 @@ export const spaceSystem = createSpaceSystem({
   blowingSand,
   heighlinerConfig: GameWorld.HEIGHLINER,
 });
+// The Heighliner is solid exactly where it is drawn: its hull, hold and cargo join the world collider.
+heighlinerCollider = spaceSystem.heighliner.collider;
+placeSietch();
 export const thumper = createThumper();
 export const raptorWeapons = createRaptorWeapons();
 export const spiceObjective = createSpiceObjective();

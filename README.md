@@ -258,6 +258,15 @@ look, even at rest: look at the planet and press **W** to fly home. Its belly je
 burn only while climbing or settling, its main engines only while **W** or **Shift**
 is held. No weapons work inside the Heighliner.
 
+The Heighliner is a closed hull three kilometres long, hanging over the middle of the
+map. The only way in is one lit bay in its port flank (the side facing the Fremen
+base); the beacon points at it. Fly in level, brake with **S** and settle with **C**
+on a berth in the cargo hold. The hold carries House frigates racked three high;
+ramps lead up to gantries along both sides and a bridge across the aisle. At the
+stern end stands the Navigator's sealed tank: press **E** beside it to fold space.
+The hull, the ships, the cargo and the tank are all solid, and you can land on the roof.
+Walking out of the bay mouth is a long fall.
+
 Every craft is solid exactly where it is drawn. Jump onto a parked Raptor, Dragonfly
 or Guild Lighter to walk on its hull, canopy or engine pods.
 With hand climbing, jump against a side and hold **W** to pull yourself up.

@@ -35,7 +35,8 @@ async function checkHeighliner(page) {
       ship.visible = visible;
       return actual.reduce((sum, channel, i) => sum + Math.abs(channel - sky[i]), 0) / actual.length;
     }
-    const results = [check(540), check(655), check(710), check(850), check(710, -4800), check(540)];
+    // The hull is three kilometres long, so it clears the haze higher up than a small ship would.
+    const results = [check(540), check(710), check(780), check(900), check(780, -4800), check(540)];
     state.adminDayTime = time;
     camera.position.copy(position);
     camera.quaternion.copy(rotation);
@@ -69,6 +70,53 @@ async function checkCity(page) {
   });
   assert.deepEqual(views, [[true, true], [false, false], [false, false], [true, true]],
     'city and parked Raptor require visible terrain, including during reentry');
+}
+
+// The Heighliner is solid: its flank stops the Lighter, the lit bay lets it in, and it lands
+// in the hold. The test places the craft beside the hull instead of flying the whole way up.
+async function dock(page) {
+  const place = (dx, dy, dz) => page.evaluate(([dx, dy, dz]) => {
+    const H = GameWorld.HEIGHLINER;
+    __t.player.position.set(H.x + dx, H.deckY + dy, H.z + dz);
+    __t.camera.rotation.set(0, -Math.PI / 2, 0, 'YXZ'); // facing the port flank
+  }, [dx, dy, dz]);
+  const where = () => page.evaluate(() => {
+    const H = GameWorld.HEIGHLINER, p = __t.player.position;
+    return { x: p.x - H.x, y: p.y - H.deckY, z: p.z - H.z, speed: __t.flight.speed, mode: __t.flight.mode,
+      piloting: __t.flight.piloting, health: __t.state.playerHealth, peace: __t.spaceSystem.isGuildPeaceActive() };
+  });
+  const bay = await page.evaluate(() => GameWorld.HEIGHLINER.bay), half = await page.evaluate(() => GameWorld.HEIGHLINER.halfWidth);
+  await page.keyboard.down('Space');
+  await page.waitForTimeout(1200);
+  await page.keyboard.up('Space');
+  // Straight at solid hull, well aft of the bay.
+  await place(-half - 110, 60, bay.z - 260);
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(5000);
+  await page.keyboard.up('KeyW');
+  const stopped = await where();
+  assert.ok(stopped.x < -half && stopped.x > -half - 40, `the hull stops the Lighter at its flank: ${JSON.stringify(stopped)}`);
+  assert.ok(stopped.health > 0, 'and it survives the bump');
+  // In through the bay.
+  await place(-half - 110, 16, bay.z);
+  await page.keyboard.down('KeyW');
+  await page.waitForFunction(() => __t.player.position.x - GameWorld.HEIGHLINER.x > -GameWorld.HEIGHLINER.deckHalfWidth + 40, null, { timeout: 30000 });
+  await page.keyboard.up('KeyW');
+  await page.keyboard.down('KeyS');
+  await page.waitForFunction(() => __t.flight.speed < 1, null, { timeout: 10000 });
+  await page.keyboard.up('KeyS');
+  await page.keyboard.down('KeyC');
+  await page.waitForFunction(() => __t.flight.mode === 'landed', null, { timeout: 20000 });
+  await page.keyboard.up('KeyC');
+  const landed = await where();
+  assert.ok(Math.abs(landed.x) < 110 && Math.abs(landed.z - bay.z) < bay.halfWidth && Math.abs(landed.y) < 6 && landed.peace,
+    `landed in the hold: ${JSON.stringify(landed)}`);
+  await page.waitForTimeout(250);
+  await page.keyboard.press('KeyE', { delay: 120 });
+  await page.waitForFunction(() => !__t.flight.piloting);
+  await page.waitForTimeout(600);
+  const afoot = await where();
+  assert.ok(Math.abs(afoot.y) < 1.5 && Math.abs(afoot.x) < 110, `on foot on the deck: ${JSON.stringify(afoot)}`);
 }
 
 async function fly(browser, base, query, online) {
@@ -183,6 +231,7 @@ async function fly(browser, base, query, online) {
     await page.waitForFunction(() => __t.flight.isLighter);
     const reboarded = await read();
     assert.deepEqual([reboarded.speed, reboarded.rear, reboarded.belly], [0, false, false]);
+    await dock(page);
   }
   assert.deepEqual(errors, []);
   await page.close();
