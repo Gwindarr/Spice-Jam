@@ -657,6 +657,10 @@ export function createFlight(deps) {
       }
       craft.fieldOn = craft.shield.active;
       updateVehicleShield(craft, delta);
+      const burning = ThopterKit.onFire(craft);
+      if (craft === pilot && !passenger && burning && !craft.wasBurning) say("On fire · Land and get out", 4);
+      craft.wasBurning = burning;
+      if (burning && !online()) burnLocal(craft, ThopterKit.fireDamage(craft, delta));
       if (craft === pilot) continue;
       if (!craft.occupant) {
         craft.mode = "landed";
@@ -753,6 +757,15 @@ export function createFlight(deps) {
   }
 
   // Solo play has no server, so the page keeps the craft's health itself.
+  // Fire eats the hull directly: no shield stops it.
+  function burnLocal(craft, amount) {
+    craft.health = Math.max(0, craft.health - amount);
+    if (craft.health > 0) return;
+    const ours = craft === pilot;
+    if (ours) leaveSeat();
+    setDown(craft, true, ours, "fire");
+  }
+
   function damageLocal(craft, amount, cause) {
     if (craft.down || !(amount > 0)) return;
     const hit = ThopterKit.shieldHit(craft, amount, cause);

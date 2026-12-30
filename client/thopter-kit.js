@@ -167,8 +167,20 @@
     // At clean top speed 34% of the available power supports the aircraft.
     const speed = Math.cbrt(Math.max(0.1, 1 - 0.34 * lift) / (0.66 * drag));
     const share = craft.mode === "hover" ? 1 : craft.mode === "jet" ? 0.34 : 0.55;
-    return { kg, load, response: frame.agility * ref / kg, burn: share * lift + (1 - share) * drag,
-      cruise: speed * frame.cruise, boost: speed * frame.boost };
+    // On fire: slower, and sluggish to turn, accelerate and climb.
+    const fire = onFire(craft);
+    const pace = fire ? Tuning.raptorFireSpeed : 1;
+    return { kg, load, response: frame.agility * ref / kg * (fire ? Tuning.raptorFireResponse : 1),
+      burn: share * lift + (1 - share) * drag, cruise: speed * frame.cruise * pace, boost: speed * frame.boost * pace };
+  }
+  // The same hull level at which flames show.
+  function onFire(craft) {
+    const hp = craft.frame?.hp ?? frames[craft.pad?.model]?.hp;
+    return !craft.down && craft.health > 0 && craft.health < Tuning.raptorFireBelow * hp;
+  }
+  // Hull a burning craft loses in dt seconds. Shields do not stop it.
+  function fireDamage(craft, dt) {
+    return onFire(craft) ? Tuning.raptorFireDamage * craft.frame.hp * dt : 0;
   }
   function supplies(model) {
     const { weapon, rounds } = frames[model];
@@ -374,6 +386,6 @@
 
   return { newShield, shieldReady, toggleShield, stepShield, shieldHit, reaction, backfirePercent, reactionDamage, blastDamage,
     frames, capacity, needsBay, weapons, choices, rifle, launcher, footShot, projectiles, supplies, service, padAt, field, atField, performance, burn, lock, launch, trace, guide, advance, damage,
-    missileImpulse, addKick, stepKick,
+    missileImpulse, addKick, stepKick, onFire, fireDamage,
     bays, hold, load, refitBlocked, thumperKg, canFitThumper };
 });

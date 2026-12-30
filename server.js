@@ -1516,6 +1516,7 @@ const raptorWeapons = createRaptorWeapons({
 let patrolTick = 0;
 setInterval(() => {
   vehicles.stepShields(1 / 30);
+  vehicles.stepFire(1 / 30);
   raptorWeapons.tick(1 / 30);
   if (!players.size || !race || race.phase === "results") {
     if (patrol.phase !== "idle") io.emit("patrolState", null);
