@@ -1,11 +1,11 @@
-// Maula pistol: darts in flight, hits and reloading.
+// Handheld projectile aim, maula darts in flight, hits and reloading.
 import * as THREE from "three";
 import { getWorldCollisionHitNormal, raycastWorldCollision } from "./collision.js";
 import { CONFIG, randomRange } from "./config.js";
 import { resolveImpactDamage, segmentHitsSphere } from "./knife.js";
 import { getLasgunAimPoint } from "./lasgun.js";
 import {
-  camera, controls, flight, maulaDustFX, player, scene, sfx, shieldedDummies, thumper,
+  camera, controls, flight, maulaDustFX, player, raptorWeapons, scene, sfx, shieldedDummies, thumper,
   trainingDummy, worldCollisionMesh,
 } from "./main.js";
 import { emitNoiseImpulse } from "./noise.js";
@@ -118,25 +118,31 @@ function spawnMaulaProjectile(origin, strikeDir) {
   });
 }
 
-export function tryMaulaAttack() {
+export function tryProjectileAttack() {
   if (
     state.paused ||
     !controls.isLocked ||
     state.wormPhase === "devour" ||
     state.wormPhase === "recover" ||
-    state.holtzmanDeathTimer > 0
+    state.holtzmanDeathTimer > 0 || state.pvpDead
   ) {
     return false;
   }
-  if (state.maulaReloadTimer > 0) {
+  const rifle = state.equippedWeapon === "rifle";
+  if (rifle && !state.rifleAmmo) {
+    broadcastWormRadio("Rifle empty · Deposit spice to refill");
+    return false;
+  }
+  if (rifle && performance.now() < state.nextRifleAt) return false;
+  if (!rifle && state.maulaReloadTimer > 0) {
     broadcastWormRadio("Reloading maula dart.");
     return false;
   }
-  if (!state.maulaLoaded) {
+  if (!rifle && !state.maulaLoaded) {
     broadcastWormRadio("Maula is empty.");
     return false;
   }
-  if (state.maulaCooldown > 0) return false;
+  if (!rifle && state.maulaCooldown > 0) return false;
 
   cancelHarvest();
 
@@ -168,26 +174,40 @@ export function tryMaulaAttack() {
     checkNpcAim(dummy.headDot, CONFIG.trainingDummyHeadRadius);
     checkNpcAim(dummy.targetPivot, CONFIG.trainingDummyHitRadius);
   }
-    for (const [, rp] of remotePlayers) {
-      bodyCenter(rp.mesh, tempProjectileCenter);
-      const tB = tempKnifeOffset.subVectors(tempProjectileCenter, camera.position).dot(tempForward);
-      if (tB >= 0.5 && tB < aimDist) {
-        tempKnifeDir.copy(camera.position).addScaledVector(tempForward, tB);
-        if (tempKnifeDir.distanceTo(tempProjectileCenter) < 1.4 + 0.3) {
-          aimDist = tB; tempLasgunAimPoint.copy(tempKnifeDir);
-        }
-      }
-      rp.mesh.userData.headAnchor.getWorldPosition(tempProjectileCenter);
-      const tH = tempKnifeOffset.subVectors(tempProjectileCenter, camera.position).dot(tempForward);
-      if (tH >= 0.5 && tH < aimDist) {
-        tempKnifeDir.copy(camera.position).addScaledVector(tempForward, tH);
-        if (tempKnifeDir.distanceTo(tempProjectileCenter) < 0.55 + 0.3) {
-          aimDist = tH; tempLasgunAimPoint.copy(tempKnifeDir);
-        }
+  for (const [, rp] of remotePlayers) {
+    if (rp.dead || rp.data.vehicle) continue;
+    bodyCenter(rp.mesh, tempProjectileCenter);
+    const tB = tempKnifeOffset.subVectors(tempProjectileCenter, camera.position).dot(tempForward);
+    if (tB >= 0.5 && tB < aimDist) {
+      tempKnifeDir.copy(camera.position).addScaledVector(tempForward, tB);
+      if (tempKnifeDir.distanceTo(tempProjectileCenter) < 1.4 + 0.3) {
+        aimDist = tB; tempLasgunAimPoint.copy(tempKnifeDir);
       }
     }
-  aimAndGetMuzzle(player.userData.maulaMuzzle, tempLasgunAimPoint, tempMaulaOrigin);
+    rp.mesh.userData.headAnchor.getWorldPosition(tempProjectileCenter);
+    const tH = tempKnifeOffset.subVectors(tempProjectileCenter, camera.position).dot(tempForward);
+    if (tH >= 0.5 && tH < aimDist) {
+      tempKnifeDir.copy(camera.position).addScaledVector(tempForward, tH);
+      if (tempKnifeDir.distanceTo(tempProjectileCenter) < 0.55 + 0.3) {
+        aimDist = tH; tempLasgunAimPoint.copy(tempKnifeDir);
+      }
+    }
+  }
+  if (rifle) {
+    const hull = flight.hitTest(camera.position, tempLasgunAimPoint);
+    if (hull) tempLasgunAimPoint.copy(camera.position).addScaledVector(tempForward, hull.distance);
+  }
+  const muzzle = rifle ? player.userData.rifleRoot.userData.muzzle : player.userData.maulaMuzzle;
+  aimAndGetMuzzle(muzzle, tempLasgunAimPoint, tempMaulaOrigin);
   const strikeDir = tempKnifeDir.subVectors(tempLasgunAimPoint, tempMaulaOrigin).normalize();
+  if (rifle) {
+    state.rifleAmmo--;
+    state.nextRifleAt = performance.now() + ThopterKit.rifle.interval * 1000;
+    state.maulaFireTimer = CONFIG.maulaFireDuration;
+    raptorWeapons.ordnance.fireRifle(tempMaulaOrigin, strikeDir);
+    emitNoiseImpulse(.25);
+    return true;
+  }
   spawnMaulaProjectile(tempMaulaOrigin, strikeDir);
   state.maulaLoaded = false;
   state.maulaCooldown = CONFIG.maulaCooldown;

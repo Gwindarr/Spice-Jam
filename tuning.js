@@ -40,6 +40,7 @@
 
     // Weapons
     knifeDamage: 25,
+    rifleCapacity: 32,
     maulaImpactDamage: 20,
     maulaPoisonDamagePerSecond: 4,
     maulaPoisonDuration: 6,
@@ -59,6 +60,9 @@
     shieldNoiseBonusRock: 0.18,
     shieldSignFloorSand: 0.58,
     shieldHotspotBonus: 0.34,
+    holtzmanLockMs: 800,
+    // Percentages per new contact. Gunner and both add up to the HUD backfire risk.
+    holtzmanOdds: { none: 40, shield: 30, gunner: 15, both: 15 },
     holtzmanExplosionLethalRadius: 35,
     holtzmanExplosionDamageRadius: 70,
     holtzmanExplosionDamage: 80,

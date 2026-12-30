@@ -12,7 +12,8 @@ const BOARD_RANGE = 19;          // units from the craft a player may board from
 
 // onDestroyed({ craft, pilotId, attackerId, cause }) is told when a craft is destroyed, so the
 // server can kill its pilot. later(fn, ms) is setTimeout unless a test replaces it.
-function createVehicles({ terrain, broadcast, patrol = [], onDetonation = () => {}, onDestroyed = () => {}, onPassengerExit = () => {},
+function createVehicles({ terrain, broadcast, patrol = [], getPlayer = () => null, random = Math.random,
+    onReaction = () => {}, onDestroyed = () => {}, onPassengerExit = () => {},
     onLoaded = () => {}, onDelivery = () => false, onSpill = () => {},
     later = (fn, ms) => { setTimeout(fn, ms).unref(); } }) {
   const crafts = World.aircraftPads(terrain).map(pad => ({ pad, id: pad.id, occupant: null, mode: 'landed',
@@ -238,23 +239,27 @@ function createVehicles({ terrain, broadcast, patrol = [], onDetonation = () => 
   }
 
   const center = c => ({ x: c.x, y: heightOf(c) + Tuning.raptorHullHeight * c.frame.size / 2, z: c.z });
-  function blast(point, attackerId) {
-    for (const c of combatants) {
-      if (c.down) continue;
-      const pos = center(c);
-      const range = Math.hypot(pos.x - point.x, pos.y - point.y, pos.z - point.z);
-      damage(c, Kit.blastDamage(range), attackerId, 'atomic_holtzman');
+  function react(shield, attackerId) {
+    const pilot = getPlayer(attackerId);
+    const craft = crafts.find(c => c.occupant === attackerId);
+    if (!craft && !pilot) return;
+    const gunner = craft ? center(craft) : { x: pilot.x, y: pilot.y + (pilot.crouching ? 2 : 3.3), z: pilot.z };
+    const result = Kit.reaction(gunner, shield, random);
+    if (pilot) pilot.reactionUntil = Date.now() + Tuning.holtzmanLockMs;
+    if (result.points.length) {
+      for (const c of combatants) {
+        if (!c.down) damage(c, Kit.reactionDamage(center(c), result.points), attackerId, 'atomic_holtzman');
+      }
     }
+    onReaction(result, attackerId);
   }
 
   function damage(craft, amount, attackerId, cause) {
     if (!craft || craft.down || !(amount > 0)) return false;
     const hit = Kit.shieldHit(craft, amount, cause);
     if (hit.detonate) {
-      const point = center(craft);
-      // Resolve the aircraft first, so a pilot cannot also take the blast on foot.
-      blast(point, attackerId);
-      onDetonation(point, attackerId);
+      react(center(craft), attackerId);
+      if (!craft.down && !craft.patrol) announce();
       return true;
     }
     craft.health = Math.max(0, craft.health - hit.damage);
@@ -299,7 +304,7 @@ function createVehicles({ terrain, broadcast, patrol = [], onDetonation = () => 
     }
   }
 
-  return { crafts, combatants, state, stores, announce, board, exit, release, reset, onMove, refit, craftOf, passengerCraft, toggleShield, stepShields, blast, strike, damage, destroy, wormStrike };
+  return { crafts, combatants, state, stores, announce, board, exit, release, reset, onMove, refit, craftOf, passengerCraft, toggleShield, stepShields, react, strike, damage, destroy, wormStrike };
 }
 
 module.exports = { createVehicles, BOARD_RANGE };

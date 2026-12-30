@@ -8,7 +8,7 @@ import {
   CAMERA_BASE_FOV, camera, controls, blowingSand, dustFX, flight, mobileInput, player, portalSystem, postFX, raptorWeapons, renderer, sfx,
   spiceObjective,
 } from "./main.js";
-import { resetHoltzmanFuse, toggleShieldVisual } from "./shield.js";
+import { toggleShieldVisual } from "./shield.js";
 import { isNearDepot } from "./spice.js";
 import { glider, keyState, mp, state, ui, wormRide } from "./state.js";
 import { tryDeployThumper } from "./thumper.js";
@@ -118,7 +118,6 @@ function endPrimaryAttack() {
   raptorWeapons.release();
   state.lasgunFiring = false;
   sfx.lasgunHum.stop();
-  resetHoltzmanFuse();
 }
 
 function startPrimaryAttack() {
@@ -149,6 +148,7 @@ export async function initMobileControlScheme() {
     isPassenger: () => flight.passenger,
     thopter: () => flight.pilot?.armed ? flight.pilot : null,
     onSecondary: raptorWeapons.secondary,
+    onSecondaryEnd: raptorWeapons.releaseSecondary,
     onMove: setMobileMoveInput,
     onLookDelta: applyMobileLookDelta,
     onJump: queueJump,
@@ -214,7 +214,7 @@ export function bindEvents() {
       return;
     }
     if (flight.gunner && !event.repeat && controls.isLocked && !state.paused) {
-      if (/^Digit[1-7]$/.test(event.code)) {
+      if (/^Digit[1-8]$/.test(event.code)) {
         raptorWeapons.ordnance.fit(Number(event.code[5]) - 1);
         return;
       }
@@ -229,6 +229,7 @@ export function bindEvents() {
     if (event.code === "Digit3" && !event.repeat) {
       equipWeapon("lasgun");
     }
+    if (event.code === "Digit4" && !event.repeat) equipWeapon("rifle");
     if (event.code === "KeyF" && !event.repeat) {
       toggleShieldVisual();
     }
@@ -242,6 +243,7 @@ export function bindEvents() {
     keyState.Control = event.ctrlKey;
 
     if (event.code === "Space") setJumpHeld(false);
+    if (event.code === "KeyF") raptorWeapons.releaseSecondary();
     if (event.code === "KeyQ") raptorWeapons.releaseThumper();
     if (event.code in keyState) {
       keyState[event.code] = false;
@@ -260,6 +262,7 @@ export function bindEvents() {
     });
 
     document.addEventListener("pointerup", (event) => {
+      if (event.button === 2) raptorWeapons.releaseSecondary();
       if (event.button !== 0) return;
       endPrimaryAttack();
     });
@@ -322,6 +325,7 @@ export function bindEvents() {
 }
 
 function clearMovementInput() {
+  raptorWeapons.releaseSecondary();
   raptorWeapons.releaseThumper(true);
   glider.hold = -1;
   glider.touchDive = false;

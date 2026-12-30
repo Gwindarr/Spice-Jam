@@ -1,7 +1,7 @@
 export function initMobileControls(options = {}) {
   const {
     controls,
-    isPiloting, isPassenger, thopter, onSecondary,
+    isPiloting, isPassenger, thopter, onSecondary, onSecondaryEnd,
     onMove,
     onLookDelta,
     onJump,
@@ -254,6 +254,7 @@ export function initMobileControls(options = {}) {
     { weapon: "knife", label: "1" },
     { weapon: "maula", label: "2" },
     { weapon: "lasgun", label: "3" },
+    { weapon: "rifle", label: "4" },
   ].map((item) => {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -283,7 +284,7 @@ export function initMobileControls(options = {}) {
     interact: null,
   };
 
-  // Ranged aim-stick state: lasgun fires while held, maula fires on release.
+  // Ranged aim-stick state: lasgun fires while held, maula and rifle fire on release.
   let currentWeapon = "knife";
   let aimStickPointerId = null;
   let aimStickWeapon = null;
@@ -298,9 +299,9 @@ export function initMobileControls(options = {}) {
     aimStickWeapon = null;
   }
 
-  function releaseAimStick({ fireMaula = false } = {}) {
+  function releaseAimStick({ fireOnRelease = false } = {}) {
     const weapon = aimStickWeapon;
-    if (aimStickPointerId !== null && weapon === "maula" && fireMaula) {
+    if (aimStickPointerId !== null && (weapon === "maula" || weapon === "rifle") && fireOnRelease) {
       onPrimaryStart?.();
       onPrimaryEnd?.();
     } else {
@@ -311,7 +312,7 @@ export function initMobileControls(options = {}) {
   }
 
   function updateAttackButton() {
-    if (currentWeapon === "lasgun" || currentWeapon === "maula") {
+    if (["lasgun", "maula", "rifle"].includes(currentWeapon)) {
       attackBtn.textContent = "Aim";
       attackBtn.classList.add("mc-aim-stick");
     } else {
@@ -430,7 +431,7 @@ export function initMobileControls(options = {}) {
     }
     if (event.pointerId === aimStickPointerId) {
       attackBtn.classList.remove("active");
-      releaseAimStick({ fireMaula: true });
+      releaseAimStick({ fireOnRelease: true });
     }
     if (event.pointerId === actionPointers.attack) {
       actionPointers.attack = null;
@@ -460,7 +461,7 @@ export function initMobileControls(options = {}) {
     if (!controls.isLocked) return;
     stop(event);
     const guns = isPiloting?.(); // a craft's guns fire while held, like the lasgun
-    if (guns || currentWeapon === "lasgun" || currentWeapon === "maula") {
+    if (guns || ["lasgun", "maula", "rifle"].includes(currentWeapon)) {
       aimStickPointerId = event.pointerId;
       aimStickWeapon = guns ? "lasgun" : currentWeapon;
       aimStickLastX = event.clientX;
@@ -514,11 +515,14 @@ export function initMobileControls(options = {}) {
     if (!controls.isLocked) return;
     stop(event);
     shieldBtn.classList.add("active");
+    shieldBtn.setPointerCapture(event.pointerId);
     if (thopter()) onSecondary();
     else onToggleShield?.();
   });
-  shieldBtn.addEventListener("pointerup", () => shieldBtn.classList.remove("active"));
-  shieldBtn.addEventListener("pointercancel", () => shieldBtn.classList.remove("active"));
+  for (const type of ["pointerup", "pointercancel"]) shieldBtn.addEventListener(type, () => {
+    shieldBtn.classList.remove("active");
+    onSecondaryEnd();
+  });
 
   thumperBtn.addEventListener("pointerdown", (event) => {
     if (!controls.isLocked) return;

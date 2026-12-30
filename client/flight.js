@@ -781,7 +781,7 @@ export function createFlight(deps) {
   function strike(craft, attackType, soloDamage) {
     if (!online()) { damageLocal(craft, soloDamage, attackType); return; }
     const now = performance.now();
-    if (attackType === "lasgun" && now - lastStrikeAt < 50) return; // the beam reports 20 times a second
+    if (attackType === "lasgun" && !craft.shield.active && now - lastStrikeAt < 50) return; // the beam reports 20 times a second
     lastStrikeAt = now;
     sendMove(); // the server checks where we are and which way we face
     emit("hitRaptor", { id: craft.id, attackType });
@@ -810,10 +810,10 @@ export function createFlight(deps) {
       if (online()) emit("vehicleShield", {});
       else ThopterKit.toggleShield(s);
     },
-    blast(point) {
+    blast(points) {
       if (online()) return;
       for (const craft of combatants) {
-        if (!craft.down) damageLocal(craft, ThopterKit.blastDamage(point.distanceTo(craft.model.group.position)), "atomic_holtzman");
+        if (!craft.down) damageLocal(craft, ThopterKit.reactionDamage(craft.model.group.position, points), "atomic_holtzman");
       }
     },
     patrolDestroyed(craft) { setDown(craft, true); },

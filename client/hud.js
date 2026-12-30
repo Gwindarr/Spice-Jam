@@ -131,6 +131,8 @@ export function refreshHud() {
     }
   } else if (state.equippedWeapon === "lasgun") {
     ui.hudWeapon.textContent = "Lasgun";
+  } else if (state.equippedWeapon === "rifle") {
+    ui.hudWeapon.textContent = "Rifle " + state.rifleAmmo + "/" + CONFIG.rifleCapacity;
   } else {
     ui.hudWeapon.textContent = "Knife";
   }
@@ -205,7 +207,9 @@ export function refreshHud() {
   ui.signFill.style.backgroundColor = `hsl(${signHue}, 88%, 48%)`;
   ui.wormFill.style.width = `${(wormMeter * 100).toFixed(1)}%`;
   ui.wormFill.style.backgroundColor = `hsl(${wormHue}, 92%, 52%)`;
-  if (craft) {
+  if (state.lasgunReport && performance.now() < state.lasgunLockUntil + 850) {
+    ui.hudStatus.textContent = state.lasgunReport;
+  } else if (craft) {
     const field = ThopterKit.field;
     const base = GameWorld.RAPTOR_PADS.find(p => p.id === (mp.team || "fremen"));
     const range = p => Math.hypot(p.x - player.position.x, p.z - player.position.z);
@@ -294,6 +298,8 @@ export function refreshDeathFeedback() {
       ? "The storm caught you in the open"
       : state.deathByFall
       ? "You hit the ground too hard"
+      : state.lasgunReport && performance.now() < state.lasgunLockUntil + 1400
+      ? state.lasgunReport
       : "Holtzman interaction — you were within the blast radius";
     return;
   }

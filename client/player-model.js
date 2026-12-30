@@ -6,7 +6,7 @@ import { createArms, solveFigure } from "./arms.js";
 import { createHead } from "./head.js";
 import { contour } from "./figure-shape.js";
 import { createLegs, HIP_Y, SOLE, WAIST_Y } from "./legs.js";
-import { createLasgun, createMaulaPistol } from "./weapon-models.js";
+import { createLasgun, createMaulaPistol, createRifle } from "./weapon-models.js";
 
 const _clothWindLocal = new THREE.Vector2();
 const _clothColor = new THREE.Color();
@@ -357,6 +357,8 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
     const knifeRoot = createCrysknife();
     const maulaRoot = createMaulaPistol(CONFIG.shadowEnabled);
     const lasgunRoot = createLasgun(CONFIG.shadowEnabled);
+    const rifleRoot = createRifle(CONFIG.shadowEnabled);
+    rifleRoot.visible = false;
     maulaRoot.visible = false;
     lasgunRoot.visible = false;
     const armState = createArms({
@@ -366,7 +368,7 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
       plate: catchpocketMaterial,
       chest: upperBody,
       glove: new THREE.MeshStandardMaterial({ color: 0x5b4231, roughness: 0.85 }),
-      weapons: { knife: knifeRoot, maula: maulaRoot, lasgun: lasgunRoot },
+      weapons: { knife: knifeRoot, maula: maulaRoot, lasgun: lasgunRoot, rifle: rifleRoot },
     });
     root.add(armState.rig);
     root.userData.armState = armState;
@@ -381,6 +383,7 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
     root.userData.maulaMuzzle = maulaRoot.userData.muzzle;
     root.userData.maulaMuzzleLight = maulaRoot.userData.muzzleLight;
     root.userData.lasgunRoot = lasgunRoot;
+    root.userData.rifleRoot = rifleRoot;
     root.userData.lasgunMuzzle = lasgunRoot.userData.muzzle;
     root.userData.shieldVisual = shieldVisual;
 
@@ -668,10 +671,16 @@ function buildStowed(figure) {
   lasgun.position.set(0.05, 0.8, -0.99); // outside the survival pack
   lasgun.rotation.set(-0.1, 0, 0.62);
 
-  const stowed = { knife, maula, lasgun };
+  const rifle = new THREE.Group();
+  const carbine = createRifle(true);
+  carbine.position.y = -1.4;
+  rifle.add(carbine);
+  rifle.position.copy(lasgun.position);
+  rifle.rotation.copy(lasgun.rotation);
+  const stowed = { knife, maula, lasgun, rifle };
   for (const group of Object.values(stowed)) {
     group.visible = false;
-    const pivot = group === lasgun ? figure.userData.upperBody : figure.userData.pelvis;
+    const pivot = group === lasgun || group === rifle ? figure.userData.upperBody : figure.userData.pelvis;
     pivot.add(group);
   }
   return stowed;
@@ -686,6 +695,7 @@ export function applyHolster(figure, holstered, equipped) {
     data.knifeRoot.visible = false;
     data.maulaRoot.visible = false;
     data.lasgunRoot.visible = false;
+    data.rifleRoot.visible = false;
   }
   const key = `${holstered ? "stowed" : "drawn"}:${equipped}`;
   if (data.holsterKey === key) return;
@@ -695,7 +705,7 @@ export function applyHolster(figure, holstered, equipped) {
   }
   data.holsterKey = key;
   if (!data.stowed) data.stowed = buildStowed(figure);
-  const hand = { knife: data.knifeRoot, maula: data.maulaRoot, lasgun: data.lasgunRoot };
+  const hand = { knife: data.knifeRoot, maula: data.maulaRoot, lasgun: data.lasgunRoot, rifle: data.rifleRoot };
   for (const name of Object.keys(hand)) {
     hand[name].visible = !holstered && equipped === name;
     data.stowed[name].visible = holstered && equipped === name;

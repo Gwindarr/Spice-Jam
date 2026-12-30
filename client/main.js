@@ -44,7 +44,7 @@ import { buildSietch } from "./sietch.js";
 import { createSietchDoors } from "./sietch-doors.js";
 import { mulberry32, readStoredServerSeed } from "./seed.js";
 import {
-  createHoltzmanExplosion, createShieldVisual, triggerHoltzmanDetonation, updateHoltzmanDeath, updateHoltzmanExplosion,
+  createShieldVisual, triggerHoltzmanDetonation, updateHoltzmanDeath, updateHoltzmanExplosion,
   updateShieldSystem, updateShieldVisual,
 } from "./shield.js";
 import {
@@ -452,7 +452,6 @@ const holtzmanWarningSign = createHoltzmanWarningSign();
 const wormWarningSign = createWormWarningSign();
 const spiceCarrySign = createSpiceCarrySign();
 export const lasgunBeam = createLasgunBeam();
-export const holtzmanExplosion = createHoltzmanExplosion();
 export const lasgunRockFX = createLasgunRockFX();
 export const maulaDustFX = createMaulaDustFX();
 export const knifeHitFX = createKnifeHitFX();

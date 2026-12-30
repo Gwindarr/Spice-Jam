@@ -36,7 +36,6 @@ const PLAYER_RUN_MULTIPLIER = Tuning.playerRunMultiplier;
 const PLAYER_MAX_RUN_SPEED = PLAYER_SPEED * PLAYER_RUN_MULTIPLIER;
 const POISON_DPS = Tuning.maulaPoisonDamagePerSecond;
 const POISON_DURATION = Tuning.maulaPoisonDuration;
-const HOLTZMAN_EVENT_COOLDOWN_MS = 250;
 const SPAWN_PROTECTION_SECONDS = 1.0;
 const PLAYER_SPAWN_CENTER_X = World.CONFIG.playerStart.x;
 const PLAYER_SPAWN_CENTER_Z = World.CONFIG.playerStart.z;
@@ -368,6 +367,7 @@ function publicPlayer(player) {
     team: player.team,
     health: player.health,
     darts: player.darts,
+    rifleAmmo: player.rifleAmmo,
     spawnProtectedUntil: player.spawnProtectedUntil,
   };
 }
@@ -1423,9 +1423,8 @@ const patrol = Patrol.create({
 });
 const vehicles = createVehicles({
   patrol: patrol.wing,
-  onDetonation(point, attackerId) {
-    finishDetonation({ ...point, surfaceType: surfaceAt(point.x, point.z) }, attackerId, true);
-  },
+  getPlayer: id => players.get(id),
+  onReaction: finishReaction,
   terrain, broadcast: (event, data) => io.emit(event, data),
   onLoaded: emitPlayerCarry,
   onSpill: spawnSpiceDrop,
@@ -1501,13 +1500,13 @@ function killRaptorPilot({ pilotId, attackerId, cause }) {
 }
 
 function isShieldBlockedAttack(attackType) {
-  return attackType === "knife" || attackType === "maula" || ["raptorGuns", "mine", "missile"].includes(attackType);
+  return attackType === "knife" || attackType === "maula" || ["raptorGuns", "mine", "missile", "cannon", "rifle"].includes(attackType);
 }
 
 function applyPlayerDamage(targetId, damage, attackerId, attackType = "generic") {
   const target = players.get(targetId);
   if (!target || target.health <= 0) return false;
-  if (isSpawnProtected(target)) return false;
+  if (isSpawnProtected(target) && !(attackType === "atomic_holtzman" && targetId === attackerId)) return false;
   if (target.shieldActive && isShieldBlockedAttack(attackType)) {
     io.to(attackerId).emit("shieldBlocked", { targetId, attackType });
     return false;
@@ -1528,20 +1527,22 @@ function applyPlayerDamage(targetId, damage, attackerId, attackType = "generic")
   return true;
 }
 
-function detonateShield(shieldTarget, attackerId, fromCraft = false) {
-  vehicles.blast(shieldTarget, attackerId);
-  finishDetonation(shieldTarget, attackerId, fromCraft);
+function detonateShield(shieldTarget, attackerId) {
+  vehicles.react({ x: shieldTarget.x, y: shieldTarget.y + (shieldTarget.crouching ? 1.9 : 2.78), z: shieldTarget.z }, attackerId);
 }
 
-// Both personal and vehicle fields resolve hull damage before damage on foot.
-function finishDetonation(shieldTarget, attackerId, fromCraft) {
-  const x = shieldTarget.x;
-  const y = shieldTarget.y;
-  const z = shieldTarget.z;
-  if (!Number.isFinite(x) || !Number.isFinite(z)) return;
-  const detonationSurface = shieldTarget.surfaceType;
-  const wormEligible = detonationSurface === "sand";
+function finishReaction(result, attackerId) {
+  for (const point of result.points) atomicHotspot(point);
+  for (const p of players.values()) {
+    if (p.health <= 0 || p.vehicle) continue;
+    const damage = Kit.reactionDamage(p, result.points);
+    if (damage > 0) applyPlayerDamage(p.id, damage, attackerId, "atomic_holtzman");
+  }
+  io.emit("holtzmanDetonation", { ...result, from: attackerId });
+}
 
+function atomicHotspot({ x, z }) {
+  const wormEligible = surfaceAt(x, z) === "sand";
   // Server-side atomic hotspot fallback so worm reaction does not depend on
   // client hotspot emit timing/connectivity.
   if (wormEligible) {
@@ -1563,20 +1564,6 @@ function finishDetonation(shieldTarget, attackerId, fromCraft) {
     }
   }
 
-  for (const p of players.values()) {
-    if (!p || p.health <= 0 || p.vehicle) continue;
-    const damage = Kit.blastDamage(Math.hypot(p.x - x, p.y - y, p.z - z));
-    if (damage > 0) {
-      applyPlayerDamage(p.id, damage, attackerId, "atomic_holtzman");
-    }
-  }
-
-  io.emit("holtzmanDetonation", {
-    x,
-    y: Number.isFinite(y) ? y : 0,
-    z,
-    from: attackerId, fromCraft,
-  });
 }
 
 io.on("connection", (socket) => {
@@ -1638,11 +1625,14 @@ io.on("connection", (socket) => {
     moveTime: 0,
   };
   Rules.reset(player);
-  if (saved) player.darts = saved.darts;
+  if (saved) {
+    player.darts = saved.darts;
+    player.rifleAmmo = saved.rifleAmmo;
+  }
   if (!race) race = Race.start(getWorldTimeSeconds());
   players.set(socket.id, player);
   // Drop malformed and excessive events before any handler dereferences input.
-  const objectEvents = new Set(["stormControl", "move", "wormSteer", "noiseHotspot", "holtzmanDetonation", "harvestNode", "beginHarvest", "hitPlayer", "weaponFired", "equipWeapon", "boardRaptor", "hitRaptor", "raptorCrash", "raptorFire", "raptorHit", "thopterFit", "thopterFire", "raptorThumper", "fallDamage"]);
+  const objectEvents = new Set(["stormControl", "move", "wormSteer", "noiseHotspot", "harvestNode", "beginHarvest", "hitPlayer", "weaponFired", "rifleFire", "equipWeapon", "boardRaptor", "hitRaptor", "raptorCrash", "raptorFire", "raptorHit", "thopterFit", "thopterFire", "raptorThumper", "fallDamage"]);
   const limits = new Map();
   socket.use(([event, data], next) => {
     if (objectEvents.has(event) && !Rules.record(data)) return;
@@ -1684,6 +1674,10 @@ io.on("connection", (socket) => {
     const passenger = player.vehicle === "passenger";
     if (!vehicles.exit(player)) socket.emit("raptorExitRejected");
     else if (!passenger) socket.emit("raptorExited");
+  });
+  socket.on("rifleFire", ({ direction }) => {
+    raptorWeapons.fireRifle(player, direction);
+    socket.emit("rifleAmmo", player.rifleAmmo);
   });
   socket.on("weaponFired", (data) => {
     if (player.vehicle) return; // both hands are on the controls
@@ -1857,21 +1851,7 @@ io.on("connection", (socket) => {
     }
   });
 
-  socket.on("holtzmanDetonation", (data) => {
-    if (!data) return;
-    const p = players.get(socket.id);
-    const now = Date.now();
-    if (!p || p.health <= 0 || p.vehicle || p.equipped !== "lasgun") return;
-    const shieldTarget = players.get(data.targetId);
-    if (!shieldTarget || shieldTarget === p || !shieldTarget.shieldActive || shieldTarget.health <= 0) return;
-    if (now - (p.lastHoltzmanAt || 0) < HOLTZMAN_EVENT_COOLDOWN_MS) return;
-    if (!Rules.hit(p, shieldTarget, "lasgun", terrain, now)) return;
-    if (!Rules.finite(data.x) || !Rules.finite(data.z) || Math.hypot(data.x-shieldTarget.x,data.z-shieldTarget.z) > 5) return;
-    p.lastHoltzmanAt = now;
-    detonateShield(shieldTarget, socket.id);
-  });
-
-	  // ── Spice harvested ──
+  // ── Spice harvested ──
 	  socket.on("harvestNode", (data) => {
       tickRace();
 	    const p = players.get(socket.id);
@@ -1947,7 +1927,8 @@ io.on("connection", (socket) => {
 	    setPlayerSpiceCarry(p, 0);
 	    p.health = 100;
     p.poisonTimer = 0;
-    p.darts = 4;
+    p.darts = Tuning.maulaMaxDarts;
+    p.rifleAmmo = Tuning.rifleCapacity;
     io.emit("playerPoisoned", { id: p.id, duration: 0 });
 	    io.emit("scoreUpdate", scores);
 	    emitPlayerCarry(p);
@@ -2002,7 +1983,7 @@ io.on("connection", (socket) => {
       return;
     }
     if (attackType === "lasgun" && target.shieldActive) {
-      socket.emit("shieldBlocked", { targetId, attackType });
+      detonateShield(target, socket.id);
       return;
     }
     if (!applyPlayerDamage(targetId, damage, socket.id, attackType)) return;
@@ -2096,6 +2077,7 @@ io.on("connection", (socket) => {
           spiceCarry: getPlayerSpiceCarry(leftPlayer),
           plumeCarry: leftPlayer.plumeCarry,
           darts: leftPlayer.darts,
+          rifleAmmo: leftPlayer.rifleAmmo,
           until: Date.now() + SESSION_RESTORE_MS,
         } : null;
       }

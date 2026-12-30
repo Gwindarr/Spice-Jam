@@ -30,6 +30,9 @@ export function respawnAtBase(opts = {}) {
   state.spiceCarry = 0;
   setSpiceCargoVisual(player, false);
   state.playerHealth = CONFIG.playerMaxHealth;
+  state.rifleAmmo = CONFIG.rifleCapacity;
+  state.nextRifleAt = state.lasgunLockUntil = 0;
+  state.lasgunReport = "";
   state.surfaceType = getPlayerSurfaceType(player.position.y, 0);
   player.rotation.x = 0;
   state.pvpDeathPose = 0;

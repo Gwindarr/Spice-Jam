@@ -6,7 +6,7 @@ import { tryLasgunAttack } from "./lasgun.js";
 import {
   camera, climbing, controls, flight, knifeHitFX, player, raptorWeapons, scene, sfx, shieldedDummies, spaceSystem, thumper,
 } from "./main.js";
-import { getAllTrainingDummies, tryMaulaAttack } from "./maula.js";
+import { getAllTrainingDummies, tryProjectileAttack } from "./maula.js";
 import { sendMoveUpdate } from "./multiplayer.js";
 import { emitNoiseImpulse } from "./noise.js";
 import { npcs } from "./npcs.js";
@@ -78,7 +78,7 @@ export function resolveImpactDamage(baseDamage, { headshot = false } = {}) {
 }
 
 export function equipWeapon(weapon) {
-  if (weapon !== "knife" && weapon !== "maula" && weapon !== "lasgun") return false;
+  if (!["knife", "maula", "lasgun", "rifle"].includes(weapon)) return false;
   if (weapon === state.equippedWeapon) return false;
   const switchingOffMaula = state.equippedWeapon === "maula" && weapon !== "maula";
   if (switchingOffMaula && state.maulaReloadTimer > 0) {
@@ -104,6 +104,7 @@ export function equipWeapon(weapon) {
   const lasgunRoot = player.userData.lasgunRoot;
   if (knifeRoot) knifeRoot.visible = weapon === "knife";
   if (maulaRoot) maulaRoot.visible = weapon === "maula";
+  player.userData.rifleRoot.visible = weapon === "rifle";
   if (lasgunRoot) lasgunRoot.visible = weapon === "lasgun";
   if (weapon === "knife") {
     sfx.knifeDraw.play({ volumeMultiplier: 0.9 });
@@ -120,8 +121,8 @@ export function tryPrimaryAttack() {
   if (state.equippedWeapon === "lasgun") {
     return tryLasgunAttack();
   }
-  if (state.equippedWeapon === "maula") {
-    return tryMaulaAttack();
+  if (state.equippedWeapon === "rifle" || state.equippedWeapon === "maula") {
+    return tryProjectileAttack();
   }
   return tryKnifeAttack();
 }

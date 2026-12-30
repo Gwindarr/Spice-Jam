@@ -102,6 +102,7 @@ function updateRemotePlayerState(rp) {
   // Weapon visibility
   if (ud.knifeRoot)  ud.knifeRoot.visible  = data.equipped === "knife";
   if (ud.maulaRoot)  ud.maulaRoot.visible   = data.equipped === "maula";
+  if (ud.rifleRoot) ud.rifleRoot.visible = data.equipped === "rifle";
   if (ud.lasgunRoot) ud.lasgunRoot.visible  = data.equipped === "lasgun";
   // Spice cargo
   const carryingSpice = (Number(data.spiceCarry) || 0) > 0;

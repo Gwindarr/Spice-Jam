@@ -60,7 +60,7 @@
         Object.assign(c, { x, z, y: Math.max(p.y + 18, ground(x, z) + 62) + i * 14,
           yaw: wrap(yaw + Math.PI), bank: 0, pitch: 0, speed: 60, mode: "glide", side,
           entryYaw: wrap(yaw + Math.PI - side * (i ? 0.65 : 0.37)), entryHeight: p.y + (i ? 65 : 10),
-          shield: Kit.newShield(), raiseShield: false, lowerAt: 0,
+          shield: { ...Kit.newShield(), active: true }, lastHits: 0, raiseShield: false, lowerAt: warning + (i ? 3.5 : 1),
           evadeUntil: 0, readyAt: 0, lastHealth: frame.hp,
           down: false, health: frame.hp, ammo: frame.rounds, burst: 0, breakUntil: 0 });
       });
@@ -71,7 +71,7 @@
       const range = prey ? distance(c, prey) : Infinity;
       // Break across the beam after a hit. Commit to the turn, then leave
       // a window to finish the pass even under sustained machine gun fire.
-      if (c.health < c.lastHealth && age >= c.readyAt) {
+      if ((c.health < c.lastHealth || c.shield.hits > c.lastHits) && age >= c.readyAt) {
         c.evadeYaw = wrap(c.yaw - c.side * 1.3);
         c.evadeHeight = c.y + (c.side > 0 && c.y - ground(c.x, c.z) > 84 ? -32 : 36);
         c.evadeUntil = age + 1.25;
@@ -79,6 +79,7 @@
         c.burst = 0;
       }
       c.lastHealth = c.health;
+      c.lastHits = c.shield.hits;
       const pass = prey && range < 65 && age >= c.breakUntil;
       if (pass) c.breakUntil = age + 3.2;
       const breaking = age < c.breakUntil;
@@ -196,7 +197,7 @@
       if (phase === "leaving" && age >= 9) { clear(cooldown); return; }
       wing.forEach((c, i) => {
         if (c.down) return;
-        if (c.raiseShield) {
+        if (c.raiseShield || (phase === "sweep" && !c.shield.active && c.shield.charge >= .6)) {
           if (!c.shield.active && Kit.toggleShield(c.shield)) c.lowerAt = age + 2.4;
           c.raiseShield = false;
         }

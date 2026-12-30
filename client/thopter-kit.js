@@ -39,11 +39,12 @@
   }
   function shieldHit(c, amount, cause) {
     const s = c.shield;
-    if (s?.active && cause === "lasgun") return { detonate: true };
-    if (!["raptorGuns", "patrol", "maula", "missile", "mine", "knife"].includes(cause)) return { damage: amount };
+    if (s?.active && cause === "lasgun") {
+      s.hits++;
+      return { detonate: true };
+    }
+    if (!["raptorGuns", "patrol", "maula", "missile", "mine", "knife", "lasgun", "cannon", "rifle"].includes(cause)) return { damage: amount };
     if (!s?.active) {
-      // Scouts react to conventional fire. They know better than to raise
-      // a field in response to a beam.
       if (c.patrol && s && shieldReady(s)) c.raiseShield = true;
       return { damage: amount };
     }
@@ -52,6 +53,33 @@
     drainShield(s, absorbed / 100);
     return { damage: amount - absorbed };
   }
+  const odds = Tuning.holtzmanOdds;
+  const total = odds.none + odds.shield + odds.gunner + odds.both;
+  const backfirePercent = Math.round(100 * (odds.gunner + odds.both) / total);
+  // Snapshot both ends before either pilot or craft can be destroyed.
+  // This is the only roll, made by the server or by the offline game.
+  function reaction(gunner, shield, random = Math.random) {
+    const roll = random() * total;
+    const outcome = roll < odds.none ? "none" : roll < odds.none + odds.shield ? "shield"
+      : roll < odds.none + odds.shield + odds.gunner ? "gunner" : "both";
+    const points = [];
+    function add({ x, y, z }) {
+      points.push({ x, y, z, scale: 0.25 + 1.75 * random() ** 2 });
+    }
+    if (outcome === "shield" || outcome === "both") add(shield);
+    if (outcome === "gunner" || outcome === "both") add(gunner);
+    return { outcome, points };
+  }
+
+  function reactionDamage(pos, points) {
+    // Overlapping shock fronts count once, at the stronger of the two.
+    let damage = 0;
+    for (const p of points) {
+      const d = Math.hypot(pos.x - p.x, pos.y - p.y, pos.z - p.z);
+      damage = Math.max(damage, blastDamage(d / p.scale));
+    }
+    return damage;
+  }
   function blastDamage(distance) {
     const inner = Tuning.holtzmanExplosionLethalRadius, outer = Tuning.holtzmanExplosionDamageRadius;
     return distance < inner ? 999 : Tuning.holtzmanExplosionDamage * Math.max(0, (outer - distance) / (outer - inner));
@@ -59,13 +87,22 @@
 
   const weapons = {
     missile: { name: "Missiles", capacity: 6, mountKg: 52, roundKg: 32, drag: 0.25, interval: 1.25, hull: 84, foot: 80, radius: 21, life: 3.2, velocity: 188 },
-    lasgun: { name: "Lasgun", capacity: 18, mountKg: 122, roundKg: 0.7, drag: 0.12, interval: 0.42, range: 510, hull: 42, foot: 55, radius: 0, life: 0 },
+    lasgun: { name: "Lasgun", capacity: 54, mountKg: 122, roundKg: 0.23, drag: 0.12, interval: 0.14, range: 510, hull: 14, foot: 18, radius: 0, life: 0 },
     mine: { name: "Mines", capacity: 5, mountKg: 27, roundKg: 14, drag: 0.08, interval: 1.5, hull: 120, foot: 95, radius: 27, life: 40, armTime: 0.9 },
     scout: { name: "Guns only", capacity: 0, mountKg: 0, roundKg: 0, drag: 0 },
     cargo: { name: "Cargo", capacity: 0, mountKg: 38, roundKg: 0, drag: 0.12 },
     transport: { name: "Transport", capacity: 0, mountKg: 45, roundKg: 0, drag: 0.08 },
+    cannon: { name: "Cannon", capacity: 20, mountKg: 86, roundKg: 3.5, drag: 0.14, interval: 0.62,
+      hull: 62, foot: 75, radius: 0, life: 1.9, velocity: 330, gravity: 12 },
   };
   const choices = Object.keys(weapons);
+  const rifle = { interval: 0.36, hull: 38, foot: 45, radius: 0, life: 1.5, velocity: 380, gravity: 12 };
+  const projectiles = { ...weapons, rifle };
+
+  function rifleShot(owner, origin, d, id) {
+    const { x, y, z } = origin;
+    return { id, kind: "rifle", source: owner, owner, age: 0, x, y, z, d: { x: d.x, y: d.y, z: d.z } };
+  }
   // Each bay fits one passenger seat or one full spice bag. The pilot sits up front.
   const bays = (model, thumper = false) => frames[model].bays - (model === "raptor" && thumper ? 1 : 0);
   const hold = (model, thumper) => bays(model, thumper) * Tuning.spiceMaxCarry;
@@ -217,7 +254,8 @@
 
   // Returns null while in flight, otherwise an impact or a silent expiry.
   function advance(p, dt, targets, groundAt, obstacle) {
-    const kit = weapons[p.kind];
+    const kit = projectiles[p.kind];
+    dt = Math.min(dt, Math.max(0, kit.life - p.age));
     p.age += dt;
     if (p.kind === "mine") {
       if (p.age >= kit.life) return { expired: true };
@@ -226,21 +264,40 @@
       return hit ? { hit } : null;
     }
     if (p.kind === "lasgun") return trace(p, kit.range, targets, groundAt, obstacle);
-    guide(p, dt, targets);
-    const impact = trace(p, kit.velocity * dt, targets, groundAt, obstacle);
+    if (p.kind === "missile") guide(p, dt, targets);
+    // Trace the chord using the midpoint velocity. Keep the initial direction
+    // so gravity gives the same displacement at any simulation tick rate.
+    const initial = p.d;
+    let length = kit.velocity * dt;
+    if (kit.gravity) {
+      const { x, y, z } = initial;
+      const vertical = y - kit.gravity * (p.age - dt / 2) / kit.velocity;
+      const speed = Math.hypot(x, vertical, z);
+      p.d = { x: x / speed, y: vertical / speed, z: z / speed };
+      length *= speed;
+    }
+    if (!groundAt) { // Online clients only extrapolate until the server reports impact.
+      p.x += p.d.x * length;
+      p.y += p.d.y * length;
+      p.z += p.d.z * length;
+      p.d = initial;
+      return null;
+    }
+    const impact = trace(p, length, targets, groundAt, obstacle);
+    p.d = initial;
     if (impact.hit || impact.blocked) return impact;
     return p.age >= kit.life ? { expired: true } : null;
   }
 
   function damage(p, direct, target) {
     if (target.id === p.source || target.id === p.owner) return 0;
-    const kit = weapons[p.kind], full = target.hull ? kit.hull : kit.foot;
+    const kit = projectiles[p.kind], full = target.hull ? kit.hull : kit.foot;
     if (target === direct) return full;
     if (!kit.radius) return 0;
     return Math.round(full * Math.max(0, 1 - distance(p, target) / kit.radius));
   }
 
-  return { newShield, shieldReady, toggleShield, stepShield, shieldHit, blastDamage,
-    frames, capacity, needsBay, weapons, choices, supplies, service, padAt, field, atField, performance, burn, lock, launch, trace, guide, advance, damage,
+  return { newShield, shieldReady, toggleShield, stepShield, shieldHit, reaction, backfirePercent, reactionDamage, blastDamage,
+    frames, capacity, needsBay, weapons, choices, rifle, rifleShot, projectiles, supplies, service, padAt, field, atField, performance, burn, lock, launch, trace, guide, advance, damage,
     bays, hold, load, refitBlocked, thumperKg, canFitThumper };
 });

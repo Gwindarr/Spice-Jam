@@ -246,10 +246,11 @@ function poseMaula(state) {
   }
 }
 
-function poseLasgun(state) {
+function poseLongGun(state) {
   // Butt in the right shoulder, both hands on, chest turned side-on.
-  const weapon = state.weapons.lasgun;
+  const weapon = state.weapons[state.weapon];
   tGrip.set(-0.56, lerp(2.95, 3.29, state.raise), 0.15);
+  if (state.weapon === "rifle") tGrip.z -= state.recoil * .12;
   aimFrom(state, tGrip, tRod);
   carry(state, tRod);
   place(weapon, ORIGIN, tGrip, tRod);
@@ -273,7 +274,7 @@ function poseLasgun(state) {
   leftPole.copy(HOLD_POLE.left);
 }
 
-const POSES = { knife: poseKnife, maula: poseMaula, lasgun: poseLasgun };
+const POSES = { knife: poseKnife, maula: poseMaula, lasgun: poseLongGun, rifle: poseLongGun };
 
 // Places the legs, head, arms and weapon from the figure's current state. Has no memory of its own, so
 // it can be called again within a frame (to read the muzzle) and gives the same answer.
@@ -341,7 +342,7 @@ export function solveFigure(figure, glider) {
     rightPole.lerp(tA.set(-1, -0.5, -0.2), spread);
   }
   const free = (1 - climb) * (1 - spread);
-  const leftBusy = state.weapon === "lasgun" || (state.weapon === "maula" && state.reload > 0);
+  const leftBusy = (state.weapon === "lasgun" || state.weapon === "rifle") || (state.weapon === "maula" && state.reload > 0);
   relaxHand(state.arms.left, free * (1 - ride) * (leftBusy ? state.stow : 1));
   relaxHand(state.arms.right, free * state.stow);
   reach(state.arms.left, leftHand, leftRod, leftPole);
@@ -351,7 +352,7 @@ export function solveFigure(figure, glider) {
 // How far the chest turns: side-on behind the lasgun, right shoulder forward for the pistol,
 // winding up and through with the knife, and partly round to follow the aim.
 function chestTwist(state) {
-  if (state.weapon === "lasgun") return -0.62 + (state.aimYaw * 0.55);
+  if (state.weapon === "lasgun" || state.weapon === "rifle") return -0.62 + (state.aimYaw * 0.55);
   if (state.weapon === "maula") return (0.12 + (0.3 * state.raise)) + (state.aimYaw * 0.55);
   const turn = smoothstep(state.swing, 0, 0.15);
   return lerp(-0.18, 0.72, turn) * (1 - smoothstep(state.swing, 0.28, 0.84));

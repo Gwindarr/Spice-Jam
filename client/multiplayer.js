@@ -11,9 +11,8 @@ import { isHolstered } from "./movement.js";
 import {
   addRemotePlayer, removeRemotePlayer, spawnRemoteDart, updateRemoteCombatFx, updateRemotePlayers,
 } from "./remote-players.js";
-import { tempProjectileCenter } from "./scratch.js";
 import { rememberServerSeed, stripSeedFromUrl } from "./seed.js";
-import { isShieldOperational, triggerHoltzmanDetonation } from "./shield.js";
+import { isShieldOperational, showReaction } from "./shield.js";
 import { respawnAtBase } from "./spawn.js";
 import {
   applyNetworkSpiceNodeState, cancelHarvest, droppedSpicePickups, removeDropById, setDropAmountById,
@@ -134,6 +133,7 @@ function applyDepositAccepted({ amount, spiceCarry, scores, health, bonus }) {
     state.playerHealth = health;
   }
   state.playerPoisonTimer = 0;
+  state.rifleAmmo = CONFIG.rifleCapacity;
   const maulaRefillCount = refillMaulaToFull();
   state.depositToastTimer = 2.8;
   state.depositToastMessage = maulaRefillCount > 0
@@ -340,6 +340,7 @@ function connectMultiplayer(serverUrl) {
     }
     if (spawn && Number.isFinite(spawn.x) && Number.isFinite(spawn.z)) {
       respawnAtBase({ spawnX: spawn.x, spawnZ: spawn.z });
+      state.rifleAmmo = self?.rifleAmmo ?? CONFIG.rifleCapacity;
       state.maulaLoaded = (self?.darts ?? 4) > 0;
       state.maulaReserveAmmo = Math.max(0, (self?.darts ?? 4) - 1);
       mp.emit("equipWeapon", { weapon: state.equippedWeapon });
@@ -486,15 +487,8 @@ function connectMultiplayer(serverUrl) {
     broadcastWormRadio("Worm consumed the thumper.");
   });
 
-  socket.on("holtzmanDetonation", ({ x, y, z, from, fromCraft }) => {
-    if (from === socket.id && !fromCraft) return;
-    const px = Number(x);
-    const pz = Number(z);
-    if (!Number.isFinite(px) || !Number.isFinite(pz)) return;
-    const py = Number.isFinite(Number(y)) ? Number(y) : sampleGroundHeight(px, pz);
-    const pos = tempProjectileCenter.set(px, py, pz);
-    triggerHoltzmanDetonation(pos, { emitWormHotspot: false, emitNetwork: false });
-  });
+  socket.on("rifleAmmo", rounds => { state.rifleAmmo = rounds; });
+  socket.on("holtzmanDetonation", result => showReaction(result, result.from === socket.id));
 
   socket.on("playerDamaged", ({ id, health, attackerId, attackType, damage }) => {
     if (id === socket.id) {

@@ -113,7 +113,10 @@ export function createPatrolView({ camera, player, flight, weapons, ground, team
     const label = phase === "cleared" ? "Both scouts down" : phase === "leaving" ? "Breaking off"
       : friendly ? "Friendly" : phase === "inbound" ? "Inbound" : targeted ? "Evade or engage"
         : event.target ? "Engaged" : "Searching";
-    const text = nearest ? label + " · " + count + (count === 1 ? " scout" : " scouts") + " · " + Math.round(range) + " m" : label;
+    const shielded = !friendly && wing.some(c => !c.down && c.shield.active);
+    const laser = (flight.pilot?.weapon ?? state.equippedWeapon) === "lasgun";
+    const risk = shielded ? (laser ? ` · ${ThopterKit.backfirePercent}% backfire` : " · Shields up") : "";
+    const text = nearest ? label + " · " + count + (count === 1 ? " scout" : " scouts") + " · " + Math.round(range) + " m" + risk : label;
     if (status.textContent !== text) status.textContent = text;
     hud.classList.toggle("danger", Boolean(targeted));
     hud.classList.toggle("online", mp.connected);

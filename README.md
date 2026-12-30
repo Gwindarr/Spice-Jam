@@ -256,8 +256,8 @@ result. The deterministic terrain/placement model lives in `world.js`.
 
 Local training NPCs have no shared authoritative health state: their kills award spice
 in offline play only. Multiplayer atomic damage requires a validated hit on a shielded
-player; local training explosions remain visual. PvP drops, patch harvesting, banking,
-and worm interactions remain shared.
+player or vehicle. The server rolls once and broadcasts the outcome and blast sizes.
+Local training explosions leave networked players and vehicles unharmed.
 
 The Raptor Scout can climb to 450 m elevation. Hold **Space** on the approach
 to clear the Shield Wall. The same ceiling applies on both sides of the ridge.
@@ -318,13 +318,14 @@ has a third bay and the longest range.
 After 25 seconds of Fremen flight outside the bases and Arrakeen landing field,
 two black and red Solo scouts split high and low. You have six seconds before
 they can open fire. The arrow points to the nearer scout. Red chevrons show hull
-strength. A cyan chevron means the scout has raised its shield and the bar now
-shows charge.
+strength. Both scouts arrive with shields up, including when called from the
+Shield Wall. Look for a cyan **SHIELD** label and a charge bar. Without incoming
+fire, the lead lowers its field after 7 seconds and the wingman after 9.5 seconds.
 
-A wounded scout banks away for 1.25 seconds. Track the turn to land the next
-shot. Three clean lasgun pulses still bring one down. Scouts also raise their
-fields for up to 2.4 seconds after taking conventional fire. Watch the range
-before switching to a lasgun.
+Scouts bank away for 1.25 seconds after a hit, even when the shield absorbs it.
+They raise their fields again for up to 2.4 seconds when hit with enough charge
+in reserve or when they recharge to 60%. Watch for a field coming back up
+while you're holding a beam on target.
 
 Strafe across their three-round bursts, shoot down both scouts or boost clear.
 Landing stops the attacks. The patrol also holds fire within 170 m of either base
@@ -347,9 +348,30 @@ off and drops when the pilot exits. Each craft has its own charge.
   the hull. Crashes, collisions and worms bypass the field.
 - Lower the field to recharge. Charging starts after 0.6 seconds, or 2.5 seconds
   after depletion. A full recharge takes 16 seconds. You need 25% to raise it.
-- Lower your field before firing a lasgun. **Shooting an active field triggers
-  a Holtzman blast.** Inside 35 m even the firing craft can be destroyed.
-  Damage falls to zero at 70 m. The distances include altitude.
+- Lower your aircraft's field before firing a mounted lasgun.
+
+#### Lasgun feedback
+
+An active personal or vehicle shield cuts the beam on contact. The shooter must
+release and fire again after 0.8 seconds. Each contact gets one roll, shared by
+all players. The gameplay odds are set in `tuning.js`.
+
+| Outcome | Chance |
+|---|---:|
+| Shield holds, no blast or hull damage | 40% |
+| Blast at the shield only | 30% |
+| Blast at the gunner only | 15% |
+| Blasts at both ends | 15% |
+
+Even at maximum range, the gunner has a **30% chance of backfire**. Each blast
+has its own yield, with a lethal radius from about 9 to 70 m. Damage falls to
+zero at twice that radius. Distance includes altitude. Overlapping blasts deal
+the higher damage once. At close range even a shield-only blast can kill you.
+
+On foot, press **4** for the 32-round rifle. Fire with a click or release the
+touch aim stick. Deposit spice or respawn to refill. The rifle and aircraft
+cannon both fire unguided rounds that drop with distance. Lead moving targets.
+These hits drain vehicle shields without risking atomic feedback.
 
 #### Flight and weapons
 
@@ -365,20 +387,22 @@ they overheat. Darts take time to arrive. Against an unshielded hull, six hits b
 down a Dragonfly or Raptor. Seven hits kill someone on foot, though shields stop the
 darts. Strafing the sand can draw the worm to the target. Firing also makes a low craft louder.
 
-Land on the circular field east of Arrakeen to refit for free. Press **1–6** or tap a
+Land on the circular field east of Arrakeen to refit for free. Press **1–6** or **8**, or tap a
 loadout. The Raptor starts with missiles, the Dragonfly with a lasgun and the Solo with guns alone.
-Press **F**, right click, or tap the secondary weapon button to fire once.
+Press **F**, right click, or tap the secondary weapon button to fire. Hold for a sustained lasgun beam.
 A lethal lasgun hit on an unshielded character burns the silhouette away to
 windblown ash. The handheld lasgun has the same effect.
 
 | Key | Loadout | Solo | Dragonfly | Raptor | Use |
 |---|---|---:|---:|---:|---|
 | 1 | Guided missiles | 3 | 6 | 6 | Watch for LOCK. Sharp turns can break tracking. |
-| 2 | Lasgun pulses | 9 | 18 | 18 | Instant hits. Striking a shield triggers a Holtzman detonation. |
+| 2 | Lasgun | 27 | 54 | 54 | Hold to sustain the beam. Watch for shields. |
 | 3 | Proximity mines | 2 | 5 | 5 | Drop a trap behind you. It arms after 0.9 s and lasts 40 s. |
 | 4 | Guns only | 118 m/s | 94 m/s | 108 m/s | Fastest boost and best range at full fuel. |
 | 5 | Cargo | — | 20 spice | 30 spice | Bank the hold by landing on any home thopter pad. |
 | 6 | Transport | — | 3 seats | 4 seats | Seats include the pilot. Take teammates along in multiplayer. |
+| 7 | Thumper rack | — | — | 1 | Toggle the canister. Uses one bay. |
+| 8 | Cannon | 10 | 20 | 20 | Each round strips 62 charge or deals 62 hull damage. |
 
 **Cargo.** Harvest on foot, then press **E** to board. Your bag transfers to the hold
 until it fills. Get out and collect more while the cargo stays with the craft. Carry

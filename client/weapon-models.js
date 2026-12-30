@@ -1,6 +1,6 @@
-// Dart pistol and lasgun models. Rendering only.
+// Dart pistol, rifle and lasgun models. Rendering only.
 //
-// Both are drawn side-on: +Y runs along the barrel, +X is up, Z is the thickness. Most parts are
+// Drawn side-on: +Y runs along the barrel, +X is up, Z is the thickness. Most parts are
 // flat outlines given in [forward, up] pairs and extruded with a bevelled edge. The points hands
 // hold are GRIPS in arms.js; move them together with the grips here.
 import * as THREE from "three";
@@ -158,6 +158,30 @@ export function createLasgun(shadows) {
 
   const muzzle = new THREE.Object3D();
   muzzle.position.set(0, 2.64, 0);
+  group.add(muzzle);
+  group.userData.muzzle = muzzle;
+  return group;
+}
+
+// Short stock, ribbed fore-end, offset sight and a long, banded muzzle.
+export function createRifle(shadows) {
+  const { group, plate, tube, ring } = toolkit(shadows);
+  const dark = metal(0x272420), receiver = metal(0x716354), brass = metal(0xd59b49);
+  plate([[0,.11],[1.23,.11],[1.38,.03],[1.23,-.14],[.52,-.12],[.08,-.27],[0,-.24]], .22, receiver);
+  plate([[.55,-.08],[.78,-.08],[.69,-.39],[.52,-.36]], .15, dark);
+  plate([[.95,-.12],[1.14,-.12],[1.22,-.48],[1,-.52]], .16, dark);
+  plate([[1,-.42],[1.2,-.39],[1.22,-.48],[1,-.52]], .17, brass);
+  tube(.08, 2.83, .065, dark);
+  tube(1.24, 1.95, .125, dark);
+  for (let i = 0; i < 6; i++) ring(1.32 + .11 * i, .124, .014, receiver);
+  tube(1.94, 2.04, .115, brass);
+  tube(2.5, 2.83, .095, receiver);
+  ring(2.76, .095, .019, brass);
+  tube(.48, 1.08, .089, dark, .18);
+  tube(.9, 1.12, .109, brass, .18);
+  tube(.46, .48, .075, glow(0xff9a1b, 0xb45d10, 1), .18);
+  const muzzle = new THREE.Object3D();
+  muzzle.position.y = 2.86;
   group.add(muzzle);
   group.userData.muzzle = muzzle;
   return group;

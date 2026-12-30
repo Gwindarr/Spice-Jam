@@ -164,7 +164,7 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map()
       list.push({ id: c.id, hull: c, x: c.x, y: floor + Tuning.raptorHullHeight * c.frame.size / 2, z: c.z, yaw: c.yaw });
     }
     for (const p of players.values()) {
-      if (!p.vehicle && p.health > 0) list.push({ id: p.id, player: p, x: p.x, y: p.y + 2.6, z: p.z });
+      if (!p.vehicle && p.health > 0) list.push({ id: p.id, player: p, x: p.x, y: p.y + (p.crouching ? 1.76 : 2.6), z: p.z });
     }
     return list;
   }
@@ -177,15 +177,28 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map()
       const amount = Kit.damage(p, hit, t);
       if (!amount || (t !== hit && !Rules.visible(terrain, p, t))) continue;
       if (t.hull) vehicles.damage(t.hull, amount, p.owner, p.kind);
-      else if (p.kind === 'lasgun' && t.player.shieldActive) detonate(t.player, p.owner, true);
+      else if (p.kind === 'lasgun' && t.player.shieldActive) detonate(t.player, p.owner);
       else hurt(t.id, amount, p.owner, p.kind);
     }
+  }
+  function fireRifle(player, d, now = Date.now()) {
+    if (!player || player.vehicle || player.health <= 0 || player.equipped !== 'rifle' ||
+        World.isInsideHeighliner(player.x, player.y, player.z) ||
+        !player.rifleAmmo || now < player.nextRifleAt || !Rules.record(d) ||
+        ![d.x, d.y, d.z].every(Rules.finite) || Math.abs(Math.hypot(d.x, d.y, d.z) - 1) > .01) return false;
+    const origin = { x: player.x, y: player.y + (player.crouching ? 2 : 3.3), z: player.z };
+    const p = Kit.rifleShot(player.id, origin, d, ++serial);
+    player.rifleAmmo--;
+    player.nextRifleAt = now + Kit.rifle.interval * 1000;
+    active.set(p.id, p);
+    broadcast('thopterLaunch', p);
+    return true;
   }
   function special(player, direction, now = Date.now()) {
     const craft = flyingCraft(player);
     if (!craft || !craft.payload || now < craft.nextSpecial || !validAim(craft, direction)) return false;
     const list = targets();
-    if (craft.weapon === 'lasgun' && craft.shield.active) return false;
+    if (craft.weapon === 'lasgun' && (craft.shield.active || now < player.reactionUntil)) return false;
     const p = Kit.launch(craft, direction, list, ++serial);
     craft.payload--;
     craft.nextSpecial = now + Kit.weapons[p.kind].interval * 1000;
@@ -203,7 +216,7 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map()
       if (result) resolve(p, result, list);
     }
   }
-  return { fire, hitPlayer, hitCraft, groundHit, noise, drop, special, tick,
+  return { fire, hitPlayer, hitCraft, groundHit, noise, drop, fireRifle, special, tick,
     snapshot: () => Array.from(active.values()), reset: () => active.clear() };
 }
 

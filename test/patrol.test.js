@@ -96,6 +96,7 @@ test('patrol targets take validated gun and lasgun hits without becoming boardab
   Object.assign(craft, { x: 0, y: 160, z: 0, yaw: 0, mode: 'hover' });
   p.start(pilot);
   const [a, b] = p.wing;
+  a.shield.active = false;
   Object.assign(a, { x: 0, y: 160, z: 140, yaw: 0 });
   assert.ok(v.board({ id: 'other', health: 100, x: a.x, z: a.z }, a.id));
   assert.ok(!v.state().some(c => c.id === a.id));
@@ -137,7 +138,7 @@ test('scouts split the approach, break across a fixed beam and leave a window to
   advance(.43);
   assert.ok(!shoot());
   assert.ok(Math.abs(lead.bank) > .4);
-  assert.ok(!lead.shield.active);
+  assert.ok(lead.shield.active);
   const end = lead.evadeUntil;
   lead.health -= 1;
   advance(.43);
@@ -150,22 +151,25 @@ test('scouts split the approach, break across a fixed beam and leave a window to
   assert.equal(lead.evadeUntil, 0);
 });
 
-test('patrol fields counter gunfire briefly and detonate on a beam, then reset for a new event', () => {
+test('patrol arrives shielded even on foot, evades blocked hits, and staggers its openings', () => {
   const { pilot, p, advance } = encounter();
   const v = createVehicles({ terrain: World.createTerrain(123), broadcast() {}, patrol: p.wing });
   p.start(pilot);
   const [scout, wing] = p.wing;
-  for (const c of p.wing) v.damage(c, 18, 'tester', 'raptorGuns');
-  advance(.1);
   assert.ok(p.snapshot().ships.every(c => c.shield.active));
   v.damage(scout, 18, 'tester', 'raptorGuns');
-  assert.equal(scout.health, 90);
+  advance(.1, []);
+  assert.equal(scout.health, scout.frame.hp);
   assert.equal(scout.shield.hits, 1);
-  v.damage(scout, 42, 'tester', 'lasgun');
-  assert.ok(scout.down);
-  advance(2.5);
-  assert.ok(!wing.down && !wing.shield.active);
+  assert.ok(scout.evadeUntil > 0);
+  advance(7, []);
+  assert.ok(!scout.shield.active && wing.shield.active);
+  advance(3.9, []);
+  assert.ok(!wing.shield.active);
+  v.damage(wing, 1, 'tester', 'lasgun');
+  advance(.1, []);
+  assert.ok(wing.shield.active);
   p.clear();
   p.start(pilot);
-  assert.deepEqual(scout.shield, Kit.newShield());
+  assert.deepEqual(scout.shield, { ...Kit.newShield(), active: true });
 });

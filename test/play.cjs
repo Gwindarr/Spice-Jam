@@ -178,7 +178,7 @@ animate();
     await until(solo, 'holsters', s => s.stowed && !s.knifeInHand);
     await tap(solo, 'KeyH');
     await until(solo, 'draws', s => !s.stowed && s.knifeInHand);
-    for (const [key, weapon] of [['Digit2', 'maula'], ['Digit3', 'lasgun'], ['Digit1', 'knife']]) {
+    for (const [key, weapon] of [['Digit2', 'maula'], ['Digit3', 'lasgun'], ['Digit4', 'rifle'], ['Digit1', 'knife']]) {
       await tap(solo, key);
       await solo.mouse.down(); await solo.waitForTimeout(400); await solo.mouse.up();
       await until(solo, 'switches to ' + weapon, s => s.weapon === weapon);
@@ -186,7 +186,7 @@ animate();
 
     // Hands stay on the weapon, and shots leave the barrel and land, from point-blank to far.
     const gaps = page => page.evaluate(() => {
-      const { THREE, player, lasgunBeam } = window.__t, arms = player.userData.armState, gun = arms.weapons.lasgun;
+      const { THREE, player, lasgunBeam } = window.__t, arms = player.userData.armState, gun = arms.weapons[arms.weapon];
       player.updateMatrixWorld(true);
       const at = (x, y) => gun.localToWorld(new THREE.Vector3(x, y, 0));
       const hand = side => arms.arms[side].hand.getWorldPosition(new THREE.Vector3());
@@ -197,7 +197,7 @@ animate();
         beamAngle: new THREE.Vector3(0, 1, 0).applyQuaternion(lasgunBeam.group.quaternion).angleTo(barrel) * 57.3 };
     });
     const dummy = () => solo.evaluate(() => { const d = window.__t.trainingDummy; return { x: d.group.position.x, z: d.group.position.z, health: d.health, dead: d.dead }; });
-    for (const [key, weapon] of [['Digit2', 'maula'], ['Digit3', 'lasgun'], ['Digit1', 'knife']]) {
+    for (const [key, weapon] of [['Digit2', 'maula'], ['Digit3', 'lasgun'], ['Digit4', 'rifle'], ['Digit1', 'knife']]) {
       await tap(solo, key);
       for (const range of weapon === 'knife' ? [2.5, 4.5] : [2.5, 4, 6, 25]) {
         const d = await dummy();
@@ -214,10 +214,10 @@ animate();
         }
         await solo.mouse.down();
         await solo.waitForTimeout(200);
-        if (weapon === 'lasgun') {
+        if (weapon === 'lasgun' || weapon === 'rifle') {
           const g = await gaps(solo);
-          assert.ok(g.right < 0.1 && g.left < 0.1, `hands on the lasgun at ${range}: ${JSON.stringify(g)}`);
-          if (range > 5) assert.ok(g.beamAngle < 3, 'the beam follows the barrel: ' + JSON.stringify(g));
+          assert.ok(g.right < 0.1 && g.left < 0.1, `hands on the ${weapon} at ${range}: ${JSON.stringify(g)}`);
+          if (weapon === 'lasgun' && range > 5) assert.ok(g.beamAngle < 3, 'the beam follows the barrel: ' + JSON.stringify(g));
         }
         await solo.mouse.up();
         await solo.waitForTimeout(700);
@@ -320,9 +320,11 @@ animate();
     await solo.mouse.down();
     await solo.waitForFunction(() => __t.raptorWeapons.dartCount > 0 && __t.flight.pilot.heat > 0);
     await solo.mouse.up();
-    await tap(solo, 'KeyF');
+    await tap(solo, 'KeyF', 620);
     const used = await supplies();
-    assert.ok(used.fuel < full.fuel && used.ammo < full.ammo && used.payload === full.payload - 1);
+    assert.ok(used.fuel < full.fuel && used.ammo < full.ammo && used.payload < full.payload - 1);
+    await solo.waitForTimeout(250);
+    assert.equal((await supplies()).payload, used.payload, 'releasing the trigger stops the mounted beam');
     await tap(solo, 'Digit1');
     assert.equal((await supplies()).weapon, 'lasgun', 'cannot change weapons in flight');
     assert.equal(await solo.evaluate(() => document.querySelector('#raptorSight').classList.contains('show')), true);

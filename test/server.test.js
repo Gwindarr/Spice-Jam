@@ -59,7 +59,7 @@ test('public routes work; dotfiles, source, raw/encoded traversal and symlink es
 
 test('malformed handshakes, event payloads and floods cannot terminate the process', async t=>{
   const f=await fixture(t);const {s}=await f.connect({name:{toString:1},seed:{toString:1},playerToken:{toString:1}});
-  for(const name of ['move','noiseHotspot','holtzmanDetonation','harvestNode','beginHarvest','hitPlayer','maulaHitPlayer','weaponFired','equipWeapon']) {
+  for(const name of ['move','noiseHotspot','holtzmanDetonation','harvestNode','beginHarvest','hitPlayer','maulaHitPlayer','weaponFired','rifleFire','equipWeapon']) {
     for(const data of [null,[],42,'bad',{}, {x:{valueOf:1,toString:1},kind:{toString:1}}]) s.emit(name,data);
   }
   for(let i=0;i<300;i++)s.emit('hitPlayer',{damage:100});
@@ -149,7 +149,7 @@ test('a player cannot detonate their own shield, and leaving while in danger for
   const kills=[];b.s.on('playerKilled',k=>kills.push(k));await delay(1100);
   const apos={...a.w.spawn,y:World.groundHeight(terrain,a.w.spawn.x,a.w.spawn.z),rotY:0};
   a.s.emit('move',{...apos,equipped:'lasgun',shieldActive:true});await delay(100);
-  a.s.emit('holtzmanDetonation',{x:apos.x,z:apos.z,targetId:a.w.id});await delay(300);
+  a.s.emit('hitPlayer',{attackType:'lasgun',targetId:a.w.id});await delay(300);
   assert.deepEqual(kills,[],'self-targeted atomic rejected');
   // Stand b just in front of a, knife b, then b drops: the 75-health state must not be restored.
   let bpos={...b.w.spawn};const dest={x:apos.x,z:apos.z+3};
@@ -166,6 +166,43 @@ test('a player cannot detonate their own shield, and leaving while in danger for
   assert.equal(confirmed.attackType,'knife');
   b.s.disconnect();await delay(200);const back=await f.connect({playerToken:'danger-test-token'});
   assert.equal(back.w.snapshot.players.find(p=>p.id===back.w.id).health,100,'fresh spawn, not a restore');
+});
+
+test('server resolves a shield once for both players and rejects invented rifle origins and duplicate shots', async t => {
+  const f = await fixture(t);
+  const a = await f.connect();
+  await f.connect();
+  const b = await f.connect();
+  assert.equal(b.w.team, a.w.team);
+  const feedback = [];
+  a.s.on('holtzmanDetonation', e => feedback.push(e));
+  const pos = ({ w }) => ({ ...w.spawn, y: World.groundHeight(terrain, w.spawn.x, w.spawn.z) });
+  const start = pos(a), end = pos(b);
+  const yaw = Math.atan2(end.x - start.x, end.z - start.z);
+  const up = event(a.s, 'playerMoved');
+  b.s.emit('move', { ...end, rotY: 0, equipped: 'knife', shieldActive: true });
+  assert.equal((await up).shieldActive, true);
+  a.s.emit('equipWeapon', { weapon: 'rifle' });
+  const shots = [];
+  b.s.on('thopterLaunch', p => shots.push(p));
+  const shot = event(b.s, 'thopterLaunch');
+  const ammo = event(a.s, 'rifleAmmo');
+  for (let i = 0; i < 2; ++i) a.s.emit('rifleFire', { x: 10000, direction: { x: 0, y: 1, z: 0 } });
+  const slug = await shot;
+  assert.equal(slug.kind, 'rifle');
+  assert.equal(slug.x, start.x);
+  assert.equal(await ammo, Tuning.rifleCapacity - 1);
+  a.s.emit('move', { ...start, rotY: yaw, equipped: 'lasgun' });
+  await delay(150);
+  const seen = event(b.s, 'holtzmanDetonation');
+  for (let i = 0; i < 3; i++) a.s.emit('hitPlayer', { attackType: 'lasgun', targetId: b.w.id });
+  const reaction = await seen;
+  await delay(120);
+  assert.equal(shots.length, 1);
+  assert.deepEqual(feedback, [reaction]);
+  assert.equal(reaction.from, a.w.id);
+  const expected = { none: [], shield: [end], gunner: [start], both: [end, start] };
+  assert.deepEqual(reaction.points.map(p => p.x), expected[reaction.outcome].map(p => p.x));
 });
 
 test('other players see darts and beams but not internal anti-cheat state', {timeout:15000}, async t=>{

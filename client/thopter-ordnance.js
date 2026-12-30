@@ -1,13 +1,14 @@
 // Flight equipment, the pilot's targeting display and secondary fire.
 // Online the server owns the projectile, impact and damage. Only the trail is extrapolated.
 import * as THREE from "three";
-import { camera, craftFX, flight, scene, sfx, shieldedDummies, trainingDummy } from "./main.js";
+import { camera, craftFX, flight, scene, sfx, shieldedDummies } from "./main.js";
 import { raycastWorldCollision } from "./collision.js";
+import { getAllTrainingDummies } from "./maula.js";
 import { sendMoveUpdate } from "./multiplayer.js";
 import { emitNoiseImpulse } from "./noise.js";
 import { npcs } from "./npcs.js";
 import { triggerHoltzmanDetonation } from "./shield.js";
-import { mp, state } from "./state.js";
+import { mp, remotePlayers, state } from "./state.js";
 import { hitTarget } from "./targets.js";
 import { sampleGroundHeight } from "./terrain.js";
 import { CONFIG } from "./config.js";
@@ -25,7 +26,7 @@ function targets() {
     list.push({ id: c.id, hull: c, x: g.position.x, y: g.position.y, z: g.position.z, yaw: g.rotation.y });
   }
   if (!mp.connected) {
-    for (const dummy of [trainingDummy, ...shieldedDummies, ...npcs]) {
+    for (const dummy of [...getAllTrainingDummies(), ...shieldedDummies, ...npcs]) {
       if (!dummy || dummy.dead) continue;
       dummy.targetPivot.getWorldPosition(v);
       list.push({ id: dummy.group.uuid, dummy, x: v.x, y: v.y, z: v.z });
@@ -47,7 +48,7 @@ function damage(p, hit, list) {
 }
 
 export function createOrdnance() {
-  const active = new Map(), beams = [];
+  const active = new Map(), beams = [], beamSounds = new Map();
   let serial = 0;
   const steel = new THREE.MeshStandardMaterial({ color: 0x48433e, metalness: 0.42, roughness: 0.56 });
   const trim = new THREE.MeshStandardMaterial({ color: 0xc09249, metalness: 0.5 });
@@ -61,6 +62,10 @@ export function createOrdnance() {
     return m;
   }
   const rocket = new THREE.Group(), mine = new THREE.Group(), beam = new THREE.Group();
+  const slug = new THREE.Group();
+  part(slug, tube(.18, 9), flame, 0, 0, -4.5);
+  part(slug, tube(.42, 10), new THREE.MeshBasicMaterial({ color: 0xff822d,
+    blending: THREE.AdditiveBlending, transparent: true, opacity: .36, depthWrite: false }), 0, 0, -5);
   rocket.name = "Guided missile";
   mine.name = "Proximity mine";
   beam.name = "Thopter lasgun";
@@ -81,6 +86,8 @@ export function createOrdnance() {
     part(rack, new THREE.BoxGeometry(0.58, 0.24, 0.57), steel, side * 0.77, -0.49, 0.86);
     part(rack, tube(0.23, 1.35), steel, side * 1.01, -0.59, 0.97);
     part(rack, tube(0.24, 0.12), trim, side * 1.01, -0.59, 1.52);
+    part(rack, tube(.135, 1.18), steel, side * 1.01, -.59, 2.2).name = "Barrel";
+    part(rack, tube(.17, .2), trim, side * 1.01, -.59, 2.71).name = "Barrel";
     part(rack, tube(0.16, 0.1), flame, side * 1.01, -0.59, 1.68).name = "Emitter";
   }
   const racks = flight.crafts.filter(c => c.armed).map(c => {
@@ -98,7 +105,7 @@ export function createOrdnance() {
       cabin.add(section);
     }
     c.model.body.add(mount, cabin);
-    return { craft: c, mount, cabin, lamps, tips: mount.children.filter(m => m.name === "Emitter") };
+    return { craft: c, mount, cabin, lamps, barrels: mount.children.filter(m => m.name === "Barrel"), tips: mount.children.filter(m => m.name === "Emitter") };
   });
 
   const lock = document.createElement("div");
@@ -111,7 +118,9 @@ export function createOrdnance() {
   const title = document.createElement("strong");
   menu.appendChild(title);
   let allWeapons = false;
-  const options = [...kit.choices, "thumper"].map((weapon, index) => {
+  const slots = [...kit.choices];
+  slots.splice(6, 0, "thumper"); // Keep the Raptor rack on 7.
+  const options = slots.map((weapon, index) => {
     const button = document.createElement("button");
     button.dataset.kit = weapon;
     button.append(document.createElement("span"), document.createElement("small"));
@@ -162,8 +171,8 @@ export function createOrdnance() {
   }
 
   function fit(index) {
-    const craft = flight.gunner, weapon = kit.choices[index];
-    const rack = index === kit.choices.length;
+    const craft = flight.gunner, weapon = slots[index];
+    const rack = weapon === "thumper";
     if (!craft || state.paused || (!weapon && !rack)) return;
     if (!flight.workshop && !(allWeapons && !mp.connected)) {
       flight.say("Change loadout at the Arrakeen landing field");
@@ -185,6 +194,7 @@ export function createOrdnance() {
     if (!craft || state.paused) return;
     if (craft.mode === "landed") { flight.say("Take off to fire"); return; }
     if (!kit.weapons[craft.weapon].capacity) { flight.say("Guns only · Fit a secondary at Arrakeen"); return; }
+    if (craft.weapon === "lasgun" && performance.now() < state.lasgunLockUntil) return;
     if (craft.weapon === "lasgun" && craft.shield.active) return flight.say("Lower shield to fire lasgun");
     if (!craft.fuel || craft.cooldown > 0) return;
     if (!craft.payload) { flight.say("Empty · Land on a home pad to reload"); return; }
@@ -197,19 +207,41 @@ export function createOrdnance() {
     } else {
       launch(kit.launch(craft, direction, targets(), ++serial));
     }
+    return true;
+  }
+
+  function fireRifle(origin, direction) {
+    if (mp.connected) {
+      sendMoveUpdate();
+      mp.emit("rifleFire", { direction: { x: direction.x, y: direction.y, z: direction.z } });
+    } else launch(kit.rifleShot("local", origin, direction, ++serial));
   }
 
   function launch(p, silent = false) {
-    const model = p.kind === "mine" ? mine : p.kind === "missile" ? rocket : null;
+    const model = p.kind === "mine" ? mine : p.kind === "missile" ? rocket : kit.projectiles[p.kind].gravity ? slug : null;
     const mesh = model?.clone();
     const start = new THREE.Vector3().copy(p);
     if (mesh) {
+      if (p.kind === "rifle") mesh.scale.setScalar(.55);
       mesh.position.copy(start);
       scene.add(mesh);
     }
     active.set(p.id, { p, start, mesh, trail: 0, beacon: mesh?.getObjectByName("Beacon") });
     if (silent) return;
     const volumeMultiplier = Math.min(1, 150 / (40 + camera.position.distanceTo(start)));
+    if (p.kind === "lasgun") {
+      const last = beamSounds.get(p.source);
+      beamSounds.set(p.source, state.elapsed);
+      if (state.elapsed - last < .3) return;
+    }
+    if (model === slug) {
+      const rifle = p.kind === "rifle";
+      const remote = rifle && remotePlayers.get(p.owner);
+      if (remote) { remote.raiseHold = 1.1; remote.fireTimer = CONFIG.maulaFireDuration; }
+      sfx.raptorGun.play({ volumeMultiplier: volumeMultiplier * (rifle ? .55 : 1), playbackRate: rifle ? 1.3 : .68 });
+      craftFX.muzzle(start, flight.pilot?.id === p.source, rifle ? .18 : 1);
+      return;
+    }
     const sound = p.kind === "mine" ? sfx.maulaReload : p.kind === "lasgun" ? sfx.lasgunFire : sfx.rocket;
     sound.play({ volumeMultiplier });
     if (p.kind !== "mine") craftFX.muzzle(start, flight.pilot?.id === p.source);
@@ -223,7 +255,7 @@ export function createOrdnance() {
     mesh?.removeFromParent();
     if (data.expired) return;
     const point = new THREE.Vector3().copy(data);
-    if (data.hit && flight.pilot?.id === p.source) state.hitMarkerTimer = 0.15;
+    if (data.hit && (flight.pilot?.id === p.source || p.owner === (mp.socket?.id ?? "local"))) state.hitMarkerTimer = 0.15;
     if (p.kind === "lasgun") {
       const pulse = beam.clone();
       pulse.position.lerpVectors(start, point, 0.5);
@@ -232,6 +264,9 @@ export function createOrdnance() {
       scene.add(pulse);
       beams.push({ pulse, age: 0 });
       if (data.hit || data.blocked) craftFX.impact(point, dir.negate(), Boolean(data.hit));
+    } else if (kit.projectiles[p.kind].gravity) {
+      craftFX.impact(point, dir.copy(p.d).normalize().negate(), Boolean(data.hit));
+      if (data.hit) sfx.armorHit.play({ volumeMultiplier: Math.min(.85, 130 / (40 + camera.position.distanceTo(point))) });
     } else {
       craftFX.burst(point);
       sfx.rocketBurst.play({ volumeMultiplier: Math.min(1, 190 / (35 + camera.position.distanceTo(point))) });
@@ -239,7 +274,7 @@ export function createOrdnance() {
   }
 
   function update(dt, craft, muzzle, direction) {
-    for (const { craft: c, mount, tips, cabin, lamps } of racks) {
+    for (const { craft: c, mount, tips, barrels, cabin, lamps } of racks) {
       c.cooldown = Math.max(0, (c.cooldown || 0) - dt);
       mount.visible = Boolean(kit.weapons[c.weapon].capacity);
       cabin.visible = c.weapon === "cargo" || c.weapon === "transport";
@@ -251,7 +286,11 @@ export function createOrdnance() {
           lamps[i * 2].material = lamps[i * 2 + 1].material = i < filled ? (seats ? cyan : flame) : (seats ? steel : trim);
         });
       }
-      for (const tip of tips) tip.material = !c.payload ? steel : c.weapon === "mine" ? red : c.weapon === "lasgun" ? cyan : flame;
+      for (const barrel of barrels) barrel.visible = c.weapon === "cannon";
+      for (const tip of tips) {
+        tip.position.z = c.weapon === "cannon" ? 2.81 : 1.68;
+        tip.material = !c.payload ? steel : c.weapon === "mine" ? red : c.weapon === "lasgun" ? cyan : flame;
+      }
     }
     menu.hidden = !craft || (!flight.workshop && !(allWeapons && !mp.connected)) || state.paused;
     if (!menu.hidden) updateMenu(craft);
@@ -269,13 +308,9 @@ export function createOrdnance() {
       const { p, mesh, beacon } = item;
       if (mp.connected) {
         // The hit and its exact position arrive separately from the server.
-        p.age += dt;
-        if (p.kind === "missile") {
-          kit.guide(p, dt, list);
-          v.copy(p).addScaledVector(p.d, kit.weapons.missile.velocity * dt);
-          Object.assign(p, { x: v.x, y: v.y, z: v.z });
-        }
-        if (p.age > kit.weapons[p.kind].life + 2) { impact({ id: p.id, expired: true }); continue; }
+        if (p.kind !== "lasgun") kit.advance(p, dt, list);
+        item.waited = (item.waited ?? 0) + dt;
+        if (item.waited > kit.projectiles[p.kind].life + 2) { impact({ id: p.id, expired: true }); continue; }
       } else {
         const result = kit.advance(p, dt, list, sampleGroundHeight, rock);
         if (result) {
@@ -292,6 +327,7 @@ export function createOrdnance() {
         beacon.scale.setScalar(1.12 + Math.sin(p.age * 9) * 0.16);
       } else {
         mesh.quaternion.setFromUnitVectors(forward, dir.copy(p.d));
+        if (p.kind !== "missile") continue;
         item.trail -= dt;
         if (item.trail <= 0) { craftFX.exhaust(mesh.position); item.trail += 0.025; }
       }
@@ -308,11 +344,12 @@ export function createOrdnance() {
   function reset(snapshot = []) {
     for (const { mesh } of active.values()) mesh?.removeFromParent();
     active.clear();
+    beamSounds.clear();
     for (const { pulse } of beams) pulse.removeFromParent();
     beams.length = 0;
     for (const p of snapshot) launch(p, true);
   }
-  return { fire, fit, update, launch, impact, reset,
+  return { fire, fireRifle, fit, update, launch, impact, reset,
     get allWeapons() { return allWeapons && !mp.connected; },
     toggleWeapons() { if (!mp.connected) allWeapons = !allWeapons; },
   };

@@ -2,7 +2,7 @@ const World = require('./world');
 const Tuning = require('./tuning');
 const Kit = require('./client/thopter-kit');
 const City = require('./city-collision');
-const WEAPONS = new Set(['knife', 'maula', 'lasgun']);
+const WEAPONS = new Set(['knife', 'maula', 'lasgun', 'rifle']);
 const WORLD_EDGE = (World.CONFIG.worldSize * 0.5) - 10;
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const finite = value => typeof value === 'number' && Number.isFinite(value);
@@ -30,9 +30,12 @@ function reset(player, now = Date.now()) {
   player.lastKnifeAt = -Infinity;
   player.lastDartAt = -Infinity;
   player.lastLaserAt = now;
+  player.reactionUntil = 0;
   player.laserCharge = 1;
   player.laserUpdatedAt = now;
   player.darts = Tuning.maulaMaxDarts;
+  player.rifleAmmo = Tuning.rifleCapacity;
+  player.nextRifleAt = 0;
   player.shot = null;
   player.thumperUntil = 0;
   player.shieldCharge = 1;
@@ -240,7 +243,7 @@ function hit(player, target, type, terrain, now = Date.now()) {
     player.lastKnifeAt = now;
     return Tuning.knifeDamage;
   }
-  if (range > Tuning.lasgunRange + 5 || (range > 10 && facing < range * Math.cos(20 * Math.PI / 180))) return 0;
+  if (now < player.reactionUntil || range > Tuning.lasgunRange + 5 || (range > 10 && facing < range * Math.cos(20 * Math.PI / 180))) return 0;
   const elapsed = Math.min(.1, Math.max(0, (now - player.lastLaserAt) / 1000));
   player.laserCharge = Math.min(1, player.laserCharge + Math.max(0, (now - player.laserUpdatedAt) / 1000 - .15) * Tuning.lasgunRechargeRate);
   player.laserUpdatedAt = now;

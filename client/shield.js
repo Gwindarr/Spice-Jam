@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import {
-  MAX_SUN_INTENSITY, audioState, flight, holtzmanExplosion, player, scene, sfx, shieldedDummies, sun,
+  MAX_SUN_INTENSITY, audioState, flight, player, raptorWeapons, scene, sfx, shieldedDummies, sun,
 } from "./main.js";
 import { getAllTrainingDummies } from "./maula.js";
 import { emitNoiseHotspot, emitNoiseImpulse } from "./noise.js";
@@ -39,9 +39,12 @@ export function getShieldHotspotStrength(surfaceType, noiseLevel, signLevel, shi
   );
 }
 
-export function resetHoltzmanFuse() {
-  state.holtzmanFuse = 0;
-  sfx.holtzmanFuse.stop();
+export function cutLasgun() {
+  raptorWeapons.releaseSecondary();
+  state.lasgunFiring = false;
+  state.lasgunReport = "";
+  state.lasgunLockUntil = performance.now() + CONFIG.holtzmanLockMs;
+  sfx.lasgunHum.stop();
 }
 
 export function toggleShieldVisual() {
@@ -163,13 +166,13 @@ export function createHoltzmanBlast() {
   }
 
   return {
-    play() {
-      if (!audioState.enabled) return;
+    play(strength) {
+      if (!audioState.enabled || strength < .01) return;
       if (!ensureCtx()) return;
       if (ctx.state === "suspended") ctx.resume();
       const now = ctx.currentTime;
       const master = ctx.createGain();
-      master.gain.value = CONFIG.sfxMasterVolume;
+      master.gain.value = CONFIG.sfxMasterVolume * Math.sqrt(strength);
       const compressor = ctx.createDynamicsCompressor();
       compressor.threshold.value = -18;
       compressor.knee.value = 24;
@@ -275,83 +278,9 @@ export function createHoltzmanBlast() {
   };
 }
 
-// Holtzman fuse: pre-blast ionization whine, start/stop semantics.
-export function createHoltzmanFuse() {
-  let ctx = null;
-  let nodes = null;
-  let active = false;
-
-  function build() {
-    if (nodes) return nodes;
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return null;
-    ctx = new AC();
-
-    const master = ctx.createGain();
-    master.gain.value = 0;
-    master.connect(ctx.destination);
-
-    // Rising sine — ionization pitch sweep
-    const osc = ctx.createOscillator();
-    osc.type = "sawtooth";
-    osc.frequency.value = 400;
-    const oscGain = ctx.createGain();
-    oscGain.gain.value = 0.22;
-    osc.connect(oscGain);
-    oscGain.connect(master);
-
-    // Bandpass noise — electrical hiss
-    const noiseLen = ctx.sampleRate;
-    const buf = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < noiseLen; i += 1) data[i] = Math.random() * 2 - 1;
-    const noise = ctx.createBufferSource();
-    noise.buffer = buf;
-    noise.loop = true;
-    const bp = ctx.createBiquadFilter();
-    bp.type = "bandpass";
-    bp.frequency.value = 4200;
-    bp.Q.value = 3;
-    const noiseGain = ctx.createGain();
-    noiseGain.gain.value = 0.18;
-    noise.connect(bp);
-    bp.connect(noiseGain);
-    noiseGain.connect(master);
-
-    osc.start();
-    noise.start();
-    nodes = { master, osc };
-    return nodes;
-  }
-
-  return {
-    start() {
-      if (!audioState.enabled) return;
-      const n = build();
-      if (!n) return;
-      active = true;
-      if (ctx.state === "suspended") ctx.resume();
-      const now = ctx.currentTime;
-      const peak = 0.28 * CONFIG.sfxMasterVolume;
-      n.master.gain.cancelScheduledValues(now);
-      n.master.gain.setValueAtTime(0, now);
-      n.master.gain.linearRampToValueAtTime(peak, now + 0.18);
-      n.osc.frequency.cancelScheduledValues(now);
-      n.osc.frequency.setValueAtTime(400, now);
-      n.osc.frequency.exponentialRampToValueAtTime(2800, now + 0.2);
-    },
-    stop() {
-      if (!nodes || !active) return;
-      active = false;
-      const now = ctx.currentTime;
-      nodes.master.gain.cancelScheduledValues(now);
-      nodes.master.gain.setValueAtTime(nodes.master.gain.value, now);
-      nodes.master.gain.linearRampToValueAtTime(0, now + 0.04);
-    },
-  };
-}
-
-export function createHoltzmanExplosion() {
+// Keep one independently animated group per active blast, including both ends of one beam.
+const blasts = [];
+function createHoltzmanExplosion() {
   const group = new THREE.Group();
   group.visible = false;
   group.renderOrder = 12;
@@ -397,50 +326,85 @@ export function createHoltzmanExplosion() {
   return { group, flash, fireball, shockwave, outerWave, stem, cap, capRing, smoke };
 }
 
-export function triggerHoltzmanDetonation(pos, { emitWormHotspot = true, emitNetwork = false, targetId = null } = {}) {
-  resetHoltzmanFuse();
-  state.lasgunFiring = false;
-  sfx.lasgunHum.stop();
-  sfx.holtzmanBlast.play();
-  state.holtzmanExplosionTimer = 0;
-  state.holtzmanExplosionDamageDealt = false;
-  state.holtzmanExplosionPos.copy(pos);
-  if (!mp.connected) flight.blast(state.holtzmanExplosionPos);
-  state.wormShake = CONFIG.wormShakeBreach * 1.4;
-  const detonationSurface = getSurfaceType(pos.x, pos.z);
-  const wormEligible = emitWormHotspot
-    && detonationSurface === "sand"
-    && !isInsideStartMesaSafeZone(pos.x, pos.z);
-  if (wormEligible) {
-    emitNoiseHotspot("atomic_holtzman", pos, 1.0, {
-      radius: 540,
-      ttl: 30,
-      signLevel: 1.0,
-    });
+export function triggerHoltzmanDetonation(pos) {
+  // Networked combat waits for the authoritative result. Practice dummies
+  // are private to this page and cannot cause damage to networked players.
+  const gunner = flight.pilot?.model.group.position ??
+    player.userData.lasgunMuzzle.getWorldPosition(new THREE.Vector3());
+  showReaction(ThopterKit.reaction(gunner, pos), true);
+}
+
+export function showReaction({ outcome, points }, ours) {
+  if (ours) {
+    cutLasgun();
+    state.lasgunReport = {
+      none: "Shield held · No blast", gunner: "Backfire · Blast at your gun",
+      shield: "Blast at target shield", both: "Blast at both ends",
+    }[outcome];
   }
-  if (emitNetwork && mp.connected) {
-    mp.emit("holtzmanDetonation", {
-      x: pos.x,
-      y: pos.y,
-      z: pos.z,
-      surfaceType: detonationSurface,
-      targetId,
-    });
+  if (!points.length) {
+    if (ours) sfx.shieldToggle.play({ playbackRate: 1.24 });
+    return;
   }
-  emitNoiseImpulse(0.2);
-	      broadcastWormRadio("ATOMIC DETONATION — HOLTZMAN INTERACTION!");
+  // One pressure hit for nearby observers, even when both ends detonate.
+  let strength = 0;
+  for (const point of points) {
+    let fx = blasts.find(f => !f.group.visible);
+    if (!fx) {
+      if (blasts.length < 8) { fx = createHoltzmanExplosion(); blasts.push(fx); }
+      else fx = blasts.reduce((a, b) => a.age > b.age ? a : b);
+    }
+    fx.age = 0;
+    fx.strength = 1 - THREE.MathUtils.smoothstep(player.position.distanceTo(point) / point.scale, 35, 920);
+    strength = Math.max(strength, fx.strength);
+    fx.group.visible = true;
+    fx.group.position.copy(point);
+    fx.group.scale.setScalar(point.scale);
+    for (const part of fx.group.children) part.material.opacity = 0;
+    if (!mp.connected && getSurfaceType(point.x, point.z) === "sand" && !isInsideStartMesaSafeZone(point.x, point.z)) {
+      emitNoiseHotspot("atomic_holtzman", fx.group.position, 1, { radius: 540, ttl: 30, signLevel: 1 });
+    }
+  }
+  sfx.holtzmanBlast.play(strength);
+  state.wormShake = Math.max(state.wormShake, CONFIG.wormShakeBreach * 1.4 * strength);
+  if (!mp.connected) {
+    const aboard = flight.piloting;
+    flight.blast(points);
+    if (!aboard) {
+      const amount = ThopterKit.reactionDamage(player.position, points);
+      state.playerHealth = Math.max(0, state.playerHealth - amount);
+      if (!state.playerHealth) {
+        state.holtzmanDeathTimer = 2;
+        player.userData.velocity.set(0, 0, 0);
+      }
+    }
+  }
+  for (const actor of new Set([...getAllTrainingDummies(), ...shieldedDummies, ...npcs])) {
+    if (!actor || actor.dead) continue;
+    const pos = actor.group.position;
+    const amount = ThopterKit.reactionDamage(pos, points);
+    if (amount >= actor.health) {
+      const nearest = points.reduce((a, b) => pos.distanceTo(a) < pos.distanceTo(b) ? a : b);
+      killHazardTarget(actor, 2, "atomic", new THREE.Vector3().copy(nearest));
+    } else if (amount > 0) hitTarget(actor, 1.5, amount, { silent: true, bypassShield: true });
+  }
+  if (strength > 0) emitNoiseImpulse(0.2 * strength);
 }
 
 export function updateHoltzmanExplosion(delta) {
-  if (state.holtzmanExplosionTimer < 0) return;
+  let flash = 0;
+  for (const fx of blasts) {
+    if (!fx.group.visible) continue;
+    fx.age += delta;
+    if (fx.age >= CONFIG.holtzmanExplosionDuration) { fx.group.visible = false; continue; }
+    animateBlast(fx, fx.age);
+    const t = fx.age;
+    flash = Math.max(flash, fx.strength * (t < 0.06 ? t / 0.06 : 1 - (t - 0.06) / 0.9));
+  }
+  ui.explosionFlash.style.opacity = flash.toFixed(3);
+}
 
-  state.holtzmanExplosionTimer += delta;
-  const t = state.holtzmanExplosionTimer;
-  const dur = CONFIG.holtzmanExplosionDuration;
-
-  holtzmanExplosion.group.visible = t < dur;
-  holtzmanExplosion.group.position.copy(state.holtzmanExplosionPos);
-
+function animateBlast(holtzmanExplosion, t) {
   // === CORE FLASH (t 0 → 0.4s) ===
   const flashProg = Math.min(1, t / 0.4);
   holtzmanExplosion.flash.scale.setScalar(1 + flashProg * 28);
@@ -508,68 +472,6 @@ export function updateHoltzmanExplosion(delta) {
     holtzmanExplosion.smoke.material.opacity = Math.min(0.55, capProg * 1.8) * capFade;
   }
 
-  // === SCREEN FLASH ===
-  const screenAlpha = t < 0.06 ? t / 0.06 : Math.max(0, 1.0 - (t - 0.06) / 0.9);
-  ui.explosionFlash.style.opacity = `${screenAlpha.toFixed(3)}`;
-
-  // === DAMAGE (applied once) ===
-  if (!state.holtzmanExplosionDamageDealt) {
-    state.holtzmanExplosionDamageDealt = true;
-    const ePos = state.holtzmanExplosionPos;
-    // Player damage is server-authoritative in multiplayer.
-    if (!mp.connected && !flight.piloting && state.playerHealth > 0) {
-      const playerDist = ePos.distanceTo(player.position);
-      if (playerDist < CONFIG.holtzmanExplosionLethalRadius) {
-        state.playerHealth = 0;
-        state.holtzmanDeathTimer = 2.0;
-        player.userData.velocity.set(0, 0, 0);
-      } else if (playerDist < CONFIG.holtzmanExplosionDamageRadius) {
-        const f = 1 - (playerDist - CONFIG.holtzmanExplosionLethalRadius) /
-          (CONFIG.holtzmanExplosionDamageRadius - CONFIG.holtzmanExplosionLethalRadius);
-        state.playerHealth = Math.max(0, state.playerHealth - CONFIG.holtzmanExplosionDamage * f);
-      }
-    }
-    // Practice targets and NPCs
-    for (const dummy of getAllTrainingDummies()) {
-      if (!dummy || dummy.dead) continue;
-      const dDist = ePos.distanceTo(dummy.group.position);
-      if (dDist < CONFIG.holtzmanExplosionLethalRadius) {
-        killHazardTarget(dummy, 2.0, "atomic", ePos);
-      } else if (dDist < CONFIG.holtzmanExplosionDamageRadius) {
-        const f = 1 - (dDist - CONFIG.holtzmanExplosionLethalRadius) /
-          (CONFIG.holtzmanExplosionDamageRadius - CONFIG.holtzmanExplosionLethalRadius);
-        hitTarget(dummy, 1.5, CONFIG.holtzmanExplosionDamage * f, { silent: true });
-      }
-    }
-    for (const sd of shieldedDummies) {
-      if (!sd || sd.dead) continue;
-      const sDist = ePos.distanceTo(sd.group.position);
-      if (sDist < CONFIG.holtzmanExplosionLethalRadius) {
-        killHazardTarget(sd, 2.0, "atomic", ePos);
-      } else if (sDist < CONFIG.holtzmanExplosionDamageRadius) {
-        const f = 1 - (sDist - CONFIG.holtzmanExplosionLethalRadius) /
-          (CONFIG.holtzmanExplosionDamageRadius - CONFIG.holtzmanExplosionLethalRadius);
-        hitTarget(sd, 1.5, CONFIG.holtzmanExplosionDamage * f, { silent: true, bypassShield: true });
-      }
-    }
-    for (const npc of npcs) {
-      if (!npc || npc.dead) continue;
-      const nDist = ePos.distanceTo(npc.group.position);
-      if (nDist < CONFIG.holtzmanExplosionLethalRadius) {
-        killHazardTarget(npc, 2.0, "atomic", ePos);
-      } else if (nDist < CONFIG.holtzmanExplosionDamageRadius) {
-        const f = 1 - (nDist - CONFIG.holtzmanExplosionLethalRadius) /
-          (CONFIG.holtzmanExplosionDamageRadius - CONFIG.holtzmanExplosionLethalRadius);
-        hitTarget(npc, 1.5, CONFIG.holtzmanExplosionDamage * f, { silent: true, bypassShield: true });
-      }
-    }
-  }
-
-  if (t >= dur) {
-    state.holtzmanExplosionTimer = -1;
-    holtzmanExplosion.group.visible = false;
-    ui.explosionFlash.style.opacity = "0";
-  }
 }
 
 export function updateHoltzmanDeath(delta) {

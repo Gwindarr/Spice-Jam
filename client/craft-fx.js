@@ -251,11 +251,11 @@ export function createCraftFX({ scene, camera, dustFX, noise, groundAt }) {
       puff(point, 23, 1.7, 0.02, 0.76, 6, 0.12);
       spray(point, 36, 68);
     },
-    muzzle(point, local) {
+    muzzle(point, local, size = 1) {
       if (local) recoil = 1;
-      flash(point, 260);
-      puff(point, 7.8, 0.105, 2.7, 1, 0);
-      puff(point, 3, 0.34, 0, 0.24, 3);
+      flash(point, 260 * size);
+      puff(point, 7.8 * size, 0.105, 2.7, 1, 0);
+      puff(point, 3 * size, 0.34, 0, 0.24, 3);
     },
     impact(point, direction, armor) {
       flash(point, armor ? 460 : 190);

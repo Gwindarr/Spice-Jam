@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { CONFIG, randomRange } from "./config.js";
 import { createLasgunHum } from "./lasgun.js";
 import { audioState, controls, player, sfx } from "./main.js";
-import { createHoltzmanBlast, createHoltzmanFuse } from "./shield.js";
+import { createHoltzmanBlast } from "./shield.js";
 import { state } from "./state.js";
 
 export function enableAudio() {
@@ -115,7 +115,6 @@ export function createSfxBank() {
     lasgunFire: createAudioEffect("assets/audio/kenney/weapons/laserLarge_002.ogg", { volume: 0.44, poolSize: 2, playbackRateMin: 0.9, playbackRateMax: 1.02 }),
     lasgunHum: createLasgunHum(),
     holtzmanBlast: createHoltzmanBlast(),
-    holtzmanFuse: createHoltzmanFuse(),
     shieldToggle: createAudioEffect("assets/audio/kenney/shield/forceField_003.ogg", { volume: 0.34, poolSize: 2, playbackRateMin: 0.82, playbackRateMax: 1.04 }),
     shieldHum: createAudioEffect("assets/audio/kenney/shield/forceField_001.ogg", { volume: 0.26, loop: true }),
     thumperPulse: createAudioEffect("assets/audio/kenney/shield/forceField_003.ogg", { volume: 0.3, poolSize: 2, playbackRateMin: 0.68, playbackRateMax: 0.82 }),
