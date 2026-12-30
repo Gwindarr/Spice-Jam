@@ -5,6 +5,90 @@ const path = require("node:path");
 const { chromium } = require("playwright");
 const staticFiles = require("../static-files");
 
+async function checkConvoy(page, base) {
+  await page.goto(base + "/?solo&caladan&boat&convoy&seed=abcdef");
+  await page.waitForSelector("#caladan.on-patrol");
+  const outcomes = await page.evaluate(async () => {
+    const { Scene } = await import("three");
+    const { createConvoyRun } = await import("/client/caladan-convoy-run.js");
+    const { escapeRoute } = await import("/client/caladan-routes.js");
+    const { buildIslands } = await import("/client/caladan-islands.js");
+    const islands = buildIslands(new Scene(), true);
+    const route = escapeRoute("corsair");
+    const simulate = (plan, hz) => {
+      const run = createConvoyRun(
+        route,
+        () => {},
+        () => 0.4
+      );
+      const far = route.getPointAt(0.95);
+      for (let frame = 0; !run.result && frame < 74 * hz; frame++) {
+        run.update(1 / hz, plan === "crash", frame / hz, 0);
+        for (const vessel of [...run.ships, ...run.skiffs]) {
+          if (!vessel.hp) continue;
+          const { x, z } = vessel.position;
+          if (islands.ground(x, z, 2) >= -1.6) throw Error("Grounded in North Sound");
+        }
+        for (const s of run.skiffs) {
+          if (plan === "guns" || (plan === "saveTern" && s.target === run.ships[0])) {
+            if (s.hp && !s.fired && s.along - s.target.along < 270) run.strike(s.position);
+          }
+          if (plan === "torpedoes" && s.torpedo.hp) run.strike(s.torpedo.position);
+          if (plan === "far") run.pulse(far);
+        }
+      }
+      const elapsed = run.time;
+      run.update(1, true, elapsed, 0);
+      if (elapsed !== run.time || !run.result) throw Error("Escort did not finish");
+      return [run.result, run.kills, run.intercepts];
+    };
+    const run = createConvoyRun(
+      route,
+      () => {},
+      () => 0.4
+    );
+    for (let i = 0; i < 23 * 30; i++) run.update(1 / 30, false, i / 30, 0);
+    const point = run.lead.position;
+    run.pulse(point);
+    const charge = run.cooldown;
+    run.update(0, false, 100, 0);
+    if (!charge || run.cooldown !== charge || run.intercepts !== 2) throw Error("Double save or pause failed");
+    for (let i = 0; i < 9 * 30; i++) {
+      run.update(1 / 30, false, 23 + i / 30, 0);
+      run.pulse(point);
+    }
+    if (run.intercepts !== 2) throw Error("Pulse ignored cooldown");
+    return [
+      simulate("far", 20),
+      simulate("crash", 30),
+      simulate("guns", 30),
+      simulate("saveTern", 60),
+      simulate("torpedoes", 20),
+    ];
+  });
+  assert.deepEqual(outcomes, [
+    ["Convoy lost", 0, 0],
+    ["Escort lost", 0, 0],
+    ["Both ships safe", 13, 0],
+    ["Tern saved", 10, 0],
+    ["Both ships safe", 0, 13],
+  ]);
+  await page.click("[data-start]");
+  await page.waitForSelector("#caladan.running .convoy");
+  await page.keyboard.down("w");
+  await page.waitForSelector(".convoy .ready");
+  await page.keyboard.press("v");
+  await page.keyboard.up("w");
+  await page.waitForFunction(() => document.querySelector(".convoy-log").textContent === "Torpedo stopped");
+  await page.keyboard.press("x");
+  await page.waitForFunction(() => parseInt(document.querySelector(".convoy time").textContent) > 2050);
+  await page.keyboard.press("e");
+  await page.waitForSelector("#caladan.running:not(.on-patrol)");
+  assert.equal(await page.locator("[data-place]").textContent(), "North Sound");
+  assert.equal(await page.locator(".convoy").isVisible(), false);
+  console.log("Convoy escort, torpedo defence, partial rescue, retry and free roam passed");
+}
+
 async function checkCaladan() {
   const server = http.createServer(staticFiles(path.resolve(__dirname, "..")));
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -252,12 +336,14 @@ async function checkCaladan() {
     await page.click("[data-start]");
     await atSea();
     await page.keyboard.press("g");
+    // Same as an Arrakis pad launch. Shift alone engages the jets.
     await page.keyboard.down("Shift");
-    await page.keyboard.down("w");
-    await gauge(/DRAGONFLY.*78 m\/s/);
-    assert.equal(await fuel.textContent(), "");
-    await page.keyboard.up("w");
+    await gauge(/DRAGONFLY.*88 m\/s/);
+    assert.match(await fuel.textContent(), /FUEL .*Boost/);
     await page.keyboard.up("Shift");
+    await page.keyboard.down("s");
+    await gauge(/DRAGONFLY.* 0 m\/s/);
+    await page.keyboard.up("s");
     await page.waitForFunction(() => document.querySelector("[data-wind]").textContent.includes("Hover locked"));
     await gauge(/DRAGONFLY.* 0 m\/s/);
     await page.goto(base + "/?solo&caladan&storm&seed=abcdef");
@@ -371,7 +457,12 @@ async function checkCaladan() {
       assert.deepEqual(result, [false, false, false, true, "Cargo recovered", "Patrol lost", "Raider escaped"]);
     await page.click("[data-start]");
     await atSea();
-    // Looking down and to port should neither dive nor turn the Raptor.
+    const view = () => page.evaluate(async () => {
+      const { camera } = await import("/client/main.js");
+      return [camera.rotation.x, camera.rotation.y];
+    });
+    const levelView = await view();
+    // Only explicit free look should decouple the sight from flight.
     await page.mouse.down({ button: "right" });
     await page.evaluate(async () => {
       const { camera } = await import("/client/main.js");
@@ -386,12 +477,20 @@ async function checkCaladan() {
       .evaluate((node) => parseFloat(node.style.getPropertyValue("--bearing")));
     assert.ok(Math.abs(bearing - 0.75) < 0.01);
     assert.match(await page.locator("[data-gauge]").textContent(), /41 m alt/);
-    await page.mouse.up({ button: "right" });
-    await page.keyboard.down("q");
+    await page.mouse.down();
     await page.waitForFunction(
-      () => Math.abs(parseFloat(document.querySelector(".sea-course").style.getPropertyValue("--bearing"))) < 0.01
+      () => parseFloat(document.querySelector(".sea-sight").style.getPropertyValue("--heat")) > 0
     );
-    await page.keyboard.up("q");
+    await page.mouse.up({ button: "right" });
+    await page.waitForSelector(".sea-course", { state: "hidden" });
+    assert.deepEqual(await view(), levelView);
+    await page.mouse.up();
+    // Starting from rest, D alone must move the aircraft without turning it.
+    await gauge(/RAPTOR.* 0 m\/s/);
+    await page.keyboard.down("d");
+    await gauge(/RAPTOR.*23 m\/s/);
+    await page.keyboard.up("d");
+    assert.deepEqual(await view(), levelView);
     // E leaves a pursuit in place. It must not refill the tank or reset altitude.
     await page.keyboard.down("Space");
     await gauge(/1[0-9]{2} m alt/);
@@ -399,6 +498,24 @@ async function checkCaladan() {
     await page.keyboard.press("e");
     await page.waitForSelector("#caladan.running:not(.on-patrol)");
     await gauge(/1[0-9]{2} m alt/);
+    await page.goto(base + "/?solo&caladan&dragonfly&convoy&seed=abcdef");
+    await page.click("[data-start]");
+    await page.waitForSelector("#caladan.running .convoy");
+    await page.keyboard.down("w");
+    await gauge(/DRAGONFLY.*49 m\/s.*41 m alt/);
+    await page.evaluate(async () => {
+      const { camera } = await import("/client/main.js");
+      camera.rotation.y += 0.4;
+      camera.rotation.x = 0.25;
+    });
+    const climb = await view();
+    await gauge(/DRAGONFLY.*[7-9][0-9] m alt/);
+    await page.keyboard.up("w");
+    assert.deepEqual(await view(), climb);
+    await page.keyboard.press("e");
+    await page.waitForSelector("#caladan.running:not(.on-patrol)");
+    assert.deepEqual(await view(), climb);
+    console.log("Thopter strafe, free look, firing, convoy cruise and mouse climb passed");
     await page.goto(base + "/?solo&caladan&boat&patrol=skiff&seed=abcdef");
     await page.click("[data-start]");
     await atSea();
@@ -490,6 +607,7 @@ async function checkCaladan() {
     await gauge(/BOAT\s+\/\s+0 m\/s/);
     assert.equal(await page.locator("[data-place]").textContent(), "West Sound");
     console.log("West Sound launch, open channel, wave jumps and local restart passed");
+    await checkConvoy(page, base);
     await page.close();
 
     const touch = await makePage({ hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } });
@@ -513,12 +631,32 @@ async function checkCaladan() {
     await touch.goto(base + "/?solo&caladan&harbour&seed=abcdef");
     await touch.tap("[data-patrol]");
     await touch.waitForSelector("#caladan.running .patrol");
+    // Reuse the Arrakis stick. The outer ring is cruise, past it is boost.
+    const gestures = await touch.context().newCDPSession(touch);
+    const stick = touch.locator("#caladan .mc-stick-wrap");
+    await stick.waitFor();
+    const { x, y, width, height } = await stick.boundingBox();
+    const point = (dy) => ({ id: 1, x: x + width / 2, y: y + height / 2 + dy });
+    await gestures.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point(-60)] });
+    await touch.waitForFunction(() => document.querySelector("[data-gauge]").textContent.includes("52 m/s"));
+    assert.doesNotMatch(await touch.locator("[data-fuel]").textContent(), /Boost/);
+    await gestures.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [point(-100)] });
+    await touch.waitForFunction(() => /9[67] m\/s/.test(document.querySelector("[data-gauge]").textContent));
+    assert.match(await touch.locator("[data-fuel]").textContent(), /Boost/);
+    await gestures.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await gestures.detach();
     await touch.tap('[data-action="KeyX"]');
     await touch.tap('[data-action="KeyE"]');
     await touch.waitForSelector("#caladan.running:not(.on-patrol)");
     await touch.tap('[data-action="KeyT"]');
     await touch.tap('[data-action="KeyG"]');
     await touch.waitForFunction(() => document.querySelector("[data-wind]").textContent.includes("Storm glide"));
+    await touch.goto(base + "/?solo&caladan&harbour&seed=abcdef");
+    await touch.tap("[data-convoy]");
+    await touch.waitForSelector("#caladan.running .convoy");
+    await touch.tap('[data-action="KeyV"]');
+    await touch.tap('[data-action="KeyE"]');
+    await touch.waitForSelector("#caladan.running:not(.on-patrol)");
     await touch.close();
     console.log("Touch launch, dive, return, boarding, docking and pursuit passed");
     assert.deepEqual(errors, []);

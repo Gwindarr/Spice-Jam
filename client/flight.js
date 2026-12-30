@@ -5,36 +5,12 @@ import { updateVehicleShield } from "./vehicle-shield.js";
 import { createRaptorScout } from "../assets/raptor-scout.js";
 import { createDragonflyThopter } from "../assets/dragonfly-thopter.js";
 import { createGuildLighter } from "../assets/guild-lighter.js";
+import { FLIGHT, pilotView, flightMotion, advanceFlight, finishFlight } from "./flight-motion.js";
 
-export const FLIGHT = {
-  scale: 2.5,           // the model is built at human size; players here are about 5 units tall
-  skidOffset: GameTuning.raptorSkidOffset,
-  boardRange: 15,
-  stepOut: 8.5,         // how far to the side the pilot gets out
-  climbSpeed: 22,
-  sinkSpeed: 18,
-  hullHalfWidth: GameTuning.raptorHullHalfWidth,   // flight clearance and weapon hits only
-  hullHalfLength: GameTuning.raptorHullHalfLength,
-  hullHeight: GameTuning.raptorHullHeight,
-  lighterCruiseSpeed: 76,
-  lighterJetSpeed: 164,
-  lighterClimbSpeed: 68,
-  lighterOrbitalClimbSpeed: 112,
-  lighterSinkSpeed: 58,
-  lighterHardCeiling: 2380, // orbital ceiling (server allows 2400)
-  spaceFrom: 450,           // the lighter gains full control of its pitch between these heights
-  spaceFull: 800,
-  spaceNoseMax: 1.45,       // almost straight up or down
-  noisePerSecond: 1.0,  // beating wings carry through the sand
-  noseReach: 15,        // how far ahead of the cockpit the hull keeps clear of rock
-  levelView: -0.28,     // camera pitch at which the craft flies level: the view the game starts with
-  noseDeadZone: 0.07,   // looking this close to level holds height
-  noseMax: 0.6,         // steepest climb or dive the view can ask for, in radians
-};
+export { FLIGHT };
 
 const DOWN = new THREE.Vector3(0, -1, 0);
 const UP = new THREE.Vector3(0, 1, 0);
-const wrap = (angle) => ((angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
 
 export function createFlight(deps) {
   const {
@@ -123,12 +99,7 @@ export function createFlight(deps) {
   let pilot = null;        // the craft the local player is aboard
   let passenger = false;
   let pending = "";        // "board" or "exit" while waiting for the server's answer
-  let speed = 0;
-  let brakeTime = 0;
-  let strafe = 0;
-  let track = 0;
-  let vy = 0;
-  let nose = 0; // how far the view has the nose up (+) or down (-), in radians
+  let motion = flightMotion(0);
   let exitLock = 0;
   let notice = "";
   let noticeTime = 0;
@@ -153,7 +124,7 @@ export function createFlight(deps) {
     get gunner() { return pilot?.armed && !passenger ? pilot : null; },
     get mode() { return pilot ? pilot.mode : null; },
     get speed() {
-      return pilot?.kick && !passenger ? Math.hypot(velocity.x, velocity.z) : Math.hypot(speed, strafe);
+      return pilot?.kick && !passenger ? Math.hypot(velocity.x, velocity.z) : Math.hypot(motion.speed, motion.strafe);
     },
     get workshop() { return Boolean(api.gunner && pilot.mode === "landed" && ThopterKit.atField(player.position)); },
     get onPad() { return api.workshop || Boolean(pilot?.armed && pilot.mode === "landed" && ThopterKit.padAt(player.position, pads, online() ? deps.team() : null)); },
@@ -212,21 +183,17 @@ export function createFlight(deps) {
     craft.bank = 0;
     craft.pitch = 0;
     if (!riding) craft.kick = null;
-    brakeTime = 0;
-    speed = 0;
-    vy = 0;
     exitLock = 0.35;
     const g = craft.model.group.position;
     craft.yaw = craft.model.group.rotation.y;
-    track = craft.yaw;
-    strafe = 0;
+    motion = flightMotion(craft.yaw);
     player.visible = false;
     player.userData.raptorContact = false;
     player.userData.raptorSupport = null;
     velocity.set(0, 0, 0);
     player.position.set(g.x, g.y - craft.skidOffset, g.z);
     player.rotation.y = craft.yaw;
-    camera.rotation.set(-0.12, craft.yaw + Math.PI, 0); // look along the nose
+    camera.rotation.set(pilotView, craft.yaw + Math.PI, 0); // look along the nose
     onBoard?.();
   }
 
@@ -235,10 +202,8 @@ export function createFlight(deps) {
     const craft = pilot;
     if (!craft) return;
     pilot = null;
-    strafe = 0;
     pending = "";
-    speed = 0;
-    vy = 0;
+    motion.speed = motion.strafe = motion.vy = 0;
     player.visible = true;
     const here = player.position;
     if (passenger) {
@@ -315,127 +280,25 @@ export function createFlight(deps) {
       player.userData.grounded = craft.mode === "landed";
       return { airborne: !player.userData.grounded, noise: 0 };
     }
-    const active = input.active;
-    const landed = craft.mode === "landed";
     player.userData.jumpBuffer = 0;
-    if (landed) nose = api.space = 0;
-
-    ThopterKit.burn(craft, delta);
-    const empty = craft.fuel === 0;
-    // The nose tracks the sight. The flight path follows with a little inertia.
-    camera.getWorldDirection(heading);
-    heading.y = 0;
-    if (heading.lengthSq() < 1e-4) heading.set(0, 0, -1);
-    heading.normalize();
-    const previousYaw = craft.yaw;
-    const agile = craft.modelType === "dragonfly" || craft.modelType === "dragonfly-solo";
-    const lighter = craft.modelType === "lighter";
-    const perf = lighter ? null : ThopterKit.performance(craft);
-    const responseScale = perf?.response ?? 1;
-    if (active && !landed) {
-      const error = wrap(Math.atan2(heading.x, heading.z) - craft.yaw);
-      const follow = lighter ? 2.6 : (agile ? 12 : 9.5);
-      const limit = lighter ? Infinity : (agile ? 5.2 : 4) * responseScale * (1 - speed * 0.0025) * delta;
-      craft.yaw += THREE.MathUtils.clamp(error * (1 - Math.exp(-follow * delta)), -limit, limit);
-      if (lighter) craft.yaw += input.turn * 0.78 * delta;
-    } else if (active) {
-      craft.yaw += input.turn * (agile ? 1.0 : 0.8) * delta;
-    }
-    const yawRate = wrap(craft.yaw - previousYaw) / Math.max(delta, 1e-4);
-
-    const brake = active && input.brake;
-    const jet = active && (!landed || !lighter) && input.jet && !brake && !empty;
-    const forward = active && input.forward > 0.2 && !brake && !empty;
-    const back = brake || (active && input.forward < -0.2);
-    const cruiseSpd = lighter ? FLIGHT.lighterCruiseSpeed : perf.cruise;
-    const jetSpd = lighter ? FLIGHT.lighterJetSpeed : perf.boost;
-    let targetSpeed = 0;
-    if (!landed) {
-      if (jet) targetSpeed = back ? cruiseSpd : jetSpd;
-      else if (forward) targetSpeed = cruiseSpd * Math.min(1, input.forward);
-    }
-    const response = lighter ? (back ? 3.2 : jet ? 2 : 2.6)
-      : back ? 8 : targetSpeed > speed ? (agile ? 6 : 4.6) : agile ? 4 : 3.1;
-    // A stationary craft has no previous direction of travel. Check before
-    // accelerating so a long first frame cannot introduce sideways drift.
-    const fromRest = speed < 3;
-    // On fire there is no powered lift: speed carried out of a dive is kept for a while.
-    const fire = !lighter && ThopterKit.onFire(craft);
-    const coasting = fire && !landed && !back && speed > targetSpeed;
-    speed = THREE.MathUtils.damp(speed, targetSpeed, coasting ? GameTuning.raptorFireDrag : response * responseScale, delta);
-    if (!lighter && !targetSpeed && speed < 0.4) speed = 0;
-    track = lighter || landed || fromRest || speed < 3 ? craft.yaw
-      : track + wrap(craft.yaw - track) * (1 - Math.exp(-(agile ? 16 : 12) * delta));
-    const slide = active && !landed && !empty && !lighter ? input.turn * (agile ? 33 : 23) : 0;
-    strafe = THREE.MathUtils.damp(strafe, slide, (agile ? 12 : 9) * responseScale, delta);
-
-    // A quick brake should stop the aircraft without starting a descent.
-    brakeTime = back && !landed && !jet ? brakeTime + delta : 0;
-    let climb = empty ? -1 : active ? input.climb : 0;
-    if (!lighter && !climb && brakeTime > 0.85 && speed < 3) climb = -1;
-    if (fire && climb > 0) climb = 0; // the lift keys do nothing for a burning craft
-    craft.climbInput = climb;
-    craft.power = jet ? 1 : forward ? 0.45 : 0;
     let floor = floorAt(pos.x, pos.y, pos.z);
-    let altitude = pos.y - floor;
-    if (landed) {
-      if (fire && active && (input.climb > 0 || forward || jet) && noticeTime <= 0) say("On fire · It will not fly · Get out", 2);
-      if (active && !empty && !fire && (input.climb > 0 || forward || jet)) {
-        craft.mode = "hover";
-        vy = lighter ? 18 : 15;
-      } else {
-        vy = 0;
-        pos.y = floor;
-      }
-    }
-    if (craft.mode !== "landed") {
-      // Under way, the nose follows the view up and down: look up to climb, down to dive.
-      // Space and C still move the craft straight up and down, and are all there is at a hover.
-      // In space the lighter's nose goes wherever the pilot looks, even at rest, so it can be
-      // pointed at the planet and flown home.
-      const space = lighter ? THREE.MathUtils.smoothstep(pos.y, FLIGHT.spaceFrom, FLIGHT.spaceFull) : 0;
-      const look = camera.rotation.x - (lighter ? THREE.MathUtils.lerp(FLIGHT.levelView, 0, space) : -0.18);
-      const steepest = lighter ? THREE.MathUtils.lerp(FLIGHT.noseMax, FLIGHT.spaceNoseMax, space) : (agile ? 0.95 : 0.8);
-      const deadZone = lighter ? FLIGHT.noseDeadZone * (1 - space) : 0.105;
-      const viewNose = active
-        ? THREE.MathUtils.clamp(Math.sign(look) * Math.max(0, Math.abs(look) - deadZone), -steepest, steepest) : nose;
-      nose = climb === 0 && active && speed > 3 && (lighter || !back) ? viewNose : 0;
-      craft.spacePitch = active ? viewNose : craft.pitch;
-      api.space = space;
-      const climbSpd = lighter ? (jet ? FLIGHT.lighterOrbitalClimbSpeed : FLIGHT.lighterClimbSpeed) : FLIGHT.climbSpeed;
-      const sinkSpd = lighter ? FLIGHT.lighterSinkSpeed : FLIGHT.sinkSpeed;
-      const targetVy = empty ? -10 : climb > 0 ? (agile ? 34 : climbSpd) * responseScale : climb < 0 ? -(agile ? 27 : sinkSpd)
-        : nose !== 0 ? speed * Math.sin(nose)
-        : !lighter || space > 0 || (altitude < 6 && speed < 3) ? 0 : -0.6;
-      let glideVy = targetVy;
-      if (fire && !empty) {
-        // Forward speed is the only lift left. Diving buys speed; pulling up spends it.
-        speed = Math.max(0, speed - Math.sin(nose) * GameTuning.raptorFireDiveGain * delta);
-        const lift = THREE.MathUtils.clamp(speed / GameTuning.raptorFireLiftSpeed, 0, 1);
-        const sink = THREE.MathUtils.lerp(GameTuning.raptorFireStallSink, GameTuning.raptorFireGlideSink, lift);
-        glideVy = climb < 0 ? targetVy : speed * Math.sin(nose) - sink;
-      }
-      vy = THREE.MathUtils.damp(vy, glideVy, agile ? 9.5 : (lighter ? 2.8 : 8), delta);
-      // A little lift while cruising low, so the craft rides over dune crests.
-      if (!fire && climb === 0 && nose >= 0 && speed > 6 && altitude < 8) vy = Math.max(vy, 1.5);
-    }
+    advanceFlight(motion, craft, input, camera.rotation, delta, pos.y, floor);
+    if (craft.mode === "landed") pos.y = floor;
+    if (motion.fire && craft.mode === "landed" && input.active && noticeTime <= 0
+        && (input.climb > 0 || input.forward > 0.2 || input.jet)) say("On fire · It will not fly · Get out", 2);
+    api.space = motion.space;
+    const { lighter, cruiseSpd } = motion;
+    let { step, lateral } = motion;
     // Atmospheric re-entry glow when diving back into Arrakis atmosphere
-    craft.reentry = (lighter && vy < -16 && pos.y > 460 && pos.y < 1060)
-      ? THREE.MathUtils.clamp((-vy - 16) / 36, 0, 1) * (1 - Math.abs(pos.y - 760) / 300)
+    craft.reentry = (lighter && motion.vy < -16 && pos.y > 460 && pos.y < 1060)
+      ? THREE.MathUtils.clamp((-motion.vy - 16) / 36, 0, 1) * (1 - Math.abs(pos.y - 760) / 300)
       : 0;
 
     // The hull is a box. Slide it sideways out of rock, then stop its nose short of rock ahead.
     heading.set(Math.sin(craft.yaw), 0, Math.cos(craft.yaw));
     side.set(heading.z, 0, -heading.x);
-    const along = speed * Math.cos(nose);
-    let step = along * delta;
-    let lateral = strafe * delta;
     const kick = ThopterKit.stepKick(craft, delta);
-    let vertical = vy * delta;
-    if (!lighter) {
-      step *= Math.cos(track - craft.yaw);
-      lateral += along * Math.sin(track - craft.yaw) * delta;
-    }
+    let vertical = motion.vy * delta;
     if (craft.mode !== "landed") {
       // Project blast travel into the same swept hull tests as pilot input.
       // A turn changes the aircraft's axes, never the direction of the shove.
@@ -468,7 +331,7 @@ export function createFlight(deps) {
       }
       if (shove) {
         pos.addScaledVector(side, THREE.MathUtils.clamp(shove, -45 * delta, 45 * delta));
-        speed = THREE.MathUtils.damp(speed, Math.min(speed, cruiseSpd * 0.5), 4, delta);
+        motion.speed = THREE.MathUtils.damp(motion.speed, Math.min(motion.speed, cruiseSpd * 0.5), 4, delta);
       }
       if (step !== 0) {
         const sign = Math.sign(step);
@@ -485,7 +348,7 @@ export function createFlight(deps) {
               clear = hit.distance;
               flankHit = across !== 0;
               // Closing speed: a glancing touch counts for less than a head-on one.
-              const closingSpeed = kick ? Math.abs(step) / Math.max(delta, 1e-4) : speed;
+              const closingSpeed = kick ? Math.abs(step) / Math.max(delta, 1e-4) : motion.speed;
               closing = closingSpeed * Math.min(1, Math.max(0, -sweep.dot(normalOf(hit, probe))) + 0.15);
             }
           }
@@ -507,7 +370,7 @@ export function createFlight(deps) {
             else damageLocal(craft, crashDamage(closing));
           }
           step = sign * Math.max(0, Math.min(Math.abs(step), clear - reach));
-          if (sign > 0) speed = lighter ? THREE.MathUtils.damp(speed, 0, 6, delta) : Math.min(speed, step / Math.max(1e-4, delta));
+          if (sign > 0) motion.speed = lighter ? THREE.MathUtils.damp(motion.speed, 0, 6, delta) : Math.min(motion.speed, step / Math.max(1e-4, delta));
           stopKickAtWall(kick, sweep);
         }
       }
@@ -521,7 +384,7 @@ export function createFlight(deps) {
         origin.set(pos.x, pos.y + 1, pos.z);
         if (raycast(origin, UP, 8 * craft.frame.size + vertical)) {
           vertical = 0;
-          vy = Math.min(vy, 0);
+          motion.vy = Math.min(motion.vy, 0);
           if (kick) kick.vy = Math.min(kick.vy, 0);
         }
       }
@@ -537,7 +400,7 @@ export function createFlight(deps) {
       const ceiling = lighter ? FLIGHT.lighterHardCeiling : GameTuning.raptorMaxElevation;
       if (pos.y > ceiling) {
         pos.y = ceiling;
-        vy = Math.min(vy, 0);
+        motion.vy = Math.min(motion.vy, 0);
         if (kick) kick.vy = Math.min(kick.vy, 0);
         vertical = Math.min(vertical, 0);
       }
@@ -548,7 +411,7 @@ export function createFlight(deps) {
           const closing = Math.max(0, -velocity.dot(normal));
           if (crashWait <= 0 && crashDamage(closing) > 0) {
             crashWait = 0.6;
-            speed *= 0.5;
+            motion.speed *= 0.5;
             if (online()) emit("raptorCrash", { speed: closing });
             else damageLocal(craft, crashDamage(closing));
           }
@@ -559,44 +422,26 @@ export function createFlight(deps) {
             if (into < 0) {
               pos.x -= normal.x / flat * into;
               pos.z -= normal.z / flat * into;
-              speed = Math.min(speed, 6);
+              motion.speed = Math.min(motion.speed, 6);
               floor = floorAt(pos.x, pos.y, pos.z);
             }
           }
         }
         pos.y = Math.max(pos.y, floor);
         if (kick) kick.vy = Math.max(kick.vy, 0);
-        if (vertical <= .5 * delta && climb <= 0) {
-          vertical = 0;
-          vy = 0;
-          if (Math.hypot(speed, strafe) < 12) {
-            craft.mode = "landed";
-            if (kick) kick.vx = kick.vy = kick.vz = 0;
-            strafe = 0;
-            speed = 0;
-          } else {
-            // Touching down fast: skid to a stop. A burning craft digs in, whatever the throttle says.
-            speed = THREE.MathUtils.damp(speed, 0, fire ? 6 : 2.2, delta);
-          }
-        }
+        vertical = Math.max(vertical, 0);
       }
-      altitude = Math.max(0, pos.y - floor);
-      if (craft.mode !== "landed") craft.mode = jet ? "jet" : (Math.hypot(speed, strafe) < 8 ? "hover" : "glide");
     }
+    // A blast still lifting the craft is not a touchdown, and landing ends the shove.
+    finishFlight(motion, craft, delta, pos.y === floor && vertical <= 0.5 * delta);
+    if (craft.mode === "landed" && kick) kick.vx = kick.vy = kick.vz = 0;
+    const altitude = Math.max(0, pos.y - floor);
 
     const inv = craft.mode !== "landed" && delta > 0 ? 1 / delta : 0;
     velocity.set((heading.x * step + side.x * lateral) * inv, vertical * inv, (heading.z * step + side.z * lateral) * inv);
     player.userData.grounded = craft.mode === "landed";
     player.rotation.y = craft.yaw;
     const flying = craft.mode !== "landed";
-    const bank = THREE.MathUtils.clamp(yawRate * 0.22 + strafe * 0.014, -0.75, 0.75);
-    craft.bank = THREE.MathUtils.damp(craft.bank, flying ? bank : 0, agile ? 7 : 5, delta);
-    // An ornithopter tips with its climb. The lighter rises level on its belly jets, and otherwise
-    // points along its nose; in space that is exactly where the pilot looks.
-    const attitude = !flying ? 0
-      : lighter ? THREE.MathUtils.lerp(nose, craft.spacePitch, api.space)
-      : THREE.MathUtils.clamp(Math.atan2(vy, Math.max(Math.abs(speed), 24)) * 0.9, -0.55, 0.55) - (jet ? 0.04 : 0);
-    craft.pitch = THREE.MathUtils.damp(craft.pitch, attitude, lighter ? 4 : 3, delta);
     craft.x = pos.x;
     craft.y = pos.y;
     craft.z = pos.z;
@@ -666,7 +511,7 @@ export function createFlight(deps) {
       } else {
         prompt = pilot.mode === "landed"
           ? pilot.label + " · Space or W take off · E get out"
-          : Math.round(speed) + " m/s · W speed · S slow · " + (api.space > 0.5 ? "Look where you want to fly" : "Look up / down to climb / dive") + " · Space / C straight up / down · Space+Shift orbital burn";
+          : Math.round(motion.speed) + " m/s · W speed · S slow · " + (api.space > 0.5 ? "Look where you want to fly" : "Look up / down to climb / dive") + " · Space / C straight up / down · Space+Shift orbital burn";
         if (pilot.health < pilot.frame.hp) prompt += " · Hull " + Math.ceil(pilot.health / pilot.frame.hp * 100) + "%";
       }
     } else if (!wasPiloting && !pending && !blocked()) {
@@ -954,9 +799,9 @@ export function createFlight(deps) {
       const free = spots.find(([dx, dz]) => crafts.every(c => c === pilot || c.down ||
         Math.hypot(c.x - x - dx, c.z - z - dz) >= 32));
       if (!free) return say("Arrakeen landing field is full");
-      speed = strafe = vy = nose = noticeTime = 0;
+      noticeTime = 0;
       pilot.kick = null;
-      track = pilot.yaw;
+      motion = flightMotion(pilot.yaw);
       Object.assign(pilot, { x: x + free[0], y, z: z + free[1], mode: "landed", pitch: 0, bank: 0 });
       player.position.copy(pilot);
       velocity.set(0, 0, 0);
