@@ -27,7 +27,7 @@ export function pushKillFeedMessage(message) {
 
 export function refreshHud() {
   const onCliff = player.userData.cliff === "grip" && climbing.state.mode === "hands";
-  ui.reticle.hidden = onCliff || glider.active;
+  ui.reticle.hidden = onCliff || glider.active || flight.piloting;
   ui.ridgeHud.hidden = !glider.active || glider.ridgeLift < 0.1 || state.paused;
   if (!ui.ridgeHud.hidden) {
     const climb = player.userData.velocity.y;
@@ -48,7 +48,13 @@ export function refreshHud() {
   const crouchActive = keyState.KeyC || controlActive;
   const runActive = shiftActive && !crouchActive;
   const moveMode = glider.active ? "Glide" : crouchActive ? "Crouch" : runActive ? "Run" : "Walk";
-  const shieldChargePercent = Math.round(state.shieldCharge * 100);
+  const craft = flight.pilot?.armed ? flight.pilot : null;
+  if (ui.hudCraft.dataset.model !== (craft?.modelType || "")) {
+    ui.hudCraft.dataset.model = craft?.modelType || "";
+    ui.hudCraft.textContent = craft?.label || "";
+    ui.hudCraft.hidden = !craft;
+  }
+  const shieldChargePercent = craft ? Math.ceil(craft.fuel) : Math.round(state.shieldCharge * 100);
   const shieldMeter = getShieldHotspotStrength(
     state.surfaceType,
     state.noiseLevel,
@@ -69,7 +75,7 @@ export function refreshHud() {
   updateRaceHud({
     race: mp.connected && mp.race, team: mp.team, player, camera, state,
     nodes: spiceObjective.nodes, depot: homeDepot(), now: getSynchronizedWorldTimeSeconds(),
-    riding: wormRide.active, progress: harvestProgress,
+    riding: wormRide.active, progress: harvestProgress, cargo: craft?.cargo,
   });
   const maulaReloadProgress = Math.round(
     (1 - (state.maulaReloadTimer / CONFIG.maulaReloadDuration)) * 100
@@ -82,6 +88,17 @@ export function refreshHud() {
   ui.hudSurface.textContent = `Surf ${state.surfaceType === "rock" ? "Rock" : state.surfaceType === "air" ? "Air" : "Sand"}`;
   ui.hudCargo.textContent = `Spice ${state.spiceCarry}/${CONFIG.spiceMaxCarry}`;
   ui.hudScore.textContent = getScoreLabel();
+  if (craft) {
+    const light = craft.weapon === "scout";
+    ui.hudCargo.textContent = light ? "Scout" : ThopterKit.weapons[craft.weapon].name + " " + craft.payload;
+    ui.hudScore.textContent = light ? "Light" : raptorWeapons.cooldown > 0 ? raptorWeapons.cooldown.toFixed(1) + "s" : craft.payload ? "Ready" : "Empty";
+    if (craft.weapon === "cargo" || craft.weapon === "transport") {
+      ui.hudCargo.textContent = craft.weapon === "cargo"
+        ? "Hold " + craft.cargo + "/" + ThopterKit.hold(craft.modelType, craft.thumper)
+        : "Seats " + (craft.passengers.length + 1) + "/" + (ThopterKit.bays(craft.modelType, craft.thumper) + 1);
+      ui.hudScore.textContent = Math.round(ThopterKit.performance(craft).kg) + " kg";
+    }
+  }
   const activePlume = spiceObjective.nodes.find(n => n.type === "plume" && n.active);
   ui.hudPlume.textContent = activePlume
     ? `Plume (${activePlume.x.toFixed(0)}, ${activePlume.z.toFixed(0)}) ${activePlume.remaining}/${activePlume.totalYield}`
@@ -89,7 +106,7 @@ export function refreshHud() {
   if (glider.active) {
     ui.hudWeapon.textContent = Math.round(glider.speed) + " m/s";
   } else if (flight.piloting) {
-    ui.hudWeapon.textContent = !flight.pilot.armed ? flight.pilot.label : flight.pilot.thumper ? "Guns + Thumper" : "Guns";
+    ui.hudWeapon.textContent = flight.passenger ? "Passenger" : craft ? "Guns " + craft.ammo : flight.pilot.label;
   } else if (state.equippedWeapon === "maula") {
     const maulaTotal = state.maulaReserveAmmo + (state.maulaLoaded ? 1 : 0);
     if (state.maulaReloadTimer > 0) {
@@ -104,12 +121,15 @@ export function refreshHud() {
   } else {
     ui.hudWeapon.textContent = "Knife";
   }
-  ui.hudCargo.classList.toggle("active", state.spiceCarry > 0);
+  ui.hudCargo.classList.toggle("active", craft ? Boolean(craft.payload || craft.cargo || craft.passengers.length) : state.spiceCarry > 0);
   ui.hudCargo.classList.toggle("harvesting", Boolean(state.harvestNode));
   const noiseHue = Math.round(170 - state.noiseLevel * 170);
   const signHue = Math.round(42 - state.signLevel * 42);
   const wormHue = Math.round(58 - wormMeter * 58);
-  const hpFraction = state.playerHealth / CONFIG.playerMaxHealth;
+  ui.healthLabel.textContent = craft ? "Hull" : "HP";
+  ui.shieldLabel.textContent = craft ? "Fuel" : "Shd";
+  ui.shieldFill.style.backgroundColor = craft && craft.fuel <= 20 ? "#ff6544" : "#85cfff";
+  const hpFraction = craft ? craft.health / craft.frame.hp : state.playerHealth / CONFIG.playerMaxHealth;
   const hpHue = Math.round(hpFraction * 120);
   ui.hudHealthValue.textContent = `${Math.round(hpFraction * 100)}%`;
   ui.healthFill.style.width = `${(hpFraction * 100).toFixed(1)}%`;
@@ -135,12 +155,12 @@ export function refreshHud() {
     ui.hudContextValue.textContent = Math.round(glider.height) + "m";
     ui.hudContextFill.style.width = Math.min(100, glider.height / 2) + "%";
     ui.hudContextFill.style.backgroundColor = glider.height < 15 ? "#ffc777" : "#9edde2";
-  } else if (flight.piloting && !flight.pilot.armed) {
+  } else if (flight.piloting && !flight.gunner) {
     ui.hudContextMeter.style.display = "none";
   } else if (flight.piloting) {
     const { heat, jammed } = raptorWeapons.status;
     ui.hudContextMeter.style.display = "";
-    ui.hudContextLabel.textContent = jammed ? "Hot" : "Gun";
+    ui.hudContextLabel.textContent = jammed ? "Hot" : "Heat";
     ui.hudContextValue.textContent = `${Math.round(heat * 100)}%`;
     ui.hudContextFill.style.width = `${(heat * 100).toFixed(1)}%`;
     ui.hudContextFill.style.backgroundColor = jammed ? "#e0483c" : `hsl(${Math.round(45 - (heat * 30))}, 85%, 52%)`;
@@ -172,7 +192,23 @@ export function refreshHud() {
   ui.signFill.style.backgroundColor = `hsl(${signHue}, 88%, 48%)`;
   ui.wormFill.style.width = `${(wormMeter * 100).toFixed(1)}%`;
   ui.wormFill.style.backgroundColor = `hsl(${wormHue}, 92%, 52%)`;
-  if (glider.active) {
+  if (craft) {
+    const field = ThopterKit.field;
+    const base = GameWorld.RAPTOR_PADS.find(p => p.id === (mp.team || "fremen"));
+    const range = p => Math.hypot(p.x - player.position.x, p.z - player.position.z);
+    const home = craft.cargo > 0 || (craft.fuel <= 20 && range(base) < range(field));
+    const dest = home ? base : field;
+    const angle = craft.yaw - Math.atan2(dest.x - player.position.x, dest.z - player.position.z);
+    const arrow = "↑↗→↘↓↙←↖"[(Math.round(angle * 4 / Math.PI) % 8 + 8) % 8];
+    const metres = range(dest);
+    const distance = metres >= 1000 ? (metres / 1000).toFixed(1) + " km" : Math.round(metres) + " m";
+    ui.hudStatus.textContent = raptorWeapons.aimingDrop ? "Release to drop · Red breaks on rock"
+      : craft.cargo ? arrow + " Deliver at home pad · " + distance
+      : craft.weapon === "cargo" && craft.mode === "landed" ? "Board with spice to load the hold"
+      : craft.weapon === "transport" && craft.mode === "landed" ? (mp.connected ? "Teammates board with E" : "Passenger seats · Multiplayer")
+      : flight.workshop ? "Arrakeen · Choose a loadout"
+      : arrow + (home ? " Home pad · " : " Arrakeen outfitter · ") + distance;
+  } else if (glider.active) {
     const flare = glider.height < 16 && glider.age > 0.6 && player.userData.velocity.y < 0;
     ui.hudStatus.textContent = flare ? (IS_MOBILE ? "Pull back to flare" : "Hold S to flare")
       : IS_MOBILE ? "Steer · Pull back to brake" : "W follows your view, up and down · A/D bank · C dive · S brake · Space fold";

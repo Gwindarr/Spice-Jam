@@ -99,18 +99,131 @@ camera through `client/terrain.js`, while the server uses the same functions
 for ground and surface checks. The inner rock formations and spice nodes still
 load at startup. The prototype keeps the single shared worm and race clock.
 
-## Arrakeen (solo)
+## Arrakeen
 
-The walled city stands on levelled rock at the southern foot of the Shield Wall. Open the
-atlas and pick **Arrakeen** to start outside the main gate. The avenue runs north to the
+The walled city stands on levelled rock at the southern foot of the Shield Wall.
+Fly toward the **Arrakeen outfitter** marker in solo or multiplayer. In solo play, you can
+also open the atlas and pick **Arrakeen** to start outside the main gate. The avenue runs north to the
 Residency, the bazaar street crosses it, and the east gate leads to the landing field,
 where a Raptor Scout waits beside a parked lighter. Stairs inside the main gate climb to
 the top of the wall, and house walls can be climbed like rock.
 
 `client/arrakeen.js` holds the layout, in metres from the city's centre, and
 `client/city-kit.js` builds and merges the shapes and their collision. `world.js` levels
-the ground wherever a terrain's `city` is set. Only solo play sets it: before the city can
-go online, the server needs to know about its buildings for height limits and line of sight.
+the ground wherever a terrain's `city` is set. The server uses the same solid geometry
+for building height limits and line of sight in `city-collision.js`.
+
+## Caladan (solo prototype)
+
+Open [Caladan](http://127.0.0.1:3001/?solo&caladan) to launch directly, or start at
+[Arrakeen's landing field](http://127.0.0.1:3001/?solo&port) and press **E**.
+The Atlas also has a **Spaceport** pin. The surface shortcut starts you in
+a thopter. Travel from the Arrakis Heighliner starts you in a Guild Lighter
+in Caladan orbit. The desert simulation waits for you during the visit.
+
+Pick the Raptor or [Dragonfly](http://127.0.0.1:3001/?solo&caladan&dragonfly)
+before launch. You can switch from the pause screen to restart with the other
+thopter. The Raptor boosts to 95 m/s with a 150-point hull. Its wings lift and
+lower the body as it hovers. The four-wing Dragonfly boosts to 78 m/s with a
+110-point hull. It turns more tightly, climbs faster, brakes harder and holds
+position when you release the controls.
+
+Aim with the mouse and hold **W** to fly through the arch straight ahead.
+**A/D** strafe, **S** reverses, **Shift** boosts and **Space/C** change height.
+Hard impacts damage the hull. A head-on collision at full boost can destroy
+the craft and return you to Court Shoals after 2.5 seconds. Engine smoke
+appears at 75% hull. At 50% the smoke darkens and sparks fly. At 25% both
+engines catch fire. The effects leave steering and throttle unchanged. A loss
+report shows the last hit and remaining hull through respawn. It distinguishes
+impacts from storm damage.
+
+Press **E** to dive over water or step out on land. The Drowned Court is just
+ahead of the arrival point. **E** recalls your thopter at your current position.
+**T** switches between light rain and a storm, **X** resets to the arrival point and **R** returns to
+your departure spot on Arrakis. On touchscreens drag to steer and use the buttons.
+
+In the Raptor, **G** cuts the engines in any weather. Build speed first, then
+glide without burning fuel. Pitch down to gain speed, or trade speed for a
+short climb. **G** restores power, as does touching down. Boost burns fuel
+faster than cruise. An empty tank leaves reserve power for a slow flight home.
+Land at the spaceport to refuel. Diving and recalling the Raptor keeps the
+same fuel level.
+
+Caladan starts under low cloud with light rain and mist along the cliffs.
+Look for the amber beacons around the landing pad and the lit castle windows
+on the approach. During a [storm](http://127.0.0.1:3001/?solo&caladan&storm), sustained
+powered flight above 30 m/s builds wing strain. At 100%, the thopter takes
+damage. Hover or glide to unload the wings. The storm wind can sustain the
+Raptor's glide. Steer into the crosswind to hold a line.
+
+The castle is to the left of the arch. Climb above the round landing pad and
+press **E** to land, or start on foot at [Caladan Spaceport](http://127.0.0.1:3001/?solo&caladan&harbour).
+Walk across the causeway to the castle courtyard or press **E** beside the Guild
+Lighter to board.
+
+### Fly between the Heighliners
+
+1. From Caladan Spaceport, hold **Space + Shift** to burn straight up. The
+   Lighter levels off at 1,439 m opposite the side bay. Release and press **Space**
+   again to fly higher. **E** faces the bay if you turned during ascent.
+2. Hold **W** to enter the marked bay. Over the magnetic deck, press **E**
+   for passage to the Arrakis Heighliner. You arrive on the deck facing the bay.
+3. On Arrakis, **W** takes you out of the bay. To travel back to Caladan,
+   press **E** while hovering in the hold, or disembark from a landed
+   Lighter and press **E** near the Navigator.
+4. On arrival at Caladan, hold **W** to fly out toward the spaceport.
+   When the pad is below you, hold **C** to descend. Below 150 m, press
+   **E** to dock. Use **R** for a quick return to your original departure point.
+
+### Boats and pirate patrols
+
+Choose **Patrol boat** before launch or [start at sea](http://127.0.0.1:3001/?solo&caladan&boat).
+**B** also boards a boat from the spaceport or while swimming in deep water.
+Steer with **A/D**, use **W/S** for forward and reverse, and hold **Shift**
+to boost. **E** lets you dive off the boat away from supply stops. The archipelago
+extends 9.2 km from the centre. A spaceport marker guides you back from the outer islands.
+
+Choose **Launch at West Sound** with the boat selected or [start on the west coast](http://127.0.0.1:3001/?solo&caladan&coast).
+Head between the two rock stacks into a winding 7.35 km channel. Choose either
+side of the islands at the forks or slip out to open sea. Boost into the swells
+to jump. Set your direction before the crest because the hull carries its
+momentum until it touches down. **T** brings rougher water. **X** restarts
+at West Sound when launched there. The inner waters stay sheltered.
+
+Pick a **Target** and launch **Pirate pursuit** in either thopter or the boat.
+Each chase starts by a raided freighter in the trade lanes. Recover its
+cargo to reopen that shipping lane. The status panel shows how far the pirate
+has left to go before escaping.
+
+- The [skiff](http://127.0.0.1:3001/?solo&caladan&boat&patrol=skiff) weaves between rock stacks in East Narrows and accelerates when hit.
+- The [armoured corsair](http://127.0.0.1:3001/?solo&caladan&patrol=corsair) follows the cliffs of North Sound. Its cannon hits hardest and reloads fastest.
+- The [air raider](http://127.0.0.1:3001/?solo&caladan&patrol=air) changes altitude over West Spires. It flies low enough for a boat to intercept.
+
+On a boat or during a pursuit, the mouse aims independently of **A/D** steering.
+The arrow shows your course. Hold the **right mouse button** to keep looking
+off to one side or hold **Q** to centre the camera. In a thopter, use **Space/C**
+to climb or descend during the chase. On touch, slide **▲** sideways to steer
+and drag **Guns** to aim while firing.
+
+When the brackets turn red, change course, altitude or duck behind an island.
+The pirate aims at your predicted position. Within 200 m, line the sight up
+with the diamond until it turns green. Fire short bursts with **left click**
+or **F** to avoid overheating. Smoke hides the diamond and prevents the pirate
+from lining up a new shot. Flank the smoke or keep firing by eye.
+
+Once the engines stop, move within 55 m with a clear path and press **E** to
+recover the cargo. On a boat the crates appear on your aft deck. **X** retries
+the pursuit. Press **E** after recovery or outside pickup range to leave the
+mission where you are.
+
+Reopened lanes bring supply ships back to free roam. Follow the **Supply ship**
+marker, slow below 12 m/s within 78 m and press **E** to repair your hull and
+refuel a Raptor. To start there again, choose that **Target** in the launch
+menu and select **Launch at** the region. Route unlocks and best interception
+times stay in this browser. They apply only to Caladan.
+
+The flight zone is bounded. The castle interior is closed. The prototype does
+not transfer players, vehicles or items between servers.
 
 ## Shield Wall sietch (solo)
 
@@ -192,7 +305,7 @@ a spot early and rises there. The server owns the ride (`wormMount`, `wormSteer`
 
 One rule for everything ridden or flown: the view points where you go, up and down included.
 
-| | On foot | Climbing | Wing | Raptor Scout | Worm |
+| | On foot | Climbing | Wing | Raptor Scout / Dragonfly | Worm |
 |---|---|---|---|---|---|
 | View | turns you | looks | with W held: steers, dives and flares | steers; under way it also climbs and dives | steers |
 | W / S | walk | up / down | follow the view / brake | speed / slow | faster / slower |
@@ -223,6 +336,7 @@ npx playwright install chromium
 npm run test:browser
 npm run test:atlas
 npm run test:arrakeen
+npm run test:caladan
 npm run test:traversal
 npm run test:play
 ```
@@ -240,7 +354,7 @@ undo, link reload, reset and touch controls.
 The traversal check walks over a spire at 30, 60 and 120 FPS and checks
 camera clearance, footing, and jumps from the tip, wall and vault. It also
 checks the Raptor hull, canopy, engines, moving deck and flyover clearance at 20, 60 and 144 FPS,
-and that the Dragonfly and Guild Lighter are solid exactly where they are drawn.
+and that both Dragonflies and the Guild Lighter are solid exactly where they are drawn.
 
 The play check covers climbing, holstering, weapon switching, worm riding and flight in solo
 play, then checks multiplayer interactions, including a pilot taking off with another
@@ -261,8 +375,8 @@ and worm interactions remain shared.
 The Raptor Scout can climb to 450 m elevation. Hold **Space** on the approach
 to clear the Shield Wall. The same ceiling applies on both sides of the ridge.
 
-Each base also has a Dragonfly Thopter, which flies like the Raptor, and a Guild
-Lighter, which can reach orbit and dock in the Heighliner (`client/space.js`). Hold
+Each base also has two Dragonflies and a Guild Lighter. The Lighter can reach orbit
+and dock in the Heighliner (`client/space.js`). Hold
 **Space + Shift** to climb to space. Up there the ship's nose goes wherever you
 look, even at rest: look at the planet and press **W** to fly home. Its belly jets
 burn only while climbing or settling, its main engines only while **W** or **Shift**
@@ -285,19 +399,105 @@ but hard acceleration can slide you off the back. You keep some of the craft's
 momentum when you leave the roof, and normal fall damage applies.
 Moving wings and landing gear do not provide footing. Combat uses a separate hitbox.
 
-The Raptor Scout has health, kept by the server (`vehicles.js`). Weapons do the same
-damage to its hull as to a player, and a pilot aboard is not hurt while the hull holds.
+The server tracks each aircraft's health (`vehicles.js`). The hull protects its pilot
+until it breaks. Hits flash against the armor, damaged engines trail smoke, and
+a badly damaged craft catches fire. These effects and the blast on destruction
+are visual only (`client/craft-fx.js`).
 Flying into rock damages it by closing speed, and two craft that touch while either is
 flying destroy each other. The worm swallows a craft, and its pilot, that is on sand or
 less than 90 units above it; a craft on its pad is left alone. A destroyed craft takes
 its pilot with it and is back on its pad 30 seconds later. The numbers are in `tuning.js`.
 
-Its pilot has two weapons, checked by `raptor-weapons.js` and drawn by
-`client/raptor-weapons.js`. **Click** fires the nose guns: darts that take time to arrive,
-turn only a little from the nose and jam if fired for too long. About a second of steady hits kills someone on
-foot, though shields stop them. **Q** drops a thumper; the ring on the sand shows where it may
-land, wider the higher the craft is. It breaks on rock. Landing on the team's own pad loads
-another. Darts that hit sand make a noise there that grows with sustained fire, so strafing
-draws the worm to the target, and firing makes a low craft louder.
+### Thopter combat and outfitting
+
+At the outer end of each flight line, look for the **Dragonfly Solo** with swept
+ivory wings, blue glass and a short V-tail. The **Dragonfly Midsize** beside it
+has a raised cabin and four broad, orange-banded wings. The flight HUD names
+your aircraft above the ammo count. The Solo accelerates and turns fastest. It has a
+shorter range, lighter armor and room for just the pilot and their personal bag.
+The Midsize can take two passengers or a 20-spice hold. The Raptor
+has a third bay and the longest range.
+
+| Guns only, full fuel | Solo | Dragonfly | Raptor |
+|---|---:|---:|---:|
+| Cruise | 66 m/s | 52 m/s | 58 m/s |
+| Boost | 118 m/s | 94 m/s | 108 m/s |
+| Hull | 108 | 150 | 150 |
+| Gun rounds | 128 | 192 | 192 |
+| Tank | 55 kg | 110 kg | 160 kg |
+
+Look to steer, use **A/D** to strafe without
+turning away from the target, **Shift** to boost, **S** to brake, and **Space/C** to rise or dive.
+Release the controls to hold altitude. Holding **S** past a stop begins a descent after 0.85 seconds.
+On touchscreens, hold **Up** to launch, push the stick past the forward edge of its ring
+to boost, and pull it back to slow down and land.
+
+All three thopters have twin nose guns. Take off and hold **left click**
+or the **Guns** button to fire. The guns turn a little to follow the sight and jam if
+they overheat. Darts take time to arrive. Six hits bring down a Solo and nine bring
+down a Dragonfly or Raptor. Seven hits kill someone on foot, though shields stop the
+darts. Strafing the sand can draw the worm to the target. Firing also makes a low craft louder.
+
+Land on the circular field east of Arrakeen to refit for free. Press **1–6** or tap a
+loadout. The Raptor starts with missiles, the Dragonfly with a lasgun and the Solo with guns alone.
+Press **F**, right click, or tap the secondary weapon button to fire once.
+
+| Key | Loadout | Solo | Dragonfly | Raptor | Use |
+|---|---|---:|---:|---:|---|
+| 1 | Guided missiles | 3 | 6 | 6 | Watch for LOCK. Sharp turns can break tracking. |
+| 2 | Lasgun pulses | 9 | 18 | 18 | Instant hits. Striking a shield triggers a Holtzman detonation. |
+| 3 | Proximity mines | 2 | 5 | 5 | Drop a trap behind you. It arms after 0.9 s and lasts 40 s. |
+| 4 | Guns only | 118 m/s | 94 m/s | 108 m/s | Fastest boost and best range at full fuel. |
+| 5 | Cargo | — | 20 spice | 30 spice | Bank the hold by landing on any home thopter pad. |
+| 6 | Transport | — | 3 seats | 4 seats | Seats include the pilot. Take teammates along in multiplayer. |
+
+**Cargo.** Harvest on foot, then press **E** to board. Your bag transfers to the hold
+until it fills. Get out and collect more while the cargo stays with the craft. Carry
+the load home before changing kits. A destroyed craft spills its cargo for recovery.
+The first plume delivery can earn the usual race bonus.
+
+**Transport.** The pilot boards first. Teammates press **E** beside the parked
+transport to ride. They can look around and leave with **E** after landing. Everyone
+gets out when the pilot does. A destroyed aircraft takes everyone aboard with it.
+
+**Optional thumper.** A Raptor starts with an empty rack. Press **7** at Arrakeen
+to add or remove one 65 kg canister. It takes a bay, leaving room for 20 spice or
+two passengers. Hold **Q** or the touch thumper button to replace the gunsight with
+the predicted landing ring. Release to drop. The ring widens with altitude and turns
+red over rock, which breaks the thumper. A drop frees the bay. Refit at Arrakeen
+to carry another.
+
+Land at a home thopter pad or the Arrakeen field to refuel and reload. A home pad
+keeps the chosen weapon and leaves the thumper rack as it is. Boost uses fuel fastest. An empty tank forces a descent.
+Get out after landing to return the stranded craft to its pad.
+
+For solo testing, **Admin → Board thopter** lets you pick a craft while on foot or parked.
+**Admin → All weapons** lets you switch kits in flight.
+**Admin → Arrakeen field** takes you to the outfitter. The shared rules and balance
+values live in `client/thopter-kit.js`.
+
+### Flight balance
+
+The outfitter estimates boost speed and cruise fuel use at full load, relative to
+the same airframe with guns alone. The simulation recalculates performance as you
+spend ammunition, burn fuel, board passengers and transfer spice.
+
+These are gameplay estimates. The Solo weighs 850 kg, the Dragonfly 1,250 kg and
+the Raptor 1,750 kg, including the pilot, gun belts and a full tank. Each passenger adds 95 kg,
+plus the weight of their bag. Each spice unit weighs 10 kg. One gun round weighs
+0.14 kg. The Solo uses 1.4 times as much of its tank per second at the same
+relative power. Continuous guns-only boost lasts about 66 seconds on the Solo
+and 93 seconds on the larger craft.
+
+For mass ratio `r = current kg / reference kg`, acceleration and turn rate scale with
+`1/r`. The lift power factor is `L = r^1.5`. External hardware adds drag, giving a
+drag factor `D` of 1 for a clean craft or 1.12 for cargo panniers. At cruise, fuel
+use scales with `0.55L + 0.45D`. At boost the split is 34/66. Hover uses lift alone.
+With drag power proportional to speed cubed, the speed multiplier at fixed power is
+`cbrt((1 - 0.34L) / (0.66D))`. A full Raptor cargo hold and its mounting hardware
+add 338 kg, bringing boost down to about 98 m/s and raising cruise burn by 22%.
+
+The Guild Lighter remains unarmed. See `raptor-weapons.js` for the server checks
+and `client/raptor-weapons.js` for aiming and effects.
 
 See [Vultr deployment](deploy/README.md) for the service layout and rollback procedure.

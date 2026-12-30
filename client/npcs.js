@@ -139,6 +139,9 @@ export function createNpc(spawnX, spawnZ, opts = {}) {
     headHitRadius: 0.55,
     spawnPos, phaseOffset: Math.random() * Math.PI * 2,
     patrol,
+    hasShield: !!opts.hasShield,
+    shieldCharge: opts.hasShield ? 1 : 0,
+    shieldLastHitAt: -Infinity,
     shieldActive: !!opts.hasShield,
     shieldSphere,
     shieldHitFlash: 0,
@@ -284,6 +287,12 @@ export function updateNpcs(delta) {
     if (npc.cargoMat) npc.cargoMat.emissiveIntensity = 0.5 + pulse * 0.6;
     if (npc.glowMat)  npc.glowMat.opacity = 0.07 + pulse * 0.12;
 
+    if (npc.hasShield && npc.shieldCharge < 1 && state.elapsed - (npc.shieldLastHitAt ?? -Infinity) >= 5.0) {
+      npc.shieldCharge = Math.min(1, npc.shieldCharge + delta * CONFIG.shieldRechargeRate * 1.6);
+      if (!npc.shieldActive && npc.shieldCharge >= 0.35) {
+        npc.shieldActive = true;
+      }
+    }
     if (npc.shieldSphere) {
       const hitGlow = npc.shieldHitFlash || 0;
       npc.shieldSphere.visible = npc.shieldActive;

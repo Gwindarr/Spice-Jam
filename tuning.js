@@ -40,6 +40,8 @@
 
     // Weapons
     knifeDamage: 25,
+    knifeShieldedDamage: 15,
+    knifeShieldDrain: 0.35,
     maulaImpactDamage: 20,
     maulaPoisonDamagePerSecond: 4,
     maulaPoisonDuration: 6,
@@ -117,7 +119,7 @@
     wormRideDuration: 50,
     // Raptor Scout
     raptorMaxElevation: 450,    // world height, with room to clear the Shield Wall from the lowlands
-    raptorHealth: 150,            // weapons do the same damage to a craft as to a player
+    raptorHealth: 150,            // standard hull health, light airframes override it
     raptorRespawnSeconds: 30,     // a destroyed craft is back on its pad after this long
     raptorCrashSafeSpeed: 30,     // hitting rock slower than this does nothing
     raptorCrashDamagePerSpeed: 2.4, // cruise speed head-on costs about a third; jet speed destroys it
@@ -133,10 +135,10 @@
     raptorWormReach: 90,          // a craft lower than this over sand is within the worm's reach
     // Its nose guns: darts that take time to arrive
     raptorGunRate: 8,             // darts a second
-    raptorGunSpeed: 340,
+    raptorGunSpeed: 420,
     raptorGunRange: 420,
-    raptorGunHullDamage: 15,      // about a second and a quarter of steady hits down another craft
-    raptorGunFootDamage: 13,       // against someone on foot; a shield stops the darts
+    raptorGunHullDamage: 18,      // nine rounds, one second from first hit to last
+    raptorGunFootDamage: 15,      // against someone on foot; a shield stops the darts
     raptorGunHeat: 0.025,         // per dart: about five seconds until they jam
     raptorGunCoolDelay: 0.35,
     raptorGunCoolRate: 0.4,       // per second
@@ -156,6 +158,6 @@
     raptorThumperGravity: 45,
     raptorThumperScatter: 0.2,    // misses its mark by up to this share of the height it fell
     raptorThumperSeconds: 24,
-    raptorRearmRange: 26,         // landed this close to the team's pad, the craft takes on a new one
+    raptorRearmRange: 26,         // home pad radius for ammunition, fuel and cargo delivery
   });
 });

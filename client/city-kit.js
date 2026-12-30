@@ -1,15 +1,17 @@
 // Small mesh builder for buildings: tapered boxes, lathed shapes, lofts, stairs and cloth, merged
 // into a few chunks so a whole city draws in a handful of calls. It also gathers the collision shape.
-import * as THREE from "three";
+// The server only requests the solid triangles, so it needs no renderer.
+(function (root, createCityKit) {
+  if (typeof module === "object" && module.exports) module.exports = createCityKit;
+  else root.createCityKit = createCityKit;
+})(globalThis, function createCityKit(THREE) {
+  const CHUNK = 150;
+  const linear = new Map();
+  function rgb(hex) {
+    if (!linear.has(hex)) linear.set(hex, new THREE.Color(hex));
+    return linear.get(hex);
+  }
 
-const CHUNK = 150;
-const linear = new Map();
-function rgb(hex) {
-  if (!linear.has(hex)) linear.set(hex, new THREE.Color(hex));
-  return linear.get(hex);
-}
-
-export function createCityKit() {
   const chunks = new Map(); // "stone:0,1" -> { pos, nrm, col, wear }
   const solid = [];
 
@@ -38,7 +40,7 @@ export function createCityKit() {
   // style: color, wear (1 plaster and stone, 0 metal and cloth), solid, layer, hidden (collision only)
   function quad(p, q, r, s, style = {}) {
     const { color = 0xffffff, wear = 1, layer = "stone", solid: hard = false, hidden = false, both = false } = style;
-    if (!hidden) {
+    if (THREE && !hidden) {
       const b = bucket(layer, p[0], p[2]), c = rgb(color);
       triangle(b, p, q, r, c, wear);
       triangle(b, p, r, s, c, wear);
@@ -69,7 +71,7 @@ export function createCityKit() {
   // Turns a [radius, height] outline around a vertical axis.
   function lathe(x, y, z, outline, sides, style = {}) {
     const { color = 0xffffff, wear = 1, layer = "stone", solid: hard = false } = style;
-    const b = bucket(layer, x, z), c = rgb(color);
+    const b = THREE && bucket(layer, x, z), c = THREE && rgb(color);
     for (let k = 0; k + 1 < outline.length; k += 1) {
       const [r0, y0] = outline[k], [r1, y1] = outline[k + 1];
       const l = Math.hypot(y1 - y0, r0 - r1) || 1, nr = (y1 - y0) / l, ny = (r0 - r1) / l;
@@ -78,8 +80,8 @@ export function createCityKit() {
         const at = (r, h, t) => [x + Math.cos(t) * r, y + h, z - Math.sin(t) * r];
         const na = [Math.cos(a) * nr, ny, -Math.sin(a) * nr], ne = [Math.cos(e) * nr, ny, -Math.sin(e) * nr];
         const p = at(r0, y0, a), q = at(r0, y0, e), r = at(r1, y1, e), s = at(r1, y1, a);
-        if (r0 > 0) { triangle(b, p, q, r, c, wear, [na, ne, ne]); if (hard) solid.push(...p, ...q, ...r); }
-        if (r1 > 0) { triangle(b, p, r, s, c, wear, [na, ne, na]); if (hard) solid.push(...p, ...r, ...s); }
+        if (r0 > 0) { if (THREE) triangle(b, p, q, r, c, wear, [na, ne, ne]); if (hard) solid.push(...p, ...q, ...r); }
+        if (r1 > 0) { if (THREE) triangle(b, p, r, s, c, wear, [na, ne, na]); if (hard) solid.push(...p, ...r, ...s); }
       }
     }
   }
@@ -152,5 +154,5 @@ export function createCityKit() {
     return { group, collisionMesh };
   }
 
-  return { box, quad, lathe, loft, stairs, cloth, finish };
-}
+  return { box, quad, lathe, loft, stairs, cloth, finish, solid };
+});

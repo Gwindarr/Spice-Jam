@@ -169,6 +169,10 @@ export function buildRockField({
 
   function addRockInstance(inst, options = {}) {
     if (!options.baseMesa && approaches.some(blocks => blocks(inst))) return;
+    // Keep the same seeded rock rolls, but leave room for folded wings and landing gear.
+    const radius = 1.2 * Math.max(inst.sx, inst.sz);
+    if (!options.baseMesa && GameWorld.RAPTOR_PADS.some(pad =>
+      Math.abs(inst.x - pad.x) < 9 + radius && Math.abs(inst.z - pad.z) < 15 + radius)) return;
     const shape = options.shape ?? "rock";
     const geometry = shape === "slab" ? slabGeometry : rockGeometry;
     const targetList = shape === "slab" ? slabInstances : rockInstances;

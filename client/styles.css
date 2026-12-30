@@ -121,6 +121,33 @@ canvas {
   color: var(--muted);
 }
 
+#hudCraft:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 7px 2px;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+#hudCraft::before {
+  content: "";
+  width: 3px;
+  height: 10px;
+  background: currentColor;
+  transform: skew(-24deg);
+}
+
+#hudCraft[data-model="dragonfly-solo"] { color: #8be7f3; }
+#hudCraft[data-model="dragonfly"] { color: #ffa665; }
+#hudCraft[data-model="dragonfly"]::before {
+  box-shadow: 5px 0 currentColor;
+  margin-right: 5px;
+}
+
 .player-strip {
   display: flex;
   align-items: center;
@@ -688,7 +715,108 @@ body.spice-mobile-landing .panel .cta {
   height: 14px;
 }
 
-/* Where the Raptor Scout's guns point; the arc fills as they heat up */
+#thopterRack:not([hidden]) {
+  position: fixed;
+  z-index: 46;
+  bottom: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  padding: 6px;
+  background: rgba(25, 15, 5, 0.91);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  white-space: nowrap;
+}
+#thopterRack strong {
+  grid-column: 1 / -1;
+  text-align: center;
+  white-space: normal;
+  text-wrap: balance;
+  color: #ffd17d;
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  padding: 4px;
+  font-size: 11px;
+}
+#thopterRack small {
+  display: block;
+  margin-top: 5px;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+#thopterRack button {
+  padding: 9px 13px;
+  color: #e8ce9b;
+  border: 1px solid #ffe1a637;
+  background: #f5c2740c;
+  font: bold 12px "Trebuchet MS", sans-serif;
+  border-radius: 7px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  touch-action: none;
+}
+#thopterRack [aria-pressed="true"] { background: #ffd17d; color: #331f0b; }
+#thopterRack [data-kit="thumper"] { grid-column: 1 / -1; padding-block: 6px; }
+#thopterRack [data-kit="thumper"] small { display: inline; margin-left: 10px; }
+#thopterRack.solo:not([hidden]) { grid-template-columns: repeat(2, 1fr); }
+@media (min-width: 1550px) {
+  #thopterRack:not([hidden]) { grid-template-columns: repeat(6, 1fr); }
+  #thopterRack.solo:not([hidden]) { grid-template-columns: repeat(4, 1fr); }
+}
+#thopterLock:not([hidden]) {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  z-index: 9;
+  pointer-events: none;
+  width: 88px;
+  height: 64px;
+  box-sizing: border-box;
+  border: solid #9cfff0;
+  border-width: 0 2px;
+  border-radius: 16px;
+  padding-top: 66px;
+  text-align: center;
+  white-space: nowrap;
+  color: #a4fff2;
+  font: bold 12px monospace;
+  text-shadow: 0 1px 3px #000, 0 0 4px #000;
+}
+@media (max-width: 700px) {
+  #thopterRack:not([hidden]) { grid-template-columns: repeat(2, 1fr); }
+}
+body.spice-mobile-ui #thopterRack:not([hidden]) { bottom: 232px; }
+body.spice-mobile-ui #thopterRack.solo:not([hidden]) { min-width: min(300px, 94vw); }
+body.spice-mobile-ui #thopterRack button { padding: 10px 6px; font-size: 10px; }
+body.spice-mobile-ui #thopterRack strong { font-size: 10px; letter-spacing: 0.08em; }
+body.spice-mobile-ui #flightPrompt.flying {
+  top: 174px;
+  bottom: auto;
+  width: max-content;
+  max-width: 86vw;
+  white-space: normal;
+  text-align: center;
+  font-size: 10px;
+}
+@media (orientation: landscape) {
+  body.spice-mobile-ui #thopterRack:not([hidden]) {
+    grid-template-columns: repeat(2, 1fr);
+    top: 10px;
+    bottom: auto;
+    left: max(50%, 365px);
+  }
+  body.spice-mobile-ui #flightPrompt.flying {
+    top: auto;
+    bottom: 14px;
+    max-width: calc(100vw - 440px);
+  }
+}
+
+/* The gunsight arc fills as the guns heat up. */
 #raptorSight {
   position: fixed;
   z-index: 9;
@@ -699,6 +827,18 @@ body.spice-mobile-landing .panel .cta {
   pointer-events: none;
   display: none;
   --heat: 0deg;
+}
+#raptorSight::before, #raptorSight::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+#raptorSight::after {
+  background: linear-gradient(white, white) center / 14px 2px no-repeat,
+    linear-gradient(white, white) center / 2px 14px no-repeat;
+}
+#raptorSight::before {
+  border-radius: 50%;
   background: conic-gradient(from 180deg, #ffb347 var(--heat), rgba(255, 236, 200, 0.4) 0);
   -webkit-mask: radial-gradient(closest-side, transparent 86%, #000 88%);
   mask: radial-gradient(closest-side, transparent 86%, #000 88%);
@@ -708,7 +848,7 @@ body.spice-mobile-landing .panel .cta {
   display: block;
 }
 
-#raptorSight.jammed {
+#raptorSight.jammed::before {
   background: #ff4b3a;
 }
 
@@ -747,6 +887,17 @@ body.spice-mobile-landing .panel .cta {
   border-left: none;
   border-top: none;
 }
+
+/* Keep aircraft hits clear of the target, even at the far end of gun range. */
+#hitMarker.guns::before, #hitMarker.guns::after {
+  width: 70px;
+  height: 3px;
+  margin: -1.5px 0 0 -35px;
+  border: 0;
+  background: linear-gradient(90deg, #fff4cb 9px, transparent 9px 61px, #fff4cb 61px);
+  filter: drop-shadow(0 0 2px #b3300b);
+}
+#hitMarker.guns::after { transform: rotate(-45deg); }
 
 /* Floating damage numbers */
 #damageNumbers {
@@ -841,6 +992,11 @@ body.gliding #mobile-controls-root :is(.mc-attack, .mc-interact, .mc-thumper, .m
 
 body.spice-mobile-ui #playerHud .player-strip {
   gap: 4px;
+}
+
+body.spice-mobile-ui #hudCraft:not([hidden]) + .player-strip .hud-tag {
+  padding-inline: 5px;
+  letter-spacing: 0.02em;
 }
 
 body.spice-mobile-ui #playerHud .hud-tag {

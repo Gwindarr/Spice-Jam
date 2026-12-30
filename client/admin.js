@@ -99,6 +99,13 @@ export function createAdminPanel(ctx) {
   setInterval(() => { if (panel.classList.contains("open")) stormLine.textContent = ctx.storm.describe(); }, 250);
   const selfRow = group("Me");
   button(selfRow, "Heal and refill", () => ctx.restore());
+  const armory = group("Thopter testing");
+  const access = button(armory, "All weapons", () => ctx.toggleWeapons());
+  button(armory, "Arrakeen field", () => ctx.visitField());
+  const hangar = group("Board thopter");
+  for (const [label, suffix] of [["Solo", "-dragonfly-solo"], ["Dragonfly", "-dragonfly"], ["Raptor", ""]]) {
+    button(hangar, label, () => ctx.boardThopter(ctx.team() + suffix));
+  }
 
   const note = document.createElement("p");
   note.textContent = "Solo play only. Esc frees the mouse; click the game to resume.";
@@ -108,6 +115,8 @@ export function createAdminPanel(ctx) {
     const usable = ctx.available();
     toggle.style.display = usable ? "" : "none";
     if (!usable) panel.classList.remove("open");
+    access.classList.toggle("on", ctx.allWeapons());
+    access.setAttribute("aria-pressed", String(ctx.allWeapons()));
     for (const [team, element] of Object.entries(teamButtons)) element.classList.toggle("on", ctx.team() === team);
     for (const [label, element] of Object.entries(timeButtons)) element.classList.toggle("on", dayChoice === label);
   }

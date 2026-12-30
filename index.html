@@ -7,6 +7,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23250f06'/%3E%3Cpath fill='%23ffcf69' d='M16 3 25 17 16 29 7 17Z'/%3E%3Cpath fill='%23c56617' d='M16 3 25 17 16 29Z'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="client/styles.css">
   <link rel="stylesheet" href="client/atlas.css">
+  <link rel="stylesheet" href="client/caladan.css">
 </head>
 <body class="spice-booting">
   <div id="raceHud" hidden>
@@ -21,6 +22,7 @@
     Ridge lift <span id="ridgeValue"></span>
   </div>
   <div id="playerHud" class="hud-panel">
+    <div id="hudCraft" hidden></div>
     <div class="player-strip">
       <div id="hudWeapon" class="hud-tag">Knife</div>
       <div id="hudCargo" class="hud-tag">Carry 0</div>
@@ -28,12 +30,12 @@
     </div>
     <div class="compact-meter-stack">
       <div class="compact-meter">
-        <span class="compact-label">HP</span>
+        <span id="healthLabel" class="compact-label">HP</span>
         <span class="compact-track"><span id="healthFill" class="noise-fill" style="background:#44cc44;width:100%;"></span></span>
         <span id="hudHealthValue" class="compact-value">100%</span>
       </div>
       <div class="compact-meter">
-        <span class="compact-label">Shd</span>
+        <span id="shieldLabel" class="compact-label">Shd</span>
         <span class="compact-track"><span id="shieldFill" class="noise-fill" style="background:#85cfff;width:100%;"></span></span>
         <span id="hudShieldValue" class="compact-value">100%</span>
       </div>
@@ -156,6 +158,7 @@
   <script src="client/atlas.js"></script>
   <script src="world.js"></script>
   <script src="tuning.js"></script>
+  <script src="client/thopter-kit.js"></script>
   <script src="storm.js"></script>
   <!-- Socket.io client — loaded before the module script so `io` is global -->
   <script defer src="vendor/socket.io.min.js"></script>

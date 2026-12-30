@@ -1,0 +1,305 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Kit = require('../client/thopter-kit');
+const World = require('../world');
+const Tuning = require('../tuning');
+const { createVehicles } = require('../vehicles');
+const { createRaptorWeapons } = require('../raptor-weapons');
+
+const ahead = { x: 0, y: 0, z: 1 };
+function setup(model = 'dragonfly', hooks = {}) {
+  const terrain = World.createTerrain(0xabcdef);
+  terrain.city = World.CONFIG.arrakeen;
+  const events = [], players = new Map();
+  const broadcast = (type, data) => events.push([type, structuredClone(data)]);
+  const v = createVehicles({ terrain, broadcast, later() {}, ...hooks });
+  const pilot = { id: 'pilot', team: 'fremen', health: 100, spiceCarry: 7, rotY: 0 };
+  const craft = v.crafts.find(c => c.pad.model === model);
+  const target = v.crafts.find(c => c !== craft);
+  const home = craft.pad;
+  Object.assign(pilot, { x: home.x, y: World.groundHeight(terrain, home.x, home.z), z: home.z });
+  players.set(pilot.id, pilot);
+  const w = createRaptorWeapons({ terrain, vehicles: v, players, broadcast, surfaceAt: () => 'sand',
+    hurt: (id, amount) => events.push(['hurt', id, amount]), detonate: t => events.push(['atomic', t.id]) });
+  assert.equal(v.board(pilot, home.id), null);
+  let now = craft.fuelAt;
+  const move = (mode, pos, ms = 100) => {
+    Object.assign(pilot, pos);
+    v.onMove(pilot, { vehicleMode: mode }, now += ms);
+  };
+  const fly = () => {
+    move('glide', { x: -450, z: -450, y: 155 });
+    Object.assign(target, { x: pilot.x, y: pilot.y, z: pilot.z + 150, yaw: 0 });
+  };
+  return { v, w, pilot, craft, target, events, players, move, fly, home: { x: pilot.x, y: pilot.y, z: pilot.z } };
+}
+
+test('all thopters refit for free on the Arrakeen field, never in flight or at a base', () => {
+  for (const model of ['raptor', 'dragonfly', 'dragonfly-solo']) {
+    const { v, pilot, craft, move, home } = setup(model);
+    const solo = model === 'dragonfly-solo';
+    assert.equal(craft.weapon, solo ? 'scout' : model === 'raptor' ? 'missile' : 'lasgun');
+    assert.equal(v.refit(pilot, 'mine'), false);
+    move('glide', Kit.field);
+    assert.equal(v.refit(pilot, 'mine'), false);
+    move('landed', { ...Kit.field, y: Kit.field.y + 12 });
+    assert.equal(v.refit(pilot, 'mine'), false);
+    move('landed', Kit.field);
+    assert.equal(v.refit(pilot, '__proto__'), false);
+    assert.equal(v.refit(pilot, 'mine'), true);
+    assert.equal(pilot.spiceCarry, 7);
+    assert.equal(craft.payload, solo ? 2 : 5);
+    move('jet', { y: 160 });
+    craft.ammo = 4;
+    craft.payload--;
+    move('landed', { x: -450, z: -450, y: 40 }, 15000);
+    assert.ok(craft.fuel < 85);
+    assert.equal(craft.ammo, 4);
+    move('landed', home);
+    assert.deepEqual(v.stores(craft), { weapon: 'mine', ammo: solo ? 128 : 192, payload: solo ? 2 : 5, fuel: 100, cargo: 0, bags: 7, thumper: false });
+    v.reset([pilot]);
+    for (const [key, value] of Object.entries(Kit.supplies(model))) assert.deepEqual(craft[key], value);
+  }
+  const { v, pilot, move } = setup('lighter');
+  move('landed', Kit.field);
+  assert.equal(v.refit(pilot, 'mine'), false);
+});
+
+test('speed and endurance depend on both airframe and loadout', () => {
+  for (const model of ['raptor', 'dragonfly', 'dragonfly-solo']) {
+    const craft = { armed: true, mode: 'jet', pad: { model }, ...Kit.supplies(model) };
+    let speed = Infinity, fuel = Infinity;
+    for (const weapon of ['scout', 'mine', 'lasgun', 'missile']) {
+      Kit.service(craft, weapon);
+      Kit.burn(craft, 10);
+      const max = Kit.performance(craft).boost;
+      assert.ok(max < speed && craft.fuel < fuel);
+      assert.ok(Kit.performance(craft).cruise < max);
+      speed = max;
+      fuel = craft.fuel;
+    }
+  }
+  const clean = model => Kit.performance({ ...Kit.supplies(model), pad: { model }, weapon: 'scout', payload: 0 });
+  assert.ok(clean('raptor').boost > clean('dragonfly').boost);
+  assert.ok(clean('dragonfly-solo').boost > clean('raptor').boost);
+});
+
+test('both bases have a separate Solo with a shorter range, smaller target and no transport or cargo bays', () => {
+  const { v, w, pilot, craft, move, fly } = setup('dragonfly-solo');
+  for (const team of ['fremen', 'harkonnen']) {
+    const pad = World.RAPTOR_PADS.find(p => p.id === team + '-dragonfly-solo');
+    assert.equal(Kit.padAt(pad, World.RAPTOR_PADS, team), pad);
+    assert.equal(Kit.padAt(pad, World.RAPTOR_PADS, team === 'fremen' ? 'harkonnen' : 'fremen'), undefined);
+    for (const other of World.RAPTOR_PADS) {
+      if (other !== pad) assert.ok(Math.hypot(pad.x - other.x, pad.z - other.z) > 30);
+    }
+  }
+  const mid = v.crafts.find(c => c.pad.model === 'dragonfly');
+  Kit.service(mid, 'scout');
+  assert.ok(craft.frame.size < mid.frame.size && craft.health < mid.health);
+  assert.equal(Kit.hold(craft.pad.model), 0);
+  move('landed', Kit.field);
+  for (const kit of ['cargo', 'transport']) assert.equal(v.refit(pilot, kit), false);
+  assert.equal(v.refit(pilot, undefined, true), false);
+  assert.equal(pilot.spiceCarry, 7);
+  assert.equal(v.board({ ...Kit.field, id: 'friend', team: 'fremen', health: 100 }, craft.id), 'taken');
+  assert.equal(craft.weapon, 'scout');
+  for (const [weapon, payload] of [['missile', 3], ['lasgun', 9], ['scout', 0]]) {
+    assert.ok(v.refit(pilot, weapon));
+    assert.equal(craft.payload, payload);
+  }
+  fly();
+  const shot = w.fire(pilot, { shot: 1, direction: ahead });
+  assert.ok(shot && shot.z - craft.z < Tuning.raptorGunForward);
+  assert.equal(craft.ammo, 127);
+  const range = source => {
+    const c = { ...source, mode: 'jet', bags: 0, ammo: source.frame.rounds };
+    let distance = 0;
+    for (let i = 0; c.fuel > 0 && i < 2000; i++) {
+      distance += Kit.performance(c).boost * 0.1;
+      Kit.burn(c, 0.1);
+    }
+    assert.equal(c.fuel, 0);
+    return distance;
+  };
+  assert.ok(range(craft) < range(mid));
+});
+
+test('a lighter aircraft gains response and endurance as it spends ammunition and drops its canister', () => {
+  const { v, w, pilot, craft, move, home } = setup('raptor');
+  assert.equal(craft.thumper, false);
+  assert.equal(v.refit(pilot, undefined, true), false);
+  move('landed', Kit.field);
+  const before = Kit.performance(craft);
+  assert.ok(v.refit(pilot, undefined, true));
+  const loaded = Kit.performance(craft);
+  assert.equal(loaded.kg - before.kg, Kit.thumperKg);
+  assert.ok(loaded.burn > before.burn && loaded.boost < before.boost && loaded.response < before.response);
+  move('hover', { y: Kit.field.y + 55 });
+  assert.equal(v.refit(pilot, undefined, false), false);
+  assert.ok(w.drop(pilot, Kit.field).seconds > 0);
+  assert.equal(w.drop(pilot, Kit.field).refused, 'empty');
+  const full = Kit.performance(craft);
+  assert.ok(w.special(pilot, ahead));
+  assert.equal(Math.round(full.kg - Kit.performance(craft).kg), 32);
+  assert.ok(Kit.performance(craft).burn < full.burn);
+  move('landed', home);
+  move('landed', Kit.field);
+  assert.equal(craft.thumper, false);
+  assert.equal(craft.payload, 6);
+});
+
+test('boarding transfers bags and plume spice into a persistent hold and only a home landing scores it', () => {
+  for (const model of ['dragonfly', 'raptor']) {
+    const bank = [], drops = [];
+    const { v, pilot, craft, move, home } = setup(model, {
+      onDelivery: (p, amount, plume) => bank.push([amount, plume]),
+      onSpill: (x, z, amount) => drops.push(amount),
+    });
+    pilot.plumeCarry = 3;
+    move('landed', Kit.field);
+    assert.ok(v.refit(pilot, 'cargo'));
+    assert.deepEqual([craft.cargo, craft.plumeCargo, pilot.spiceCarry, pilot.plumeCarry], [7, 3, 0, 0]);
+    const max = model === 'raptor' ? 30 : 20;
+    for (let count = 0; count < max / 10; count++) {
+      assert.ok(v.exit(pilot));
+      pilot.spiceCarry = 10;
+      assert.equal(v.board(pilot, craft.id), null);
+    }
+    assert.deepEqual([craft.cargo, pilot.spiceCarry], [max, 7]);
+    assert.equal(v.refit(pilot, 'lasgun'), false);
+    assert.equal(v.refit(pilot, undefined, true), false);
+    move('hover', { ...home, y: home.y + 40 });
+    move('landed', { ...home, y: home.y + 40 });
+    assert.equal(bank.length, 0);
+    move('landed', home);
+    assert.deepEqual(bank, [[max, 3]]);
+    assert.equal(craft.cargo, 0);
+    assert.equal(craft.plumeCargo, 0);
+    move('landed', Kit.field);
+    v.destroy(craft, 'pilot', 'crash');
+    assert.deepEqual(drops, [7]);
+    assert.equal(craft.cargo, 0);
+  }
+});
+
+test('only landed transports take teammates, passengers follow the pilot and cannot fire or change kits', () => {
+  for (const model of ['raptor', 'dragonfly']) {
+    const exits = [], kills = [];
+    const { v, w, craft, pilot, move, home } = setup(model, {
+      onPassengerExit: p => exits.push(p.id), onDestroyed: data => kills.push(...data.passengerIds),
+    });
+    const rider = id => ({ id, health: 100, team: pilot.team, spiceCarry: 1, ...Kit.field });
+    move('landed', Kit.field);
+    assert.ok(v.refit(pilot, 'transport'));
+    assert.equal(v.board({ ...rider('enemy'), team: 'harkonnen' }, craft.id), 'taken');
+    const seats = model === 'raptor' ? 3 : 2;
+    const people = Array.from({length: seats}, (_, i) => rider('seat' + i));
+    const first = people[0];
+    for (const p of people) assert.equal(v.board(p, craft.id), null);
+    assert.equal(v.board(rider('extra'), craft.id), 'full');
+    assert.deepEqual(v.state().find(s => s.id === craft.id).passengers, people.map(p => p.id));
+    assert.ok(!v.refit(pilot, 'scout') && !v.refit(first, 'mine'));
+    assert.ok(!v.refit(pilot, undefined, true));
+    move('glide', { x: 330, y: 180, z: 140 });
+    assert.equal(v.board(rider('late'), craft.id), 'taken');
+    assert.deepEqual([first.x, first.y, first.z], [330, 180, 140]);
+    assert.equal(w.fire(first, { shot: 1, direction: ahead }), null);
+    assert.equal(v.exit(first), false);
+    move('landed', home);
+    assert.ok(v.exit(first));
+    assert.equal(first.vehicle, null);
+    assert.ok(v.exit(pilot));
+    assert.equal(exits.length, seats);
+    assert.equal(craft.passengers.length, 0);
+    assert.equal(v.board(pilot, craft.id), null);
+    assert.equal(v.board(first, craft.id), null);
+    v.destroy(craft, 'enemy', 'missile');
+    assert.deepEqual(kills, [first.id]);
+    assert.equal(first.vehicle, null);
+  }
+});
+
+test('the server spends only valid shots, honors cooldowns and refuses empty tanks', () => {
+  const { w, v, craft, pilot, fly, move } = setup();
+  assert.equal(w.special(pilot, ahead, 1000), false);
+  fly();
+  craft.ammo = 1;
+  assert.equal(w.fire(pilot, { shot: 1, direction: { ...ahead, x: 7 } }, 1000), null);
+  assert.equal(craft.ammo, 1);
+  assert.ok(w.fire(pilot, { shot: 2, direction: ahead }, 1000));
+  assert.equal(w.fire(pilot, { shot: 3, direction: ahead }, 2000), null);
+  assert.equal(w.special(pilot, { x: 0, y: 0, z: -1 }, 1000), false);
+  assert.equal(w.special(pilot, ahead, 1200), true);
+  assert.equal(w.special(pilot, ahead, 1210), false);
+  assert.equal(craft.payload, 17);
+  move('hover', {}, 300000);
+  assert.equal(craft.fuel, 0);
+  assert.equal(w.special(pilot, ahead, 4000), false);
+  move('landed', { y: World.groundHeight(World.createTerrain(0xabcdef), pilot.x, pilot.z) });
+  assert.equal(v.exit(pilot), true);
+  assert.equal(craft.fuel, 100);
+  assert.equal(craft.x, craft.pad.x);
+});
+
+test('a missile tracks a moving hull, detonates once and cannot be claimed as a gun hit', () => {
+  const { w, pilot, craft, target, events, fly } = setup('raptor');
+  fly();
+  assert.ok(w.special(pilot, ahead, 1000));
+  const shot = w.snapshot()[0];
+  assert.equal(shot.lock, target.id);
+  assert.equal(w.hitCraft(pilot, target, shot.id, 1800), 0);
+  for (let i = 0; i < 60; i++) { target.x += 0.8; w.tick(1 / 30); }
+  assert.equal(target.health, Tuning.raptorHealth - Kit.weapons.missile.hull);
+  assert.equal(craft.health, Tuning.raptorHealth);
+  assert.equal(w.snapshot().length, 0);
+  assert.equal(events.filter(([type]) => type === 'thopterImpact').length, 1);
+});
+
+test('a mine arms behind its owner, triggers on another craft and is cleared on restart', () => {
+  const { w, v, craft, pilot, target, move, fly } = setup();
+  move('landed', Kit.field);
+  v.refit(pilot, 'mine');
+  fly();
+  assert.ok(w.special(pilot, ahead, 1000));
+  const mine = w.snapshot()[0];
+  assert.ok(mine.z < pilot.z);
+  Object.assign(target, { x: mine.x + 9, y: mine.y, z: mine.z });
+  w.tick(0.8);
+  assert.equal(target.health, Tuning.raptorHealth);
+  w.tick(0.2);
+  assert.equal(target.health, Tuning.raptorHealth - Kit.weapons.mine.hull);
+  assert.equal(craft.health, Tuning.raptorHealth);
+  assert.ok(w.special(pilot, ahead, 3000));
+  w.reset();
+  assert.deepEqual(w.snapshot(), []);
+});
+
+test('the pulse lasgun strikes the nearest target instantly and reacts with shields', () => {
+  const { w, pilot, players, target, events, fly } = setup();
+  fly();
+  const walker = { id: 'walker', health: 100, x: pilot.x, y: pilot.y, z: pilot.z + 70 };
+  players.set(walker.id, walker);
+  w.special(pilot, ahead, 1000);
+  assert.deepEqual(events.at(-1), ['hurt', walker.id, 55]);
+  walker.shieldActive = true;
+  w.special(pilot, ahead, 1500);
+  assert.deepEqual(events.at(-1), ['atomic', walker.id]);
+  assert.equal(target.health, Tuning.raptorHealth);
+  players.delete(walker.id);
+  w.special(pilot, ahead, 2000);
+  assert.equal(target.health, Tuning.raptorHealth - Kit.weapons.lasgun.hull);
+  assert.equal(w.snapshot().length, 0);
+});
+
+test('Arrakeen walls stop fire online while the main gate stays open', () => {
+  const Rules = require('../game-rules');
+  const terrain = World.createTerrain(0xabcdef);
+  const city = terrain.city = World.CONFIG.arrakeen;
+  const clear = offset => Rules.visible(terrain,
+    { x: city.x + offset, y: city.y, z: city.z + 190 },
+    { x: city.x + offset, y: city.y, z: city.z + 126 });
+  assert.equal(clear(-140), true);
+  assert.equal(clear(-100), false);
+  assert.ok(Rules.footCeiling({}, { x: city.x, z: city.z + 154 }, terrain) > 30);
+});

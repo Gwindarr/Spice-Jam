@@ -16,7 +16,7 @@ import { isShieldOperational, triggerHoltzmanDetonation } from "./shield.js";
 import { respawnAtBase } from "./spawn.js";
 import {
   applyNetworkSpiceNodeState, cancelHarvest, droppedSpicePickups, removeDropById, setDropAmountById,
-  setSpiceCargoVisual, setSpiceNodeActive, spawnDroppedSpice, triggerSpicePickupNumber,
+  setSpiceCargoVisual, setSpiceNodeActive, spawnDroppedSpice, triggerSpicePickupNumber, showCargoDelivery,
 } from "./spice.js";
 import { mp, pendingRemoteCarry, remotePlayers, state, ui, wormRide } from "./state.js";
 import { triggerDamageNumberAtPosition, triggerRemoteShieldBlockFeedback } from "./targets.js";
@@ -148,6 +148,7 @@ function applyDepositAccepted({ amount, spiceCarry, scores, health, bonus }) {
 // Send position to server at ~20hz
 const aimDir = new THREE.Vector3();
 export function sendMoveUpdate() {
+  if (flight.passenger) return;
   camera.getWorldDirection(aimDir);
   mp.emit("move", {
     x: player.position.x,
@@ -247,6 +248,8 @@ function connectMultiplayer(serverUrl) {
   });
 
   socket.on("disconnect", (reason, details) => {
+    if (flight.passenger) flight.forceExit();
+    raptorWeapons.ordnance.reset();
     wormRide.riderId = null;
     stopLocalRide(NaN, NaN, "lost");
     if (reason === "io server disconnect" && !mp.sessionReplaced) {
@@ -321,6 +324,7 @@ function connectMultiplayer(serverUrl) {
     state.spiceScore = snapshot.scores[team] ?? 0;
     applyNetworkWormState(snapshot.worm);
     flight.applyState(snapshot.raptors);
+    raptorWeapons.ordnance.reset(snapshot.ordnance);
     const self = snapshot.players?.find((p) => p.id === id);
     if (self && Number.isFinite(Number(self.spiceCarry))) {
       state.spiceCarry = THREE.MathUtils.clamp(Math.floor(Number(self.spiceCarry) || 0), 0, CONFIG.spiceMaxCarry);
@@ -342,13 +346,17 @@ function connectMultiplayer(serverUrl) {
   });
 
   socket.on("raptorState", (list) => flight.applyState(list));
-  socket.on("raptorBoarded", ({ id }) => flight.boarded(id));
+  socket.on("raptorBoarded", ({ id, passenger }) => flight.boarded(id, passenger));
+  socket.on("thopterDelivered", ({ amount, bonus }) => showCargoDelivery(amount, bonus));
   socket.on("raptorRejected", ({ reason }) => flight.rejected(reason));
+  socket.on("thopterStores", flight.applyStores);
+  socket.on("thopterLaunch", raptorWeapons.ordnance.launch);
+  socket.on("thopterImpact", raptorWeapons.ordnance.impact);
   socket.on("raptorFired", (shot) => raptorWeapons.remoteShot(shot));
   socket.on("raptorThumperDropped", (fall) => raptorWeapons.dropped(fall));
   socket.on("raptorThumperLanded", (landing) => raptorWeapons.landed(landing));
   socket.on("raptorThumperRefused", ({ reason }) => raptorWeapons.refused(reason));
-  socket.on("raptorExited", () => flight.exited());
+  socket.on("raptorExited", exit => flight.exited(exit));
   socket.on("raptorExitRejected", () => flight.exitRejected());
   socket.on("positionCorrection", ({ x, y, z }) => {
     if (![x, y, z].every(Number.isFinite)) return;
@@ -472,8 +480,8 @@ function connectMultiplayer(serverUrl) {
     broadcastWormRadio("Worm consumed the thumper.");
   });
 
-  socket.on("holtzmanDetonation", ({ x, y, z, from }) => {
-    if (from === socket.id) return;
+  socket.on("holtzmanDetonation", ({ x, y, z, from, fromCraft }) => {
+    if (from === socket.id && !fromCraft) return;
     const px = Number(x);
     const pz = Number(z);
     if (!Number.isFinite(px) || !Number.isFinite(pz)) return;
@@ -482,10 +490,26 @@ function connectMultiplayer(serverUrl) {
     triggerHoltzmanDetonation(pos, { emitWormHotspot: false, emitNetwork: false });
   });
 
-  socket.on("playerDamaged", ({ id, health, attackerId, attackType, damage }) => {
+  socket.on("playerDamaged", ({ id, health, attackerId, attackType, damage, shieldPierced, shieldActive, shieldCharge }) => {
     if (id === socket.id) {
       const prevHealth = state.playerHealth;
       state.playerHealth = health;
+      if (shieldPierced) {
+        state.shieldFlash = 1;
+        if (Number.isFinite(Number(shieldCharge))) {
+          state.shieldCharge = Math.max(0, Math.min(state.shieldCharge, Number(shieldCharge)));
+        } else {
+          state.shieldCharge = Math.max(0, state.shieldCharge - CONFIG.knifeShieldDrain);
+        }
+        if (shieldActive === false || state.shieldCharge <= 0.001) {
+          state.shieldCharge = 0;
+          state.shieldActive = false;
+          broadcastWormRadio("Crysknife collapsed your shield!");
+          sfx.shieldToggle.play({ volumeMultiplier: 0.95, playbackRate: 0.8 });
+        } else {
+          sfx.shieldToggle.play({ volumeMultiplier: 0.78, playbackRate: 1.32 });
+        }
+      }
       const tookDamage = prevHealth - health;
       if (tookDamage > 0) {
         const poisonTickLikely = state.playerPoisonTimer > 0
@@ -504,6 +528,10 @@ function connectMultiplayer(serverUrl) {
         const dealtDamage = Math.max(0, prevHealth - health);
         rp.data.health = health;
         rp.hitFlash = 1.0;
+        if (shieldPierced) {
+          rp._shieldBlockFlash = Math.max(rp._shieldBlockFlash || 0, 1.0);
+          if (typeof shieldActive === "boolean") rp.data.shieldActive = shieldActive;
+        }
         // Keep local impact effects immediate. Only count damage accepted by the server.
         const confirmed = damage ?? dealtDamage;
         if (attackerId === socket.id && confirmed > 0) {
@@ -608,6 +636,7 @@ function connectMultiplayer(serverUrl) {
         state.wormRecoveryTimer = CONFIG.wormDevourMessageDuration;
       }
       if (newRound) {
+        raptorWeapons.ordnance.reset();
         setThumperActive(false);
         climbing.reset();
         flight.forceExit();

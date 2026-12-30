@@ -1,7 +1,7 @@
 export function initMobileControls(options = {}) {
   const {
     controls,
-    isPiloting,
+    isPiloting, isPassenger, thopter, onSecondary,
     onMove,
     onLookDelta,
     onJump,
@@ -12,7 +12,7 @@ export function initMobileControls(options = {}) {
     onInteractChange,
     onEquipWeapon,
     onToggleShield,
-    onDeployThumper,
+    onDeployThumper, onReleaseThumper,
   } = options;
 
   if (!controls || document.getElementById("mobile-controls-root")) return;
@@ -107,6 +107,7 @@ export function initMobileControls(options = {}) {
       letter-spacing: 0.06em;
       text-transform: uppercase;
     }
+    .mc-button[hidden] { display: none; }
     .mc-button.active,
     .mc-weapon-btn.active {
       background: rgba(134, 89, 28, 0.74);
@@ -351,7 +352,8 @@ export function initMobileControls(options = {}) {
     stickThumb.style.top = `${50 + (py / rect.height) * 100}%`;
     const moveX = px / joystick.radius;
     const moveY = -(py / joystick.radius);
-    onMove?.(moveX, moveY);
+    // Leave a full-speed cruise band before a deliberate push past the stick engages boost.
+    onMove?.(moveX, moveY, Boolean(thopter() && dy < -joystick.radius * 1.6 && moveY > 0.7));
   };
 
   const releaseActions = () => {
@@ -512,7 +514,8 @@ export function initMobileControls(options = {}) {
     if (!controls.isLocked) return;
     stop(event);
     shieldBtn.classList.add("active");
-    onToggleShield?.();
+    if (thopter()) onSecondary();
+    else onToggleShield?.();
   });
   shieldBtn.addEventListener("pointerup", () => shieldBtn.classList.remove("active"));
   shieldBtn.addEventListener("pointercancel", () => shieldBtn.classList.remove("active"));
@@ -521,15 +524,19 @@ export function initMobileControls(options = {}) {
     if (!controls.isLocked) return;
     stop(event);
     thumperBtn.classList.add("active");
+    thumperBtn.setPointerCapture(event.pointerId);
     onDeployThumper?.();
   });
-  thumperBtn.addEventListener("pointerup", () => thumperBtn.classList.remove("active"));
-  thumperBtn.addEventListener("pointercancel", () => thumperBtn.classList.remove("active"));
+  for (const type of ["pointerup", "pointercancel"]) thumperBtn.addEventListener(type, () => {
+    thumperBtn.classList.remove("active");
+    onReleaseThumper?.(type === "pointercancel");
+  });
 
   for (const btn of weaponButtons) {
     btn.addEventListener("pointerdown", (event) => {
       if (!controls.isLocked) return;
       stop(event);
+      if (thopter()) return;
       const weapon = btn.dataset.weapon;
       if (aimStickPointerId !== null) {
         attackBtn.classList.remove("active");
@@ -542,6 +549,25 @@ export function initMobileControls(options = {}) {
     });
   }
   setWeaponActive("knife");
+  let lastKit = "";
+  function syncFlightButtons() {
+    const c = thopter();
+    const passenger = isPassenger();
+    const key = c ? c.weapon + c.mode + c.thumper + passenger : "";
+    if (key !== lastKit) {
+      lastKit = key;
+      shieldBtn.textContent = c ? ThopterKit.weapons[c.weapon].name : "Shield";
+      shieldBtn.hidden = passenger || Boolean(c && !ThopterKit.weapons[c.weapon].capacity);
+      jumpBtn.hidden = attackBtn.hidden = passenger;
+      stickWrap.style.display = passenger ? "none" : "";
+      stickTag.textContent = !c ? "Move" : c.mode === "jet" ? "Boost" : "Fly";
+      jumpBtn.textContent = c ? "Up" : "Jump";
+      thumperBtn.hidden = passenger || Boolean(c && !c.thumper);
+      weaponBar.style.display = c ? "none" : "";
+      if (c) attackBtn.textContent = "Guns";
+      else updateAttackButton();
+    }
+  }
 
   controls.addEventListener("lock", () => {
     root.classList.add("active");
@@ -557,4 +583,5 @@ export function initMobileControls(options = {}) {
       releaseAll();
     }
   });
+  return syncFlightButtons;
 }

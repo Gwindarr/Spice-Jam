@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 
 const HOOK = `
-window.__t = { breachStyle, trainingDummy, lasgunBeam, THREE, ray: raycastWorldCollision, state, mp, player, camera, controls, worm, climbing, flight, glider, wormRide, remotePlayers, raptorWeapons, thumper, npcs,
+window.__t = { scene, breachStyle, trainingDummy, lasgunBeam, THREE, ray: raycastWorldCollision, state, mp, player, camera, controls, worm, climbing, flight, glider, wormRide, remotePlayers, raptorWeapons, thumper, npcs,
   homeDepot, wormBody, rideReins, monuments: rockMonuments, samplePlayerGroundHeight, sampleGroundHeight };
 animate();
 `;
@@ -302,6 +302,58 @@ animate();
     assert.equal(touchdown.hp, launch.hp);
     assert.ok(Math.hypot(touchdown.x - launch.x, touchdown.z - launch.z) > 50, 'carried momentum off the worm');
 
+    // Take the Dragonfly straight up from its pad, fire a burst, then land again.
+    const dragonflyPad = await solo.evaluate(() => window.__t.flight.crafts.find(c => c.modelType === 'dragonfly').pad);
+    await place(solo, dragonflyPad.x + 9, dragonflyPad.z, Math.PI / 2);
+    await tap(solo, 'KeyE');
+    await until(solo, 'boards the Dragonfly', s => s.piloting);
+    const supplies = () => solo.evaluate(() => {
+      const { weapon, ammo, payload, fuel } = __t.flight.pilot;
+      return { weapon, ammo, payload, fuel };
+    });
+    const full = await supplies();
+    assert.equal(full.weapon, 'lasgun');
+    await tap(solo, 'Digit1');
+    assert.deepEqual(await supplies(), full, 'home pads resupply without changing the loadout');
+    await tap(solo, 'Space', 700);
+    await until(solo, 'Dragonfly takes off', s => s.mode === 'hover' && s.up > 3);
+    await solo.mouse.down();
+    await solo.waitForFunction(() => __t.raptorWeapons.dartCount > 0 && __t.flight.pilot.heat > 0);
+    await solo.mouse.up();
+    await tap(solo, 'KeyF');
+    const used = await supplies();
+    assert.ok(used.fuel < full.fuel && used.ammo < full.ammo && used.payload === full.payload - 1);
+    await tap(solo, 'Digit1');
+    assert.equal((await supplies()).weapon, 'lasgun', 'cannot change weapons in flight');
+    assert.equal(await solo.evaluate(() => document.querySelector('#raptorSight').classList.contains('show')), true);
+    await solo.keyboard.down('KeyC');
+    await until(solo, 'Dragonfly lands', s => s.mode === 'landed');
+    await solo.keyboard.up('KeyC');
+    assert.deepEqual(await supplies(), full, 'the pad refuels and reloads both weapon systems');
+    assert.deepEqual(await solo.evaluate(() => [__t.flight.pilot.modelType, __t.flight.pilot.thumper]), ['dragonfly', false]);
+    await tap(solo, 'KeyE');
+    await until(solo, 'exits the Dragonfly', s => !s.piloting);
+
+    const lightPad = await solo.evaluate(() => __t.flight.crafts.find(c => c.modelType === 'dragonfly-solo').pad);
+    await place(solo, lightPad.x + 8, lightPad.z, Math.PI / 2);
+    // Both edges of a short tap can arrive between animation frames.
+    await solo.evaluate(() => {
+      for (const type of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(type, { code: 'KeyE' }));
+    });
+    await until(solo, 'boards the Solo', s => s.piloting);
+    assert.deepEqual(await supplies(), { weapon: 'scout', ammo: 128, payload: 0, fuel: 100 });
+    assert.equal(await solo.evaluate(() => __t.flight.pilot.model.group.scale.x < __t.flight.crafts[1].model.group.scale.x), true);
+    await tap(solo, 'Space', 1050);
+    await until(solo, 'Solo clears the pad', s => s.up > 10);
+    await solo.keyboard.down('ShiftLeft');
+    await until(solo, 'Solo outpaces the Raptor', s => s.mode === 'jet' && s.speed > 115);
+    await solo.keyboard.up('ShiftLeft');
+    await solo.keyboard.down('KeyS');
+    await until(solo, 'Solo lands', s => s.mode === 'landed');
+    await solo.keyboard.up('KeyS');
+    await tap(solo, 'KeyE');
+    await until(solo, 'exits the Solo', s => !s.piloting);
+
     const pad = await solo.evaluate(() => { const g = window.__t.flight.crafts[0].model.group.position; return { x: g.x, z: g.z }; });
     await place(solo, pad.x + 9, pad.z, Math.PI / 2);
     await solo.waitForTimeout(400);
@@ -347,9 +399,28 @@ animate();
       Object.assign(o, { x: p.x, y: p.y + 2, z: p.z - 120 }); o.model.group.position.set(o.x, o.y + 3.95, o.z);
       const d = t.camera.position.distanceTo(o.model.group.position);
       t.camera.rotation.set(Math.asin((o.y + 3 - t.camera.position.y) / d), 0, 0); c.mode = 'hover';
-    }, () => window.__t.flight.crafts[1].down, 'the guns destroy another craft');
+    }, () => {
+      const t = window.__t, craft = t.flight.crafts[1];
+      const armor = craft.model.hullMeshes[0].material;
+      const debris = t.scene.getObjectByName('Craft sparks and shrapnel');
+      if (!craft.down && armor.color.r < 1 && debris.visible) t.sawArmorHit = true;
+      return craft.down;
+    }, 'the guns destroy another craft');
+    assert.ok(await solo.evaluate(() => window.__t.sawArmorHit), 'sparks and scorch before destruction');
+    assert.ok(await solo.evaluate(() => window.__t.scene.getObjectByName('Craft fire and smoke').visible),
+      'the blast survives the hull disappearing');
+    assert.equal((await armament(solo)).thumper, false, 'the starting Raptor has no canister');
+    await solo.evaluate(() => __t.raptorWeapons.ordnance.toggleWeapons());
+    await tap(solo, 'Digit7');
+    await solo.evaluate(() => __t.raptorWeapons.ordnance.toggleWeapons());
     assert.ok((await armament(solo)).thumper);
-    await tap(solo, 'KeyQ');
+    const sight = () => solo.evaluate(() => [!document.querySelector('#reticle').hidden,
+      document.querySelector('#raptorSight').classList.contains('show'), __t.raptorWeapons.aimingDrop]);
+    assert.deepEqual(await sight(), [false, true, false]);
+    await solo.keyboard.down('KeyQ');
+    await solo.waitForFunction(() => !document.querySelector('#raptorSight').classList.contains('show'));
+    assert.deepEqual(await sight(), [false, false, true]);
+    await solo.keyboard.up('KeyQ');
     assert.equal((await armament(solo)).thumper, false, 'the thumper leaves the craft');
     for (const end = Date.now() + 6000; !(await armament(solo)).planted;) { assert.ok(Date.now() < end, 'the thumper lands and starts'); await solo.waitForTimeout(60); }
     await tap(solo, 'KeyQ');
@@ -359,10 +430,15 @@ animate();
     await until(solo, 'sets down on the pad', s => s.mode === 'landed');
     await solo.keyboard.up('KeyC');
     await solo.waitForTimeout(200);
-    assert.ok((await armament(solo)).thumper, 'the pad loads another thumper');
+    assert.equal((await armament(solo)).thumper, false, 'home pads cannot replace a spent thumper');
     await tap(solo, 'KeyE');
     await until(solo, 'gets out after the weapons check', s => !s.piloting);
     await solo.evaluate(() => { window.__t.flight.crafts[1].downFor = 0; window.__t.state.noiseHotspots.length = 0; });
+
+    await solo.waitForFunction(() => {
+      const craft = window.__t.flight.crafts[1], armor = craft.model.hullMeshes[0].material;
+      return !craft.down && armor.color.r === 1 && armor.emissive.r === 0;
+    });
 
     // The worm and the craft. High over a breach the pilot is safe; landed on the sand, both are swallowed.
     const callWorm = (page, x, z) => page.evaluate(([x, z]) => {
@@ -453,7 +529,9 @@ animate();
     await until(solo, 'boards again', s => s.piloting);
     await solo.evaluate(([x, z]) => {
       const t = window.__t, c = t.flight.crafts[0], o = new t.THREE.Vector3(), d = new t.THREE.Vector3();
-      t.player.position.set(x - 30, t.sampleGroundHeight(x - 30, z - 150) + 12, z - 150);
+      // This line clips the right edge of the formation with the wing.
+      // Six metres farther left puts the fuselage directly into a rock.
+      t.player.position.set(x - 24, t.sampleGroundHeight(x - 24, z - 150) + 12, z - 150);
       c.yaw = 0.3; c.mode = 'hover';
       t.camera.rotation.set(-0.28, c.yaw + Math.PI, 0);
       t.deepest = 0;
@@ -477,7 +555,9 @@ animate();
 
     // Straight into the same rock at jet speed: the craft is destroyed and its pilot with it.
     const craftNow = (page, i) => page.evaluate(i => { const c = window.__t.flight.crafts[i]; return { down: c.down, shown: c.model.group.visible, health: c.health }; }, i);
-    assert.ok((await read(solo)).piloting && !(await craftNow(solo, 0)).down, 'a scrape does not destroy it');
+    const scraped = await craftNow(solo, 0);
+    assert.ok((await read(solo)).piloting && !scraped.down && scraped.health > 0 && scraped.health < 150,
+      'a scrape damages the hull without destroying it');
     await solo.evaluate(([x, z]) => {
       const t = window.__t, c = t.flight.crafts[0];
       t.player.position.set(x, t.sampleGroundHeight(x, z - 150) + 12, z - 150);

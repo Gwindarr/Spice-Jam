@@ -5,9 +5,10 @@ import { PointerLockControls } from "three/addons/controls/PointerLockControls.j
 import { createAdminPanel } from "./admin.js";
 import { createStormSystem } from "./storm.js";
 import { insideFloor } from "./sietch-site.js";
-import { buildArrakeen } from "./arrakeen.js";
+import { buildArrakeen } from "./arrakeen-view.js";
 import { createSfxBank } from "./audio.js";
 import { renderCamera, updateCameraRig } from "./camera.js";
+import { createCraftFX } from "./craft-fx.js";
 import { createClimbing } from "./climbing.js";
 import {
   buildRockInstances, generateCollisionBVH, getPlayerSurfaceType, getWorldCollisionHitNormal, raycastWorldCollision,
@@ -16,13 +17,13 @@ import {
 import { CONFIG, DAY_NIGHT_KEYS, IS_MOBILE, MOON_RENDER_LAYER, PAGE_PARAMS } from "./config.js";
 import { updateDesertFX } from "./desert-fx.js";
 import { foldGlider } from "./glider.js";
-import { createFlight, FLIGHT } from "./flight.js";
+import { createFlight } from "./flight.js";
 import {
   createBlowingSand, createDustSystem, createFootprints, createPostFX, createSandMaterial, createWormBody,
   createWormMaterials, installAtmosphere,
 } from "./fx.js";
 import { refreshDeathFeedback, refreshHud } from "./hud.js";
-import { bindEvents, createMobileControlsShim, initMobileControlScheme, syncMobileLookFromCamera } from "./input.js";
+import { bindEvents, clearMovementInput, createMobileControlsShim, initMobileControlScheme, syncMobileLookFromCamera } from "./input.js";
 import { createKnifeHitFX, updateKnifeCombat, updateKnifeHitFX } from "./knife.js";
 import {
   createLasgunBeam, createLasgunRockFX, updateLasgunBeam, updateLasgunCombat, updateLasgunRockFX,
@@ -52,7 +53,7 @@ import { createSpaceSystem } from "./space.js";
 import { placePlayerOnGround } from "./spawn.js";
 import {
   cancelHarvest, createSpiceDepot, createSpiceObjective, updateDroppedSpice, updatePlumeEvent,
-  updateSpiceObjective,
+  updateSpiceObjective, loadSoloCargo, spillSoloCargo,
 } from "./spice.js";
 import { glider, keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";
 import { createTrainingDummy, updateShieldedDummy, updateTrainingDummy } from "./targets.js";
@@ -198,12 +199,13 @@ export const portalInboundParams = queryParams;
 // the same chart as the server, including while disconnected.
 const chart = queryParams.has("solo") ? queryParams.get("chart") || "" : "";
 export const terrain = GameWorld.createTerrain(MAP_SEED, rng, chart);
-if (queryParams.has("solo")) terrain.city = GameWorld.CONFIG.arrakeen; // solo only for now
+terrain.city = GameWorld.CONFIG.arrakeen;
 export const ROCK_PATCHES = terrain.rockPatches;
 
 export const mobileInput = {
   moveX: 0,
   moveY: 0,
+  boost: false,
   magnitude: 0,
   lookYaw: camera.rotation.y,
   lookPitch: camera.rotation.x,
@@ -259,6 +261,9 @@ placeSietch();
 export const wormMaterials = createWormMaterials();
 export const wormHazard = createWormHazard();
 export const dustFX = createDustSystem(scene, { capacity: IS_MOBILE ? 900 : 2600 });
+export const craftFX = createCraftFX({
+  scene, camera, dustFX, groundAt: sampleGroundHeight, noise: sandMaterial.userData.uniforms.uNoise.value,
+});
 export const wormBody = createWormBody(scene, {
   materials: wormMaterials,
   groundHeight: sampleGroundHeight,
@@ -269,7 +274,11 @@ export const breachStyle = { kind: "rise", dirX: 1, dirZ: 0, lean: 0 };
 // Raptor Scout ornithopters (flight.js). Declared here because animate() reads it.
 export const flight = createFlight({
   scene, camera, player,
-  pads: arrakeen ? [...GameWorld.RAPTOR_PADS, arrakeen.raptorPad] : GameWorld.RAPTOR_PADS,
+  touch: IS_MOBILE,
+  loadCargo: loadSoloCargo,
+  bag: () => state.spiceCarry,
+  spill: spillSoloCargo,
+  pads: GameWorld.aircraftPads(terrain),
   shadows: CONFIG.shadowEnabled,
   groundAt: (x, z) => sampleGroundHeight(x, z),
   raycast: (origin, direction, maxDistance) => raycastWorldCollision(origin, direction, maxDistance),
@@ -278,16 +287,20 @@ export const flight = createFlight({
   onSand: (x, z) => !GameWorld.isBedrock(terrain, x, z) &&
     !ROCK_PATCHES.some((patch) => Math.hypot(x - patch.x, z - patch.z) <= patch.radius),
   online: () => mp.connected,
+  team: () => mp.team,
   localId: () => mp.socket?.id,
   emit: (event, data) => mp.emit(event, data),
   sendMove: () => sendMoveUpdate(),
   normalOf: (hit, out) => getWorldCollisionHitNormal(hit, out),
   onDamaged: () => {
     state.damageFlashTimer = Math.max(state.damageFlashTimer, 0.16);
-    sfx.maulaImpact.play({ volumeMultiplier: 1, playbackRate: 1.2 });
+    sfx.armorHit.play();
+    craftFX.shock(0.3);
   },
   onDestroyed: (position, craft, wasOurs) => {
-    sfx.spiceBlow.play({ volumeMultiplier: THREE.MathUtils.clamp(260 / (60 + camera.position.distanceTo(position)), 0.12, 1), playbackRate: 1.5 });
+    if (!mp.connected) spillSoloCargo(craft);
+    craftFX.explode(position);
+    sfx.craftBlast.play({ volumeMultiplier: Math.min(1, 240 / (60 + camera.position.distanceTo(position))) });
     if (wasOurs && !mp.connected) { // solo: the pilot goes down with the craft
       state.playerHealth = 0;
       state.holtzmanDeathTimer = 2.0;
@@ -303,9 +316,9 @@ export const flight = createFlight({
 function updateSurfaceVisibility() {
   const site = terrain.city;
   if (arrakeen) arrakeen.group.visible = isTerrainVisibleAt(site.x, site.z, site.halfX, site.halfZ);
-  for (const { model, mode, down } of flight.crafts) {
+  for (const { model, mode, down, skidOffset } of flight.crafts) {
     const { x, y, z } = model.group.position;
-    const parked = mode === "landed" && !GameWorld.isOnHeighlinerDeck(x, y - FLIGHT.skidOffset, z);
+    const parked = mode === "landed" && !GameWorld.isOnHeighlinerDeck(x, y - skidOffset, z);
     const inCity = arrakeen && Math.abs(x - site.x) <= site.halfX && Math.abs(z - site.z) <= site.halfZ;
     model.group.visible = !down && (!parked || (inCity ? arrakeen.group.visible : isTerrainVisibleAt(x, z)));
   }
@@ -328,7 +341,7 @@ function updateFlight(delta) {
     turn: THREE.MathUtils.clamp(key("KeyA") - key("KeyD") - (IS_MOBILE ? mobileInput.moveX : 0), -1, 1),
     climb: key("Space") - ((keyState.Control || keyState.ControlLeft || keyState.ControlRight || keyState.KeyC) ? 1 : 0),
     brake: keyState.KeyS,
-    jet: Boolean(keyState.Shift || keyState.ShiftLeft || keyState.ShiftRight),
+    jet: Boolean(keyState.Shift || keyState.ShiftLeft || keyState.ShiftRight || (flight.pilot.armed && mobileInput.boost)),
   });
   state.surfaceType = result.airborne ? "air" : getPlayerSurfaceType(player.position.y, 0);
   updateNoiseSystem(delta, { horizSpeed: 0, crouchActive: false, runActive: false });
@@ -463,7 +476,7 @@ for (const spawn of mesaNpcSpawns) {
     )
   );
 }
-await initMobileControlScheme().catch((error) => {
+const syncFlightButtons = await initMobileControlScheme().catch((error) => {
   console.warn("[mobile] Control init failed", error);
 });
 bindEvents();
@@ -497,6 +510,34 @@ const adminPanel = createAdminPanel({
   monuments: rockMonuments,
   setDayTime: (value) => { state.adminDayTime = value; },
   storm: stormSystem,
+  allWeapons: () => raptorWeapons.ordnance.allWeapons,
+  toggleWeapons: () => raptorWeapons.ordnance.toggleWeapons(),
+  boardThopter: id => {
+    if (mp.connected || isPlayerDown() || wormRide.active) return;
+    const craft = flight.crafts.find(c => c.id === id);
+    if (!craft || craft === flight.pilot) return;
+    if (craft.down) return flight.say("Waiting for " + craft.label + " to respawn");
+    if (flight.piloting && flight.mode !== "landed") return flight.say("Land before switching thopters");
+    if (flight.piloting) flight.exited();
+    foldGlider();
+    climbing.reset();
+    flight.boarded(id);
+    syncMobileLookFromCamera();
+  },
+  visitField: () => {
+    if (mp.connected) return;
+    if (flight.pilot?.armed) {
+      flight.landAtField();
+    } else if (!flight.piloting && !wormRide.active) {
+      const { x, y, z } = ThopterKit.field;
+      foldGlider();
+      climbing.reset();
+      player.position.set(x - 43, y + 0.25, z + 42);
+      player.userData.velocity.set(0, 0, 0);
+      camera.rotation.set(-0.12, -Math.PI / 2, 0, "YXZ");
+      syncMobileLookFromCamera();
+    }
+  },
   callWorm: () => {
     const p = player.position;
     worm.state = "retreat";
@@ -505,15 +546,33 @@ const adminPanel = createAdminPanel({
     worm.velocity.set(6, 0, -6);
     worm.targetHotspot = new THREE.Vector3(p.x + 900, 0, p.z - 900);
   },
-  restore: () => { state.playerHealth = CONFIG.playerMaxHealth; climbing.state.energy = 1; },
+  restore: () => {
+    state.playerHealth = CONFIG.playerMaxHealth;
+    climbing.state.energy = 1;
+    if (!mp.connected && flight.pilot?.armed) ThopterKit.service(flight.pilot);
+  },
 });
 setInterval(adminPanel.refresh, 1500); // hides itself once a server connection is made
 
-let atlasDialog;
+let atlasDialog, caladan;
 if (queryParams.has("solo")) {
   const { createAtlasView } = await import("./atlas-view.js");
+  const { createCaladan } = await import("./caladan.js");
+  const port = ThopterKit.field;
+  caladan = createCaladan({
+    renderer, camera, player, controls, port, sfx, mobile: IS_MOBILE, clearInput: clearMovementInput,
+    arriveByLighter: flight.arriveByLighter,
+  });
+  if (queryParams.has("port") || queryParams.has("caladan")) {
+    player.position.set(port.x, port.y + CONFIG.playerStandHeight, port.z);
+    player.rotation.y = Math.PI;
+    camera.rotation.set(-0.05, 0, 0, "YXZ");
+    updateCameraRig(1);
+    updateTerrainTiles(port.x, port.z, Infinity);
+    if (queryParams.has("caladan")) caladan.preview(queryParams);
+  }
   atlasDialog = createAtlasView({
-    terrain, player, controls, startOpen: queryParams.has("atlas"),
+    terrain, player, controls, startOpen: queryParams.has("atlas") && !queryParams.has("caladan"),
     blocked: () => {
       if (glider.active || glider.wormLeap) return "Land before changing locations.";
       if (flight.piloting || wormRide.active) return "Dismount before changing locations.";
@@ -560,6 +619,7 @@ function animate() {
   frameTimer.update();
   if (atlasDialog?.open) return;
   const delta = Math.min(frameTimer.getDelta(), 0.05);
+  if (caladan?.update(delta)) return;
   // Offline pause (Esc/alt-tab after starting) freezes the world; the shared online world never pauses.
   if (state.paused && state.hasPlayed && !mp.connected) {
     updateCameraRig(delta);
@@ -568,9 +628,13 @@ function animate() {
     return;
   }
   updateDayNight(delta);
+  caladan?.checkPort(keyState.KeyE, !flight.piloting && !glider.active && !wormRide.active &&
+    climbing.state.mode === "none" && !isPlayerDown());
   spaceSystem.update(delta, {
+    passage: caladan?.depart,
     piloting: flight.piloting,
     isLighter: flight.isLighter,
+    landed: flight.mode === "landed",
     interact: keyState.KeyE && !state.paused && controls.isLocked,
     locked: controls.isLocked,
   });
@@ -581,7 +645,9 @@ function animate() {
   flight.syncRemoteCrafts();
   if (flight.piloting) updateFlight(delta);
   else if (glider.active || glider.wormLeap || !updateWormRide(delta)) updateMovement(delta);
-  flight.update(delta, { interact: keyState.KeyE && !state.paused && controls.isLocked });
+  flight.update(delta, { interact: state.flightInteractQueued && !state.paused && controls.isLocked });
+  state.flightInteractQueued = false;
+  syncFlightButtons?.();
   sietchDoors.update(delta, keyState.KeyE && !state.paused && controls.isLocked && !flight.piloting);
   if (sietchDoors.prompt && !flight.piloting) flight.say(sietchDoors.prompt, 0.12);
   raptorWeapons.update(delta);
@@ -603,6 +669,7 @@ function animate() {
   updateNoiseHotspots(delta);
   if (!mp.connected) updateWormActor(delta);
   updateWormBreach(delta);
+  craftFX.update(delta, flight.crafts);
   updateDesertFX(delta);
   updateTerrainTiles(camera.position.x, camera.position.z);
   updateSpiceObjective(delta);

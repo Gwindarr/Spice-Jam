@@ -56,7 +56,7 @@ export function createRaceHud(scene) {
   const direction = new THREE.Vector3();
   const write = (el, value) => { if (el.textContent !== value) el.textContent = value; };
 
-  return function update({ race, team, player, camera, state, nodes, depot, now, riding, progress }) {
+  return function update({ race, team, player, camera, state, nodes, depot, now, riding, progress, cargo }) {
     hud.hidden = !race || !state.hasPlayed;
     beacon.visible = false;
     if (hud.hidden) return;
@@ -99,7 +99,11 @@ export function createRaceHud(scene) {
     else if (race.wave && race.bonusTeam) note = teamName(race.bonusTeam) + ' +' + race.bonus + ' plume bonus';
     else if (race.wave) note = 'First plume delivery +' + race.bonus;
     let target, label;
-    if (state.spiceCarry && state.nearDepot && !riding) {
+    if (cargo) {
+      target = GameWorld.RAPTOR_PADS.find(p => p.id === team);
+      label = "Cargo pad";
+      note = "Land to bank " + cargo + " spice";
+    } else if (state.spiceCarry && state.nearDepot && !riding) {
       label = 'Press E to deposit';
     } else if (state.harvestNode) {
       label = 'Harvesting · ' + progress + '%';

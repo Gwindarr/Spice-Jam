@@ -3,7 +3,7 @@
 const PRESETS = {
   glide: { fold: 0, freq: 0.45, amp: 0.24, dihedral: 0.24, jet: 0, pitch: 0, bob: 0.18, alt: 15, speed: 18 },
   jet: { fold: 1, freq: 0.9, amp: 0.2, dihedral: -0.02, jet: 1, pitch: -0.02, bob: 0.04, alt: 11, speed: 55 },
-  hover: { fold: 0, freq: 1.1, amp: 0.6, dihedral: 0.22, jet: 0, pitch: -0.1, bob: 0.3, alt: 6.5, speed: 0 },
+  hover: { fold: 0, freq: 1.1, amp: 0.6, dihedral: 0.22, jet: 0, pitch: -0.1, bob: 0.48, alt: 6.5, speed: 0 },
   landed: { fold: 1, freq: 0.2, amp: 0, dihedral: 0.12, jet: 0, pitch: 0, bob: 0, alt: 1.5, speed: 0 }
 };
 const GEAR_Y = -1.5;
@@ -230,7 +230,7 @@ class RaptorRig {
     this.jet += (jetT - this.jet) * k(jetT > this.jet ? 2.6 : 4);
     this.bank += ((state.bank || 0) - this.bank) * k(3.5);
     this.pitch += ((state.pitch === void 0 ? p.pitch : state.pitch) - this.pitch) * k(3);
-    this.bobAmp += (p.bob - this.bobAmp) * k(2);
+    this.bobAmp += ((speed === 0 ? 0 : p.bob) - this.bobAmp) * k(3);
     this.time += dt;
     this.phase = (this.phase + dt * this.freq * Math.PI * 2) % (Math.PI * 2);
     this.bob = -Math.sin(this.phase) * this.bobAmp * (1 - this.fold);
@@ -446,14 +446,16 @@ export function createRaptorScout(THREE, options = {}) {
   flameGeo.setAttribute("aT", new THREE.Float32BufferAttribute(fl.t, 1));
   flameGeo.setAttribute("aLayer", new THREE.Float32BufferAttribute(fl.layer, 1));
   const flameMat = keep(new THREE.ShaderMaterial({
-    uniforms: { uPower: { value: 0 }, uTime: { value: 0 } },
+    uniforms: { uPower: { value: 0 }, uTime: { value: 0 },
+      uExhaust: { value: new THREE.Color(options.exhaustColor ?? 0xffffff).convertLinearToSRGB() } },
     vertexShader: `attribute float aT; attribute float aLayer; uniform float uTime; varying float vT; varying float vL;
       void main(){ vT=aT; vL=aLayer; vec3 p=position; p.x+=sin(uTime*47.0+p.z*5.0)*0.04*aT; p.y+=cos(uTime*39.0+p.z*4.0)*0.04*aT;
       gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0); }`,
-    fragmentShader: `uniform float uPower; uniform float uTime; varying float vT; varying float vL;
+    fragmentShader: `uniform float uPower; uniform float uTime; uniform vec3 uExhaust; varying float vT; varying float vL;
       void main(){ vec3 hot=mix(vec3(0.55,0.75,1.0),vec3(0.15,0.35,1.0),smoothstep(0.0,0.6,vT));
       vec3 outer=mix(vec3(0.45,0.55,1.0),vec3(1.0,0.42,0.06),smoothstep(0.05,0.45,vT));
       vec3 c=mix(outer,hot,vL); float a=pow(1.0-vT,1.3)*uPower*(0.85+0.15*sin(vT*26.0-uTime*55.0))*mix(0.55,0.9,vL);
+      ${options.exhaustColor == null ? "" : "c = uExhaust * mix(.65,.92,vL);"}
       gl_FragColor=vec4(c*a*1.35,a*0.75); }`,
     transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.DoubleSide }));
   const flames = new THREE.Mesh(flameGeo, flameMat);
