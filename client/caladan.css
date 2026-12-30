@@ -263,6 +263,13 @@ body.caladan-active > #caladan {
   .sea-touch div:nth-child(2) {
     order: 3;
   }
+  .sea-pilot .sea-touch > div:first-child {
+    display: none;
+  }
+  .sea-pilot .sea-touch > div:last-child {
+    margin: 0 auto;
+    padding-left: 64px;
+  }
   .sea-touch div:last-child {
     grid-template-columns: 1fr 1fr;
   }
@@ -271,6 +278,44 @@ body.caladan-active > #caladan {
     font-size: 10px;
     min-width: 44px;
     letter-spacing: 0.03em;
+  }
+}
+
+/* Keep the flight stick clear of the mission actions on phones. */
+@media (pointer: coarse) and (max-width: 760px) {
+  .sea-pilot .sea-touch {
+    left: 192px;
+  }
+  .sea-pilot .sea-touch > div:last-child {
+    padding-left: 0;
+  }
+}
+@media (pointer: coarse) and (max-width: 520px) {
+  .sea-pilot .sea-touch {
+    bottom: 12px;
+    left: 3%;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .sea-pilot .sea-touch > div:nth-child(2) {
+    order: 0;
+  }
+  .sea-pilot .sea-touch > div:last-child {
+    width: 100%;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  #caladan.sea-pilot .sea-touch > div:last-child button {
+    min-height: 44px;
+    padding: 6px 2px;
+  }
+  .sea-pilot .mc-stick-wrap {
+    bottom: 68px;
+  }
+  .sea-pilot .sea-hint:not(:empty) {
+    top: max(26%, 210px);
+    bottom: auto;
+    width: 92%;
+    white-space: normal;
   }
 }
 
@@ -520,6 +565,91 @@ body.caladan-active > #caladan {
 }
 .patrol-target.incoming {
   --signal: #ff6341;
+}
+#caladan [data-convoy] {
+  background: #eaa65d;
+  color: #121f27;
+  border-color: #ffc283;
+}
+#caladan [data-convoy]:hover {
+  background: #ffd297;
+}
+.convoy-ships {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  color: #9aefdf;
+  margin: 6px 0;
+  font-size: 14px;
+}
+.convoy-ships span {
+  white-space: pre;
+}
+.convoy .critical,
+.convoy .warning {
+  color: #ff9168;
+}
+.convoy .patrol-status {
+  background: linear-gradient(115deg, #06151ff5, #0a1c27c9);
+}
+#caladan .convoy button {
+  pointer-events: auto;
+  padding: 7px 12px;
+  letter-spacing: 0.07em;
+  margin-top: 8px;
+}
+#caladan .convoy button.ready {
+  color: #06232a;
+  background: #8effe5;
+  border-color: #c4fcf3;
+  box-shadow: 0 0 16px #4bfeda66;
+}
+.convoy .patrol-target span {
+  background: #001723bb;
+  color: var(--signal);
+  border-radius: 2px;
+  padding: 1px 4px;
+}
+.convoy .friendly {
+  --signal: #9aefdf;
+}
+.convoy .friendly:not(.edge) i {
+  width: 13px;
+  height: 7px;
+  background: var(--signal);
+  border: 0;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.convoy .incoming:not(.edge) i {
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  clip-path: none;
+  border-style: dashed;
+}
+@media (pointer: coarse) {
+  #caladan .convoy button {
+    padding: 12px 16px;
+  }
+}
+@media (max-height: 520px), (max-width: 650px) {
+  .convoy .patrol-status {
+    padding: 7px 10px;
+    font-size: 11px;
+    width: min(202px, 43vw);
+  }
+  .convoy-ships {
+    font-size: 11px;
+    flex-wrap: wrap;
+    margin: 3px 0;
+    gap: 2px;
+  }
+  .convoy b {
+    font-size: 17px;
+  }
+  .convoy .patrol-target span {
+    font-size: 11px;
+  }
 }
 .patrol-target.incoming:not(.edge) .patrol-fuse {
   position: absolute;
