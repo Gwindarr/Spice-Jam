@@ -12,6 +12,8 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const CEILING_OPEN = 28, CEILING_BELT = 95, CEILING_ROCK = 240, CLIMB_REACH = 90;
 // Thopter speed includes headroom for sideways movement during a turn.
 const FOOT_SPEED = Tuning.playerSpeed * Tuning.playerRunMultiplier, RAPTOR_SPEED = 115, LIGHTER_SPEED = 175;
+// A Fremen cloth wing: cruise, dive and tail wind, and the most a ridge can lift it in a second.
+const GLIDE_SPEED = 80, GLIDE_CLIMB = 34;
 const RAPTOR_MODES = new Set(['landed', 'glide', 'hover', 'jet']);
 const nearRock = (terrain, at) => terrain.rockPatches.some(p => Math.hypot(at.x - p.x, at.z - p.z) < p.radius + CLIMB_REACH);
 // How far above the dunes a player on foot may be at this spot.
@@ -114,6 +116,13 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0, crafts = [
   const flying = player.vehicle === 'raptor' || isLighter;
   const onDeck = !flying && World.isOnHeighlinerDeck(data.x, data.y, data.z);
   if (data.y < ground - 5) return false;
+  // Only Fremen carry the wing. It needs no ground under it, but it cannot climb faster than
+  // rising air allows, so the claim is no way to rise straight up.
+  const gliding = !flying && !onDeck && player.team === 'fremen' && data.gliding === true;
+  const sinceMove = Math.max(0, (now - player.lastMoveAt) / 1000);
+  if (gliding && data.y > Math.min(Tuning.raptorMaxElevation, player.y + 3 + GLIDE_CLIMB * Math.min(sinceMove, 0.5))) return false;
+  // Someone who folds the wing high up falls from where they folded it.
+  let glideFall = gliding ? { y: data.y, start: now } : player.glideFall;
   const support = hullContact(player, data, crafts);
   let departure = player.raptorDeparture;
   if (flying || support) departure = null;
@@ -127,7 +136,13 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0, crafts = [
     if (data.y > (isLighter ? World.HEIGHLINER.orbitalCeiling : Tuning.raptorMaxElevation)) return false;
   } else if (onDeck) {
     if (data.y > World.heighlinerFloor(data.x, data.y, data.z) + CEILING_OPEN) return false;
+  } else if (gliding) {
+    // Checked above.
+  } else if (glideFall && data.y > ground + footCeiling(player, data, terrain)) {
+    const seconds = (now - glideFall.start) / 1000;
+    if (data.y > glideFall.y + 6 - 6 * Math.max(0, seconds - 1) ** 2) return false;
   } else if (!support && !leaving && data.y > ground + footCeiling(player, data, terrain)) {
+    glideFall = null;
     // A person jumping off the Shield Wall can briefly be well above
     // the local limit. Anchor the falling ceiling to the last valid pose.
     descent = player.cliffDescent;
@@ -142,7 +157,7 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0, crafts = [
   const dt = Math.max(0, (now - player.lastMoveAt) / 1000);
   const carry = support || elapsed < 0.8 ? Tuning.raptorFootGripSpeed : 0;
   const craft = player.vehicle === 'raptor' && crafts.find(c => c.occupant === player.id);
-  let limit = isLighter ? LIGHTER_SPEED : (flying ? RAPTOR_SPEED : FOOT_SPEED + carry);
+  let limit = isLighter ? LIGHTER_SPEED : (flying ? RAPTOR_SPEED : gliding || glideFall ? GLIDE_SPEED : FOOT_SPEED + carry);
   if (craft?.armed) {
     // The server's own loadout determines the limit, including the faster Solo.
     limit = Kit.performance(craft).boost + 10;
@@ -163,6 +178,9 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0, crafts = [
   if (travelled > available) return false;
   player.moveBudget -= travelled;
   player.cliffDescent = descent;
+  player.gliding = gliding;
+  // The fall ends once they are back under the height anyone on foot may be at.
+  player.glideFall = gliding || (glideFall && data.y > ground + footCeiling(player, data, terrain)) ? glideFall : null;
   player.raptorSupport = support;
   player.raptorDeparture = leaving && data.y > ground + 0.5 ? departure : null;
   player.lifting = !flying && !onDeck && !support && player.team === 'harkonnen' && !byRock && data.y > ground + 7;

@@ -18,7 +18,7 @@ import {
   applyNetworkSpiceNodeState, cancelHarvest, droppedSpicePickups, removeDropById, setDropAmountById,
   setSpiceCargoVisual, setSpiceNodeActive, spawnDroppedSpice, triggerSpicePickupNumber, showCargoDelivery,
 } from "./spice.js";
-import { mp, pendingRemoteCarry, remotePlayers, state, ui, wormRide } from "./state.js";
+import { glider, mp, pendingRemoteCarry, remotePlayers, state, ui, wormRide } from "./state.js";
 import { triggerDamageNumberAtPosition, triggerRemoteShieldBlockFeedback } from "./targets.js";
 import { sampleGroundHeight } from "./terrain.js";
 import { setThumperActive } from "./thumper.js";
@@ -161,6 +161,7 @@ export function sendMoveUpdate() {
     signLevel: state.signLevel,
     harvestActive: Boolean(state.harvestNode),
     climbing: climbing.state.mode === "hands",
+    gliding: glider.active || undefined,
     holstered: isHolstered(),
     aimPitch: Math.asin(THREE.MathUtils.clamp(aimDir.y, -1, 1)),
     aimYaw: Math.atan2(aimDir.x, aimDir.z),

@@ -14,7 +14,7 @@ const ribs = [
 ];
 const panels = ribs.length - 1;
 const halfSpan = ribs[panels][0];
-// Nothing is worn on the back: the wing unfolds from behind the shoulders.
+// The wing unfolds from the slim folded frame worn on the back.
 const stowHeight = 2.04, stowDepth = -1.04;
 const subdivisions = 8;
 const columns = panels * subdivisions;
@@ -111,7 +111,47 @@ function shapeSail(geometry, t, open, pressure) {
   geometry.computeVertexNormals();
 }
 
-function createWing(figure) {
+// The folded wing worn flat against the back: cloth pleated between the folded spars,
+// no wider than the shoulders and no thicker than a hand.
+function createStow(figure) {
+  const stow = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ roughness: 0.92 }), 24
+  );
+  stow.name = "Stowed glider";
+  stow.position.set(0, 2.72, -0.54);
+  stow.rotation.x = 0.1;
+  stow.count = 0;
+  const part = new THREE.Object3D();
+  function add(x, y, z, w, h, d, color, tilt = 0) {
+    part.position.set(x, y, z);
+    part.rotation.set(0, 0, tilt);
+    part.scale.set(w, h, d);
+    part.updateMatrix();
+    stow.setMatrixAt(stow.count, part.matrix);
+    stow.setColorAt(stow.count++, new THREE.Color(color));
+  }
+  // Pleats of sailcloth, narrowing toward the waist.
+  for (let i = 0; i < 5; i++) {
+    const x = (i - 2) * 0.15;
+    add(x, 0, 0, 0.13, 1.5 - 0.1 * Math.abs(i - 2), 0.1, i % 2 ? 0xbfa172 : 0xcab082, -x * 0.12);
+  }
+  for (const side of [-1, 1]) {
+    // Folded leading-edge spars outside the cloth, and the quarter-ribs lying over it.
+    add(side * 0.4, 0.04, -0.01, 0.05, 1.66, 0.07, 0x463224, -side * 0.05);
+    add(side * 0.2, 0, -0.07, 0.035, 1.4, 0.035, 0x61472e, -side * 0.03);
+    add(side * 0.4, 0.86, -0.01, 0.075, 0.09, 0.09, 0xb69260);
+    // Shoulder straps.
+    add(side * 0.3, 0.52, 0.2, 0.09, 0.07, 0.42, 0x493220);
+    add(side * 0.3, -0.5, 0.18, 0.09, 0.07, 0.38, 0x493220);
+  }
+  add(0, 0.42, -0.07, 0.86, 0.07, 0.03, 0x493220);
+  add(0, -0.42, -0.07, 0.8, 0.07, 0.03, 0x493220);
+  add(0, 0.42, -0.09, 0.1, 0.1, 0.03, 0xb3935c);
+  figure.add(stow);
+  return stow;
+}
+
+function createWing(figure, stow) {
   const rig = new THREE.Group();
   rig.name = "Fabric glider";
   figure.add(rig);
@@ -192,6 +232,8 @@ function createWing(figure) {
     // Lift the folded panels up behind the hood as they spread.
     const raise = THREE.MathUtils.smoothstep(open, 0, 0.52);
     const spread = THREE.MathUtils.smoothstep(open, 0.2, 1);
+    // The folded wing leaves the back as the panels start to spread.
+    stow.visible = spread === 0;
     rig.visible = spread > 0;
     if (!rig.visible) return;
     const bank = flight.bank * open;
@@ -208,9 +250,13 @@ function createWing(figure) {
   };
 }
 
-let updateWing;
+let stow, updateWing;
 export function applyGliderPose(figure, flight, dt) {
+  // Worn only by someone who can glide, so what shows is what you have.
+  if (stow) stow.visible = flight.enabled && stow.visible;
   if (!flight.enabled) return;
-  if (!updateWing && flight.active) updateWing = createWing(figure);
+  stow ??= createStow(figure);
+  if (!updateWing) stow.visible = true;
+  if (!updateWing && flight.active) updateWing = createWing(figure, stow);
   updateWing?.(flight, dt);
 }

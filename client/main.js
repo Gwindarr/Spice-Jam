@@ -492,8 +492,6 @@ const adminPanel = createAdminPanel({
   setTeam: (team) => {
     offlineTeam = team;
     climbing.reset();
-    glider.enabled = PAGE_PARAMS.has("solo") && team !== "harkonnen";
-    if (!glider.enabled && glider.active) foldGlider();
   },
   teleport: (x, z, yaw) => {
     foldGlider();

@@ -157,7 +157,7 @@ export async function initMobileControlScheme() {
     onPrimaryStart: startPrimaryAttack,
     onPrimaryEnd: endPrimaryAttack,
     onInteractChange: pressed => {
-      if (pressed && wormRide.active && glider.enabled) deployWing();
+      if (pressed && wormRide.active && glider.enabled && !mp.connected) deployWing();
       else setInteractPressed(pressed);
     },
     onEquipWeapon: (weapon) => {

@@ -697,3 +697,46 @@ function airborne(model = 'raptor') {
   v.onMove(pilot, { vehicleMode: 'glide' });
   return { v, w, pilot, craft: v.craftOf(pilot), ground };
 }
+
+test('a Fremen can glide online: forward and down, never straight up, and falls when the wing folds', () => {
+  const start = () => {
+    const p = player('glider', 200, 200);
+    p.team = 'fremen';
+    p.y = World.groundHeight(terrain, p.x, p.z) + 150; // as if they had just left a high wall
+    return p;
+  };
+  const step = (p, now, dx, dy, extra = { gliding: true }) => {
+    const next = { x: p.x + dx, y: p.y + dy, z: p.z, rotY: 0, equipped: 'knife', ...extra };
+    const ok = Rules.move(p, next, terrain, now);
+    if (ok) Object.assign(p, { x: next.x, y: next.y, z: next.z });
+    return ok;
+  };
+  let p = start(), now = 1000;
+  // Ten seconds of cruise at 35 m/s, sinking 4 m/s, in 100 ms moves.
+  for (let i = 0; i < 100; i++) assert.ok(step(p, now += 100, 3.5, -0.4), 'glide step ' + i);
+  assert.equal(p.gliding, true);
+  // Rising air may lift the wing, but not faster than a ridge can.
+  assert.ok(step(p, now += 100, 3.5, 2.5));
+  assert.equal(step(p, now += 100, 3.5, 20), false);
+  // Folded high up: falling is accepted, hanging in the air is not.
+  const folded = p.y;
+  for (let i = 1; i <= 30; i++) {
+    const t = i / 10;
+    const y = folded - 15 * t * t;
+    if (y < World.groundHeight(terrain, p.x, p.z)) break;
+    assert.ok(step(p, now += 100, 0.5, y - p.y, {}), 'fall step ' + i);
+  }
+  p = start();
+  assert.ok(step(p, 1100, 3.5, -0.4));
+  assert.ok(step(p, 1200, 0.5, -0.2, {}));
+  assert.equal(step(p, 6000, 0.5, 0, {}), false, 'cannot hover after folding');
+  // Without the wing, or as a Harkonnen, the same height is refused.
+  assert.equal(step(start(), 1100, 3.5, -0.4, {}), false);
+  const harkonnen = start();
+  harkonnen.team = 'harkonnen';
+  assert.equal(step(harkonnen, 1100, 3.5, -0.4), false);
+  // On foot nobody gets the wing's speed.
+  const walker = player('walker');
+  walker.team = 'fremen';
+  assert.equal(step(walker, 1100, 7, 0, {}), false);
+});

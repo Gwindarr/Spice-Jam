@@ -274,7 +274,8 @@ Diving or braking reduces how much of the updraft you catch.
   Allow room for the cloth to fill. A late opening can still hurt.
 
 The AGL meter shows height above the ground. The wing folds away on
-touchdown and frees both hands. Nothing is worn on the back while it is stowed.
+touchdown and frees both hands. Stowed, it is a slim folded frame worn flat on the back,
+and only someone who can glide wears one.
 
 ## Storm
 

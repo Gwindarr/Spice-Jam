@@ -1731,7 +1731,8 @@ io.on("connection", (socket) => {
 	    p.z = z;
 	    p.rotY = data.rotY;
 	    p.equipped = data.equipped;
-    p.surfaceType = vehicles.onMove(p, data) ? "air" : p.raptorSupport ? "rock" : surfaceAt(x, z);
+    // A glider overhead is out of the sand, as someone in a craft is.
+    p.surfaceType = vehicles.onMove(p, data) || p.gliding ? "air" : p.raptorSupport ? "rock" : surfaceAt(x, z);
     // The pilot's movement is sufficient to render everyone in the cabin.
     // Passengers send no moves, but still need the same fuel snapshots as the pilot.
     if (p.vehicle === "raptor" && nowSec >= (p.syncFuelAt || 0)) {
