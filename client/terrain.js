@@ -1,4 +1,5 @@
 // Dune tiles and ground height: what is underfoot at any point.
+import { CALADAN, caladanFooting, caladanGround, onCaladan } from "./planets.js";
 import * as THREE from "three";
 import {
   getRockPlatformSupport, sampleRockPatchSupportHeight, sampleWorldCollisionSupportHeight,
@@ -182,6 +183,7 @@ function buildTerrainTile(x0, z0, step) {
 // Prepare a few tiles per frame, then swap the entire grid at once. Until
 // the swap, the old grid and all its stitched edges remain visible.
 export function updateTerrainTiles(x, z, budget = 4) {
+  if (onCaladan(x, z)) return; // no dunes under the sea
   const { terrainSteps, terrainTileSegments } = CONFIG;
   const stride = 2 * terrainSteps[0] * terrainTileSegments;
   const cx = Math.floor(x / stride);
@@ -264,10 +266,12 @@ export function createTerrain() {
 }
 
 export function sampleGroundHeight(worldX, worldZ, feetY) {
+  if (onCaladan(worldX, worldZ)) return caladanGround(worldX, worldZ, feetY);
   return Math.max(sampleDuneHeight(worldX, worldZ, feetY), sampleRockPatchHeight(worldX, worldZ));
 }
 
 export function samplePlayerGroundHeight(worldX, worldZ, feetY = Infinity, velocityY = 0) {
+  if (onCaladan(worldX, worldZ)) return caladanFooting(worldX, worldZ, feetY);
   let height = sampleDuneHeight(worldX, worldZ, feetY);
   const patchSupportY = sampleRockPatchSupportHeight(worldX, worldZ, feetY, velocityY);
   if (patchSupportY > -Infinity) {
@@ -304,6 +308,7 @@ export function sampleSlopeFactor(worldX, worldZ, feetY) {
 }
 
 export function getSurfaceType(worldX, worldZ) {
+  if (onCaladan(worldX, worldZ)) return "rock";
   if (GameWorld.isBedrock(terrain, worldX, worldZ) || sampleRockPatchHeight(worldX, worldZ) > -Infinity) return "rock";
   return getRockPlatformSupport(worldX, worldZ) ? "rock" : "sand";
 }
@@ -323,6 +328,7 @@ export function isInsideStartMesaSafeZone(worldX, worldZ) {
 }
 
 export function isInsideWorldBounds(worldX, worldZ, padding = 0) {
+  if (onCaladan(worldX, worldZ)) return Math.hypot(worldX - CALADAN.x, worldZ - CALADAN.z) <= CALADAN.radius - padding;
   const halfWorld = (CONFIG.worldSize * 0.5) - padding;
   return (
     worldX >= -halfWorld &&

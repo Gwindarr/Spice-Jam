@@ -1,4 +1,5 @@
 // Rock collision: raycasts, standing support, and pushing the player out of rock.
+import { onCaladan } from "./planets.js";
 import * as THREE from "three";
 import { MeshBVH, StaticGeometryGenerator } from "three-mesh-bvh";
 import { CONFIG, randomRange } from "./config.js";
@@ -279,6 +280,7 @@ export function sampleRockPatchSupportHeight(worldX, worldZ, feetY = Infinity, v
 }
 
 export function getPlayerSurfaceType(feetY = player.position.y, velocityY = player.userData.velocity.y) {
+  if (onCaladan(player.position.x, player.position.z)) return "rock";
   if (typeof GameWorld !== "undefined" && GameWorld.isOnHeighlinerDeck
       && GameWorld.isOnHeighlinerDeck(player.position.x, feetY, player.position.z)) {
     return "rock";

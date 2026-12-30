@@ -89,6 +89,76 @@ async function checkConvoy(page, base) {
   console.log("Convoy escort, torpedo defence, partial rescue, retry and free roam passed");
 }
 
+// The hideout must be closed to the sea except through its gap, open from
+// above, and usable as a start on foot, by boat and by thopter.
+async function checkHideout(page, base) {
+  await page.goto(base + "/?solo&caladan&hideout&seed=abcdef");
+  await page.waitForSelector("#caladan");
+  const site = await page.evaluate(async () => {
+    const { Scene } = await import("three");
+    const { buildIslands } = await import("/client/caladan-islands.js");
+    const { hideout } = await import("/client/caladan-hideout.js");
+    const islands = buildIslands(new Scene(), true);
+    const { x, z, ring, screen } = hideout;
+    const { berth, pad, deck } = islands.cove;
+    const afloat = (u, v) => islands.ground(u, v, 2) < -1.6;
+    // A boat is 7 m wide. Sail from the pier head out of the gap, then round either end of the screen.
+    const lane = (points) => {
+      for (let i = 1; i < points.length; i++) {
+        const [ax, az] = points[i - 1], [bx, bz] = points[i];
+        const length = Math.hypot(bx - ax, bz - az);
+        for (let s = 0; s <= length; s += 4)
+          for (const side of [-8, 0, 8]) {
+            const u = ax + ((bx - ax) * s) / length + ((bz - az) * side) / length;
+            const v = az + ((bz - az) * s) / length - ((bx - ax) * side) / length;
+            if (!afloat(u, v)) return false;
+          }
+      }
+      return true;
+    };
+    const gap = [x, z + ring + 70];
+    const routes = [-1, 1].map((side) =>
+      lane([[berth.x, berth.z], [x, z + ring - 60], gap, [x + side * 330, z + ring + screen], [x + side * 330, z + ring + screen + 260]])
+    );
+    // Everywhere else the ring is rock, and the screen stands in front of the gap.
+    let sealed = true;
+    for (let a = 0.75; a < Math.PI * 2 - 0.75; a += 0.02)
+      if (afloat(x + ring * Math.sin(a), z + ring * Math.cos(a))) sealed = false;
+    return {
+      routes, sealed, screened: !afloat(x, z + ring + screen), deck,
+      pad: islands.ground(pad.x, pad.z, 200), lagoon: afloat(x, z), roof: islands.roof(pad.x, pad.z),
+    };
+  });
+  assert.deepEqual(site.routes, [true, true], "A boat can leave round either end of the screening rock");
+  assert.ok(site.sealed && site.screened && site.lagoon);
+  assert.equal(site.pad, site.deck, "The landing deck is level");
+  assert.equal(site.roof, Infinity, "Nothing overhangs the landing deck");
+  await page.click("[data-start]");
+  await page.waitForSelector("#caladan.running");
+  const gauge = (pattern) =>
+    page.waitForFunction((source) => new RegExp(source).test(document.querySelector("[data-gauge]").textContent), pattern.source);
+  assert.equal(await page.locator("[data-place]").textContent(), "Smugglers' Cove");
+  await gauge(/ON FOOT/);
+  await page.keyboard.press("b");
+  await gauge(/PATROL BOAT/);
+  await page.keyboard.down("w");
+  await gauge(/PATROL BOAT.*[3-4]\d m\/s/);
+  await page.keyboard.up("w");
+  assert.doesNotMatch(await page.locator("[data-gauge]").textContent(), /HULL/, "Casting off clears the pier");
+  // X returns to the deck. From there the thopter can be called and landed again.
+  await page.keyboard.press("x");
+  await gauge(/ON FOOT/);
+  await page.keyboard.press("e");
+  await gauge(/RAPTOR/);
+  await page.keyboard.down("Space");
+  await gauge(/RAPTOR.*[4-9]\d m alt/);
+  await page.keyboard.up("Space");
+  assert.equal(await page.locator("[data-place]").textContent(), "Smugglers' Cove");
+  await page.keyboard.press("e");
+  await gauge(/ON FOOT/);
+  console.log("Smugglers' Cove sea gap, screen, landing deck, boat and thopter starts passed");
+}
+
 async function checkCaladan() {
   const server = http.createServer(staticFiles(path.resolve(__dirname, "..")));
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -227,20 +297,6 @@ async function checkCaladan() {
     await returnHome(port);
     console.log("Spaceport, arch traversal, dive, recall, weather and return passed");
 
-    await page.evaluate(async () => {
-      const { player } = await import("/client/main.js");
-      const { x, y, z } = GameWorld.HEIGHLINER.navigatorPos;
-      player.position.set(x, y, z + 16);
-      player.userData.velocity.set(0, 0, 0);
-    });
-    await page.waitForSelector("#navigatorPrompt.show");
-    const deck = await departurePoint();
-    await jump();
-    assert.match(await page.locator("[data-gauge]").textContent(), lighterInBay);
-    assert.equal(await page.locator("[data-place]").textContent(), "Guild Heighliner");
-    await returnHome(deck);
-    console.log("Navigator round trip passed");
-
     await page.goto(base + "/?solo&caladan&harbour&seed=abcdef");
     await page.click("[data-start]");
     await atSea();
@@ -312,24 +368,8 @@ async function checkCaladan() {
       }),
       "The Lighter arrives on the Arrakis Heighliner deck"
     );
-    await page.keyboard.down("Space");
-    await page.waitForSelector("#navigatorPrompt.show");
-    await page.keyboard.up("Space");
-    await jump();
-    await gauge(lighterInBay);
-    await page.keyboard.down("w");
-    await page.waitForFunction(() => document.querySelector(".sea-hint").textContent.includes("descend to the pad"));
-    await page.keyboard.up("w");
-    await page.keyboard.down("c");
-    await page.waitForFunction(() => / 64 m alt/.test(document.querySelector("[data-gauge]").textContent), null, {
-      timeout: 100000,
-    });
-    await page.keyboard.up("c");
-    await waitForAction("Dock");
-    assert.doesNotMatch(await page.locator("[data-gauge]").textContent(), /HULL/);
-    await page.keyboard.press("e");
-    await waitForAction("Board Guild Lighter");
-    console.log("Lighter ascent, bay approach, two-way orbital passage and safe landing passed");
+    // The way back out is the Guild's destination list: see test/voyage.cjs.
+    console.log("Lighter ascent, bay approach and passage to the Arrakis Heighliner passed");
     await page.goto(base + "/?solo&caladan&storm&seed=abcdef");
     await page.click("[data-swap]");
     await gauge(/DRAGONFLY/);
@@ -608,6 +648,7 @@ async function checkCaladan() {
     assert.equal(await page.locator("[data-place]").textContent(), "West Sound");
     console.log("West Sound launch, open channel, wave jumps and local restart passed");
     await checkConvoy(page, base);
+    await checkHideout(page, base);
     await page.close();
 
     const touch = await makePage({ hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } });

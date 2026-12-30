@@ -1,4 +1,5 @@
 // Walking, jumping, climbing and landing.
+import { caladanStep, inCaladanWater, onCaladan } from "./planets.js";
 import * as THREE from "three";
 import { playSurfaceFootstep, updateFootstepAudio } from "./audio.js";
 import { resolveCliff } from "./cliff-motion.js";
@@ -176,8 +177,10 @@ function moveOnFoot(delta, style, forward, lowering, runActive, crouchActive, gr
       const slopeFactor = player.userData.grounded
         ? sampleSlopeFactor(player.position.x, player.position.z, player.position.y) : 0;
       const slopeSpeedMult = 1 - slopeFactor * (1 - CONFIG.slopeSpeedMin);
-      targetVelocityX = tempInput.x * CONFIG.playerSpeed * stanceMultiplier * slopeSpeedMult;
-      targetVelocityZ = tempInput.z * CONFIG.playerSpeed * stanceMultiplier * slopeSpeedMult;
+      // Swimming is slow going.
+      const pace = inCaladanWater(player.position.x, player.position.z, player.position.y) ? 0.35 : 1;
+      targetVelocityX = tempInput.x * CONFIG.playerSpeed * stanceMultiplier * slopeSpeedMult * pace;
+      targetVelocityZ = tempInput.z * CONFIG.playerSpeed * stanceMultiplier * slopeSpeedMult * pace;
 
       const targetYaw = state.knifeTimer > 0 || climb.steer ? player.rotation.y : Math.atan2(tempInput.x, tempInput.z);
       const yawDiff = ((targetYaw - player.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
@@ -234,9 +237,14 @@ function finishMovement(delta, wasGrounded, lowering, runActive, crouchActive) {
   stepStart.copy(player.position);
   player.position.addScaledVector(velocity, delta);
 
-  const halfWorld = (CONFIG.worldSize * 0.5) - 8;
-  player.position.x = THREE.MathUtils.clamp(player.position.x, -halfWorld, halfWorld);
-  player.position.z = THREE.MathUtils.clamp(player.position.z, -halfWorld, halfWorld);
+  const overseas = onCaladan(stepStart.x, stepStart.z);
+  if (overseas) {
+    caladanStep(stepStart, player.position, velocity);
+  } else {
+    const halfWorld = (CONFIG.worldSize * 0.5) - 8;
+    player.position.x = THREE.MathUtils.clamp(player.position.x, -halfWorld, halfWorld);
+    player.position.z = THREE.MathUtils.clamp(player.position.z, -halfWorld, halfWorld);
+  }
 
   // Rock collision cancels downward speed, so note it first for landing noise and fall damage.
   const incomingY = velocity.y;
@@ -247,7 +255,7 @@ function finishMovement(delta, wasGrounded, lowering, runActive, crouchActive) {
   const supportY = Math.max(rockY, hull.y);
   const onHull = hull.craft && hull.y === supportY;
   const impactSpeed = onHull ? Math.max(0, hull.craft.hullVy - incomingY) : Math.max(0, -incomingY, -velocity.y);
-  if (resolveCliff(terrain, player, stepStart, player.userData.grounded, lowering, climbing, climb, delta)) {
+  if (!overseas && resolveCliff(terrain, player, stepStart, player.userData.grounded, lowering, climbing, climb, delta)) {
     player.userData.grounded = false;
   } else {
     resolveFooting(velocity);

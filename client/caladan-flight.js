@@ -26,7 +26,7 @@ const V = THREE.Vector3;
 const spawn = new V(0, 41, ruins.z + 23);
 const recoveryTime = 2.5;
 
-function weatherEffects(scene) {
+export function weatherEffects(scene) {
   const random = mulberry32(4911);
   const streaks = new Float32Array(1200 * 6);
   for (let i = 0; i < streaks.length; i += 6) {
@@ -88,7 +88,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
   const surface = new THREE.Group();
   scene.add(surface);
   const island = buildIslands(surface, mobile);
-  const { harbour } = island;
+  const { harbour, cove } = island;
   scene.add(harbour.lighter.group);
   const orbit = createCaladanOrbit(scene, harbour.pad);
   const cloud = new THREE.Color(cloudDeck);
@@ -172,6 +172,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     pitch = 0,
     lift = 0;
   let westStart = false,
+    coveStart = false,
     atEdge = false,
     boom = 1;
   let helmRate = 0,
@@ -180,6 +181,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     previousTilt = 0;
 
   const atPort = () => harbour.onApron(p.x, p.z) && p.y >= harbour.deck;
+  const atCove = () => mode === "walk" && cove.onDeck(p.x, p.z) && p.y >= cove.deck;
   const canBoard = () => mode === "walk" && atPort() && p.y < harbour.deck + 6 && harbour.nearHull(p.x, p.z, 14);
   const canFold = () => mode === "lighter" && !down && orbit.aboard(p);
   const nearSupply = () =>
@@ -205,7 +207,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
   }
 
   function reset(view, startAtHarbour = false) {
-    westStart = false;
+    westStart = coveStart = false;
     inbound = levelOff = false;
     pilot.fuel = 100;
     if (!down || patrol?.active) lossTime = 0;
@@ -238,6 +240,9 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
       // Leave the pier facing the channel between the two harbour rocks.
       p.set(harbour.pad.x + 74, 2, harbour.pad.z + 98);
       view.rotation.y = -2.23;
+    } else if (atCove()) {
+      p.copy(cove.berth);
+      view.rotation.y = cove.seaward;
     } else if (mode !== "swim" && mode !== "flight") return;
     mode = "boat";
     boat.resetRide();
@@ -259,8 +264,19 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     boardBoat(view);
   }
 
+  // Start on foot on the smugglers' deck. The boat is at the pier and the thopter comes when called.
+  function launchCove(view) {
+    reset(view);
+    coveStart = true;
+    mode = "walk";
+    p.copy(cove.start);
+    view.rotation.set(0.05, cove.seaward, 0, "YXZ");
+    camera.fov = 76;
+  }
+
   function restart(view) {
     if (westStart) return launchWest(view);
+    if (coveStart) return launchCove(view);
     const afloat = mode === "boat";
     reset(view);
     if (afloat) boardBoat(view);
@@ -783,13 +799,18 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     get westStart() {
       return westStart;
     },
+    launchCove,
+    get coveStart() {
+      return coveStart;
+    },
     arriveInOrbit,
     draw,
     interact,
     boardBoat,
     get canBoardBoat() {
       return (
-        !patrol?.active && ((mode === "swim" && island.ground(p.x, p.z, 2) < -3) || (mode === "walk" && atPort()))
+        !patrol?.active &&
+        ((mode === "swim" && island.ground(p.x, p.z, 2) < -3) || (mode === "walk" && atPort()) || atCove())
       );
     },
     get sight() {
@@ -928,7 +949,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
         return (
           (mode === "boat" ? "Patrol boat" : aircraft[modelType()].name) +
           " destroyed · Returning to " +
-          (westStart ? "West Sound" : "Court Shoals")
+          (westStart ? "West Sound" : coveStart ? "Smugglers' Cove" : "Court Shoals")
         );
       if (hitWait > 0) return lastHit + " · Hull " + this.hull + "%";
       if (serviced > 0) return "Resupplied · " + (mode === "flight" ? "Hull and fuel restored" : "Hull restored");
@@ -976,6 +997,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
       if (p.y > 450) return "Stratosphere";
       if (atPort()) return "Caladan Spaceport";
       if (atEdge) return "Outer shoals · Turn inland";
+      if (cove.within(p.x, p.z)) return "Smugglers' Cove";
       const region = outerRegion(p.x, p.z);
       if (region) return region;
       if (p.z < -2450) return raids.corsair.region;

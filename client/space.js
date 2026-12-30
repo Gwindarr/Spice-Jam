@@ -160,6 +160,8 @@ export function playFoldspaceChord() {
 }
 
 // Distances from the ship's centre across and along the hold, plus world altitude.
+import { createFoldMenu } from "./fold-menu.js";
+
 export function inGuildBay(across, along, altitude) {
   const ship = GameWorld.HEIGHLINER;
   return Math.abs(along) <= ship.deckHalfLength && Math.abs(across) < ship.deckHalfWidth &&
@@ -466,14 +468,19 @@ export function createSpaceSystem(deps) {
   let foldTimer = 0;
   const FOLD_DURATION = 5.8;
   let foldShifted = false;
+  let foldTarget;
+  const foldMenu = createFoldMenu();
   let bannerTimer = 0;
   let guildPeaceNoticeTimer = 0;
   let interactWasDown = false;
   let lastCamFar = camera.far;
   let lastCamNear = camera.near;
 
-  function triggerFoldspace() {
+  // `target` is a sector of Arrakis by number, or a route with its own arrival.
+  function triggerFoldspace(target) {
     if (foldTimer > 0) return;
+    foldTarget = target;
+    target?.prepare?.();
     foldTimer = FOLD_DURATION;
     foldShifted = false;
     playFoldspaceChord();
@@ -490,7 +497,74 @@ export function createSpaceSystem(deps) {
     return GameWorld.isInsideHeighliner(player.position.x, player.position.y, player.position.z);
   }
 
-  function update(delta, { piloting = false, isLighter = false, landed = false, interact = false, locked = false, passage } = {}) {
+  // The fold itself: the flash, the banner and the moment of arrival.
+  function advanceFold(delta) {
+    let warpFactor = 0;
+    if (foldTimer > 0) {
+      foldTimer = Math.max(0, foldTimer - delta);
+      const elapsed = FOLD_DURATION - foldTimer;
+      const rampUp = smoothstep(0.0, 2.2, elapsed);
+      const rampDown = 1.0 - smoothstep(3.6, FOLD_DURATION, elapsed);
+      warpFactor = rampUp * rampDown;
+
+      // Rotate starfield subtly during fold
+      orbitalStars.rotation.z += delta * warpFactor * 0.45;
+      orbitalStars.rotation.y += delta * warpFactor * 0.22;
+
+      // Peak luminous foldspace flash at t = 3.1s
+      const peak = Math.exp(-Math.pow((elapsed - 3.1) * 3.2, 2));
+      flashEl.style.opacity = String((peak * 0.92).toFixed(3));
+
+      if (!foldShifted && elapsed >= 3.1) {
+        foldShifted = true;
+        let name;
+        if (foldTarget?.arrive) {
+          foldTarget.arrive();
+          name = foldTarget.name;
+        } else {
+          sectorIndex = Number.isInteger(foldTarget) ? foldTarget : (sectorIndex + 1) % SECTORS.length;
+          planetUniforms.uLonOffset.value = SECTORS[sectorIndex].lonOffset / (Math.PI * 2);
+          orbitalStars.rotation.y += 1.4;
+          name = SECTORS[sectorIndex].name;
+        }
+        bannerEl.textContent = `FOLDSPACE COMPLETE · ${name}`;
+        bannerEl.classList.add("show");
+        bannerTimer = 4.2;
+      }
+
+      // Subtle harmonic rumble on camera
+      if (warpFactor > 0.05) {
+        camera.position.x += Math.sin(elapsed * 44) * warpFactor * 0.09;
+        camera.position.y += Math.cos(elapsed * 53) * warpFactor * 0.07;
+      }
+    } else {
+      flashEl.style.opacity = "0";
+    }
+
+    if (bannerTimer > 0) {
+      bannerTimer = Math.max(0, bannerTimer - delta);
+      if (bannerTimer === 0) bannerEl.classList.remove("show");
+    }
+    return warpFactor;
+  }
+
+  // `routes` are destinations beyond Arrakis, each { label, name, arrive, prepare }.
+  // `overseas` means the player is on another world: only the fold and its menu run here.
+  function update(delta, { piloting = false, isLighter = false, landed = false, interact = false, locked = false, routes, overseas = false, zone: abroad = "" } = {}) {
+    const offer = (list) => list.map((route) => ({ label: route.label, go: () => triggerFoldspace(route) }));
+    if (overseas) {
+      advanceFold(delta);
+      const pressed = interact && !interactWasDown;
+      interactWasDown = interact;
+      orbitalStars.visible = planetMesh.visible = haloMesh.visible = heighliner.group.visible = false;
+      navPromptEl.classList.remove("show");
+      beaconEl.style.display = "none";
+      foldMenu.offer(routes && foldTimer <= 0 ? offer(routes) : null, pressed && locked);
+      orbitalHud.classList.toggle("show", isLighter);
+      if (isLighter) orbitalHud.innerHTML = `ALT ${Math.max(0, Math.round(player.position.y))}m<div class="orb-sub">${abroad}</div>`;
+      lastCamFar = lastCamNear = -1; // this world's view is put back on return
+      return;
+    }
     const camY = camera.position.y;
     spaceFactor = smoothstep(500, 1150, camY); // clear of the Shield Wall and the ornithopters' ceiling
 
@@ -560,45 +634,7 @@ export function createSpaceSystem(deps) {
     }
 
     // 3. Foldspace jump animation
-    let warpFactor = 0;
-    if (foldTimer > 0) {
-      foldTimer = Math.max(0, foldTimer - delta);
-      const elapsed = FOLD_DURATION - foldTimer;
-      const rampUp = smoothstep(0.0, 2.2, elapsed);
-      const rampDown = 1.0 - smoothstep(3.6, FOLD_DURATION, elapsed);
-      warpFactor = rampUp * rampDown;
-
-      // Rotate starfield subtly during fold
-      orbitalStars.rotation.z += delta * warpFactor * 0.45;
-      orbitalStars.rotation.y += delta * warpFactor * 0.22;
-
-      // Peak luminous foldspace flash at t = 3.1s
-      const peak = Math.exp(-Math.pow((elapsed - 3.1) * 3.2, 2));
-      flashEl.style.opacity = String((peak * 0.92).toFixed(3));
-
-      if (!foldShifted && elapsed >= 3.1) {
-        foldShifted = true;
-        sectorIndex = (sectorIndex + 1) % SECTORS.length;
-        planetUniforms.uLonOffset.value = SECTORS[sectorIndex].lonOffset / (Math.PI * 2);
-        orbitalStars.rotation.y += 1.4;
-        bannerEl.textContent = `FOLDSPACE COMPLETE · ${SECTORS[sectorIndex].name}`;
-        bannerEl.classList.add("show");
-        bannerTimer = 4.2;
-      }
-
-      // Subtle harmonic rumble on camera
-      if (warpFactor > 0.05) {
-        camera.position.x += Math.sin(elapsed * 44) * warpFactor * 0.09;
-        camera.position.y += Math.cos(elapsed * 53) * warpFactor * 0.07;
-      }
-    } else {
-      flashEl.style.opacity = "0";
-    }
-
-    if (bannerTimer > 0) {
-      bannerTimer = Math.max(0, bannerTimer - delta);
-      if (bannerTimer === 0) bannerEl.classList.remove("show");
-    }
+    const warpFactor = advanceFold(delta);
 
     // 4. Heighliner visibility & interior animation
     const distToHeighliner = camera.position.distanceTo(heighliner.group.position);
@@ -621,18 +657,17 @@ export function createSpaceSystem(deps) {
     );
     const nearNavigator = !piloting && navDist < 24 && foldTimer <= 0;
 
-    const inBay = passage && isLighter && !landed && inGuildBay(
+    const inBay = routes?.length && isLighter && !landed && inGuildBay(
       player.position.x - heighlinerConfig.x, player.position.z - heighlinerConfig.z, player.position.y);
-    if (guildPeaceNoticeTimer > 0) {
-      navPromptEl.textContent = "GUILD PEACE — WEAPONS SEALED ABOARD HEIGHLINER";
-      navPromptEl.classList.add("show");
-    } else if (nearNavigator || inBay) {
-      navPromptEl.textContent = passage ? "GUILD PASSAGE · CALADAN (E)" : "COMMUNE WITH GUILD NAVIGATOR · FOLD SPACE (E)";
-      navPromptEl.classList.add("show");
-      if (pressed && locked) (passage ?? triggerFoldspace)();
-    } else {
-      navPromptEl.classList.remove("show");
-    }
+    navPromptEl.classList.toggle("show", guildPeaceNoticeTimer > 0);
+    if (guildPeaceNoticeTimer > 0) navPromptEl.textContent = "GUILD PEACE — WEAPONS SEALED ABOARD HEIGHLINER";
+    // Other sectors of Arrakis first, then other worlds.
+    const choices = (nearNavigator || inBay) && foldTimer <= 0 && guildPeaceNoticeTimer <= 0 ? [
+      ...SECTORS.map((sector, index) => ({ label: sector.name, go: () => triggerFoldspace(index) }))
+        .filter((_, index) => index !== sectorIndex),
+      ...offer(routes ?? []),
+    ] : null;
+    foldMenu.offer(choices, pressed && locked);
 
     // 6. Orbital Telemetry HUD & Heighliner Waypoint Beacon
     const showHud = isLighter || camY > 500;
