@@ -26,7 +26,8 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
     const seed = await page.request.get(new URL('/seed.js',site).href);
     assert.equal(seed.headers()['x-spice-revision'], expected, 'Running API process must be the candidate revision');
     for (const file of ['index.html','client/main.js','client/input.js','client/styles.css','client/operation.js','client/ambush.js',
-      'client/npcs.js','client/thopter-ordnance.js','client/terrain.js','client/strongholds.js',
+      'client/raider.js','client/npcs.js','client/thopter-ordnance.js','client/terrain.js','client/strongholds.js',
+      'client/hud.js','client/state.js','client/movement.js','client/spawn.js',
       'client/knife.js','client/thopter-kit.js','client/atomic-fx.js','client/craft-fx.js','client/atlas.js',
       'client/caladan.js','assets/sandcomb.js','harvester.js','world.js']) {
       const response = await page.request.get(new URL(file === 'index.html' ? '/' : '/' + file,site).href);

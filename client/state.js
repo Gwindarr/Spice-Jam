@@ -92,6 +92,7 @@ export const state = {
   wormRadioMessage: "",
   wormShake: 0,
   playerHealth: 100,
+  killedByRaider: null,
   equippedWeapon: "knife",
   knifeTimer: 0,
   knifeCooldown: 0,

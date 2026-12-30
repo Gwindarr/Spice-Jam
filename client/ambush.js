@@ -6,6 +6,7 @@ import { clearPath } from "./collision.js";
 import { applyGliderPose } from "./glider-model.js";
 import { createNpc, npcs } from "./npcs.js";
 import { animateStride, applyHolster, updateCrouch } from "./player-model.js";
+import { advanceToPost, createRaiderCombat } from "./raider.js";
 import { resetDamageableTargetState } from "./targets.js";
 import { createSandWake, getSurfaceType, sampleGroundHeight, smoothstep } from "./terrain.js";
 
@@ -42,6 +43,26 @@ function cliff(post, side) {
       landing.y += 1;
       if (clearPath(launch, landing)) return lip;
     }
+  }
+}
+
+// Leave the muzzle flash behind. Stay on the same flank and choose a
+// nearby stretch of sand with another clear shot at the crawler.
+function changePost(f, target) {
+  const p = f.npc.root.position;
+  const dx = target.x - p.x, dz = target.z - p.z;
+  const distance = Math.hypot(dx, dz);
+  const step = (12 + Math.random() * 6) * f.side / distance;
+  for (const offset of [step, -step, step * .6, -step * .6]) {
+    const next = ground(p.x - dz * offset, p.z + dx * offset);
+    if (getSurfaceType(next.x, next.z) !== "sand" || Math.abs(next.y - p.y) > 9) continue;
+    if ((next.x - target.x) * f.side < 12 || (next.z - target.z) * (p.z - target.z) < 0) continue;
+    const eye = next.clone();
+    eye.y += 1.7;
+    if (!clearPath(eye, target) || !clearPath(eye, p.clone().setY(p.y + 1.7))) continue;
+    f.post.copy(next);
+    f.mode = "advancing";
+    return;
   }
 }
 
@@ -131,6 +152,8 @@ export function createAmbush({ crawler, player, ordnance, dustFX }) {
       dustAt: 0, wakeAt: 0, fallen: 0, retreat: 0,
     });
     const { npc } = f;
+    npc.alertUntil = 0;
+    f.fight = createRaiderCombat(f, ordnance);
     npc.root.position.copy(from);
     npc.spawnPos.copy(from);
     npc.root.rotation.set(0, Math.atan2(post.x - from.x, post.z - from.z), 0);
@@ -196,16 +219,7 @@ export function createAmbush({ crawler, player, ordnance, dustFX }) {
     }
     // A low pass or a nearby player can flush a fighter out early. Finish
     // the approach on foot so a dune cannot block the squad's next shot.
-    if (f.mode === "advancing") {
-      const distance = span(p, f.post);
-      if (distance <= dt * 6) {
-        p.copy(f.post);
-        f.mode = "ready";
-      } else {
-        p.lerp(f.post, dt * 6 / distance);
-        p.y = sampleGroundHeight(p.x, p.z);
-      }
-    }
+    if (f.mode === "advancing" && advanceToPost(f, dt)) f.mode = "ready";
     if (f.mode === "ridge" && time >= 0) f.mode = "gliding";
     if (f.mode === "gliding") {
       const wing = f.wing;
@@ -222,7 +236,7 @@ export function createAmbush({ crawler, player, ordnance, dustFX }) {
         sand(p, true);
       }
     }
-    if (f.mode === "ready" || f.mode === "emerging" || f.mode === "advancing") {
+    if (f.mode === "ready" || f.mode === "emerging") {
       root.rotation.y = Math.atan2(target.x - p.x, target.z - p.z);
     }
     if (!f.retreat) f.npc.spawnPos.copy(p);
@@ -250,13 +264,14 @@ export function createAmbush({ crawler, player, ordnance, dustFX }) {
     if (age < f.fireAt) return;
     if (clearPath(muzzle, target)) {
       direction.subVectors(target, muzzle).normalize();
-      f.shot = ordnance.fireLance(npc, muzzle, direction);
+      f.shot = ordnance.fireRaider(npc, muzzle, direction, "lance");
       f.ammo--;
       f.lastFire = age;
       nextAim = age + 7.5;
     }
     f.glint.visible = false;
     shooter = null;
+    changePost(f, target);
   }
 
   function update(dt) {
@@ -275,6 +290,15 @@ export function createAmbush({ crawler, player, ordnance, dustFX }) {
         }
         if (f.fallen > 4) detach(f);
         continue;
+      }
+      if (f.mode === "ready" || f.mode === "advancing" || f.mode === "engaged") {
+        if (!withdrawing && f.fight(dt)) {
+          f.mode = "engaged";
+          f.glint.visible = false;
+          if (shooter === f) shooter = null;
+          continue;
+        }
+        if (f.mode === "engaged") f.mode = withdrawing ? "ready" : "advancing";
       }
       approach(f, dt);
       if (f.mode === "sand") continue;
@@ -311,6 +335,7 @@ export function createAmbush({ crawler, player, ordnance, dustFX }) {
       if (shooter) return "Launcher aiming " + (shooter.side > 0 ? "east" : "west") + " of crawler";
       if (fighters.some(f => !f.npc.dead && f.wing.active)) return "Gliders off the north cliffs";
       if (fighters.some(f => f.mode === "sand")) return "Watch the sand south of the crawler";
+      if (fighters.some(f => f.mode === "engaged" && !f.npc.dead)) return "Raiders engaging";
       return "Eliminate the Fremen launchers";
     },
   };

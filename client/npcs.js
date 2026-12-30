@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { clearPath, intersectWorldCapsule } from "./collision.js";
 import { CONFIG } from "./config.js";
-import { camera, createPlayer, player, scene } from "./main.js";
+import { camera, createPlayer, flight, player, scene } from "./main.js";
 import { bodyCenter } from "./player-model.js";
 import { tempCapsuleHit, tempPlayerCapsule } from "./scratch.js";
 import { spawnDroppedSpice } from "./spice.js";
@@ -158,7 +158,7 @@ export function createNpc(spawnX, spawnZ, opts = {}) {
     spawnPos, phaseOffset: Math.random() * Math.PI * 2,
     patrol,
     alertUntil: 0,
-    onHit: () => alertNpc(npc),
+    onHit: () => alertNpc(npc, "hit"),
     hasShield: !!opts.hasShield,
     shieldCharge: opts.hasShield ? 1 : 0,
     shieldLastHitAt: -Infinity,
@@ -263,8 +263,9 @@ function updateNpcPatrol(npc) {
   }
 }
 
-function alertNpc(npc) {
+function alertNpc(npc, cause) {
   npc.alertUntil = state.elapsed + CONFIG.npcAlertSeconds;
+  npc.onAlert?.(cause);
 }
 
 // Characters face local +Z. Positive is in front, negative is behind.
@@ -277,7 +278,7 @@ export function npcFacingPlayer(npc) {
 const eyes = new THREE.Vector3(), torso = new THREE.Vector3();
 export function npcClearView(npc) {
   eyes.copy(npc.root.position).y += npc.headDot.position.y;
-  return clearPath(eyes, bodyCenter(player, torso));
+  return clearPath(eyes, bodyCenter(player, torso)) && (!npc.onAlert || !flight.hitTest(eyes, torso));
 }
 
 function updateAwareness(npc) {
@@ -291,7 +292,8 @@ function updateAwareness(npc) {
   // A 120-degree view for first contact. Once engaged, keep track of a
   // nearby opponent even if they circle behind, until they break contact.
   const close = npc.alertUntil > state.elapsed && distance <= 10;
-  if (heard || ((close || npcFacingPlayer(npc) >= .5) && npcClearView(npc))) alertNpc(npc);
+  if ((close || npcFacingPlayer(npc) >= .5) && npcClearView(npc)) alertNpc(npc, "sight");
+  else if (heard) alertNpc(npc, "sound");
 }
 
 export function updateNpcs(delta) {

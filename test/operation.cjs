@@ -37,6 +37,8 @@ const { chromium } = require('playwright');
         window.respawn = (await import('/client/spawn.js')).respawnAtBase;
         window.ground = await import('/client/terrain.js');
         window.actors = await import('/client/npcs.js');
+        window.knife = await import('/client/knife.js');
+        window.shield = await import('/client/shield.js');
         window.trainingCount = actors.npcs.length;
         st.wormCooldown = 300;
         st.adminDayTime = .06;
@@ -97,6 +99,7 @@ const { chromium } = require('playwright');
         };
         window.advance = seconds => {
           for (let i = 0; i < seconds * 30; i++) {
+            st.elapsed += 1 / 30;
             patrol.update(1 / 30);
             operation.update(1 / 30);
             game.raptorWeapons.ordnance.update(1 / 30, null);
@@ -120,11 +123,14 @@ const { chromium } = require('playwright');
         const gliding = wings.some(f => f.wing.active && f.wing.spread === 1 && actors.npcs.includes(f.npc)
           && f.npc.root.position.y < f.from.y && f.npc.root.position.y > f.post.y);
         advance(6);
-        const aiming = sands.some(f => f.glint.visible && f.npc.root.userData.launcherRoot.visible && !f.npc.root.userData.knifeRoot.visible);
+        const launcher = sands.find(f => f.glint.visible);
+        const firingPosition = launcher?.npc.root.position.clone();
+        const aiming = launcher?.npc.root.userData.launcherRoot.visible && !launcher.npc.root.userData.knifeRoot.visible;
         advance(8);
+        const moved = launcher?.npc.root.position.distanceTo(firingPosition) > 6;
         const landed = wings.every(f => !f.wing.active && f.npc.root.position.distanceTo(f.post) < .01);
         return {phase, aircraft: aircraft.length, sand: sands.length, wings: wings.length,
-          cliffs, concealed, gliding, aiming, landed, before: guard.frame.hp, after: guard.health};
+          cliffs, concealed, gliding, aiming, landed, moved, before: guard.frame.hp, after: guard.health};
       });
       console.log(faction, raid);
       assert.equal(raid.phase, 'defend');
@@ -136,7 +142,7 @@ const { chromium } = require('playwright');
         assert.equal(raid.aircraft, 0);
         assert.equal(raid.sand, 2);
         assert.equal(raid.wings, 2);
-        assert.ok(raid.cliffs && raid.concealed && raid.gliding && raid.aiming && raid.landed);
+        assert.ok(raid.cliffs && raid.concealed && raid.gliding && raid.aiming && raid.landed && raid.moved);
         assert.equal(raid.before - raid.after, 72);
         const ambush = await page.evaluate(() => {
           const { operation, player, raptorWeapons: { ordnance } } = game;
@@ -174,6 +180,93 @@ const { chromium } = require('playwright');
           return {failed, exposed, reset, downed, interrupted};
         });
         assert.deepEqual(ambush, {failed:'lost', exposed:true, reset:true, downed:true, interrupted:true});
+        const combat = await page.evaluate(() => {
+          const {operation, player, camera} = game;
+          const faceRaider = distance => {
+            operation.reset();
+            st.playerHealth = 100;
+            st.shieldActive = false;
+            st.shieldCharge = 1;
+            st.spawnProtectionTimer = st.noiseImpulse = st.noiseLevel = 0;
+            approach();
+            advance(12);
+            const f = operation.ambush.fighters.find(f => f.glint.visible);
+            const root = f.npc.root;
+            player.position.copy(root.position).addScaledVector(root.getWorldDirection(player.position.clone()), distance);
+            const p = player.position;
+            p.y = ground.samplePlayerGroundHeight(p.x, p.z);
+            camera.position.copy(p).y += 2.5;
+            camera.lookAt(root.position.x, root.position.y + 2, root.position.z);
+            advance(.1);
+            return f;
+          };
+          // Catch the first launcher from behind and swing again on cooldown
+          // without turning the camera to follow the defender.
+          const f = faceRaider(-3.8);
+          const start = f.npc.root.position.clone();
+          st.holstered = false;
+          knife.equipWeapon('knife');
+          const hint = knife.npcKnifeHint();
+          const stab = () => {
+            if (!knife.tryPrimaryAttack()) throw Error('Knife not ready');
+            knife.updateKnifeCombat(.07);
+          };
+          stab();
+          const first = f.npc.health;
+          advance(.44);
+          knife.updateKnifeCombat(.44);
+          const dodge = f.npc.root.position.distanceTo(start);
+          const turned = actors.npcFacingPlayer(f.npc);
+          const drewKnife = f.npc.root.userData.knifeRoot.visible && !f.glint.visible;
+          stab();
+          const second = f.npc.health;
+          knife.updateKnifeCombat(.5);
+          advance(1.6);
+          const counter = st.playerHealth;
+          const cancelled = f.ammo === 4;
+          const heard = faceRaider(-5);
+          st.noiseLevel = .55;
+          st.shieldActive = true;
+          advance(.85);
+          const shieldCut = [heard.mode, st.playerHealth, st.shieldCharge];
+          const shooter = faceRaider(30);
+          advance(1.4);
+          const rifle = [shooter.npc.root.userData.rifleRoot.visible, st.playerHealth];
+          st.shieldActive = true;
+          st.shieldFlash = 0;
+          advance(1.5);
+          const blocked = [st.playerHealth, st.shieldFlash];
+          // Put the crawler between the two and stop making noise.
+          const crawler = operation.targets[2];
+          const p = player.position, enemy = shooter.npc.root.position;
+          const away = p.clone().set(crawler.x - enemy.x, 0, crawler.z - enemy.z).normalize();
+          p.set(crawler.x, crawler.y, crawler.z).addScaledVector(away, 24);
+          p.y = ground.samplePlayerGroundHeight(p.x, p.z);
+          st.shieldActive = false;
+          advance(12);
+          const resumed = [shooter.mode, shooter.npc.root.userData.launcherRoot.visible, st.playerHealth];
+          faceRaider(3.7);
+          st.playerHealth = 10;
+          advance(1.2);
+          const death = [st.killedByRaider, st.playerHealth];
+          shield.updateHoltzmanDeath(2.1);
+          const recovered = st.playerHealth === 100 && !st.killedByRaider;
+          operation.reset();
+          approach();
+          return {hint, first, second, dodge, turned, drewKnife, counter, cancelled, shieldCut, rifle, blocked, resumed, death, recovered};
+        });
+        console.log('Raider combat', combat);
+        assert.match(combat.hint, /Backstab/);
+        assert.equal(combat.first, 25);
+        assert.equal(combat.second, 25);
+        assert.ok(combat.dodge > 4 && combat.turned > .8 && combat.drewKnife && combat.cancelled);
+        assert.ok(combat.counter <= 75);
+        assert.deepEqual(combat.shieldCut, ['engaged', 85, .65]);
+        assert.deepEqual(combat.rifle, [true, 55]);
+        assert.deepEqual(combat.blocked, [55, 1]);
+        assert.deepEqual(combat.resumed, ['ready', true, 55]);
+        assert.deepEqual(combat.death, ['knife', 0]);
+        assert.ok(combat.recovered);
       }
       const result = await page.evaluate(() => {
         const { flight, patrol, operation } = game;
