@@ -13,7 +13,7 @@ const base = text('rev-parse', '--verify', active + '^{commit}');
 const head = text('rev-parse', 'HEAD');
 git('merge-base', '--is-ancestor', base, head);
 const runtime = ['index.html', 'server.js', 'game-rules.js', 'world.js', 'city-collision.js', 'vehicles.js',
-  'raptor-weapons.js', 'tuning.js', 'harvester.js', 'race.js', 'storm.js', 'static-files.js',
+  'raptor-weapons.js', 'tuning.js', 'harvester.js', 'worms.js', 'worm-rules.js', 'race.js', 'storm.js', 'static-files.js',
   'package.json', 'package-lock.json', 'client', 'vendor', 'assets'];
 const dir = path.resolve('review', 'release-' + head.slice(0, 12));
 fs.mkdirSync(dir, { recursive: true });
