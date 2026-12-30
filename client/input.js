@@ -313,7 +313,7 @@ export function bindEvents() {
   setDevHudCollapsed(true);
 }
 
-function clearMovementInput() {
+export function clearMovementInput() {
   raptorWeapons.releaseThumper(true);
   glider.hold = -1;
   glider.touchDive = false;

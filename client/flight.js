@@ -72,7 +72,7 @@ export function createFlight(deps) {
   const probe = new THREE.Vector3();
   const velocity = player.userData.velocity;
 
-  const crafts = pads.map((pad) => {
+  function createCraft(pad) {
     const modelType = pad.model;
     const frame = ThopterKit.frames[modelType];
     const createModel = modelType === "lighter" ? createGuildLighter
@@ -108,7 +108,8 @@ export function createFlight(deps) {
       ...ThopterKit.supplies(modelType),
       thumper: false,
     };
-  });
+  }
+  const crafts = pads.map(createCraft);
 
   let pilot = null;        // the craft the local player is aboard
   let passenger = false;
@@ -768,6 +769,24 @@ export function createFlight(deps) {
   };
 
   Object.assign(api, {
+    arriveByLighter() {
+      if (online()) return;
+      const ship = GameWorld.HEIGHLINER;
+      const pad = { id: "guild-passage", model: "lighter", x: ship.x, z: ship.z + ship.bay.z,
+        yaw: ship.bay.side * Math.PI / 2 };
+      let craft = pilot || crafts.find(c => c.modelType === "lighter" && !c.down &&
+        GameWorld.isOnHeighlinerDeck(c.x, c.y, c.z)) || crafts.find(c => c.id === pad.id);
+      if (!craft) {
+        craft = createCraft(pad);
+        crafts.push(craft);
+      }
+      Object.assign(craft, { x: pad.x, y: ship.deckY, z: pad.z, yaw: pad.yaw, health: craft.frame.hp,
+        reentry: 0, power: 0, climbInput: 0, spacePitch: 0 });
+      setDown(craft, false);
+      takeSeat(craft);
+      api.cam = 1;
+      noticeTime = 0;
+    },
     fly,
     syncRemoteCrafts,
     update,
