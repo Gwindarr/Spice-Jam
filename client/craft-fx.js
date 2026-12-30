@@ -199,11 +199,13 @@ export function createCraftFX({ scene, camera, dustFX, noise, groundAt }) {
     d.pulse = Math.max(0, d.pulse - delta * 12);
     if (health === 1) { damage.delete(craft); return; }
     if (!group.visible || camera.position.distanceToSquared(group.position) > 750 ** 2) return;
-    // Release smoke in world space from the moving engine bay.
+    // Fresh impacts still flash and leave scorch marks. Only sustained
+    // damage produces a continuous trail from the moving engine bay.
+    if (health > 0.65) return;
     d.smoke -= delta;
     if (d.smoke > 0) return;
     d.smoke += 0.045 + 0.12 * health ** 2;
-    const burning = health < 0.42;
+    const burning = health < 0.30;
     hullMeshes[0].parent.localToWorld(vent.set(0.58, craft.modelType === "lighter" ? 1.3 : 0.76, -1.65));
     puff(vent, 6 + 9 * (1 - health), 1.1 + 1.35 * (1 - health), 0, 0.98 - 0.51 * health, 10 + 4 * health);
     if (burning) {

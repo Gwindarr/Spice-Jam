@@ -207,6 +207,7 @@ export function updateSpiceObjective(delta) {
       state.playerHealth = CONFIG.playerMaxHealth;
       state.playerPoisonTimer = 0;
       state.rifleAmmo = CONFIG.rifleCapacity;
+      state.rockets = state.launcher.capacity;
       const maulaRefillCount = refillMaulaToFull();
       state.depositToastTimer = 2.8;
       state.depositToastMessage = maulaRefillCount > 0

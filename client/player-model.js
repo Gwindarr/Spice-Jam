@@ -6,7 +6,7 @@ import { createArms, solveFigure } from "./arms.js";
 import { createHead } from "./head.js";
 import { contour } from "./figure-shape.js";
 import { createLegs, HIP_Y, SOLE, WAIST_Y } from "./legs.js";
-import { createLasgun, createMaulaPistol, createRifle } from "./weapon-models.js";
+import { createLasgun, createMaulaPistol, createRifle, setLauncherModel } from "./weapon-models.js";
 
 const _clothWindLocal = new THREE.Vector2();
 const _clothColor = new THREE.Color();
@@ -358,6 +358,8 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
     const maulaRoot = createMaulaPistol(CONFIG.shadowEnabled);
     const lasgunRoot = createLasgun(CONFIG.shadowEnabled);
     const rifleRoot = createRifle(CONFIG.shadowEnabled);
+    const launcherRoot = new THREE.Group();
+    launcherRoot.visible = false;
     rifleRoot.visible = false;
     maulaRoot.visible = false;
     lasgunRoot.visible = false;
@@ -368,7 +370,7 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
       plate: catchpocketMaterial,
       chest: upperBody,
       glove: new THREE.MeshStandardMaterial({ color: 0x5b4231, roughness: 0.85 }),
-      weapons: { knife: knifeRoot, maula: maulaRoot, lasgun: lasgunRoot, rifle: rifleRoot },
+      weapons: { knife: knifeRoot, maula: maulaRoot, lasgun: lasgunRoot, rifle: rifleRoot, launcher: launcherRoot },
     });
     root.add(armState.rig);
     root.userData.armState = armState;
@@ -384,6 +386,7 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
     root.userData.maulaMuzzleLight = maulaRoot.userData.muzzleLight;
     root.userData.lasgunRoot = lasgunRoot;
     root.userData.rifleRoot = rifleRoot;
+    root.userData.launcherRoot = launcherRoot;
     root.userData.lasgunMuzzle = lasgunRoot.userData.muzzle;
     root.userData.shieldVisual = shieldVisual;
 
@@ -677,10 +680,13 @@ function buildStowed(figure) {
   rifle.add(carbine);
   rifle.position.copy(lasgun.position);
   rifle.rotation.copy(lasgun.rotation);
-  const stowed = { knife, maula, lasgun, rifle };
+  const launcher = new THREE.Group();
+  launcher.rotation.copy(lasgun.rotation);
+  launcher.position.set(.34, .28, -1.25);
+  const stowed = { knife, maula, lasgun, rifle, launcher };
   for (const group of Object.values(stowed)) {
     group.visible = false;
-    const pivot = group === lasgun || group === rifle ? figure.userData.upperBody : figure.userData.pelvis;
+    const pivot = group === lasgun || group === rifle || group === launcher ? figure.userData.upperBody : figure.userData.pelvis;
     pivot.add(group);
   }
   return stowed;
@@ -688,7 +694,7 @@ function buildStowed(figure) {
 
 // Puts the equipped weapon away (or back in the hand). The page's weapon code shows the
 // hand models every frame, so while holstered they are hidden again on every call.
-export function applyHolster(figure, holstered, equipped) {
+export function applyHolster(figure, holstered, equipped, launcherKind) {
   const data = figure.userData;
   if (!data.knifeRoot) return;
   if (holstered) {
@@ -696,6 +702,11 @@ export function applyHolster(figure, holstered, equipped) {
     data.maulaRoot.visible = false;
     data.lasgunRoot.visible = false;
     data.rifleRoot.visible = false;
+    data.launcherRoot.visible = false;
+  }
+  if (equipped === "launcher") {
+    if (holstered && !data.stowed) data.stowed = buildStowed(figure);
+    setLauncherModel(holstered ? data.stowed.launcher : data.launcherRoot, launcherKind);
   }
   const key = `${holstered ? "stowed" : "drawn"}:${equipped}`;
   if (data.holsterKey === key) return;
@@ -705,7 +716,7 @@ export function applyHolster(figure, holstered, equipped) {
   }
   data.holsterKey = key;
   if (!data.stowed) data.stowed = buildStowed(figure);
-  const hand = { knife: data.knifeRoot, maula: data.maulaRoot, lasgun: data.lasgunRoot, rifle: data.rifleRoot };
+  const hand = data.armState.weapons;
   for (const name of Object.keys(hand)) {
     hand[name].visible = !holstered && equipped === name;
     data.stowed[name].visible = holstered && equipped === name;

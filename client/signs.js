@@ -5,7 +5,7 @@ import { scene } from "./main.js";
 import { sampleGroundHeight } from "./terrain.js";
 
 export function createMesaWeaponSign() {
-  const sign = createHintLabel(["WEAPONS", "1 KNIFE   2 DARTS   3 LASGUN   4 RIFLE"], "#ffe2a8", 9.2, 2.1);
+  const sign = createHintLabel(["WEAPONS", "1 KNIFE   2 DARTS   3 LASGUN   4 RIFLE   5 ROCKETS"], "#ffe2a8", 11.5, 2.1);
   sign.position.set(CONFIG.playerStart.x - 24, sampleGroundHeight(CONFIG.playerStart.x - 24, CONFIG.playerStart.z + 10) + 6.2, CONFIG.playerStart.z + 10);
   scene.add(sign);
   return sign;

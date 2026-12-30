@@ -2,7 +2,7 @@ const World = require('./world');
 const Tuning = require('./tuning');
 const Kit = require('./client/thopter-kit');
 const City = require('./city-collision');
-const WEAPONS = new Set(['knife', 'maula', 'lasgun', 'rifle']);
+const WEAPONS = new Set(['knife', 'maula', 'lasgun', 'rifle', 'launcher']);
 const WORLD_EDGE = (World.CONFIG.worldSize * 0.5) - 10;
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const finite = value => typeof value === 'number' && Number.isFinite(value);
@@ -36,6 +36,8 @@ function reset(player, now = Date.now()) {
   player.darts = Tuning.maulaMaxDarts;
   player.rifleAmmo = Tuning.rifleCapacity;
   player.nextRifleAt = 0;
+  player.rockets = Kit.launcher(player.team).capacity;
+  player.nextRocketAt = 0;
   player.shot = null;
   player.thumperUntil = 0;
   player.shieldCharge = 1;

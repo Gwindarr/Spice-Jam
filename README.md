@@ -287,8 +287,8 @@ momentum when you leave the roof, and normal fall damage applies.
 Moving wings and landing gear do not provide footing. Combat uses a separate hitbox.
 
 The server tracks each aircraft's health (`vehicles.js`). The hull protects its pilot
-until it breaks. Hits flash against the armor, damaged engines trail smoke, and
-a badly damaged craft catches fire. These effects and the blast on destruction
+until it breaks. Hull hits flash and scorch the armor. Engines trail smoke at
+65% hull or less and catch fire below 30%. These effects and the blast on destruction
 are visual only (`client/craft-fx.js`).
 Flying into rock damages it by closing speed, and two craft that touch while either is
 flying destroy each other. The worm swallows a craft, and its pilot, that is on sand or
@@ -379,10 +379,27 @@ low blast kicks up sand across the dunes. The boom and camera jolt arrive with
 the pressure wave, about a second later at 390 m. Damage is immediate. A
 double detonation plays one boom, from the stronger blast at your position.
 
-On foot, press **4** for the 32-round rifle. Fire with a click or release the
-touch aim stick. Deposit spice or respawn to refill. The rifle and aircraft
-cannon both fire unguided rounds that drop with distance. Lead moving targets.
-These hits drain vehicle shields without risking atomic feedback.
+#### Fighting aircraft on foot
+
+Press **5** for your faction's shoulder launcher. Click to fire or hold the
+touch aim stick and release. Deposit spice or respawn to refill. In solo,
+**Admin → Play as** switches faction and **Heal and refill** restores ammo.
+
+| Weapon | Rounds | Time between shots | Unshielded person | Vehicle field | Hull |
+|---|---:|---:|---:|---:|---:|
+| Rifle (**4**) | 32 | 0.36 s | 45 | 12 | 8 |
+| Fremen Lance (**5**) | 4 | 1.35 s | 76 | 72 | 72 |
+| Harkonnen Hammer (**5**) | 3 | 2.2 s | 92 | 100 | 100 |
+
+- The Lance flies straight at 270 m/s. Aim at **LEAD** to intercept a moving
+  aircraft. The marker estimates its current course. A turn can spoil the shot.
+- The Hammer flies at 152 m/s. Wait for **LOCK** to track an aircraft, or fire
+  without a lock for a straight shot. Sharp turns can break tracking.
+- Rockets kick aircraft even through a shield. Blast damage falls to zero at
+  10 m for the Lance and 18 m for the Hammer. A partly charged field blocks
+  the corresponding fraction of hull damage. Only lasguns risk atomic feedback.
+- Rifle and aircraft cannon rounds drop with distance. A crysknife or maula
+  dart can hurt someone on foot but cannot damage aircraft armor or drain its field.
 
 #### Flight and weapons
 

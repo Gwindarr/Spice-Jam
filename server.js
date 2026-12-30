@@ -1500,7 +1500,7 @@ function killRaptorPilot({ pilotId, attackerId, cause }) {
 }
 
 function isShieldBlockedAttack(attackType) {
-  return attackType === "knife" || attackType === "maula" || ["raptorGuns", "mine", "missile", "cannon", "rifle"].includes(attackType);
+  return attackType === "knife" || attackType === "maula" || ["raptorGuns", "mine", "missile", "cannon", "rifle", "lance", "hammer"].includes(attackType);
 }
 
 function applyPlayerDamage(targetId, damage, attackerId, attackType = "generic") {
@@ -1628,11 +1628,13 @@ io.on("connection", (socket) => {
   if (saved) {
     player.darts = saved.darts;
     player.rifleAmmo = saved.rifleAmmo;
+    player.rockets = saved.rockets;
+    player.nextRocketAt = saved.nextRocketAt;
   }
   if (!race) race = Race.start(getWorldTimeSeconds());
   players.set(socket.id, player);
   // Drop malformed and excessive events before any handler dereferences input.
-  const objectEvents = new Set(["stormControl", "move", "wormSteer", "noiseHotspot", "harvestNode", "beginHarvest", "hitPlayer", "weaponFired", "rifleFire", "equipWeapon", "boardRaptor", "hitRaptor", "raptorCrash", "raptorFire", "raptorHit", "thopterFit", "thopterFire", "raptorThumper", "fallDamage"]);
+  const objectEvents = new Set(["stormControl", "move", "wormSteer", "noiseHotspot", "harvestNode", "beginHarvest", "hitPlayer", "weaponFired", "rifleFire", "rocketFire", "equipWeapon", "boardRaptor", "hitRaptor", "raptorCrash", "raptorFire", "raptorHit", "thopterFit", "thopterFire", "raptorThumper", "fallDamage"]);
   const limits = new Map();
   socket.use(([event, data], next) => {
     if (objectEvents.has(event) && !Rules.record(data)) return;
@@ -1679,6 +1681,10 @@ io.on("connection", (socket) => {
     raptorWeapons.fireRifle(player, direction);
     socket.emit("rifleAmmo", player.rifleAmmo);
   });
+  socket.on("rocketFire", ({ direction }) => {
+    raptorWeapons.fireRocket(player, direction);
+    socket.emit("rocketAmmo", { rounds: player.rockets, cooldownMs: Math.max(0, player.nextRocketAt - Date.now()) });
+  });
   socket.on("weaponFired", (data) => {
     if (player.vehicle) return; // both hands are on the controls
     if (!Rules.fireDart(player, data)) return;
@@ -1706,7 +1712,8 @@ io.on("connection", (socket) => {
   console.log(`[+] ${socket.id} "${name}" joined as ${team} (${players.size} players)`);
 
   // Send new player the full world state
-  socket.emit("welcome", { id: socket.id, team, spawn, snapshot: getWorldSnapshot() });
+  socket.emit("welcome", { id: socket.id, team, spawn, snapshot: getWorldSnapshot(),
+    rockets: player.rockets, rocketCooldownMs: Math.max(0, player.nextRocketAt - Date.now()) });
 
   // Tell everyone else about the new player
   socket.broadcast.emit("playerJoined", publicPlayer(player));
@@ -1929,6 +1936,7 @@ io.on("connection", (socket) => {
     p.poisonTimer = 0;
     p.darts = Tuning.maulaMaxDarts;
     p.rifleAmmo = Tuning.rifleCapacity;
+    p.rockets = Kit.launcher(p.team).capacity;
     io.emit("playerPoisoned", { id: p.id, duration: 0 });
 	    io.emit("scoreUpdate", scores);
 	    emitPlayerCarry(p);
@@ -2078,6 +2086,8 @@ io.on("connection", (socket) => {
           plumeCarry: leftPlayer.plumeCarry,
           darts: leftPlayer.darts,
           rifleAmmo: leftPlayer.rifleAmmo,
+          rockets: leftPlayer.rockets,
+          nextRocketAt: leftPlayer.nextRocketAt,
           until: Date.now() + SESSION_RESTORE_MS,
         } : null;
       }

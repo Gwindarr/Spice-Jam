@@ -133,6 +133,8 @@ export function refreshHud() {
     ui.hudWeapon.textContent = "Lasgun";
   } else if (state.equippedWeapon === "rifle") {
     ui.hudWeapon.textContent = "Rifle " + state.rifleAmmo + "/" + CONFIG.rifleCapacity;
+  } else if (state.equippedWeapon === "launcher") {
+    ui.hudWeapon.textContent = state.launcher.name + " " + state.rockets + "/" + state.launcher.capacity;
   } else {
     ui.hudWeapon.textContent = "Knife";
   }
@@ -192,6 +194,13 @@ export function refreshHud() {
     ui.hudContextValue.textContent = `${climbPct}%`;
     ui.hudContextFill.style.width = `${climbPct}%`;
     ui.hudContextFill.style.backgroundColor = climbPct < 25 ? "#e0683c" : "#8fc7a0";
+  } else if (state.equippedWeapon === "launcher") {
+    const wait = Math.max(0, state.nextRocketAt - performance.now()) / 1000;
+    ui.hudContextMeter.style.display = "";
+    ui.hudContextLabel.textContent = "Rkt";
+    ui.hudContextValue.textContent = !state.rockets ? "Empty" : wait ? wait.toFixed(1) + "s" : "Ready";
+    ui.hudContextFill.style.width = (state.rockets ? Math.max(0, 1 - wait / state.launcher.interval) * 100 : 0) + "%";
+    ui.hudContextFill.style.backgroundColor = state.launcher.turn ? "#ff765e" : "#8fcfd6";
   } else if (state.equippedWeapon === "lasgun") {
     const lasgunPct = Math.round(state.lasgunCharge * 100);
     const lasHue = Math.round(state.lasgunCharge * 190);
@@ -278,6 +287,9 @@ export function refreshHud() {
     ui.hudStatus.textContent = state.interactHint;
   } else if (state.canHarvest) {
     ui.hudStatus.textContent = "Hold E to harvest";
+  } else if (state.equippedWeapon === "launcher" && !state.holstered) {
+    ui.hudStatus.textContent = !state.rockets ? "Empty · Deposit spice to refill"
+      : (state.launcher.turn ? "Guided · Aim at aircraft for lock" : "Unguided · Aim at the lead marker");
   } else {
     ui.hudStatus.textContent = player.userData.raptorContact && state.surfaceType === "rock"
       ? "Craft hull" : state.surfaceType === "rock" ? "Rock is safe" : "Open sand";

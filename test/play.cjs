@@ -184,6 +184,16 @@ animate();
       await until(solo, 'switches to ' + weapon, s => s.weapon === weapon);
     }
 
+    await tap(solo, 'Digit5');
+    await until(solo, 'launcher drawn', s => s.weapon === 'launcher');
+    assert.equal(await solo.evaluate(() => __t.player.userData.launcherRoot.userData.kind), 'lance');
+    await tap(solo, 'KeyH');
+    assert.ok(await solo.evaluate(() => __t.player.userData.stowed.launcher.visible));
+    await tap(solo, 'KeyH');
+    await solo.mouse.down(); await solo.mouse.up();
+    await solo.mouse.down(); await solo.mouse.up();
+    assert.equal(await solo.evaluate(() => __t.state.rockets), 3, 'one shot during the reload');
+
     // Hands stay on the weapon, and shots leave the barrel and land, from point-blank to far.
     const gaps = page => page.evaluate(() => {
       const { THREE, player, lasgunBeam } = window.__t, arms = player.userData.armState, gun = arms.weapons[arms.weapon];

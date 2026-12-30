@@ -323,6 +323,10 @@ test('craft: weapons, crashes and mid-air collisions destroy it, and it comes ba
   assert.equal(v.strike(knifer, craft, 'knife', 5100), 0, 'the knife has its usual pause between cuts');
 
   assert.equal(v.damage(craft, 40, 'k', 'knife'), true);
+  assert.equal(state().health, Tuning.raptorHealth, 'the blade glances off the armor');
+  v.damage(craft, Tuning.maulaImpactDamage, 'k', 'maula');
+  assert.equal(state().health, Tuning.raptorHealth, 'poison darts cannot pierce armor');
+  v.damage(craft, 40, 'k', 'cannon');
   assert.equal(state().health, Tuning.raptorHealth - 40);
   assert.equal(destroyed.length, 0);
 

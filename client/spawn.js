@@ -5,7 +5,7 @@ import { updateCameraRig } from "./camera.js";
 import { getPlayerSurfaceType } from "./collision.js";
 import { CONFIG } from "./config.js";
 import { syncMobileLookFromCamera } from "./input.js";
-import { camera, player, spiceObjective } from "./main.js";
+import { camera, offlineTeam, player, spiceObjective } from "./main.js";
 import { applyRespawnMaulaLoadout } from "./maula.js";
 import { setSpiceCargoVisual } from "./spice.js";
 import { mp, state } from "./state.js";
@@ -31,6 +31,9 @@ export function respawnAtBase(opts = {}) {
   setSpiceCargoVisual(player, false);
   state.playerHealth = CONFIG.playerMaxHealth;
   state.rifleAmmo = CONFIG.rifleCapacity;
+  state.launcher = ThopterKit.launcher(mp.team ?? offlineTeam);
+  state.rockets = state.launcher.capacity;
+  state.nextRocketAt = 0;
   state.nextRifleAt = state.lasgunLockUntil = 0;
   state.lasgunReport = "";
   state.surfaceType = getPlayerSurfaceType(player.position.y, 0);

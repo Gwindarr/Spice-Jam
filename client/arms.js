@@ -22,6 +22,7 @@ const AIM_PITCH_LIMIT = THREE.MathUtils.degToRad(75);
 const GRIPS = {
   knife: { right: new THREE.Vector3(0, 0, 0) },
   maula: { right: new THREE.Vector3(-0.11, -0.02, 0), chamber: new THREE.Vector3(0.36, 0.2, 0) },
+  launcher: { right: new THREE.Vector3(-.40, .68, 0), under: -.32, foreMin: 1.18, foreMax: 1.67 },
   lasgun: { right: new THREE.Vector3(-0.23, 0.68, 0), under: -0.1, foreMin: 1.4, foreMax: 1.78 },
 };
 
@@ -249,14 +250,16 @@ function poseMaula(state) {
 function poseLongGun(state) {
   // Butt in the right shoulder, both hands on, chest turned side-on.
   const weapon = state.weapons[state.weapon];
-  tGrip.set(-0.56, lerp(2.95, 3.29, state.raise), 0.15);
+  const shoulderFired = state.weapon === "launcher";
+  if (shoulderFired) tGrip.set(-.73, 3.62, .02 - state.recoil * .24);
+  else tGrip.set(-0.56, lerp(2.95, 3.29, state.raise), 0.15);
   if (state.weapon === "rifle") tGrip.z -= state.recoil * .12;
   aimFrom(state, tGrip, tRod);
   carry(state, tRod);
   place(weapon, ORIGIN, tGrip, tRod);
   // Slide the support hand down the fore-end. At a steep angle the near
   // end can still be too far, so draw the stock in with both hands.
-  const { under, foreMin, foreMax } = GRIPS.lasgun;
+  const { right, under, foreMin, foreMax } = shoulderFired ? GRIPS.launcher : GRIPS.lasgun;
   const shoulder = state.arms.left.shoulder;
   for (let y = foreMax; ; y = Math.max(foreMin, y - 0.05)) {
     onWeapon(weapon, tB.set(under, y, 0), leftHand);
@@ -268,13 +271,13 @@ function poseLongGun(state) {
     leftHand.add(tA);
     weapon.position.add(tA);
   }
-  onWeapon(weapon, GRIPS.lasgun.right, rightHand);
+  onWeapon(weapon, right, rightHand);
   rightRod.copy(SIDE).applyQuaternion(weapon.quaternion);
   leftRod.copy(UP).applyQuaternion(weapon.quaternion);
   leftPole.copy(HOLD_POLE.left);
 }
 
-const POSES = { knife: poseKnife, maula: poseMaula, lasgun: poseLongGun, rifle: poseLongGun };
+const POSES = { knife: poseKnife, maula: poseMaula, lasgun: poseLongGun, rifle: poseLongGun, launcher: poseLongGun };
 
 // Places the legs, head, arms and weapon from the figure's current state. Has no memory of its own, so
 // it can be called again within a frame (to read the muzzle) and gives the same answer.
@@ -342,7 +345,7 @@ export function solveFigure(figure, glider) {
     rightPole.lerp(tA.set(-1, -0.5, -0.2), spread);
   }
   const free = (1 - climb) * (1 - spread);
-  const leftBusy = (state.weapon === "lasgun" || state.weapon === "rifle") || (state.weapon === "maula" && state.reload > 0);
+  const leftBusy = POSES[state.weapon] === poseLongGun || (state.weapon === "maula" && state.reload > 0);
   relaxHand(state.arms.left, free * (1 - ride) * (leftBusy ? state.stow : 1));
   relaxHand(state.arms.right, free * state.stow);
   reach(state.arms.left, leftHand, leftRod, leftPole);
@@ -352,7 +355,7 @@ export function solveFigure(figure, glider) {
 // How far the chest turns: side-on behind the lasgun, right shoulder forward for the pistol,
 // winding up and through with the knife, and partly round to follow the aim.
 function chestTwist(state) {
-  if (state.weapon === "lasgun" || state.weapon === "rifle") return -0.62 + (state.aimYaw * 0.55);
+  if (POSES[state.weapon] === poseLongGun) return -0.62 + (state.aimYaw * 0.55);
   if (state.weapon === "maula") return (0.12 + (0.3 * state.raise)) + (state.aimYaw * 0.55);
   const turn = smoothstep(state.swing, 0, 0.15);
   return lerp(-0.18, 0.72, turn) * (1 - smoothstep(state.swing, 0.28, 0.84));

@@ -15,6 +15,7 @@ import { cancelHarvest } from "./spice.js";
 import { glider, mp, remotePlayers, state } from "./state.js";
 import { hitTarget, triggerRemoteShieldBlockFeedback } from "./targets.js";
 import { setThumperActive } from "./thumper.js";
+import { setLauncherModel } from "./weapon-models.js";
 import { broadcastWormRadio } from "./worm.js";
 
 const tempProjectileClosest = new THREE.Vector3();
@@ -78,7 +79,7 @@ export function resolveImpactDamage(baseDamage, { headshot = false } = {}) {
 }
 
 export function equipWeapon(weapon) {
-  if (!["knife", "maula", "lasgun", "rifle"].includes(weapon)) return false;
+  if (!["knife", "maula", "lasgun", "rifle", "launcher"].includes(weapon)) return false;
   if (weapon === state.equippedWeapon) return false;
   const switchingOffMaula = state.equippedWeapon === "maula" && weapon !== "maula";
   if (switchingOffMaula && state.maulaReloadTimer > 0) {
@@ -105,6 +106,8 @@ export function equipWeapon(weapon) {
   if (knifeRoot) knifeRoot.visible = weapon === "knife";
   if (maulaRoot) maulaRoot.visible = weapon === "maula";
   player.userData.rifleRoot.visible = weapon === "rifle";
+  player.userData.launcherRoot.visible = weapon === "launcher";
+  if (weapon === "launcher") setLauncherModel(player.userData.launcherRoot, state.launcher.kind);
   if (lasgunRoot) lasgunRoot.visible = weapon === "lasgun";
   if (weapon === "knife") {
     sfx.knifeDraw.play({ volumeMultiplier: 0.9 });
@@ -121,7 +124,7 @@ export function tryPrimaryAttack() {
   if (state.equippedWeapon === "lasgun") {
     return tryLasgunAttack();
   }
-  if (state.equippedWeapon === "rifle" || state.equippedWeapon === "maula") {
+  if (["rifle", "maula", "launcher"].includes(state.equippedWeapon)) {
     return tryProjectileAttack();
   }
   return tryKnifeAttack();
@@ -186,14 +189,16 @@ function performKnifeHit() {
     }
   }
 
-  // A Raptor Scout's hull
+  // A blade rings against armor without cutting the hull.
   if (!hit) {
     const craft = flight.nearestHull(player.position, tempProjectileCenter);
     if (craft && testKnifeHitTarget(tempProjectileCenter, 1.4)) {
       player.rotation.y = Math.atan2(strikeDir.x, strikeDir.z);
-      flight.strike(craft, "knife", CONFIG.knifeDamage);
+      sfx.armorHit.play({ volumeMultiplier: 0.55, playbackRate: 1.35 });
       triggerKnifeImpact(tempProjectileCenter, strikeDir);
-      hit = true;
+      emitNoiseImpulse(CONFIG.knifeHitNoiseImpulse);
+      state.knifeHasHit = true;
+      return;
     }
   }
 

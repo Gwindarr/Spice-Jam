@@ -100,6 +100,9 @@ export const state = {
   knifeSwings: 0, // counts up so other players can see each swing
   rifleAmmo: CONFIG.rifleCapacity,
   nextRifleAt: 0,
+  launcher: ThopterKit.launcher(PAGE_PARAMS.get("team")),
+  rockets: 0,
+  nextRocketAt: 0,
   maulaCooldown: 0,
   maulaFireTimer: 0,
   maulaReloadTimer: 0,

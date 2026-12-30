@@ -129,20 +129,27 @@ export function tryProjectileAttack() {
     return false;
   }
   const rifle = state.equippedWeapon === "rifle";
+  const launcher = state.equippedWeapon === "launcher";
+  const dart = state.equippedWeapon === "maula";
+  if (launcher && !state.rockets) {
+    broadcastWormRadio("Out of rockets · Deposit spice to refill");
+    return false;
+  }
+  if (launcher && performance.now() < state.nextRocketAt) return false;
   if (rifle && !state.rifleAmmo) {
     broadcastWormRadio("Rifle empty · Deposit spice to refill");
     return false;
   }
   if (rifle && performance.now() < state.nextRifleAt) return false;
-  if (!rifle && state.maulaReloadTimer > 0) {
+  if (dart && state.maulaReloadTimer > 0) {
     broadcastWormRadio("Reloading maula dart.");
     return false;
   }
-  if (!rifle && !state.maulaLoaded) {
+  if (dart && !state.maulaLoaded) {
     broadcastWormRadio("Maula is empty.");
     return false;
   }
-  if (!rifle && state.maulaCooldown > 0) return false;
+  if (dart && state.maulaCooldown > 0) return false;
 
   cancelHarvest();
 
@@ -193,19 +200,25 @@ export function tryProjectileAttack() {
       }
     }
   }
-  if (rifle) {
+  if (!dart) {
     const hull = flight.hitTest(camera.position, tempLasgunAimPoint);
     if (hull) tempLasgunAimPoint.copy(camera.position).addScaledVector(tempForward, hull.distance);
   }
-  const muzzle = rifle ? player.userData.rifleRoot.userData.muzzle : player.userData.maulaMuzzle;
+  const muzzle = dart ? player.userData.maulaMuzzle
+    : player.userData.armState.weapons[state.equippedWeapon].userData.muzzle;
   aimAndGetMuzzle(muzzle, tempLasgunAimPoint, tempMaulaOrigin);
   const strikeDir = tempKnifeDir.subVectors(tempLasgunAimPoint, tempMaulaOrigin).normalize();
-  if (rifle) {
-    state.rifleAmmo--;
-    state.nextRifleAt = performance.now() + ThopterKit.rifle.interval * 1000;
+  if (!dart) {
+    if (launcher) {
+      state.rockets--;
+      state.nextRocketAt = performance.now() + state.launcher.interval * 1000;
+    } else {
+      state.rifleAmmo--;
+      state.nextRifleAt = performance.now() + ThopterKit.rifle.interval * 1000;
+    }
     state.maulaFireTimer = CONFIG.maulaFireDuration;
-    raptorWeapons.ordnance.fireRifle(tempMaulaOrigin, strikeDir);
-    emitNoiseImpulse(.25);
+    raptorWeapons.ordnance.fireOnFoot(tempMaulaOrigin, strikeDir, launcher ? state.launcher.kind : "rifle");
+    emitNoiseImpulse(launcher ? .65 : .25);
     return true;
   }
   spawnMaulaProjectile(tempMaulaOrigin, strikeDir);
@@ -324,7 +337,7 @@ export function updateMaulaProjectiles(delta) {
     const craftHit = hit ? null : flight.hitTest(tempProjectileStart, tempProjectileEnd, CONFIG.maulaProjectileRadius);
     if (craftHit) {
       flight.strike(craftHit.craft, "maula", CONFIG.maulaImpactDamage);
-      sfx.hitSoft.play({ volumeMultiplier: 0.86, playbackRate: 0.7 });
+      sfx.armorHit.play({ volumeMultiplier: 0.36, playbackRate: 1.5 });
       emitNoiseImpulse(CONFIG.maulaImpactNoiseImpulse);
       hit = true;
     }

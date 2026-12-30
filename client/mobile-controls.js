@@ -255,12 +255,14 @@ export function initMobileControls(options = {}) {
     { weapon: "maula", label: "2" },
     { weapon: "lasgun", label: "3" },
     { weapon: "rifle", label: "4" },
+    { weapon: "launcher", label: "5" },
   ].map((item) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "mc-weapon-btn";
     btn.textContent = item.label;
     btn.dataset.weapon = item.weapon;
+    if (item.weapon === "launcher") btn.setAttribute("aria-label", "5 Rocket launcher");
     weaponBar.appendChild(btn);
     return btn;
   });
@@ -284,7 +286,7 @@ export function initMobileControls(options = {}) {
     interact: null,
   };
 
-  // Ranged aim-stick state: lasgun fires while held, maula and rifle fire on release.
+  // Ranged aim-stick state: lasgun fires while held, other ranged weapons fire on release.
   let currentWeapon = "knife";
   let aimStickPointerId = null;
   let aimStickWeapon = null;
@@ -301,7 +303,7 @@ export function initMobileControls(options = {}) {
 
   function releaseAimStick({ fireOnRelease = false } = {}) {
     const weapon = aimStickWeapon;
-    if (aimStickPointerId !== null && (weapon === "maula" || weapon === "rifle") && fireOnRelease) {
+    if (aimStickPointerId !== null && ["maula", "rifle", "launcher"].includes(weapon) && fireOnRelease) {
       onPrimaryStart?.();
       onPrimaryEnd?.();
     } else {
@@ -312,7 +314,7 @@ export function initMobileControls(options = {}) {
   }
 
   function updateAttackButton() {
-    if (["lasgun", "maula", "rifle"].includes(currentWeapon)) {
+    if (["lasgun", "maula", "rifle", "launcher"].includes(currentWeapon)) {
       attackBtn.textContent = "Aim";
       attackBtn.classList.add("mc-aim-stick");
     } else {
@@ -461,7 +463,7 @@ export function initMobileControls(options = {}) {
     if (!controls.isLocked) return;
     stop(event);
     const guns = isPiloting?.(); // a craft's guns fire while held, like the lasgun
-    if (guns || ["lasgun", "maula", "rifle"].includes(currentWeapon)) {
+    if (guns || ["lasgun", "maula", "rifle", "launcher"].includes(currentWeapon)) {
       aimStickPointerId = event.pointerId;
       aimStickWeapon = guns ? "lasgun" : currentWeapon;
       aimStickLastX = event.clientX;

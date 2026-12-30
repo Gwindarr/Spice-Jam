@@ -59,7 +59,7 @@ test('public routes work; dotfiles, source, raw/encoded traversal and symlink es
 
 test('malformed handshakes, event payloads and floods cannot terminate the process', async t=>{
   const f=await fixture(t);const {s}=await f.connect({name:{toString:1},seed:{toString:1},playerToken:{toString:1}});
-  for(const name of ['move','noiseHotspot','holtzmanDetonation','harvestNode','beginHarvest','hitPlayer','maulaHitPlayer','weaponFired','rifleFire','equipWeapon']) {
+  for(const name of ['move','noiseHotspot','holtzmanDetonation','harvestNode','beginHarvest','hitPlayer','maulaHitPlayer','weaponFired','rifleFire','rocketFire','equipWeapon']) {
     for(const data of [null,[],42,'bad',{}, {x:{valueOf:1,toString:1},kind:{toString:1}}]) s.emit(name,data);
   }
   for(let i=0;i<300;i++)s.emit('hitPlayer',{damage:100});
@@ -203,6 +203,33 @@ test('server resolves a shield once for both players and rejects invented rifle 
   assert.equal(reaction.from, a.w.id);
   const expected = { none: [], shield: [end], gunner: [start], both: [end, start] };
   assert.deepEqual(reaction.points.map(p => p.x), expected[reaction.outcome].map(p => p.x));
+});
+
+test('launchers use the assigned faction and preserve rounds and reload across reconnects', async t => {
+  const f = await fixture(t);
+  const auth = { playerToken: 'launch-reconnect' };
+  const a = await f.connect(auth), b = await f.connect();
+  for (const [shooter, observer] of [[a, b], [b, a]]) {
+    const heavy = shooter.w.team === 'harkonnen';
+    assert.equal(shooter.w.rockets, heavy ? 3 : 4);
+    const seen = event(observer.s, 'thopterLaunch');
+    const ammo = event(shooter.s, 'rocketAmmo');
+    shooter.s.emit('equipWeapon', { weapon: 'launcher' });
+    for (let i = 0; i < 2; ++i) shooter.s.emit('rocketFire', {
+      direction: { x: 0, y: 1, z: 0 }, kind: heavy ? 'lance' : 'hammer', x: 999, lock: 'bogus',
+    });
+    const shot = await seen;
+    assert.equal(shot.kind, heavy ? 'hammer' : 'lance');
+    assert.equal(shot.x, shooter.w.spawn.x);
+    assert.equal(shot.lock, undefined);
+    assert.equal((await ammo).rounds, shooter.w.rockets - 1);
+  }
+  a.s.disconnect();
+  await delay(80);
+  const restored = await f.connect(auth);
+  assert.equal(restored.w.rockets, a.w.rockets - 1);
+  assert.ok(restored.w.rocketCooldownMs > 0);
+  assert.equal(restored.w.snapshot.ordnance.filter(p => p.owner === a.w.id).length, 1);
 });
 
 test('other players see darts and beams but not internal anti-cheat state', {timeout:15000}, async t=>{

@@ -529,3 +529,64 @@ test('missile displacement scales with loaded mass, is frame independent and set
   assert.ok(heavy < hit('raptor', 60, { weapon: 'cargo', cargo: 0, payload: 0 }));
   assert.equal(hit('dragonfly', 60, { mode: 'landed' }), 0);
 });
+
+test('hand weapons distinguish flesh, armor and a partially charged vehicle shield', () => {
+  const { craft, v } = setup();
+  const round = { kind: 'rifle', owner: 'walker' };
+  const infantry = { id: 'infantry' }, aircraft = { id: craft.id, hull: craft };
+  assert.equal(Kit.damage(round, infantry, infantry), 45);
+  assert.equal(Kit.damage(round, aircraft, aircraft), 8);
+  for (const active of [false, true]) {
+    craft.shield.active = active;
+    for (const kind of ['knife', 'maula']) v.damage(craft, 25, 'walker', kind);
+    assert.equal(craft.health, craft.frame.hp);
+    assert.equal(craft.shield.charge, 1);
+  }
+  assert.equal(Kit.shieldHit(craft, 0, 'rifle').damage, 0);
+  assert.equal(craft.shield.hits, 0);
+  v.damage(craft, Kit.rifle.hull, 'walker', 'rifle');
+  assert.equal(craft.shield.charge, .88);
+  assert.equal(craft.health, craft.frame.hp);
+  craft.shield.charge = .06;
+  v.damage(craft, Kit.rifle.hull, 'walker', 'rifle');
+  assert.equal(craft.shield.active, false);
+  assert.equal(craft.health, craft.frame.hp - 4);
+  v.damage(craft, Kit.rifle.hull, 'walker', 'rifle');
+  assert.equal(craft.health, craft.frame.hp - 12);
+});
+
+test('server chooses the faction launcher and enforces ammo, origin, and reload time', () => {
+  for (const [team, kind, capacity] of [['fremen', 'lance', 4], ['harkonnen', 'hammer', 3]]) {
+    const { w, pilot, target, players, fly, events } = setup();
+    fly();
+    const walker = { id: 'walker', team, health: 100, equipped: 'rifle', x: pilot.x, y: pilot.y, z: pilot.z + 25 };
+    require('../game-rules').reset(walker);
+    players.set(walker.id, walker);
+    assert.equal(walker.rockets, capacity);
+    assert.ok(!w.fireRocket(walker, ahead));
+    walker.equipped = 'launcher';
+    for (const bad of [null, {}, { ...ahead, x: Infinity }, { ...ahead, z: .5 }]) assert.ok(!w.fireRocket(walker, bad));
+    assert.ok(!w.fireRocket({ ...walker, vehicle: 'pilot' }, ahead));
+    assert.ok(!w.fireRocket({ ...walker, health: 0 }, ahead));
+    target.shield.active = true;
+    target.mode = 'hover';
+    assert.ok(w.fireRocket(walker, ahead, 1000));
+    const shot = w.snapshot()[0];
+    assert.equal(shot.kind, kind);
+    assert.equal(shot.lock, kind === 'hammer' ? target.id : undefined);
+    assert.equal(shot.owner, walker.id);
+    assert.equal(shot.y, walker.y + 3.3);
+    assert.equal(walker.rockets, capacity - 1);
+    assert.ok(!w.fireRocket(walker, ahead, 1100));
+    for (let i = 0; i < 30; i++) w.tick(.05);
+    assert.equal(target.shield.hits, 1);
+    assert.equal(target.health, target.frame.hp);
+    assert.equal(Math.round(target.shield.charge * 100), kind === 'hammer' ? 0 : 28);
+    assert.ok(target.kick.vz > 0);
+    assert.equal(events.filter(([type]) => type === 'thopterImpulse').length, 1);
+    assert.equal(w.snapshot().length, 0);
+    for (let i = 1; i <= capacity; i++) assert.equal(w.fireRocket(walker, ahead, 1000 + i * 3000), i < capacity);
+    assert.equal(walker.rockets, 0);
+    assert.equal(Kit.choices.includes(kind), false);
+  }
+});

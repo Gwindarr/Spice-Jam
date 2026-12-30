@@ -194,12 +194,12 @@ function getDefaultOverlayCopy(isMobile) {
   return isMobile
     ? {
         body: "Harvest spice and bring it back to the bank.",
-        hint: "Move: Left pad\nLook: Right side\nAttack: Attack button\nWeapons: 1–4 · 4 Rifle\nHarvest: Hold E on spice\nDeposit: Tap E at the bank\nNoise attracts the giant worm\nWarning: lasgun + shield risks atomic feedback",
+        hint: "Move: Left pad\nLook: Right side\nAttack: Attack button\nWeapons: 1–5 · 4 Rifle · 5 Rockets\nHarvest: Hold E on spice\nDeposit: Tap E at the bank\nNoise attracts the giant worm\nWarning: lasgun + shield risks atomic feedback",
         cta: "Tap to Play",
       }
     : {
         body: "Harvest glowing spice patches and bring the spice back to the bank.",
-        hint: "Move: WASD\nAttack: Click\nWeapons: 1–4 · 4 Rifle\nThumper: Q · Shield: F\nJump: Space · Run: Shift\nClimb: jump onto rock · W/S up and down · Space leaps off\nHolster: H\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: a lasgun hitting a shield can detonate at either end or both.",
+        hint: "Move: WASD\nAttack: Click\nWeapons: 1–5 · 4 Rifle · 5 Rockets\nThumper: Q · Shield: F\nJump: Space · Run: Shift\nClimb: jump onto rock · W/S up and down · Space leaps off\nHolster: H\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: a lasgun hitting a shield can detonate at either end or both.",
         cta: "Click to Play",
       };
 }

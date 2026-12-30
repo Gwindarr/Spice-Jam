@@ -230,6 +230,7 @@ export function bindEvents() {
       equipWeapon("lasgun");
     }
     if (event.code === "Digit4" && !event.repeat) equipWeapon("rifle");
+    if (event.code === "Digit5" && !event.repeat && !flight.piloting) equipWeapon("launcher");
     if (event.code === "KeyF" && !event.repeat) {
       toggleShieldVisual();
     }

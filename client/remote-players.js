@@ -103,6 +103,7 @@ function updateRemotePlayerState(rp) {
   if (ud.knifeRoot)  ud.knifeRoot.visible  = data.equipped === "knife";
   if (ud.maulaRoot)  ud.maulaRoot.visible   = data.equipped === "maula";
   if (ud.rifleRoot) ud.rifleRoot.visible = data.equipped === "rifle";
+  if (ud.launcherRoot) ud.launcherRoot.visible = data.equipped === "launcher";
   if (ud.lasgunRoot) ud.lasgunRoot.visible  = data.equipped === "lasgun";
   // Spice cargo
   const carryingSpice = (Number(data.spiceCarry) || 0) > 0;
@@ -322,7 +323,7 @@ export function updateRemotePlayers(delta) {
     }
     applyClimbPose(rp.mesh, Boolean(rp.data.climbing), Math.min(1, (moved + vertical) / 6), delta);
     updateRemotePlayerState(rp);
-    applyHolster(rp.mesh, Boolean(rp.data.holstered), rp.data.equipped); // last: it hides the weapon in the hand
+    applyHolster(rp.mesh, Boolean(rp.data.holstered), rp.data.equipped, ThopterKit.launcher(rp.data.team).kind); // last: it hides the weapon in the hand
     updateRemoteArms(rp, delta);
     // Poison visual (damage is server-authoritative)
     if (rp.poisonTimer > 0) {

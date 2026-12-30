@@ -134,6 +134,7 @@ function applyDepositAccepted({ amount, spiceCarry, scores, health, bonus }) {
   }
   state.playerPoisonTimer = 0;
   state.rifleAmmo = CONFIG.rifleCapacity;
+  state.rockets = state.launcher.capacity;
   const maulaRefillCount = refillMaulaToFull();
   state.depositToastTimer = 2.8;
   state.depositToastMessage = maulaRefillCount > 0
@@ -288,7 +289,7 @@ function connectMultiplayer(serverUrl) {
     window.location.search = params.toString();
   });
 
-  socket.on("welcome", ({ id, team, spawn, snapshot }) => {
+  socket.on("welcome", ({ id, team, spawn, snapshot, rockets, rocketCooldownMs }) => {
     console.log(`[MP] Joined as ${team}`);
     mp.team = team;
     mp.race = snapshot.race || null;
@@ -341,6 +342,8 @@ function connectMultiplayer(serverUrl) {
     if (spawn && Number.isFinite(spawn.x) && Number.isFinite(spawn.z)) {
       respawnAtBase({ spawnX: spawn.x, spawnZ: spawn.z });
       state.rifleAmmo = self?.rifleAmmo ?? CONFIG.rifleCapacity;
+      state.rockets = rockets ?? state.launcher.capacity;
+      state.nextRocketAt = performance.now() + (rocketCooldownMs ?? 0);
       state.maulaLoaded = (self?.darts ?? 4) > 0;
       state.maulaReserveAmmo = Math.max(0, (self?.darts ?? 4) - 1);
       mp.emit("equipWeapon", { weapon: state.equippedWeapon });
@@ -489,6 +492,10 @@ function connectMultiplayer(serverUrl) {
   });
 
   socket.on("rifleAmmo", rounds => { state.rifleAmmo = rounds; });
+  socket.on("rocketAmmo", ({ rounds, cooldownMs }) => {
+    state.rockets = rounds;
+    state.nextRocketAt = performance.now() + cooldownMs;
+  });
   socket.on("holtzmanDetonation", result => showReaction(result, result.from === socket.id));
 
   socket.on("playerDamaged", ({ id, health, attackerId, attackType, damage }) => {

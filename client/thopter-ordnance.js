@@ -1,9 +1,10 @@
 // Flight equipment, the pilot's targeting display and secondary fire.
 // Online the server owns the projectile, impact and damage. Only the trail is extrapolated.
 import * as THREE from "three";
-import { camera, craftFX, flight, scene, sfx, shieldedDummies } from "./main.js";
+import { camera, craftFX, flight, player, scene, sfx, shieldedDummies } from "./main.js";
 import { raycastWorldCollision } from "./collision.js";
 import { getAllTrainingDummies } from "./maula.js";
+import { isHolstered } from "./movement.js";
 import { sendMoveUpdate } from "./multiplayer.js";
 import { emitNoiseImpulse } from "./noise.js";
 import { npcs } from "./npcs.js";
@@ -17,6 +18,20 @@ const kit = ThopterKit;
 const forward = new THREE.Vector3(0, 0, 1);
 const v = new THREE.Vector3(), dir = new THREE.Vector3();
 const rock = (p, d, max) => raycastWorldCollision(v.copy(p), dir.copy(d), max)?.distance;
+
+const pathOrigin = new THREE.Vector3(), pathDir = new THREE.Vector3();
+function clearPath(from, to) {
+  pathOrigin.copy(from);
+  pathDir.subVectors(to, from);
+  const length = pathDir.length();
+  pathDir.normalize();
+  if (raycastWorldCollision(pathOrigin, pathDir, length, .2)) return false;
+  for (let d = 4; d < length; d += 5) {
+    const y = sampleGroundHeight(from.x + pathDir.x * d, from.z + pathDir.z * d);
+    if (y > from.y + pathDir.y * d) return false;
+  }
+  return true;
+}
 
 function targets() {
   const list = [];
@@ -38,10 +53,10 @@ function targets() {
 function damage(p, hit, list) {
   for (const t of list) {
     const amount = kit.damage(p, hit, t);
-    if (!amount) continue;
+    if (!amount || (t !== hit && kit.projectiles[p.kind].rocket && !clearPath(p, t))) continue;
     if (t.hull) {
       flight.strike(t.hull, p.kind, amount);
-      if (p.kind === "missile" && !t.hull.down) flight.applyImpulse(t.id, kit.missileImpulse(p, hit, t, amount));
+      if (kit.projectiles[p.kind].rocket && !t.hull.down) flight.applyImpulse(t.id, kit.missileImpulse(p, hit, t, amount));
     } else if (shieldedDummies.includes(t.dummy) || t.dummy.shieldActive) {
       t.dummy.shieldHitFlash = 1;
       if (p.kind === "lasgun") triggerHoltzmanDetonation(t.dummy.group.position);
@@ -72,8 +87,8 @@ export function createOrdnance() {
   mine.name = "Proximity mine";
   beam.name = "Thopter lasgun";
   part(rocket, tube(0.36, 2.7), steel);
-  part(rocket, new THREE.ConeGeometry(0.36, 1, 12).rotateX(Math.PI / 2), trim, 0, 0, 1.85);
-  part(rocket, new THREE.ConeGeometry(0.43, 6, 10).rotateX(-Math.PI / 2), flame, 0, 0, -4.35);
+  part(rocket, new THREE.ConeGeometry(0.36, 1, 12).rotateX(Math.PI / 2), trim, 0, 0, 1.85).name = "Nose";
+  part(rocket, new THREE.ConeGeometry(0.43, 6, 10).rotateX(-Math.PI / 2), flame, 0, 0, -4.35).name = "Exhaust";
   for (let i = 0; i < 2; i++) part(rocket, new THREE.BoxGeometry(1.36, 0.07, 0.9), trim, 0, 0, -1).rotation.z = i * Math.PI / 2;
   part(mine, new THREE.IcosahedronGeometry(1.2, 1), steel);
   part(mine, new THREE.TorusGeometry(1.38, 0.12, 8, 24), trim).rotation.x = Math.PI / 2;
@@ -114,6 +129,46 @@ export function createOrdnance() {
   lock.id = "thopterLock";
   lock.hidden = true;
   document.body.appendChild(lock);
+  // Estimate the Lance's lead from rendered
+  // positions so it also works for remote pilots and vertical maneuvers.
+  let tracked = null;
+  const last = new THREE.Vector3(), velocity = new THREE.Vector3(), step = new THREE.Vector3();
+  function showSight(target, shoulder, dt, muzzlePos) {
+    const lead = shoulder && !state.launcher.turn;
+    lock.hidden = true;
+    if (!target || (shoulder && !clearPath(camera.position, target))) {
+      tracked = null;
+      return;
+    }
+    v.copy(target);
+    if (lead) {
+      if (tracked !== target.id) {
+        tracked = target.id;
+        last.copy(v);
+        velocity.setScalar(0);
+      }
+      if (dt <= 0) return;
+      step.subVectors(v, last).divideScalar(dt).clampLength(0, 180);
+      velocity.lerp(step, 1 - Math.exp(-12 * dt));
+      last.copy(v);
+      if (velocity.lengthSq() < 4) return;
+      // Refine flight time using the predicted position. Turns after
+      // launch still defeat the estimate, and the rocket cannot steer.
+      for (let i = 0; i < 4; i++) {
+        const time = v.distanceTo(player.position) / state.launcher.velocity;
+        v.copy(target).addScaledVector(velocity, time);
+      }
+      if (v.distanceTo(player.position) > state.launcher.velocity * state.launcher.life) return;
+    } else tracked = null;
+    v.project(camera);
+    if (Math.abs(v.x) > 1 || Math.abs(v.y) > 1 || Math.abs(v.z) > 1) return;
+    lock.hidden = false;
+    lock.classList.toggle("lead", lead);
+    lock.style.left = ((v.x + 1) * 50) + "%";
+    lock.style.top = ((1 - v.y) * 50) + "%";
+    lock.textContent = lead ? "LEAD" : "LOCK  " + Math.round((shoulder ? player.position : muzzlePos).distanceTo(target)) + " m";
+  }
+
   const menu = document.createElement("div");
   menu.id = "thopterRack";
   menu.hidden = true;
@@ -212,19 +267,26 @@ export function createOrdnance() {
     return true;
   }
 
-  function fireRifle(origin, direction) {
+  function fireOnFoot(origin, direction, kind) {
     if (mp.connected) {
       sendMoveUpdate();
-      mp.emit("rifleFire", { direction: { x: direction.x, y: direction.y, z: direction.z } });
-    } else launch(kit.rifleShot("local", origin, direction, ++serial));
+      mp.emit(kind === "rifle" ? "rifleFire" : "rocketFire", { direction: { x: direction.x, y: direction.y, z: direction.z } });
+    } else launch(kit.footShot("local", origin, direction, ++serial, kind, kit.projectiles[kind].turn ? targets() : [], clearPath));
   }
 
   function launch(p, silent = false) {
-    const model = p.kind === "mine" ? mine : p.kind === "missile" ? rocket : kit.projectiles[p.kind].gravity ? slug : null;
+    const spec = kit.projectiles[p.kind];
+    const model = p.kind === "mine" ? mine : spec.rocket ? rocket : spec.gravity ? slug : null;
+    const handheld = p.kind === "rifle" || (spec.rocket && p.kind !== "missile");
     const mesh = model?.clone();
     const start = new THREE.Vector3().copy(p);
     if (mesh) {
-      if (p.kind === "rifle") mesh.scale.setScalar(.55);
+      if (handheld) {
+        mesh.name = spec.name ?? "Rifle round";
+        mesh.scale.setScalar(p.kind === "hammer" ? .79 : .55);
+        if (p.kind === "lance") mesh.getObjectByName("Exhaust").material = cyan;
+        if (p.kind === "hammer") mesh.getObjectByName("Nose").material = red;
+      }
       mesh.position.copy(start);
       scene.add(mesh);
     }
@@ -236,10 +298,21 @@ export function createOrdnance() {
       beamSounds.set(p.source, state.elapsed);
       if (state.elapsed - last < .3) return;
     }
+    if (handheld) {
+      const remote = remotePlayers.get(p.owner);
+      if (remote) { remote.raiseHold = 1.1; remote.fireTimer = CONFIG.maulaFireDuration; }
+    }
+    if (handheld && spec.rocket) {
+      const heavy = p.kind === "hammer";
+      const local = p.owner === (mp.socket?.id ?? "local");
+      sfx.rocket.play({ volumeMultiplier, playbackRate: heavy ? .43 : .76 });
+      sfx.raptorGun.play({ volumeMultiplier: volumeMultiplier * .62, playbackRate: heavy ? .52 : .83 });
+      craftFX.muzzle(start, local, heavy ? 1 : .7);
+      if (local) craftFX.shock(heavy ? .39 : .21);
+      return;
+    }
     if (model === slug) {
       const rifle = p.kind === "rifle";
-      const remote = rifle && remotePlayers.get(p.owner);
-      if (remote) { remote.raiseHold = 1.1; remote.fireTimer = CONFIG.maulaFireDuration; }
       sfx.raptorGun.play({ volumeMultiplier: volumeMultiplier * (rifle ? .55 : 1), playbackRate: rifle ? 1.3 : .68 });
       craftFX.muzzle(start, flight.pilot?.id === p.source, rifle ? .18 : 1);
       return;
@@ -297,15 +370,12 @@ export function createOrdnance() {
     menu.hidden = !craft || (!flight.workshop && !(allWeapons && !mp.connected)) || state.paused;
     if (!menu.hidden) updateMenu(craft);
     const seek = craft?.weapon === "missile" && craft.payload && craft.mode !== "landed" && !state.paused;
-    const list = seek || active.size ? targets() : [];
-    const target = seek && kit.lock(muzzle, direction, list, craft.id);
-    lock.hidden = !target;
-    if (target) {
-      v.copy(target).project(camera);
-      lock.style.left = ((v.x + 1) * 50) + "%";
-      lock.style.top = ((1 - v.y) * 50) + "%";
-      lock.textContent = "LOCK  " + Math.round(muzzle.distanceTo(target)) + " m";
-    }
+    const shoulder = !flight.piloting && !state.paused && !state.pvpDead && state.playerHealth > 0 &&
+      state.equippedWeapon === "launcher" && state.rockets && !isHolstered();
+    const list = seek || shoulder || active.size ? targets() : [];
+    const target = seek ? kit.lock(muzzle, direction, list, craft.id)
+      : shoulder && kit.lock(camera.position, camera.getWorldDirection(dir), list, null, state.launcher.turn ? .987 : .94);
+    showSight(target, shoulder, dt, muzzle);
     for (const item of active.values()) {
       const { p, mesh, beacon } = item;
       if (mp.connected) {
@@ -329,9 +399,13 @@ export function createOrdnance() {
         beacon.scale.setScalar(1.12 + Math.sin(p.age * 9) * 0.16);
       } else {
         mesh.quaternion.setFromUnitVectors(forward, dir.copy(p.d));
-        if (p.kind !== "missile") continue;
-        item.trail -= dt;
-        if (item.trail <= 0) { craftFX.exhaust(mesh.position); item.trail += 0.025; }
+        if (!kit.projectiles[p.kind].rocket) continue;
+        // Space exhaust puffs by distance so fast rounds leave a continuous trail.
+        item.trail -= kit.projectiles[p.kind].velocity * dt;
+        while (item.trail <= 0) {
+          craftFX.exhaust(v.copy(mesh.position).addScaledVector(p.d, item.trail));
+          item.trail += 3;
+        }
       }
     }
     for (let i = beams.length - 1; i >= 0; i--) {
@@ -351,7 +425,7 @@ export function createOrdnance() {
     beams.length = 0;
     for (const p of snapshot) launch(p, true);
   }
-  return { fire, fireRifle, fit, update, launch, impact, reset,
+  return { fire, fireOnFoot, fit, update, launch, impact, reset,
     get allWeapons() { return allWeapons && !mp.connected; },
     toggleWeapons() { if (!mp.connected) allWeapons = !allWeapons; },
   };

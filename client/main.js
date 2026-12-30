@@ -507,6 +507,9 @@ const adminPanel = createAdminPanel({
   team: () => (offlineTeam === "harkonnen" ? "harkonnen" : "fremen"),
   setTeam: (team) => {
     offlineTeam = team;
+    state.launcher = ThopterKit.launcher(team);
+    state.rockets = state.launcher.capacity;
+    state.nextRocketAt = 0;
     climbing.reset();
     glider.enabled = PAGE_PARAMS.has("solo") && team !== "harkonnen";
     if (!glider.enabled && glider.active) foldGlider();
@@ -566,6 +569,8 @@ const adminPanel = createAdminPanel({
   restore: () => {
     state.playerHealth = CONFIG.playerMaxHealth;
     climbing.state.energy = 1;
+    state.rockets = state.launcher.capacity;
+    state.rifleAmmo = CONFIG.rifleCapacity;
     if (!mp.connected && flight.pilot?.armed) ThopterKit.service(flight.pilot);
   },
 });

@@ -38,20 +38,27 @@
     }
   }
   function shieldHit(c, amount, cause) {
+    // A blade or poison dart can hit the shell but cannot penetrate armor
+    // or spend a vehicle's field. This also covers attacks aimed at a pilot.
+    if (!(amount > 0) || cause === "knife" || cause === "maula") return { damage: 0 };
     const s = c.shield;
     if (s?.active && cause === "lasgun") {
       s.hits++;
       return { detonate: true };
     }
-    if (!["raptorGuns", "patrol", "maula", "missile", "mine", "knife", "lasgun", "cannon", "rifle"].includes(cause)) return { damage: amount };
+    const round = projectiles[cause];
+    if (!round?.hull && cause !== "raptorGuns" && cause !== "patrol") return { damage: amount };
     if (!s?.active) {
       if (c.patrol && s && shieldReady(s)) c.raiseShield = true;
       return { damage: amount };
     }
-    const absorbed = Math.min(amount, s.charge * 100);
+    // A partial field intercepts a fraction of the shot. Only that same
+    // fraction of its armor damage is stopped, even with unequal ratings.
+    const cost = round?.shield ? amount * round.shield / round.hull : amount;
+    const stopped = Math.min(1, s.charge * 100 / cost);
     s.hits++;
-    drainShield(s, absorbed / 100);
-    return { damage: amount - absorbed };
+    drainShield(s, cost * stopped / 100);
+    return { damage: amount * (1 - stopped) };
   }
   const odds = Tuning.holtzmanOdds;
   const total = odds.none + odds.shield + odds.gunner + odds.both;
@@ -86,7 +93,7 @@
   }
 
   const weapons = {
-    missile: { name: "Missiles", capacity: 6, mountKg: 52, roundKg: 32, drag: 0.25, interval: 1.25, hull: 84, foot: 80, radius: 21, life: 3.2, velocity: 188 },
+    missile: { name: "Missiles", rocket: true, turn: 2.1, capacity: 6, mountKg: 52, roundKg: 32, drag: 0.25, interval: 1.25, hull: 84, foot: 80, radius: 21, life: 3.2, velocity: 188 },
     lasgun: { name: "Lasgun", capacity: 54, mountKg: 122, roundKg: 0.23, drag: 0.12, interval: 0.14, range: 510, hull: 14, foot: 18, radius: 0, life: 0 },
     mine: { name: "Mines", capacity: 5, mountKg: 27, roundKg: 14, drag: 0.08, interval: 1.5, hull: 120, foot: 95, radius: 27, life: 40, armTime: 0.9 },
     scout: { name: "Guns only", capacity: 0, mountKg: 0, roundKg: 0, drag: 0 },
@@ -96,12 +103,24 @@
       hull: 62, foot: 75, radius: 0, life: 1.9, velocity: 330, gravity: 12 },
   };
   const choices = Object.keys(weapons);
-  const rifle = { interval: 0.36, hull: 38, foot: 45, radius: 0, life: 1.5, velocity: 380, gravity: 12 };
-  const projectiles = { ...weapons, rifle };
+  // Hand weapons never appear in the aircraft outfitter. Keep the ratings
+  // together here so the server and solo play resolve the same projectile.
+  const rifle = { interval: 0.36, hull: 8, shield: 12, foot: 45, radius: 0, life: 1.5, velocity: 380, gravity: 12 };
+  const lance = { kind: "lance", name: "Fremen Lance", rocket: true, capacity: 4, interval: 1.35,
+    hull: 72, foot: 76, radius: 10, life: 2.25, velocity: 270 };
+  const hammer = { kind: "hammer", name: "Harkonnen Hammer", rocket: true, capacity: 3, interval: 2.2,
+    hull: 100, foot: 92, radius: 18, life: 3.6, velocity: 152, turn: 1.35 };
+  const launcher = team => team === "harkonnen" ? hammer : lance;
+  const projectiles = { ...weapons, rifle, lance, hammer };
 
-  function rifleShot(owner, origin, d, id) {
+  function footShot(owner, origin, d, id, kind, targets, visible) {
     const { x, y, z } = origin;
-    return { id, kind: "rifle", source: owner, owner, age: 0, x, y, z, d: { x: d.x, y: d.y, z: d.z } };
+    const p = { id, kind, source: owner, owner, age: 0, x, y, z, d: { x: d.x, y: d.y, z: d.z } };
+    if (projectiles[kind].turn) {
+      const target = lock(p, d, targets, owner);
+      if (target && (!visible || visible(p, target))) p.lock = target.id;
+    }
+    return p;
   }
   // Each bay fits one passenger seat or one full spice bag. The pilot sits up front.
   const bays = (model, thumper = false) => frames[model].bays - (model === "raptor" && thumper ? 1 : 0);
@@ -177,8 +196,8 @@
   }
 
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-  function lock(origin, d, targets, source) {
-    let best = null, score = 0.987;
+  function lock(origin, d, targets, source, cone = 0.987) {
+    let best = null, score = cone;
     for (const t of targets) {
       if (!t.hull || t.id === source) continue;
       const r = distance(t, origin);
@@ -244,7 +263,7 @@
     const x = (t.x - p.x) / r, y = (t.y - p.y) / r, z = (t.z - p.z) / r;
     const dot = d.x * x + d.y * y + d.z * z;
     if (dot < 0.35) { p.lock = null; return; }
-    const k = Math.min(1, 2.1 * dt / Math.max(0.001, Math.acos(Math.min(1, dot))));
+    const k = Math.min(1, projectiles[p.kind].turn * dt / Math.max(0.001, Math.acos(Math.min(1, dot))));
     d.x += (x - d.x) * k;
     d.y += (y - d.y) * k;
     d.z += (z - d.z) * k;
@@ -264,7 +283,7 @@
       return hit ? { hit } : null;
     }
     if (p.kind === "lasgun") return trace(p, kit.range, targets, groundAt, obstacle);
-    if (p.kind === "missile") guide(p, dt, targets);
+    if (kit.turn) guide(p, dt, targets);
     // Trace the chord using the midpoint velocity. Keep the initial direction
     // so gravity gives the same displacement at any simulation tick rate.
     const initial = p.d;
@@ -354,7 +373,7 @@
   }
 
   return { newShield, shieldReady, toggleShield, stepShield, shieldHit, reaction, backfirePercent, reactionDamage, blastDamage,
-    frames, capacity, needsBay, weapons, choices, rifle, rifleShot, projectiles, supplies, service, padAt, field, atField, performance, burn, lock, launch, trace, guide, advance, damage,
+    frames, capacity, needsBay, weapons, choices, rifle, launcher, footShot, projectiles, supplies, service, padAt, field, atField, performance, burn, lock, launch, trace, guide, advance, damage,
     missileImpulse, addKick, stepKick,
     bays, hold, load, refitBlocked, thumperKg, canFitThumper };
 });
