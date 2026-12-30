@@ -12,7 +12,7 @@ const { clamp } = THREE.MathUtils;
 const recoveryRange = 55;
 const smokeLifetime = 4.8;
 
-function clearPath(from, to, islands, point) {
+export function clearPath(from, to, islands, point) {
   const steps = Math.ceil(from.distanceTo(to) / 3);
   for (let i = 1; i < steps; i++) {
     point.lerpVectors(from, to, i / steps);
@@ -253,9 +253,6 @@ export function createPatrol(scene, islands, shell, onHit) {
     get boost() {
       return run.distance > 85 && !run.disabled;
     },
-    get target() {
-      return run.disabled || run.result ? null : run.position;
-    },
     get needsAimHelp() {
       return !run.hits && !run.result;
     },
@@ -275,6 +272,7 @@ export function createPatrol(scene, islands, shell, onHit) {
       if (run.kind !== "air" || run.disabled) slowAlongside(p, v, run.position, run.kind === "corsair" ? 26 : 22);
     },
     intercept(out, muzzle, speed) {
+      if (run.disabled || run.result) return false;
       if (run.distance > 200 || run.obscured(muzzle) || !clearPath(muzzle, run.position, islands, projected))
         return false;
       out.copy(run.position);

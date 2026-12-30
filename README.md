@@ -175,6 +175,21 @@ Lighter to board.
    When the pad is below you, hold **C** to descend. Below 150 m, press
    **E** to dock. Use **R** for a quick return to your original departure point.
 
+### Convoy escort
+
+Select **Convoy escort** at launch, or start in [a Raptor](http://127.0.0.1:3001/?solo&caladan&convoy)
+or [a patrol boat](http://127.0.0.1:3001/?solo&caladan&boat&convoy). The Dragonfly can fly escort too.
+Get the freighters Tern and Gull through the amber buoys in North Sound.
+Each can take two hits and sinks on the third. Saving one ship counts as a partial rescue.
+
+- Hold **W** to match convoy speed, steer with **A/D** and boost with **Shift** to get ahead.
+- Aim at the green diamond and fire with **Click** or **F**. Five hits sink a skiff.
+  If it has already launched, shoot the torpedo itself. One hit stops it.
+- Press **V** or tap **Pulse** to destroy all torpedoes within 180 m. The pulse
+  recharges in 14 seconds. Time it to stop both sides of a pincer attack.
+- **X** starts a fresh escort. **E** returns to free roam where you are.
+  The run takes about 70 seconds and requires no unlocks or saved progress.
+
 ### Boats and pirate patrols
 
 Choose **Patrol boat** before launch or [start at sea](http://127.0.0.1:3001/?solo&caladan&boat).

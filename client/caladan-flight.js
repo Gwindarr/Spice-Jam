@@ -10,6 +10,7 @@ import { outerRegion, westLaunch } from "./caladan-coast.js";
 import { createBoat } from "./caladan-boats.js";
 import { createCaladanGuns } from "./caladan-guns.js";
 import { createPatrol } from "./caladan-patrol.js";
+import { createConvoy } from "./caladan-convoy.js";
 import { raids } from "./caladan-routes.js";
 import { createShipping, slowAlongside } from "./caladan-trade.js";
 import { createSea, swellHeight, cloudDeck, horizon } from "./caladan-sea.js";
@@ -140,7 +141,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
   const particles = weatherEffects(scene);
   const blast = createBlast(scene);
   const lighterDamage = createDamageTrail(scene, harbour.lighter, "lighter");
-  let patrol;
+  let patrol, pursuit, convoy;
   const health = {};
   const modelType = () => (mode === "boat" ? "raptor" : mode === "lighter" ? "lighter" : type);
   const canFire = () => !down && (mode === "flight" || mode === "boat") && !(patrol?.active && patrol.result);
@@ -176,6 +177,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     previousLook = 0,
     previousTilt = 0;
   const steering = () => mode === "boat" || (mode === "flight" && patrol?.active);
+  const cruiseSpeed = (normal) => (patrol?.active && patrol.cruise) || normal;
 
   const atPort = () => harbour.onApron(p.x, p.z) && p.y >= harbour.deck;
   const canBoard = () => mode === "walk" && atPort() && p.y < harbour.deck + 6 && harbour.nearHull(p.x, p.z, 14);
@@ -429,7 +431,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
   }
 
   function sail(dt, input) {
-    const speed = input.forward * (input.forward < 0 ? 15 : input.fast ? 65 : 43);
+    const speed = input.forward * (input.forward < 0 ? 15 : input.fast ? 65 : cruiseSpeed(43));
     desired.set(-sin(yaw) * speed, 0, -cos(yaw) * speed);
     const reversing = desired.dot(v) < 0;
     if (!boat.airborne) v.lerp(desired, 1 - Math.exp(-(reversing ? 5.8 : input.forward ? 3.4 : 1.8) * dt));
@@ -462,7 +464,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     const forward = input.forward,
       side = helm ? 0 : input.side;
     const reserve = raptor() && !fuel;
-    const speed = reserve ? 23 : flying ? (input.fast ? profile.boost : profile.cruise) : input.fast ? 24 : 12;
+    const speed = reserve ? 23 : flying ? (input.fast ? profile.boost : cruiseSpeed(profile.cruise)) : input.fast ? 24 : 12;
     const heading = view.rotation.y,
       angle = view.rotation.x;
     const turn = Math.atan2(sin(heading - yaw), cos(heading - yaw));
@@ -808,15 +810,25 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     },
     startPatrol(view, shell, kind, afloat) {
       reset(view);
-      const { origin, yaw: course } = raids[kind];
-      p.set(origin[0], spawn.y, origin[1]);
+      patrol?.stop();
+      let course;
+      if (kind === "convoy") {
+        convoy ??= createConvoy(scene, island, shell, sfx, orbit.marker, mobile);
+        patrol = convoy;
+        course = convoy.start(p);
+      } else {
+        const { origin, yaw } = raids[kind];
+        p.set(origin[0], spawn.y, origin[1]);
+        course = yaw;
+        pursuit ??= createPatrol(scene, island, shell, (damage, cause) => {
+          damageHull(damage, cause);
+          return down > 0;
+        });
+        patrol = pursuit;
+        pursuit.start(afloat ? "boat" : type, kind);
+      }
       yaw = view.rotation.y = course;
       if (afloat) boardBoat(view);
-      patrol ??= createPatrol(scene, island, shell, (damage, cause) => {
-        damageHull(damage, cause);
-        return down > 0;
-      });
-      patrol.start(afloat ? "boat" : type, kind);
       previousLook = course;
       previousTilt = view.rotation.x = afloat ? -0.106 : patrol.maritime ? -0.2 : -0.09;
     },
@@ -835,7 +847,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
       if (afloat) boardBoat(view);
     },
     recoverCargo() {
-      if (!patrol?.active || !patrol.recover()) return false;
+      if (!patrol?.active || !patrol.canRecover || !patrol.recover()) return false;
       shipping.open(patrol.kind, patrol.progress);
       if (mode === "boat") boat.setCargo(true);
       return true;

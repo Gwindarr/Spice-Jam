@@ -5,6 +5,90 @@ const path = require("node:path");
 const { chromium } = require("playwright");
 const staticFiles = require("../static-files");
 
+async function checkConvoy(page, base) {
+  await page.goto(base + "/?solo&caladan&boat&convoy&seed=abcdef");
+  await page.waitForSelector("#caladan.on-patrol");
+  const outcomes = await page.evaluate(async () => {
+    const { Scene } = await import("three");
+    const { createConvoyRun } = await import("/client/caladan-convoy-run.js");
+    const { escapeRoute } = await import("/client/caladan-routes.js");
+    const { buildIslands } = await import("/client/caladan-islands.js");
+    const islands = buildIslands(new Scene(), true);
+    const route = escapeRoute("corsair");
+    const simulate = (plan, hz) => {
+      const run = createConvoyRun(
+        route,
+        () => {},
+        () => 0.4
+      );
+      const far = route.getPointAt(0.95);
+      for (let frame = 0; !run.result && frame < 74 * hz; frame++) {
+        run.update(1 / hz, plan === "crash", frame / hz, 0);
+        for (const vessel of [...run.ships, ...run.skiffs]) {
+          if (!vessel.hp) continue;
+          const { x, z } = vessel.position;
+          if (islands.ground(x, z, 2) >= -1.6) throw Error("Grounded in North Sound");
+        }
+        for (const s of run.skiffs) {
+          if (plan === "guns" || (plan === "saveTern" && s.target === run.ships[0])) {
+            if (s.hp && !s.fired && s.along - s.target.along < 270) run.strike(s.position);
+          }
+          if (plan === "torpedoes" && s.torpedo.hp) run.strike(s.torpedo.position);
+          if (plan === "far") run.pulse(far);
+        }
+      }
+      const elapsed = run.time;
+      run.update(1, true, elapsed, 0);
+      if (elapsed !== run.time || !run.result) throw Error("Escort did not finish");
+      return [run.result, run.kills, run.intercepts];
+    };
+    const run = createConvoyRun(
+      route,
+      () => {},
+      () => 0.4
+    );
+    for (let i = 0; i < 23 * 30; i++) run.update(1 / 30, false, i / 30, 0);
+    const point = run.lead.position;
+    run.pulse(point);
+    const charge = run.cooldown;
+    run.update(0, false, 100, 0);
+    if (!charge || run.cooldown !== charge || run.intercepts !== 2) throw Error("Double save or pause failed");
+    for (let i = 0; i < 9 * 30; i++) {
+      run.update(1 / 30, false, 23 + i / 30, 0);
+      run.pulse(point);
+    }
+    if (run.intercepts !== 2) throw Error("Pulse ignored cooldown");
+    return [
+      simulate("far", 20),
+      simulate("crash", 30),
+      simulate("guns", 30),
+      simulate("saveTern", 60),
+      simulate("torpedoes", 20),
+    ];
+  });
+  assert.deepEqual(outcomes, [
+    ["Convoy lost", 0, 0],
+    ["Escort lost", 0, 0],
+    ["Both ships safe", 13, 0],
+    ["Tern saved", 10, 0],
+    ["Both ships safe", 0, 13],
+  ]);
+  await page.click("[data-start]");
+  await page.waitForSelector("#caladan.running .convoy");
+  await page.keyboard.down("w");
+  await page.waitForSelector(".convoy .ready");
+  await page.keyboard.press("v");
+  await page.keyboard.up("w");
+  await page.waitForFunction(() => document.querySelector(".convoy-log").textContent === "Torpedo stopped");
+  await page.keyboard.press("x");
+  await page.waitForFunction(() => parseInt(document.querySelector(".convoy time").textContent) > 2050);
+  await page.keyboard.press("e");
+  await page.waitForSelector("#caladan.running:not(.on-patrol)");
+  assert.equal(await page.locator("[data-place]").textContent(), "North Sound");
+  assert.equal(await page.locator(".convoy").isVisible(), false);
+  console.log("Convoy escort, torpedo defence, partial rescue, retry and free roam passed");
+}
+
 async function checkCaladan() {
   const server = http.createServer(staticFiles(path.resolve(__dirname, "..")));
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -490,6 +574,7 @@ async function checkCaladan() {
     await gauge(/BOAT\s+\/\s+0 m\/s/);
     assert.equal(await page.locator("[data-place]").textContent(), "West Sound");
     console.log("West Sound launch, open channel, wave jumps and local restart passed");
+    await checkConvoy(page, base);
     await page.close();
 
     const touch = await makePage({ hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } });
@@ -519,6 +604,12 @@ async function checkCaladan() {
     await touch.tap('[data-action="KeyT"]');
     await touch.tap('[data-action="KeyG"]');
     await touch.waitForFunction(() => document.querySelector("[data-wind]").textContent.includes("Storm glide"));
+    await touch.goto(base + "/?solo&caladan&harbour&seed=abcdef");
+    await touch.tap("[data-convoy]");
+    await touch.waitForSelector("#caladan.running .convoy");
+    await touch.tap('[data-action="KeyV"]');
+    await touch.tap('[data-action="KeyE"]');
+    await touch.waitForSelector("#caladan.running:not(.on-patrol)");
     await touch.close();
     console.log("Touch launch, dive, return, boarding, docking and pursuit passed");
     assert.deepEqual(errors, []);
