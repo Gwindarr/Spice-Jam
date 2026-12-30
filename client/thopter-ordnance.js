@@ -42,7 +42,7 @@ function damage(p, hit, list) {
     else if (shieldedDummies.includes(t.dummy) || t.dummy.shieldActive) {
       t.dummy.shieldHitFlash = 1;
       if (p.kind === "lasgun") triggerHoltzmanDetonation(t.dummy.group.position);
-    } else hitTarget(t.dummy, 1, amount);
+    } else hitTarget(t.dummy, 1, amount, { deathKind: p.kind });
   }
 }
 
@@ -185,6 +185,7 @@ export function createOrdnance() {
     if (!craft || state.paused) return;
     if (craft.mode === "landed") { flight.say("Take off to fire"); return; }
     if (!kit.weapons[craft.weapon].capacity) { flight.say("Guns only · Fit a secondary at Arrakeen"); return; }
+    if (craft.weapon === "lasgun" && craft.shield.active) return flight.say("Lower shield to fire lasgun");
     if (!craft.fuel || craft.cooldown > 0) return;
     if (!craft.payload) { flight.say("Empty · Land on a home pad to reload"); return; }
     craft.cooldown = kit.weapons[craft.weapon].interval;

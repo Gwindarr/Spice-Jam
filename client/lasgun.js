@@ -308,6 +308,7 @@ export function updateLasgunBeam(delta) {
     snapAim(sd.targetPivot, CONFIG.trainingDummyHitRadius);
   }
     for (const [, rp] of remotePlayers) {
+      if (rp.dead || rp.data.vehicle) continue;
       tempProjectileCenter.set(rp.mesh.position.x, rp.mesh.position.y + 2.56, rp.mesh.position.z);
       const tB = tempKnifeOffset.subVectors(tempProjectileCenter, camera.position).dot(tempForward);
       if (tB >= 0.5 && tB < lasgunAimDist) {
@@ -406,6 +407,7 @@ export function updateLasgunBeam(delta) {
 
   // Remote players (body y+2.56 r=1.4, head y+4.66 r=0.55)
   for (const [, rp] of remotePlayers) {
+    if (rp.dead || rp.data.vehicle) continue;
     if (rp.data.shieldActive) {
       tempProjectileCenter.set(rp.mesh.position.x, rp.mesh.position.y + 2.56, rp.mesh.position.z);
       if (segmentHitsSphere(origin, tempLasgunEnd, tempProjectileCenter, 1.4 + 0.25)) {
@@ -447,10 +449,10 @@ export function updateLasgunBeam(delta) {
     setThumperActive(false);
     broadcastWormRadio("Lasgun beam sheared through the thumper.");
   } else if (bestType === "dummy" && bestDummy) {
-    hitTarget(bestDummy, 0.35, CONFIG.lasgunDPS * delta, { continuous: true });
+    hitTarget(bestDummy, 0.35, CONFIG.lasgunDPS * delta, { continuous: true, deathKind: "lasgun" });
   } else if (bestType && bestType.startsWith("npc:")) {
     const ni = parseInt(bestType.slice(4));
-    hitTarget(npcs[ni], 0.4, CONFIG.lasgunDPS * delta, { continuous: true });
+    hitTarget(npcs[ni], 0.4, CONFIG.lasgunDPS * delta, { continuous: true, deathKind: "lasgun" });
   } else if (bestType === "raptor") {
     flight.strike(bestCraft, "lasgun", CONFIG.lasgunDPS * delta);
   } else if (bestType === "remote" && bestRemoteId) {

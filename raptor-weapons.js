@@ -185,6 +185,7 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map()
     const craft = flyingCraft(player);
     if (!craft || !craft.payload || now < craft.nextSpecial || !validAim(craft, direction)) return false;
     const list = targets();
+    if (craft.weapon === 'lasgun' && craft.shield.active) return false;
     const p = Kit.launch(craft, direction, list, ++serial);
     craft.payload--;
     craft.nextSpecial = now + Kit.weapons[p.kind].interval * 1000;

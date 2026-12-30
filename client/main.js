@@ -33,6 +33,7 @@ import { createMaulaDustFX, updateMaulaCombat, updateMaulaDustFX, updateMaulaPro
 import { updateMovement } from "./movement.js";
 import { initMultiplayer, sendMoveUpdate, tickMultiplayer } from "./multiplayer.js";
 import { emitNoiseImpulse, updateNoiseHotspots, updateNoiseSystem } from "./noise.js";
+import { updateLasgunDeaths } from "./lasgun-death.js";
 import { createNpc, npcs, updateNpcs } from "./npcs.js";
 import { createPlayerModels } from "./player-model.js";
 import { createPortalSystem } from "./portal.js";
@@ -43,7 +44,7 @@ import { buildSietch } from "./sietch.js";
 import { createSietchDoors } from "./sietch-doors.js";
 import { mulberry32, readStoredServerSeed } from "./seed.js";
 import {
-  createHoltzmanExplosion, createShieldVisual, updateHoltzmanDeath, updateHoltzmanExplosion,
+  createHoltzmanExplosion, createShieldVisual, triggerHoltzmanDetonation, updateHoltzmanDeath, updateHoltzmanExplosion,
   updateShieldSystem, updateShieldVisual,
 } from "./shield.js";
 import {
@@ -279,6 +280,8 @@ export const flight = createFlight({
   loadCargo: loadSoloCargo,
   bag: () => state.spiceCarry,
   spill: spillSoloCargo,
+  detonate: triggerHoltzmanDetonation,
+  onShield: active => sfx.shieldToggle.play({ volumeMultiplier: 0.8, playbackRate: active ? 1.04 : 0.86 }),
   pads: GameWorld.aircraftPads(terrain),
   shadows: CONFIG.shadowEnabled,
   groundAt: (x, z) => sampleGroundHeight(x, z),
@@ -665,6 +668,7 @@ function animate() {
   updatePlumeEvent(delta);
   updateDroppedSpice(delta);
   updateNpcs(delta);
+  updateLasgunDeaths(delta);
   tickMultiplayer(delta);
   updateCameraRig(delta);
   patrol.draw();

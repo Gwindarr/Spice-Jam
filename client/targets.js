@@ -1,6 +1,7 @@
 // Things that take damage: training dummies, hit numbers and death visuals.
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
+import { burnAway } from "./lasgun-death.js";
 import { triggerKnifeImpact } from "./knife.js";
 import { camera, scene, sfx, shieldedDummies, trainingDummy } from "./main.js";
 import { getAllTrainingDummies } from "./maula.js";
@@ -345,7 +346,11 @@ export function resetDamageableTargetState(target, { showCargo = false } = {}) {
   }
 }
 
-export function updateAtomicDeathTarget(target, delta) {
+export function updateDisintegration(target, delta) {
+  if (target.deathKind === "lasgun") {
+    target.respawnTimer = Math.max(0, target.respawnTimer - delta);
+    return target.respawnTimer <= 0;
+  }
   const root = getDeathVisualRoot(target);
   if (!root) return true;
   target.deadFallTimer = Math.min(1, target.deadFallTimer + delta / 0.42);
@@ -372,7 +377,7 @@ export function updateAtomicDeathTarget(target, delta) {
 }
 
 function killTarget(target, opts = {}) {
-  const deathKind = opts.deathKind === "atomic" || opts.deathKind === "worm"
+  const deathKind = ["atomic", "worm", "lasgun"].includes(opts.deathKind)
     ? opts.deathKind
     : "fall";
   target.dead = true;
@@ -386,6 +391,7 @@ function killTarget(target, opts = {}) {
   const root = getDeathVisualRoot(target);
   if (root?.userData?.spiceCargoMesh) root.userData.spiceCargoMesh.visible = false;
   if (root?.userData?.spiceGlowMesh) root.userData.spiceGlowMesh.visible = false;
+  if (deathKind === "lasgun" && root) burnAway(root, scene);
   if (deathKind === "atomic") createAtomicDeathScorch(target);
   if (target.onKill) target.onKill({ deathKind });
 }
@@ -438,8 +444,8 @@ export function updateShieldedDummy(delta, sd) {
   sd.shieldHitFlash = Math.max(0, sd.shieldHitFlash - (delta * 3.0));
 
   if (sd.dead) {
-    if (sd.deathKind === "atomic") {
-      if (updateAtomicDeathTarget(sd, delta)) respawnTrainingDummy(sd);
+    if (sd.deathKind === "atomic" || sd.deathKind === "lasgun") {
+      if (updateDisintegration(sd, delta)) respawnTrainingDummy(sd);
       return;
     }
     sd.deadFallTimer = Math.min(1, sd.deadFallTimer + delta / 0.55);
@@ -485,8 +491,8 @@ export function updateTrainingDummy(delta, dummy = trainingDummy, phaseOffset = 
   dummy.wobble = Math.max(0, dummy.wobble - (delta * 1.9));
 
   if (dummy.dead) {
-    if (dummy.deathKind === "atomic") {
-      if (updateAtomicDeathTarget(dummy, delta)) respawnTrainingDummy(dummy);
+    if (dummy.deathKind === "atomic" || dummy.deathKind === "lasgun") {
+      if (updateDisintegration(dummy, delta)) respawnTrainingDummy(dummy);
       return;
     }
     dummy.deadFallTimer = Math.min(1, dummy.deadFallTimer + delta / 0.55);

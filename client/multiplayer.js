@@ -3,8 +3,9 @@ import * as THREE from "three";
 import { CONFIG, PAGE_PARAMS } from "./config.js";
 import { pushKillFeedMessage, updatePlayerCount } from "./hud.js";
 import {
-  MAP_SEED, camera, climbing, flight, homeDepot, patrol, player, queryParams, raptorWeapons, sfx, spiceObjective, stormSystem, thumper,
+  MAP_SEED, camera, climbing, flight, homeDepot, patrol, player, scene, queryParams, raptorWeapons, sfx, spiceObjective, stormSystem, thumper,
 } from "./main.js";
+import { burnAway } from "./lasgun-death.js";
 import { refillMaulaToFull } from "./maula.js";
 import { isHolstered } from "./movement.js";
 import {
@@ -533,7 +534,7 @@ function connectMultiplayer(serverUrl) {
     }
   });
 
-  socket.on("playerKilled", ({ id, killerId }) => {
+  socket.on("playerKilled", ({ id, killerId, attackType }) => {
     if (id === socket.id) {
       if (killerId === "worm") {
         broadcastWormRadio("The worm has you.");
@@ -546,6 +547,8 @@ function connectMultiplayer(serverUrl) {
       state.shieldActive = false;
       state.playerPoisonTimer = 0;
       state.pvpDead = true;
+      state.pvpDeathKind = attackType;
+      if (attackType === "lasgun") burnAway(player, scene);
       state.pvpDeathTimer = 3.0;
       state.pvpDeathPose = 0;
       broadcastWormRadio("You were killed!");
@@ -554,6 +557,8 @@ function connectMultiplayer(serverUrl) {
       if (rp) {
         rp.hitFlash = 2.0;
         rp.dead = true;
+        rp.deathKind = attackType;
+        if (attackType === "lasgun") burnAway(rp.mesh, scene);
         rp.deathTimer = 0;
       }
       if (killerId === socket.id) {
@@ -603,6 +608,8 @@ function connectMultiplayer(serverUrl) {
       }
       rp.data.health = 100; rp.hitFlash = 0; rp.dead = false; rp.deathTimer = 0;
       rp.poisonTimer = 0;
+      rp.deathKind = null;
+      rp.mesh.visible = true;
       rp.mesh.rotation.x = 0; rp.laserDamage = 0;
     }
     if (id === socket.id) {
@@ -636,6 +643,8 @@ function connectMultiplayer(serverUrl) {
       state.wormCooldown = state.wormNetCooldown;
       state.wormShake = 0;
       state.pvpDead = false;
+      state.pvpDeathKind = null;
+      player.visible = true;
       state.pvpDeathTimer = 0;
       state.pvpDeathPose = 0;
       player.rotation.x = 0;

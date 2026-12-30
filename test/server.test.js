@@ -350,6 +350,13 @@ test('a Raptor Scout is boarded and left through the server, and a pilot cannot 
   await go(pad.x+3,pad.z,25,{vehicleMode:'hover'});await go(pad.x+3,pad.z,50,{vehicleMode:'hover'});await go(pad.x+3,pad.z,75,{vehicleMode:'hover'});
   assert.equal((await moved).vehicle,'raptor');
   assert.equal(stale.length,0,'only seated positions move the Raptor');
+  const raised = event(b.s, 'raptorState');
+  a.s.emit('vehicleShield', { charge: 9000 });
+  assert.deepEqual((await raised).find(c => c.id === pad.id).shield,
+    { active: true, charge: 1, delay: 0, hits: 0 });
+  const rejected = event(b.s, 'raptorState');
+  b.s.emit('vehicleShield', { id: pad.id, active: false });
+  assert.ok((await rejected).find(c => c.id === pad.id).shield.active);
   const refused=event(a.s,'raptorExitRejected');a.s.emit('exitRaptor');await refused;
   let darts=0;b.s.on('dartFired',()=>{darts++;});
   a.s.emit('equipWeapon',{weapon:'maula'});a.s.emit('weaponFired',{direction:{x:0,y:0,z:1}});await delay(300);
@@ -358,6 +365,7 @@ test('a Raptor Scout is boarded and left through the server, and a pilot cannot 
   const home=new Promise(r=>b.s.on('raptorState',list=>{const c=list.find(c=>c.id===pad.id);if(!c.occupant)r(c);}));
   a.s.disconnect();
   const craft=await home;assert.deepEqual([craft.x,craft.z,craft.y],[pad.x,pad.z,null]);
+  assert.equal(craft.shield.active, false);
 });
 
 test('a new race round takes pilots out of their craft and returns every craft to its pad', {timeout:20000}, async t=>{

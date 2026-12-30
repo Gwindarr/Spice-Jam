@@ -36,9 +36,6 @@ const PLAYER_RUN_MULTIPLIER = Tuning.playerRunMultiplier;
 const PLAYER_MAX_RUN_SPEED = PLAYER_SPEED * PLAYER_RUN_MULTIPLIER;
 const POISON_DPS = Tuning.maulaPoisonDamagePerSecond;
 const POISON_DURATION = Tuning.maulaPoisonDuration;
-const HOLTZMAN_LETHAL_RADIUS = Tuning.holtzmanExplosionLethalRadius;
-const HOLTZMAN_DAMAGE_RADIUS = Tuning.holtzmanExplosionDamageRadius;
-const HOLTZMAN_DAMAGE = Tuning.holtzmanExplosionDamage;
 const HOLTZMAN_EVENT_COOLDOWN_MS = 250;
 const SPAWN_PROTECTION_SECONDS = 1.0;
 const PLAYER_SPAWN_CENTER_X = World.CONFIG.playerStart.x;
@@ -1424,6 +1421,9 @@ const patrol = Patrol.create({
 });
 const vehicles = createVehicles({
   patrol: patrol.wing,
+  onDetonation(point, attackerId) {
+    finishDetonation({ ...point, surfaceType: surfaceAt(point.x, point.z) }, attackerId, true);
+  },
   terrain, broadcast: (event, data) => io.emit(event, data),
   onLoaded: emitPlayerCarry,
   onSpill: spawnSpiceDrop,
@@ -1453,6 +1453,7 @@ const raptorWeapons = createRaptorWeapons({
 });
 let patrolTick = 0;
 setInterval(() => {
+  vehicles.stepShields(1 / 30);
   raptorWeapons.tick(1 / 30);
   if (!players.size || !race || race.phase === "results") {
     if (patrol.phase !== "idle") io.emit("patrolState", null);
@@ -1493,7 +1494,7 @@ function killRaptorPilot({ pilotId, attackerId, cause }) {
   emitPlayerCarry(pilot);
   io.emit("playerDamaged", { id: pilotId, health: 0, attackerId: killerId, attackType: cause });
   io.emit("playerKilled", { id: pilotId, killerId });
-  emitDeathEvent(pilotId, killerId, cause === "patrol" || cause === "ram" ? cause : killerId === pilotId ? "crash" : cause);
+  emitDeathEvent(pilotId, killerId, cause === "patrol" || cause === "ram" || cause === "atomic_holtzman" ? cause : killerId === pilotId ? "crash" : cause);
   schedulePlayerRespawn(pilotId, 3000);
 }
 
@@ -1518,7 +1519,7 @@ function applyPlayerDamage(targetId, damage, attackerId, attackType = "generic")
     dropPlayerCarriedSpice(target);
     clearPlayerTransientState(target, { clearCarry: true });
     emitPlayerCarry(target);
-    io.emit("playerKilled", { id: targetId, killerId: attackerId });
+    io.emit("playerKilled", { id: targetId, killerId: attackerId, attackType });
     emitDeathEvent(targetId, attackerId, attackType);
     schedulePlayerRespawn(targetId, 3000);
   }
@@ -1526,6 +1527,12 @@ function applyPlayerDamage(targetId, damage, attackerId, attackType = "generic")
 }
 
 function detonateShield(shieldTarget, attackerId, fromCraft = false) {
+  vehicles.blast(shieldTarget, attackerId);
+  finishDetonation(shieldTarget, attackerId, fromCraft);
+}
+
+// Both personal and vehicle fields resolve hull damage before damage on foot.
+function finishDetonation(shieldTarget, attackerId, fromCraft) {
   const x = shieldTarget.x;
   const y = shieldTarget.y;
   const z = shieldTarget.z;
@@ -1555,18 +1562,8 @@ function detonateShield(shieldTarget, attackerId, fromCraft = false) {
   }
 
   for (const p of players.values()) {
-    if (!p || p.health <= 0) continue;
-    const dx = p.x - x;
-    const dz = p.z - z;
-    const dist = Math.hypot(dx, dz);
-    let damage = 0;
-    if (dist < HOLTZMAN_LETHAL_RADIUS) {
-      damage = 999;
-    } else if (dist < HOLTZMAN_DAMAGE_RADIUS) {
-      const f = 1 - ((dist - HOLTZMAN_LETHAL_RADIUS)
-        / Math.max(0.001, HOLTZMAN_DAMAGE_RADIUS - HOLTZMAN_LETHAL_RADIUS));
-      damage = HOLTZMAN_DAMAGE * f;
-    }
+    if (!p || p.health <= 0 || p.vehicle) continue;
+    const damage = Kit.blastDamage(Math.hypot(p.x - x, p.y - y, p.z - z));
     if (damage > 0) {
       applyPlayerDamage(p.id, damage, attackerId, "atomic_holtzman");
     }
@@ -1647,7 +1644,7 @@ io.on("connection", (socket) => {
   const limits = new Map();
   socket.use(([event, data], next) => {
     if (objectEvents.has(event) && !Rules.record(data)) return;
-    if (![...objectEvents, "spiceDeposited", "pickupSpiceDrop", "cancelHarvest", "wormMount", "wormDismount", "exitRaptor", "stormControl"].includes(event)) return;
+    if (![...objectEvents, "spiceDeposited", "pickupSpiceDrop", "cancelHarvest", "wormMount", "wormDismount", "exitRaptor", "vehicleShield", "stormControl"].includes(event)) return;
     const now = Date.now();
     let limit = limits.get(event);
     if (!limit || now - limit.at >= 1000) { limit = { at: now, count: 0 }; limits.set(event, limit); }
@@ -2033,6 +2030,9 @@ io.on("connection", (socket) => {
   function sendStores(craft) {
     if (craft?.armed) socket.emit("thopterStores", { id: craft.id, ...vehicles.stores(craft) });
   }
+  socket.on("vehicleShield", () => {
+    if (!vehicles.toggleShield(player)) socket.emit("raptorState", vehicles.state());
+  });
   socket.on("thopterFit", ({ weapon, thumper }) => {
     if (typeof weapon === "string" || typeof thumper === "boolean") vehicles.refit(player, weapon, thumper);
     sendStores(vehicles.craftOf(player));

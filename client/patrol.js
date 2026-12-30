@@ -28,6 +28,7 @@
 
   function create({ wing = ships(), ground, obstacle, shoot, damage }) {
     let phase = "idle", age = 0, wait = 0, serial = 0, lost = 0, anchor, target;
+    let approach;
     let nextBurst = 0, turn = 0, exposure = 0, exitYaw = 0;
     const rounds = [];
 
@@ -50,6 +51,7 @@
       // Enter ahead of the pilot. Near a map edge, approach from inland.
       const yaw = Math.max(Math.abs(p.x), Math.abs(p.z)) > limit - 680 ? Math.atan2(-p.x, -p.z) : p.yaw;
       const sin = Math.sin(yaw), cos = Math.cos(yaw);
+      approach = { x: p.x, z: p.z };
       anchor = { x: p.x + 175 * sin, z: p.z + 175 * cos };
       wing.forEach((c, i) => {
         const side = i ? 1 : -1;
@@ -57,6 +59,9 @@
         const z = p.z + (540 + 65 * i) * cos - side * 48 * sin;
         Object.assign(c, { x, z, y: Math.max(p.y + 18, ground(x, z) + 62) + i * 14,
           yaw: wrap(yaw + Math.PI), bank: 0, pitch: 0, speed: 60, mode: "glide", side,
+          entryYaw: wrap(yaw + Math.PI - side * (i ? 0.65 : 0.37)), entryHeight: p.y + (i ? 65 : 10),
+          shield: Kit.newShield(), raiseShield: false, lowerAt: 0,
+          evadeUntil: 0, readyAt: 0, lastHealth: frame.hp,
           down: false, health: frame.hp, ammo: frame.rounds, burst: 0, breakUntil: 0 });
       });
       return true;
@@ -64,6 +69,16 @@
 
     function steer(c, prey, dt) {
       const range = prey ? distance(c, prey) : Infinity;
+      // Break across the beam after a hit. Commit to the turn, then leave
+      // a window to finish the pass even under sustained machine gun fire.
+      if (c.health < c.lastHealth && age >= c.readyAt) {
+        c.evadeYaw = wrap(c.yaw - c.side * 1.3);
+        c.evadeHeight = c.y + (c.side > 0 && c.y - ground(c.x, c.z) > 84 ? -32 : 36);
+        c.evadeUntil = age + 1.25;
+        c.readyAt = age + 3.2;
+        c.burst = 0;
+      }
+      c.lastHealth = c.health;
       const pass = prey && range < 65 && age >= c.breakUntil;
       if (pass) c.breakUntil = age + 3.2;
       const breaking = age < c.breakUntil;
@@ -72,10 +87,14 @@
         desired = exitYaw + c.side * 0.08;
         speed = 100;
         height = c.y + 12;
+      } else if (age < c.evadeUntil) {
+        desired = c.evadeYaw;
+        speed = 90;
+        height = c.evadeHeight;
       } else if (phase === "inbound") {
-        desired = Math.atan2(anchor.x - c.x, anchor.z - c.z);
+        desired = age < 4 ? c.entryYaw : Math.atan2(approach.x - c.x, approach.z - c.z);
         speed = 56;
-        height = c.y;
+        height = c.entryHeight;
       } else if (prey && !breaking) {
         // Offset pursuit leaves a lane between the two attackers on each pass.
         desired = Math.atan2(prey.x - c.x, prey.z - c.z) + c.side * Math.min(0.24, 23 / Math.max(1, range));
@@ -108,7 +127,7 @@
       const dx = prey.x - c.x, dz = prey.z - c.z;
       const dy = prey.y + Tuning.raptorHullHeight * prey.frame.size / 2 - c.y - Tuning.raptorGunHeight * frame.size;
       const range = Math.hypot(dx, dy, dz);
-      if (!c.ammo || range > 325 || range < 52 || age < c.breakUntil ||
+      if (!c.ammo || range > 325 || range < 52 || age < c.evadeUntil || age < c.breakUntil ||
           Math.abs(wrap(Math.atan2(dx, dz) - c.yaw)) > Tuning.raptorGunYaw ||
           dy / range > 0.54 || dy / range < -0.83) {
         c.burst = 0;
@@ -177,6 +196,12 @@
       if (phase === "leaving" && age >= 9) { clear(cooldown); return; }
       wing.forEach((c, i) => {
         if (c.down) return;
+        if (c.raiseShield) {
+          if (!c.shield.active && Kit.toggleShield(c.shield)) c.lowerAt = age + 2.4;
+          c.raiseShield = false;
+        }
+        if (c.shield.active && (age >= c.lowerAt || phase === "leaving")) Kit.toggleShield(c.shield);
+        Kit.stepShield(c.shield, dt);
         steer(c, target, dt);
         if (target) attack(c, target, i);
         else c.burst = 0;
@@ -197,7 +222,7 @@
       if (phase === "idle") return null;
       return { serial, phase, target: target?.id, ships: wing.map(c => ({
         x: c.x, y: c.y, z: c.z, yaw: c.yaw, bank: c.bank, pitch: c.pitch, mode: c.mode,
-        health: c.health, down: c.down, speed: c.speed,
+        shield: { ...c.shield }, health: c.health, down: c.down, speed: c.speed,
       })) };
     }
     return { wing, start, step, snapshot, clear, dismiss: () => clear(cooldown), get phase() { return phase; }, get target() { return target?.id; } };

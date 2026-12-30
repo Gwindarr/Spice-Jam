@@ -316,9 +316,15 @@ has a third bay and the longest range.
 #### Harkonnen patrol
 
 After 25 seconds of Fremen flight outside the bases and Arrakeen landing field,
-two black and red Solo scouts approach in formation. You have six seconds before
-they can open fire. The arrow points to the nearer scout. Red chevrons over the
-aircraft show their remaining hull strength.
+two black and red Solo scouts split high and low. You have six seconds before
+they can open fire. The arrow points to the nearer scout. Red chevrons show hull
+strength. A cyan chevron means the scout has raised its shield and the bar now
+shows charge.
+
+A wounded scout banks away for 1.25 seconds. Track the turn to land the next
+shot. Three clean lasgun pulses still bring one down. Scouts also raise their
+fields for up to 2.4 seconds after taking conventional fire. Watch the range
+before switching to a lasgun.
 
 Strafe across their three-round bursts, shoot down both scouts or boost clear.
 Landing stops the attacks. The patrol also holds fire within 170 m of either base
@@ -330,6 +336,21 @@ In **solo** play, fly out as Fremen, press **Esc**, then choose **Admin → Call
 patrol** and click the game to resume. **Clear patrol** ends the encounter.
 In multiplayer the server runs one patrol shared by everyone in the round.
 
+#### Vehicle shields
+
+Both Dragonflies, the Raptor and the Guild Lighter have a Holtzman field.
+Press **X** or tap the **Shield** meter to toggle it as pilot. The field starts
+off and drops when the pilot exits. Each craft has its own charge.
+
+- A full charge lasts 12 seconds without hits and absorbs up to 100 damage.
+  A missile costs 84 charge and a patrol burst costs 24. Excess damage reaches
+  the hull. Crashes, collisions and worms bypass the field.
+- Lower the field to recharge. Charging starts after 0.6 seconds, or 2.5 seconds
+  after depletion. A full recharge takes 16 seconds. You need 25% to raise it.
+- Lower your field before firing a lasgun. **Shooting an active field triggers
+  a Holtzman blast.** Inside 35 m even the firing craft can be destroyed.
+  Damage falls to zero at 70 m. The distances include altitude.
+
 #### Flight and weapons
 
 Look to steer, use **A/D** to strafe without
@@ -340,13 +361,15 @@ to boost, and pull it back to slow down and land.
 
 All three thopters have twin nose guns. Take off and hold **left click**
 or the **Guns** button to fire. The guns turn a little to follow the sight and jam if
-they overheat. Darts take time to arrive. Six hits bring down a Solo and nine bring
+they overheat. Darts take time to arrive. Against an unshielded hull, six hits bring down a Solo and nine bring
 down a Dragonfly or Raptor. Seven hits kill someone on foot, though shields stop the
 darts. Strafing the sand can draw the worm to the target. Firing also makes a low craft louder.
 
 Land on the circular field east of Arrakeen to refit for free. Press **1–6** or tap a
 loadout. The Raptor starts with missiles, the Dragonfly with a lasgun and the Solo with guns alone.
 Press **F**, right click, or tap the secondary weapon button to fire once.
+A lethal lasgun hit on an unshielded character burns the silhouette away to
+windblown ash. The handheld lasgun has the same effect.
 
 | Key | Loadout | Solo | Dragonfly | Raptor | Use |
 |---|---|---:|---:|---:|---|

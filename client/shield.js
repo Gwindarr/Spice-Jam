@@ -406,6 +406,7 @@ export function triggerHoltzmanDetonation(pos, { emitWormHotspot = true, emitNet
   state.holtzmanExplosionTimer = 0;
   state.holtzmanExplosionDamageDealt = false;
   state.holtzmanExplosionPos.copy(pos);
+  if (!mp.connected) flight.blast(state.holtzmanExplosionPos);
   state.wormShake = CONFIG.wormShakeBreach * 1.4;
   const detonationSurface = getSurfaceType(pos.x, pos.z);
   const wormEligible = emitWormHotspot
@@ -517,7 +518,7 @@ export function updateHoltzmanExplosion(delta) {
     state.holtzmanExplosionDamageDealt = true;
     const ePos = state.holtzmanExplosionPos;
     // Player damage is server-authoritative in multiplayer.
-    if (!mp.connected) {
+    if (!mp.connected && !flight.piloting && state.playerHealth > 0) {
       const playerDist = ePos.distanceTo(player.position);
       if (playerDist < CONFIG.holtzmanExplosionLethalRadius) {
         state.playerHealth = 0;

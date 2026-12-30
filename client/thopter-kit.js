@@ -14,9 +14,52 @@
       cruise: 66, boost: 118, agility: 1.16, rounds: 128, weapon: "scout" },
     lighter: { label: "Guild Lighter", size: 1, hp: Tuning.raptorHealth, bays: 0 },
   };
+  // The capacitor is separate from hull HP. A full field can stop one
+  // missile. Only the part of a hit that exceeds the charge reaches the hull.
+  const newShield = () => ({ active: false, charge: 1, delay: 0, hits: 0 });
+  const shieldReady = s => s.delay <= 0 && s.charge >= 0.25;
+  function toggleShield(s) {
+    if (s.active) {
+      s.active = false;
+      s.delay = 0.6;
+    } else if (shieldReady(s)) s.active = true;
+    else return false;
+    return true;
+  }
+  function drainShield(s, fraction) {
+    s.charge = Math.max(0, s.charge - fraction);
+    if (s.charge < 1e-8) Object.assign(s, { active: false, charge: 0, delay: 2.5 });
+  }
+  function stepShield(s, dt) {
+    if (s.active) drainShield(s, dt / 12);
+    else {
+      s.charge = Math.min(1, s.charge + Math.max(0, dt - s.delay) / 16);
+      s.delay = Math.max(0, s.delay - dt);
+    }
+  }
+  function shieldHit(c, amount, cause) {
+    const s = c.shield;
+    if (s?.active && cause === "lasgun") return { detonate: true };
+    if (!["raptorGuns", "patrol", "maula", "missile", "mine", "knife"].includes(cause)) return { damage: amount };
+    if (!s?.active) {
+      // Scouts react to conventional fire. They know better than to raise
+      // a field in response to a beam.
+      if (c.patrol && s && shieldReady(s)) c.raiseShield = true;
+      return { damage: amount };
+    }
+    const absorbed = Math.min(amount, s.charge * 100);
+    s.hits++;
+    drainShield(s, absorbed / 100);
+    return { damage: amount - absorbed };
+  }
+  function blastDamage(distance) {
+    const inner = Tuning.holtzmanExplosionLethalRadius, outer = Tuning.holtzmanExplosionDamageRadius;
+    return distance < inner ? 999 : Tuning.holtzmanExplosionDamage * Math.max(0, (outer - distance) / (outer - inner));
+  }
+
   const weapons = {
     missile: { name: "Missiles", capacity: 6, mountKg: 52, roundKg: 32, drag: 0.25, interval: 1.25, hull: 84, foot: 80, radius: 21, life: 3.2, velocity: 188 },
-    lasgun: { name: "Lasgun", capacity: 18, mountKg: 122, roundKg: 0.7, drag: 0.12, interval: 0.42, hull: 42, foot: 55, radius: 0, life: 0 },
+    lasgun: { name: "Lasgun", capacity: 18, mountKg: 122, roundKg: 0.7, drag: 0.12, interval: 0.42, range: 510, hull: 42, foot: 55, radius: 0, life: 0 },
     mine: { name: "Mines", capacity: 5, mountKg: 27, roundKg: 14, drag: 0.08, interval: 1.5, hull: 120, foot: 95, radius: 27, life: 40, armTime: 0.9 },
     scout: { name: "Guns only", capacity: 0, mountKg: 0, roundKg: 0, drag: 0 },
     cargo: { name: "Cargo", capacity: 0, mountKg: 38, roundKg: 0, drag: 0.12 },
@@ -182,7 +225,7 @@
       const hit = targets.find(t => t.id !== p.source && t.id !== p.owner && distance(p, t) < (t.hull ? 16 : 10));
       return hit ? { hit } : null;
     }
-    if (p.kind === "lasgun") return trace(p, 510, targets, groundAt, obstacle);
+    if (p.kind === "lasgun") return trace(p, kit.range, targets, groundAt, obstacle);
     guide(p, dt, targets);
     const impact = trace(p, kit.velocity * dt, targets, groundAt, obstacle);
     if (impact.hit || impact.blocked) return impact;
@@ -197,6 +240,7 @@
     return Math.round(full * Math.max(0, 1 - distance(p, target) / kit.radius));
   }
 
-  return { frames, capacity, needsBay, weapons, choices, supplies, service, padAt, field, atField, performance, burn, lock, launch, trace, guide, advance, damage,
+  return { newShield, shieldReady, toggleShield, stepShield, shieldHit, blastDamage,
+    frames, capacity, needsBay, weapons, choices, supplies, service, padAt, field, atField, performance, burn, lock, launch, trace, guide, advance, damage,
     bays, hold, load, refitBlocked, thumperKg, canFitThumper };
 });

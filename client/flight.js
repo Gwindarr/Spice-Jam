@@ -1,6 +1,7 @@
 // Aircraft at each base, boarding, flight and the pilot's prompt.
 // The page supplies input and world queries. Online, the server decides who is aboard.
 import * as THREE from "three";
+import { updateVehicleShield } from "./vehicle-shield.js";
 import { createRaptorScout } from "../assets/raptor-scout.js";
 import { createDragonflyThopter } from "../assets/dragonfly-thopter.js";
 import { createGuildLighter } from "../assets/guild-lighter.js";
@@ -106,6 +107,7 @@ export function createFlight(deps) {
       downFor: 0,
       ...weapons,
       ...ThopterKit.supplies(modelType),
+      shield: ThopterKit.newShield(), fieldOn: false,
       thumper: false,
     };
   }
@@ -232,7 +234,7 @@ export function createFlight(deps) {
       if (exit) here.copy(exit);
     } else if (home) {
       if (!online()) deps.spill(craft);
-      Object.assign(craft, ThopterKit.supplies(craft.modelType), { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw });
+      Object.assign(craft, ThopterKit.supplies(craft.modelType), { shield: ThopterKit.newShield(), x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw });
     } else {
       Object.assign(craft, { x: here.x, y: here.y, z: here.z });
       // Step out beside a skid, on whichever side is level enough to stand on.
@@ -252,6 +254,7 @@ export function createFlight(deps) {
     player.userData.jumpBuffer = 0;
     player.rotation.y = craft.yaw;
     if (!passenger) {
+      if (craft.shield.active) ThopterKit.toggleShield(craft.shield);
       craft.bags = 0;
       craft.occupant = null;
       craft.mode = "landed";
@@ -595,15 +598,24 @@ export function createFlight(deps) {
     if (noticeTime > 0) prompt = notice;
 
     for (const [, rp] of remotePlayers) {
-      if (!rp.data.vehicle) rp.mesh.visible = true;
+      if (!rp.data.vehicle) rp.mesh.visible = rp.deathKind !== "lasgun";
     }
     for (const craft of crafts) {
       // Solo play: a destroyed craft comes back on its pad by itself.
       if (craft.down && !online() && (craft.downFor -= delta) <= 0) {
-        Object.assign(craft, ThopterKit.supplies(craft.modelType), { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, health: craft.frame.hp });
+        Object.assign(craft, ThopterKit.supplies(craft.modelType), { shield: ThopterKit.newShield(), x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, health: craft.frame.hp });
         setDown(craft, false);
       }
-      if (craft === pilot || craft.down) continue;
+      if (craft.down) continue;
+      ThopterKit.stepShield(craft.shield, delta);
+      if (craft === pilot && craft.fieldOn !== craft.shield.active) {
+        deps.onShield?.(craft.shield.active);
+        if (craft.shield.active && craft.weapon === "lasgun") say("Shield raised · Lasgun locked", 1.5);
+        else if (!craft.shield.active) say(craft.shield.charge ? "Shield down" : "Shield depleted", 1.2);
+      }
+      craft.fieldOn = craft.shield.active;
+      updateVehicleShield(craft, delta);
+      if (craft === pilot) continue;
       if (!craft.occupant) {
         craft.mode = "landed";
         if (craft.y === null) seat(craft); // rock under a pad may not exist yet on the first frames
@@ -648,6 +660,7 @@ export function createFlight(deps) {
       const occupant = typeof data.occupant === "string" ? data.occupant : null;
       if (craft === pilot && data.health < craft.health) onDamaged?.();
       if (Number.isFinite(data.health)) craft.health = data.health;
+      if (data.shield) craft.shield = { ...data.shield };
       applyStores(data);
       craft.passengers = data.passengers || [];
       if (data.down && !craft.down) {
@@ -687,6 +700,7 @@ export function createFlight(deps) {
   // Shows or hides a craft as destroyed. A craft that has just gone down blows up where it is.
   function setDown(craft, down, ours = false) {
     if (down && !craft.down) {
+      craft.shield.active = false;
       onDestroyed?.(craft.model.group.position, craft, ours);
     }
     craft.down = down;
@@ -696,10 +710,16 @@ export function createFlight(deps) {
   }
 
   // Solo play has no server, so the page keeps the craft's health itself.
-  function damageLocal(craft, amount) {
+  function damageLocal(craft, amount, cause) {
     if (craft.down || !(amount > 0)) return;
+    const hit = ThopterKit.shieldHit(craft, amount, cause);
+    if (hit.detonate) {
+      deps.detonate(craft.model.group.position);
+      return;
+    }
+    if (!hit.damage) return;
     if (craft === pilot) onDamaged?.();
-    craft.health = Math.max(0, craft.health - amount);
+    craft.health = Math.max(0, craft.health - hit.damage);
     if (craft.health > 0) return;
     const ours = craft === pilot;
     if (ours) leaveSeat();
@@ -759,7 +779,7 @@ export function createFlight(deps) {
 
   // A weapon hit a craft. Online the server decides the damage; solo, soloDamage is applied here.
   function strike(craft, attackType, soloDamage) {
-    if (!online()) { damageLocal(craft, soloDamage); return; }
+    if (!online()) { damageLocal(craft, soloDamage, attackType); return; }
     const now = performance.now();
     if (attackType === "lasgun" && now - lastStrikeAt < 50) return; // the beam reports 20 times a second
     lastStrikeAt = now;
@@ -780,6 +800,22 @@ export function createFlight(deps) {
     update,
     applyState,
     applyStores,
+    toggleShield() {
+      if (!pilot || passenger) return;
+      const s = pilot.shield;
+      if (!s.active && !ThopterKit.shieldReady(s)) {
+        say(s.charge < .25 ? "Shield recharging · Needs 25%" : "Shield cycling", .75);
+        if (!online()) return;
+      }
+      if (online()) emit("vehicleShield", {});
+      else ThopterKit.toggleShield(s);
+    },
+    blast(point) {
+      if (online()) return;
+      for (const craft of combatants) {
+        if (!craft.down) damageLocal(craft, ThopterKit.blastDamage(point.distanceTo(craft.model.group.position)), "atomic_holtzman");
+      }
+    },
     patrolDestroyed(craft) { setDown(craft, true); },
     hitTest,
     nearestHull,

@@ -123,6 +123,9 @@ export function createRaptorWeapons() {
   // ── Gun sight: shows where the guns point when they cannot turn as far as the view ──
   const sight = document.createElement("div");
   sight.id = "raptorSight";
+  const warning = document.createElement("span");
+  warning.hidden = true;
+  sight.appendChild(warning);
   document.body.appendChild(sight);
 
   const ordnance = createOrdnance();
@@ -149,7 +152,8 @@ export function createRaptorWeapons() {
     camera.getWorldDirection(v1);
     const start = v2.copy(camera.position);
     const skip = camera.position.distanceTo(player.position); // nothing nearer than the craft itself
-    let distance = CONFIG.raptorGunRange + skip;
+    const range = craft.weapon === "lasgun" ? ThopterKit.weapons.lasgun.range : CONFIG.raptorGunRange;
+    let distance = range + skip;
     const rock = raycastWorldCollision(start, v1, distance);
     if (rock && rock.distance > skip) distance = rock.distance;
     for (let s = skip; s < distance; s += 5) {
@@ -157,7 +161,33 @@ export function createRaptorWeapons() {
     }
     target.copy(start).addScaledVector(v1, distance);
     const hull = flight.hitTest(start, target, 1.5);
-    if (hull && hull.distance > skip) target.copy(start).addScaledVector(v1, hull.distance);
+    let shielded = false;
+    if (hull && hull.distance > skip) {
+      distance = hull.distance;
+      shielded = hull.craft.shield.active;
+    }
+
+    // Zero at the depth under the crosshair. Aiming at the dune behind a
+    // person sends the low-mounted gun under them at close range.
+    function person(center, shield) {
+      const t = center.sub(start).dot(v1);
+      if (t < skip || t >= distance || center.lengthSq() - t * t > 2.2 ** 2) return;
+      distance = t;
+      shielded = shield;
+    }
+    for (const [, rp] of remotePlayers) {
+      if (rp.dead || rp.data.vehicle) continue;
+      v3.copy(rp.mesh.position).y += 2.6;
+      person(v3, rp.data.shieldActive);
+    }
+    if (!mp.connected) {
+      for (const dummy of [trainingDummy, ...shieldedDummies, ...npcs]) {
+        if (dummy && !dummy.dead) person(dummy.targetPivot.getWorldPosition(v3), dummy.shieldActive);
+      }
+    }
+    target.copy(start).addScaledVector(v1, distance);
+    warning.hidden = !shielded;
+    if (shielded) warning.textContent = craft.weapon === "lasgun" ? "SHIELD · ATOMIC RISK" : "SHIELDED";
 
     muzzleOf(craft, 0, muzzle).lerp(muzzleOf(craft, 1, v3), 0.5);
     gunDir.subVectors(target, muzzle).normalize();

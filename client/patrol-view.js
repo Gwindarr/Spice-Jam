@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { raycastWorldCollision } from "./collision.js";
+import { updateVehicleShield } from "./vehicle-shield.js";
 import { mp, state } from "./state.js";
 
 export function createPatrolView({ camera, player, flight, weapons, ground, team }) {
@@ -39,6 +40,7 @@ export function createPatrolView({ camera, player, flight, weapons, ground, team
       if (!incoming) { c.down = true; return; }
       if (incoming.down && !c.down && !fresh) flight.patrolDestroyed(c);
       if (fresh || c.down) Object.assign(c, incoming);
+      c.shield = incoming.shield;
       c.health = incoming.health;
       c.mode = incoming.mode;
     });
@@ -66,6 +68,7 @@ export function createPatrolView({ camera, player, flight, weapons, ground, team
       if (packet) follow(c, packet.ships[i], dt);
       g.position.set(c.x, c.y + c.skidOffset, c.z);
       g.rotation.y = c.yaw;
+      updateVehicleShield(c, dt);
       c.model.update(dt, { mode: c.mode, bank: c.bank, pitch: c.pitch, altitude: 30 });
     });
   }
@@ -95,7 +98,8 @@ export function createPatrolView({ camera, player, flight, weapons, ground, team
       const x = (origin.x + 1) * innerWidth / 2;
       const y = (1 - origin.y) * innerHeight / 2 - Math.min(85, 8 + innerHeight * 2.5 / Math.max(1, d));
       mark.style.transform = "translate(" + Math.round(x) + "px," + Math.round(y) + "px)";
-      bar.style.transform = "scaleX(" + c.health / c.frame.hp + ")";
+      mark.classList.toggle("shielded", c.shield.active);
+      bar.style.transform = "scaleX(" + (c.shield.active ? c.shield.charge : c.health / c.frame.hp) + ")";
     });
     hud.hidden = !state.hasPlayed || (nearest ? range > 1250 : phase !== "cleared");
     if (hud.hidden) return;

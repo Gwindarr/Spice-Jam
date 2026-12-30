@@ -12,13 +12,13 @@ const BOARD_RANGE = 19;          // units from the craft a player may board from
 
 // onDestroyed({ craft, pilotId, attackerId, cause }) is told when a craft is destroyed, so the
 // server can kill its pilot. later(fn, ms) is setTimeout unless a test replaces it.
-function createVehicles({ terrain, broadcast, patrol = [], onDestroyed = () => {}, onPassengerExit = () => {},
+function createVehicles({ terrain, broadcast, patrol = [], onDetonation = () => {}, onDestroyed = () => {}, onPassengerExit = () => {},
     onLoaded = () => {}, onDelivery = () => false, onSpill = () => {},
     later = (fn, ms) => { setTimeout(fn, ms).unref(); } }) {
   const crafts = World.aircraftPads(terrain).map(pad => ({ pad, id: pad.id, occupant: null, mode: 'landed',
     frame: Kit.frames[pad.model], ...World.craftWeapons(pad.model) }));
   const toPad = craft => Object.assign(craft, { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, mode: 'landed',
-    ...Kit.supplies(craft.pad.model), nextSpecial: 0, nextDartAt: 0, fuelAt: null,
+    ...Kit.supplies(craft.pad.model), shield: Kit.newShield(), nextSpecial: 0, nextDartAt: 0, fuelAt: null,
     health: craft.frame.hp, down: null, thumper: false, heat: 0, jammed: false, shots: [] });
   crafts.forEach(toPad);
   // The interceptors can be shot, but have no seats, pads or respawn timers.
@@ -26,7 +26,7 @@ function createVehicles({ terrain, broadcast, patrol = [], onDestroyed = () => {
 
   // y is null while a craft sits on its pad: each page seats it on its own copy of the rock.
   const state = () => crafts.map(c => ({ id: c.id, model: c.pad.model, x: c.x, y: c.y, z: c.z, yaw: c.yaw, occupant: c.occupant, mode: c.occupant ? c.mode : 'landed',
-    health: Math.max(0, Math.round(c.health)), down: Boolean(c.down), thumper: c.thumper,
+    health: Math.max(0, Math.round(c.health)), down: Boolean(c.down), shield: { ...c.shield }, thumper: c.thumper,
     passengers: c.passengers?.map(p => p.id), ...stores(c) }));
   function stores(c) {
     return c.armed ? { weapon: c.weapon, ammo: c.ammo, payload: c.payload, fuel: c.fuel, cargo: c.cargo, bags: c.bags, thumper: c.thumper } : {};
@@ -121,6 +121,7 @@ function createVehicles({ terrain, broadcast, patrol = [], onDestroyed = () => {
     const craft = craftOf(player);
     if (!craft) return false;
     while (craft.passengers?.length) disembark(craft, craft.passengers.at(-1));
+    if (craft.shield.active) Kit.toggleShield(craft.shield);
     craft.occupant = null;
     craft.bags = 0;
     if (home) { spill(craft); toPad(craft); }
@@ -220,11 +221,46 @@ function createVehicles({ terrain, broadcast, patrol = [], onDestroyed = () => {
     return 0;
   }
 
+  function toggleShield(player) {
+    const craft = craftOf(player);
+    if (!craft || craft.down || player.health <= 0 || !Kit.toggleShield(craft.shield)) return false;
+    announce();
+    return true;
+  }
+
+  function stepShields(dt) {
+    for (const c of crafts) {
+      if (c.down) continue;
+      const active = c.shield.active;
+      Kit.stepShield(c.shield, dt);
+      if (active && !c.shield.active) announce();
+    }
+  }
+
+  const center = c => ({ x: c.x, y: heightOf(c) + Tuning.raptorHullHeight * c.frame.size / 2, z: c.z });
+  function blast(point, attackerId) {
+    for (const c of combatants) {
+      if (c.down) continue;
+      const pos = center(c);
+      const range = Math.hypot(pos.x - point.x, pos.y - point.y, pos.z - point.z);
+      damage(c, Kit.blastDamage(range), attackerId, 'atomic_holtzman');
+    }
+  }
+
   function damage(craft, amount, attackerId, cause) {
     if (!craft || craft.down || !(amount > 0)) return false;
-    craft.health = Math.max(0, craft.health - amount);
+    const hit = Kit.shieldHit(craft, amount, cause);
+    if (hit.detonate) {
+      const point = center(craft);
+      // Resolve the aircraft first, so a pilot cannot also take the blast on foot.
+      blast(point, attackerId);
+      onDetonation(point, attackerId);
+      return true;
+    }
+    craft.health = Math.max(0, craft.health - hit.damage);
     if (craft.patrol) {
       craft.down = craft.health === 0;
+      if (craft.down) craft.shield.active = false;
       return true; // The next patrol snapshot includes hull damage.
     }
     if (craft.health <= 0) destroy(craft, attackerId, cause);
@@ -241,6 +277,7 @@ function createVehicles({ terrain, broadcast, patrol = [], onDestroyed = () => {
     craft.passengers = [];
     spill(craft);
     const down = craft.down = {};
+    craft.shield.active = false;
     Object.assign(craft, { occupant: null, mode: 'landed', health: 0, y: heightOf(craft) });
     announce();
     later(() => {
@@ -262,7 +299,7 @@ function createVehicles({ terrain, broadcast, patrol = [], onDestroyed = () => {
     }
   }
 
-  return { crafts, combatants, state, stores, announce, board, exit, release, reset, onMove, refit, craftOf, passengerCraft, strike, damage, destroy, wormStrike };
+  return { crafts, combatants, state, stores, announce, board, exit, release, reset, onMove, refit, craftOf, passengerCraft, toggleShield, stepShields, blast, strike, damage, destroy, wormStrike };
 }
 
 module.exports = { createVehicles, BOARD_RANGE };

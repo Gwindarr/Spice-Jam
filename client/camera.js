@@ -184,7 +184,7 @@ function clearCameraBoom(origin, boom) {
 
 export function updateCameraRig(delta) {
   if (state.wormPhase === "devour" || state.wormPhase === "recover") {
-    if (!flight.piloting) player.visible = true;
+    if (!flight.piloting) player.visible = !(state.pvpDead && state.pvpDeathKind === "lasgun");
     cameraPitchAssist = cameraDrop = cameraFall = 0;
     updateDevourCamera(delta);
     return;
@@ -264,7 +264,8 @@ export function updateCameraRig(delta) {
   camera.position.copy(tempCameraLook).addScaledVector(tempCameraBoom, cameraBoom);
   // With the rock immediately behind us, keep the cloak out of the lens.
   const viewDistance = camera.position.distanceTo(tempCameraLook);
-  if (!flight.piloting) player.visible = glider.active || viewDistance > (player.visible ? 1.65 : 2.05);
+  if (!flight.piloting) player.visible = !(state.pvpDead && state.pvpDeathKind === "lasgun") &&
+    (glider.active || viewDistance > (player.visible ? 1.65 : 2.05));
 
   const camGroundY = sampleGroundHeight(camera.position.x, camera.position.z, camera.position.y);
   camera.position.y = Math.max(camera.position.y, camGroundY + 1.5);

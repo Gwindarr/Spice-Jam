@@ -54,6 +54,18 @@ export function refreshHud() {
     ui.hudCraft.textContent = craft?.label || "";
     ui.hudCraft.hidden = !craft;
   }
+  const field = flight.pilot?.shield;
+  ui.vehicleShield.hidden = !field;
+  if (field) {
+    const status = field.active ? "On" : ThopterKit.shieldReady(field) ? "Off" : "Wait";
+    const control = flight.passenger ? "" : IS_MOBILE ? "Tap · " : "X · ";
+    const percent = Math.ceil(field.charge * 100);
+    ui.fieldLabel.textContent = control + "Shield " + status;
+    ui.vehicleShield.disabled = flight.passenger;
+    ui.vehicleShield.setAttribute("aria-pressed", String(field.active));
+    ui.fieldValue.textContent = percent + "%";
+    ui.fieldFill.style.width = percent + "%";
+  }
   const shieldChargePercent = craft ? Math.ceil(craft.fuel) : Math.round(state.shieldCharge * 100);
   const shieldMeter = getShieldHotspotStrength(
     state.surfaceType,
@@ -91,7 +103,8 @@ export function refreshHud() {
   if (craft) {
     const light = craft.weapon === "scout";
     ui.hudCargo.textContent = light ? "Scout" : ThopterKit.weapons[craft.weapon].name + " " + craft.payload;
-    ui.hudScore.textContent = light ? "Light" : raptorWeapons.cooldown > 0 ? raptorWeapons.cooldown.toFixed(1) + "s" : craft.payload ? "Ready" : "Empty";
+    ui.hudScore.textContent = light ? "Light" : craft.weapon === "lasgun" && field.active ? "Locked"
+      : raptorWeapons.cooldown > 0 ? raptorWeapons.cooldown.toFixed(1) + "s" : craft.payload ? "Ready" : "Empty";
     if (craft.weapon === "cargo" || craft.weapon === "transport") {
       ui.hudCargo.textContent = craft.weapon === "cargo"
         ? "Hold " + craft.cargo + "/" + ThopterKit.hold(craft.modelType, craft.thumper)
@@ -126,17 +139,17 @@ export function refreshHud() {
   const noiseHue = Math.round(170 - state.noiseLevel * 170);
   const signHue = Math.round(42 - state.signLevel * 42);
   const wormHue = Math.round(58 - wormMeter * 58);
-  ui.healthLabel.textContent = craft ? "Hull" : "HP";
+  ui.healthLabel.textContent = flight.pilot ? "Hull" : "HP";
+  ui.shieldLabel.parentElement.style.display = flight.isLighter ? "none" : "";
   ui.shieldLabel.textContent = craft ? "Fuel" : "Shd";
-  ui.shieldFill.style.backgroundColor = craft && craft.fuel <= 20 ? "#ff6544" : "#85cfff";
-  const hpFraction = craft ? craft.health / craft.frame.hp : state.playerHealth / CONFIG.playerMaxHealth;
+  const hpFraction = flight.pilot ? flight.pilot.health / flight.pilot.frame.hp : state.playerHealth / CONFIG.playerMaxHealth;
   const hpHue = Math.round(hpFraction * 120);
   ui.hudHealthValue.textContent = `${Math.round(hpFraction * 100)}%`;
   ui.healthFill.style.width = `${(hpFraction * 100).toFixed(1)}%`;
   ui.healthFill.style.backgroundColor = `hsl(${hpHue}, 85%, 42%)`;
   ui.hudShieldValue.textContent = `${shieldChargePercent}%`;
   ui.shieldFill.style.width = `${shieldChargePercent}%`;
-  ui.shieldFill.style.backgroundColor = `hsl(${Math.round(182 + (shieldChargePercent * 0.28))}, 82%, 60%)`;
+  ui.shieldFill.style.backgroundColor = craft && craft.fuel <= 20 ? "#ff6544" : `hsl(${Math.round(182 + (shieldChargePercent * 0.28))}, 82%, 60%)`;
   ui.hudWormValue.textContent = `${Math.round(wormMeter * 100)}%`;
   ui.hudWormFillPlayer.style.width = `${(wormMeter * 100).toFixed(1)}%`;
   ui.hudWormFillPlayer.style.backgroundColor = `hsl(${wormHue}, 92%, 52%)`;

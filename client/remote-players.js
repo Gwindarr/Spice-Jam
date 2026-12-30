@@ -253,6 +253,7 @@ export function updateRemoteCombatFx(delta) {
 export function updateRemotePlayers(delta) {
   for (const [, rp] of remotePlayers) {
     if (rp.dead) {
+      if (rp.deathKind === "lasgun") continue;
       rp.deathTimer = (rp.deathTimer || 0) + delta;
       rp.mesh.rotation.x = Math.min(rp.deathTimer * 3, Math.PI / 2);
       rp.mesh.position.lerp(

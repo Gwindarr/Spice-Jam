@@ -121,3 +121,51 @@ test('patrol targets take validated gun and lasgun hits without becoming boardab
   p.clear();
   assert.equal(p.snapshot(), null);
 });
+
+test('scouts split the approach, break across a fixed beam and leave a window to shoot back', () => {
+  const { pilot, p, advance, shots } = encounter();
+  p.start(pilot);
+  advance(1.6);
+  const [lead, wing] = p.wing;
+  assert.ok(wing.x - lead.x > 135 && wing.y - lead.y > 35);
+  const origin = { x: 0, y: pilot.y + 3, z: 0 };
+  const length = Math.hypot(lead.x, lead.y + 3 - origin.y, lead.z);
+  const d = { x: lead.x / length, y: (lead.y + 3 - origin.y) / length, z: lead.z / length };
+  const shoot = () => Kit.trace({ ...origin, d }, 510, [{ ...lead, y: lead.y + 3, hull: lead }], () => 0).hit;
+  assert.ok(shoot());
+  lead.health -= Kit.weapons.lasgun.hull;
+  advance(.43);
+  assert.ok(!shoot());
+  assert.ok(Math.abs(lead.bank) > .4);
+  assert.ok(!lead.shield.active);
+  const end = lead.evadeUntil;
+  lead.health -= 1;
+  advance(.43);
+  assert.ok(!shoot());
+  assert.equal(lead.evadeUntil, end);
+  advance(11);
+  assert.ok(shots.length > 0);
+  p.clear();
+  p.start(pilot);
+  assert.equal(lead.evadeUntil, 0);
+});
+
+test('patrol fields counter gunfire briefly and detonate on a beam, then reset for a new event', () => {
+  const { pilot, p, advance } = encounter();
+  const v = createVehicles({ terrain: World.createTerrain(123), broadcast() {}, patrol: p.wing });
+  p.start(pilot);
+  const [scout, wing] = p.wing;
+  for (const c of p.wing) v.damage(c, 18, 'tester', 'raptorGuns');
+  advance(.1);
+  assert.ok(p.snapshot().ships.every(c => c.shield.active));
+  v.damage(scout, 18, 'tester', 'raptorGuns');
+  assert.equal(scout.health, 90);
+  assert.equal(scout.shield.hits, 1);
+  v.damage(scout, 42, 'tester', 'lasgun');
+  assert.ok(scout.down);
+  advance(2.5);
+  assert.ok(!wing.down && !wing.shield.active);
+  p.clear();
+  p.start(pilot);
+  assert.deepEqual(scout.shield, Kit.newShield());
+});

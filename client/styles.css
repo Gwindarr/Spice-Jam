@@ -190,6 +190,32 @@ canvas {
   color: #ffe2aa;
 }
 
+#vehicleShield:not([hidden]) {
+  display: grid;
+  grid-template-columns: max-content 1fr 36px;
+  align-items: center;
+  gap: 8px;
+  color: #aae2ed;
+  font-weight: 700;
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  padding: 5px 6px;
+  border: 1px solid #89deff54;
+  border-radius: 6px;
+  background: #0b293e59;
+}
+#vehicleShield[aria-pressed=true] { background: #00638e99; color: white; border-color: #83e7ff; }
+#fieldFill { background: #72d9ff; }
+body.spice-mobile-ui #playerHud:has(#vehicleShield:not([hidden])) { z-index: 41; }
+body.spice-mobile-ui #vehicleShield:not([hidden]) {
+  pointer-events: auto;
+  touch-action: manipulation;
+  min-height: 34px;
+  font-size: 10px;
+  gap: 4px;
+}
 .compact-meter-stack {
   display: grid;
   gap: 6px;
@@ -341,6 +367,8 @@ body:has(#patrolHud.online:not([hidden])) #killFeed { top: 157px; }
   background: #ff6442;
   clip-path: polygon(0 0,50% 50%,100% 0,100% 40%,50% 100%,0 40%);
 }
+.patrolMark.shielded i, .patrolMark.shielded::after { background: #74faff; }
+.patrolMark.shielded div { background: #063943; }
 .patrolMark div { height: 4px; padding: 1px; background: #300e07; }
 .patrolMark i { display: block; height: 100%; background: #ff8661; transform-origin: left; }
 @media (max-width: 640px) {
@@ -828,13 +856,16 @@ body.spice-mobile-ui #thopterRack.solo:not([hidden]) { min-width: min(300px, 94v
 body.spice-mobile-ui #thopterRack button { padding: 10px 6px; font-size: 10px; }
 body.spice-mobile-ui #thopterRack strong { font-size: 10px; letter-spacing: 0.08em; }
 body.spice-mobile-ui #flightPrompt.flying {
-  top: 174px;
+  top: 200px;
   bottom: auto;
   width: max-content;
   max-width: 86vw;
   white-space: normal;
   text-align: center;
   font-size: 10px;
+}
+@media (orientation: portrait) {
+  body.spice-mobile-ui:has(#flightPrompt.flying) #patrolHud { top: max(246px, 25%); }
 }
 @media (orientation: landscape) {
   body.spice-mobile-ui #thopterRack:not([hidden]) {
@@ -861,6 +892,19 @@ body.spice-mobile-ui #flightPrompt.flying {
   pointer-events: none;
   display: none;
   --heat: 0deg;
+}
+#raptorSight span {
+  position: absolute;
+  top: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #aafaff;
+  background: #041722cc;
+  font: bold 11px sans-serif;
+  letter-spacing: .08em;
+  white-space: nowrap;
+  padding: 4px 7px;
+  border-radius: 4px;
 }
 #raptorSight::before, #raptorSight::after {
   content: "";

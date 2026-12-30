@@ -6,7 +6,7 @@ import { camera, createPlayer, scene } from "./main.js";
 import { tempCapsuleHit, tempPlayerCapsule } from "./scratch.js";
 import { spawnDroppedSpice } from "./spice.js";
 import { mp, state } from "./state.js";
-import { hitTarget, resetDamageableTargetState, updateAtomicDeathTarget } from "./targets.js";
+import { hitTarget, resetDamageableTargetState, updateDisintegration } from "./targets.js";
 import { samplePlayerGroundHeight } from "./terrain.js";
 import { broadcastWormRadio } from "./worm.js";
 
@@ -242,8 +242,8 @@ export function updateNpcs(delta) {
     npc.shieldHitFlash = Math.max(0, (npc.shieldHitFlash || 0) - (delta * 3.0));
 
     if (npc.dead) {
-      if (npc.deathKind === "atomic") {
-        if (updateAtomicDeathTarget(npc, delta)) respawnNpcAtRandom(npc);
+      if (npc.deathKind === "atomic" || npc.deathKind === "lasgun") {
+        if (updateDisintegration(npc, delta)) respawnNpcAtRandom(npc);
         continue;
       }
       npc.deadFallTimer = Math.min(1, npc.deadFallTimer + delta / 0.6);

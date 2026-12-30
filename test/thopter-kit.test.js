@@ -303,3 +303,72 @@ test('Arrakeen walls stop fire online while the main gate stays open', () => {
   assert.equal(clear(-100), false);
   assert.ok(Rules.footCeiling({}, { x: city.x, z: city.z + 154 }, terrain) > 30);
 });
+
+test('only the pilot controls a vehicle shield, including on the Lighter, and exiting preserves its charge', () => {
+  for (const model of Object.keys(Kit.frames)) {
+    const { v, pilot, craft } = setup(model);
+    assert.equal(craft.shield.active, false);
+    assert.equal(v.toggleShield({ id: 'rider', vehicle: 'passenger', health: 100 }), false);
+    assert.equal(v.toggleShield(pilot), true);
+    assert.equal(pilot.shieldActive, false);
+    v.stepShields(3);
+    const snapshot = v.state().find(c => c.id === craft.id);
+    assert.deepEqual(snapshot.shield, { active: true, charge: .75, hits: 0, delay: 0 });
+    v.release(pilot);
+    assert.equal(craft.shield.active, false);
+    assert.equal(craft.shield.charge, .75);
+    assert.ok(snapshot.shield.active, 'a previous snapshot stays independent');
+    v.reset([]);
+    assert.deepEqual(craft.shield, Kit.newShield());
+  }
+});
+
+test('shield spillover, lockout and recharge are independent of hull damage and weapon reloads', () => {
+  const { v, pilot, craft, w, fly } = setup();
+  fly();
+  const hp = craft.health, ammo = craft.payload;
+  v.toggleShield(pilot);
+  assert.equal(w.special(pilot, ahead, 1000), false, 'own lasgun interlock');
+  assert.equal(craft.payload, ammo);
+  v.damage(craft, 10, pilot.id, 'crash');
+  assert.equal(craft.health, hp - 10);
+  assert.equal(craft.shield.charge, 1);
+  v.damage(craft, Kit.weapons.missile.hull, 'other', 'missile');
+  assert.equal(craft.health, hp - 10);
+  v.damage(craft, 18, 'other', 'raptorGuns');
+  assert.equal(craft.health, hp - 12);
+  assert.equal(craft.shield.hits, 2);
+  assert.equal(craft.shield.active, false);
+  v.stepShields(2.5);
+  assert.equal(craft.shield.charge, 0);
+  v.stepShields(3.9);
+  assert.equal(v.toggleShield(pilot), false);
+  v.stepShields(.2);
+  assert.equal(v.toggleShield(pilot), true);
+  for (let i = 0; i < 100; i++) v.stepShields(1 / 30);
+  assert.equal(craft.shield.active, false, 'idle drain');
+  assert.equal(craft.health, hp - 12);
+});
+
+test('beam on raised field causes a single 3D blast, including the firing ship at close range', () => {
+  for (const distance of [30, 52.5, 90]) {
+    const blasts = [], kills = [];
+    const { v, pilot, craft, target, w, fly } = setup('dragonfly', {
+      onDetonation: (point, id) => blasts.push({ point, id }),
+      onDestroyed: e => kills.push(e.craft.id),
+    });
+    fly();
+    target.z = craft.z + distance;
+    const above = v.crafts.find(c => c !== target && c !== craft);
+    Object.assign(above, { x: target.x, z: target.z, y: target.y + 90 });
+    Kit.toggleShield(target.shield);
+    assert.ok(w.special(pilot, ahead, 1000));
+    assert.equal(blasts.length, 1);
+    assert.equal(blasts[0].point.z, target.z);
+    assert.equal(blasts[0].id, pilot.id);
+    assert.ok(target.down);
+    assert.equal(above.health, above.frame.hp);
+    assert.equal(craft.health, distance === 30 ? 0 : craft.frame.hp - (distance === 52.5 ? 40 : 0));
+    assert.equal(kills.length, distance === 30 ? 2 : 1);
+  }
+});

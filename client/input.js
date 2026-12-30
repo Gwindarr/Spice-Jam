@@ -178,6 +178,10 @@ export async function initMobileControlScheme() {
 }
 
 export function bindEvents() {
+  ui.vehicleShield.addEventListener("click", event => {
+    event.stopPropagation();
+    if (controls.isLocked && !state.paused) flight.toggleShield();
+  });
   window.addEventListener("resize", onWindowResize);
   // A key released in another app or tab may never send us a keyup.
   window.addEventListener("blur", clearMovementInput);
@@ -204,6 +208,10 @@ export function bindEvents() {
     if (event.code === "KeyQ" && !event.repeat) {
       if (flight.piloting) raptorWeapons.aimThumper();
       else tryDeployThumper();
+    }
+    if (flight.piloting && event.code === "KeyX" && !event.repeat && controls.isLocked && !state.paused) {
+      flight.toggleShield();
+      return;
     }
     if (flight.gunner && !event.repeat && controls.isLocked && !state.paused) {
       if (/^Digit[1-7]$/.test(event.code)) {
