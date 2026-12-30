@@ -23,6 +23,28 @@ The server serves both the static game files and the local Socket.IO multiplayer
 
 The default bind address is `127.0.0.1`. For LAN testing, explicitly set `HOST=0.0.0.0`.
 
+## Solo missions
+
+Choose **Fremen** or **Harkonnen** on the start screen. The mission waits until
+you approach your first objective. Use **E** beside your aircraft to board,
+hold **Space** to gain altitude and follow the compass.
+
+| Start | First objective | Counterattack |
+| --- | --- | --- |
+| [Fremen at Sietch Safra](http://localhost:3001/?solo&team=fremen) | Fly the Dragonfly east or cross the ridge on foot. Defend the West Watch generators. | Destroy the harvester or plant a thumper on the sand beside it and escape the breach. |
+| [Harkonnen at Arrakeen](http://localhost:3001/?solo&team=harkonnen) | Climb above the city in the Raptor and fly west to protect the harvester. | Scout the two ridges and knock out the generators outside East Well and West Watch. |
+
+Two shielded scouts attack the objective and can turn on a defending aircraft.
+Down both or hold for 75 seconds. An outpost goes dark when its generators fall.
+The rock shelter remains. The Fremen need both outposts intact and earn 10 spice
+for winning. The Harkonnen need the harvester intact and earn 12 spice.
+Dying returns you to your own base while the fight continues. After the result,
+press **R** or tap the result on mobile to replay, or carry on exploring.
+
+Use [Sandbox](http://localhost:3001/?solo&sandbox) for the original training
+grounds and free flight. The [multiplayer race](http://localhost:3001/) has its
+own bases, team scores and timer.
+
 ## Spice race
 
 The first connection starts a five-minute team race. Follow the arrow to spice, hold
@@ -228,6 +250,7 @@ npm run test:atlas
 npm run test:arrakeen
 npm run test:traversal
 npm run test:play
+npm run test:operation
 ```
 
 The browser check starts a disposable local server and uses keyboard movement to
@@ -244,6 +267,9 @@ The traversal check walks over a spire at 30, 60 and 120 FPS and checks
 camera clearance, footing, and jumps from the tip, wall and vault. It also
 checks the Raptor hull, canopy, engines, moving deck and flyover clearance at 20, 60 and 144 FPS,
 and that both Dragonflies and the Guild Lighter are solid exactly where they are drawn.
+
+The operation check boards and launches both aircraft, verifies each respawn,
+then exercises the raid, missile hits, worm damage and both mission outcomes.
 
 The play check covers climbing, holstering, weapon switching, worm riding and flight in solo
 play, then checks multiplayer interactions, including a pilot taking off with another
@@ -317,7 +343,8 @@ has a third bay and the longest range.
 
 #### Harkonnen patrol
 
-After 25 seconds of Fremen flight outside the bases and Arrakeen landing field,
+In the sandbox and multiplayer race, after 25 seconds of Fremen flight
+outside the bases and Arrakeen landing field,
 two black and red Solo scouts split high and low. You have six seconds before
 they can open fire. The arrow points to the nearer scout. Red chevrons show hull
 strength. Both scouts arrive with shields up, including when called from the

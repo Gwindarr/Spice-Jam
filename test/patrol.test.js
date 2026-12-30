@@ -35,6 +35,24 @@ test('only uninterrupted exposure outside base and field airspace summons a patr
   assert.equal(p.start(pilot), false);
 });
 
+test('a raid attacks its installation even when the defender stays on foot', () => {
+  const { p, advance, hits } = encounter();
+  const post = { id: 'west', x: 0, y: 0, z: 0, yaw: 0, frame: { size: .66 } };
+  p.start({ ...post, y: 58, yaw: Math.PI / 2 }, post);
+  advance(6, []);
+  assert.equal(hits.length, 0);
+  advance(46, []);
+  assert.ok(hits.every(([id]) => id === post.id));
+  assert.ok(hits.reduce((total, [, damage]) => total + damage, 0) >= 160);
+  post.down = true;
+  const count = hits.length;
+  advance(17, []);
+  assert.equal(hits.length, count);
+  assert.equal(p.phase, 'leaving');
+  p.clear();
+  assert.equal(p.objective, null);
+});
+
 test('scouts give warning, alternate bursts and turn back for another attack pass', () => {
   const { pilot, p, advance, shots, hits } = encounter();
   p.start(pilot);

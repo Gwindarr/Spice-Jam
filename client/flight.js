@@ -135,7 +135,7 @@ export function createFlight(deps) {
   let crashWait = 0;       // seconds before another crash can count
   let lastStrikeAt = 0;
   const api = {
-    crafts, combatants, patrol,
+    crafts, combatants, patrol, pads, solids: crafts.slice(), nearestFree,
     cam: 0, // 0..1, eases the camera out to a chase view
     space: 0, // 0..1, how far the piloted lighter is into space
     get piloting() { return Boolean(pilot); },
@@ -845,7 +845,7 @@ export function createFlight(deps) {
     applyStores,
     applyImpulse(id, impulse) {
       const c = combatants.find(c => c.id === id);
-      if (c && !c.down) ThopterKit.addKick(c, impulse);
+      if (c && !c.down && !c.stationary) ThopterKit.addKick(c, impulse);
     },
     toggleShield() {
       if (!pilot || passenger) return;
@@ -896,10 +896,11 @@ export function createFlight(deps) {
     // Solo play: the worm came up at point and swallows empty craft on the sand around it.
     wormStrike(point, radius) {
       if (online()) return; // the server decides
-      for (const craft of crafts) {
+      for (const craft of api.solids) {
         if (craft.down || craft === pilot || craft.y === null) continue;
         if (Math.hypot(craft.x - point.x, craft.z - point.z) > radius || !onSand(craft.x, craft.z)) continue;
         if (craft.y > groundAt(craft.x, craft.z) + GameTuning.raptorWormReach) continue;
+        if (craft.stationary) craft.consumed = true;
         setDown(craft, true);
       }
     },

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { raycastWorldCollision } from "./collision.js";
+import { OPERATION } from "./config.js";
 import { updateVehicleShield } from "./vehicle-shield.js";
 import { mp, state } from "./state.js";
 
@@ -12,7 +13,7 @@ export function createPatrolView({ camera, player, flight, weapons, ground, team
     shoot: shot => weapons.remoteShot(shot),
     damage(craft, amount) {
       flight.strike(craft, "patrol", amount);
-      if (craft.down) state.deathByPatrol = true;
+      if (craft.down && !craft.stationary) state.deathByPatrol = true;
     },
   });
   let packet = null, sincePacket = 0;
@@ -60,7 +61,7 @@ export function createPatrolView({ camera, player, flight, weapons, ground, team
 
   function update(dt) {
     if (mp.connected) sincePacket = Math.min(0.16, sincePacket + dt);
-    else if (state.hasPlayed) local.step(dt, flight.pilot && team() === "fremen" ? [flight.pilot] : []);
+    else if (state.hasPlayed) local.step(dt, flight.pilot && (local.objective || team() === "fremen") ? [flight.pilot] : [], !OPERATION);
     wing.forEach((c, i) => {
       const g = c.model.group;
       g.visible = !c.down;
@@ -82,7 +83,10 @@ export function createPatrolView({ camera, player, flight, weapons, ground, team
       for (const { mark } of markers) if (!mark.hidden) mark.hidden = true;
       return;
     }
-    const friendly = team() === "harkonnen";
+    const friendly = team() === "harkonnen" && !local.objective;
+    const name = local.objective && team() === "harkonnen" ? "Fremen raiders" : "Harkonnen patrol";
+    const heading = hud.querySelector("strong");
+    if (heading.textContent !== name) heading.textContent = name;
     const pos = player.position;
     let nearest, range = Infinity, count = 0;
     camera.updateMatrixWorld();
@@ -120,7 +124,7 @@ export function createPatrolView({ camera, player, flight, weapons, ground, team
     const text = nearest ? label + " · " + count + (count === 1 ? " scout" : " scouts") + " · " + Math.round(range) + " m" + risk : label;
     if (status.textContent !== text) status.textContent = text;
     hud.classList.toggle("danger", Boolean(targeted));
-    hud.classList.toggle("online", mp.connected);
+    hud.classList.toggle("online", mp.connected || OPERATION);
   }
 
   function control(action) {
@@ -131,5 +135,12 @@ export function createPatrolView({ camera, player, flight, weapons, ground, team
       yaw: flight.pilot?.yaw ?? Math.atan2(direction.x, direction.z) });
   }
 
-  return { update, draw, control, set, reset() { set(null); local.clear(); } };
+  return { update, draw, control, set, reset() { set(null); local.clear(); },
+    withdraw: local.withdraw,
+    get phase() { return local.phase; },
+    raid(target, yaw) {
+      local.clear();
+      return local.start({x: target.x, y: target.y + 58, z: target.z, yaw}, target);
+    },
+  };
 }

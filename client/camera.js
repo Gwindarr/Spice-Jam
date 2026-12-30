@@ -175,7 +175,7 @@ function clearCameraBoom(origin, boom) {
     tempCameraProbe.copy(origin);
     tempCameraProbe.y += offset;
     const hit = raycastWorldCollision(tempCameraProbe, tempCameraDir, clear);
-    const hull = flight.piloting ? Infinity : raptorObstruction(flight.crafts, tempCameraProbe, tempCameraDir, clear);
+    const hull = flight.piloting ? Infinity : raptorObstruction(flight.solids, tempCameraProbe, tempCameraDir, clear);
     const nearest = Math.min(hit?.distance ?? Infinity, hull);
     if (nearest <= clear) clear = Math.max(0, nearest - 0.35);
   }

@@ -80,7 +80,7 @@ export function createAtlasView({ terrain, player, controls, blocked, visit, sta
     const s = Atlas.sample(scratch.atlas, x, z);
     const id = Atlas.dominant(s);
     const y = GameWorld.groundHeight(scratch, x, z);
-    const rock = Atlas.isRock(s) || terrain.rockPatches.some(p => Math.hypot(x - p.x, z - p.z) <= p.radius);
+    const rock = GameWorld.isBedrock(scratch, x, z) || terrain.rockPatches.some(p => Math.hypot(x - p.x, z - p.z) <= p.radius);
     const changed = scratch.atlas.cells.some((value, i) => value !== terrain.atlas.cells[i]);
     const reason = blocked();
     chart.classList.toggle("painting", painting);

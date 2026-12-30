@@ -15,7 +15,9 @@ import {
   buildRockInstances, generateCollisionBVH, getPlayerSurfaceType, getWorldCollisionHitNormal, raycastWorldCollision,
   resolveRockCollisions,
 } from "./collision.js";
-import { CONFIG, DAY_NIGHT_KEYS, IS_MOBILE, MOON_RENDER_LAYER, PAGE_PARAMS } from "./config.js";
+import { CONFIG, DAY_NIGHT_KEYS, IS_MOBILE, MOON_RENDER_LAYER, OPERATION, PAGE_PARAMS } from "./config.js";
+import { buildSettlements, safra, safraPad, sites } from "./strongholds.js";
+import { createOperation } from "./operation.js";
 import { updateDesertFX } from "./desert-fx.js";
 import { foldGlider } from "./glider.js";
 import { createFlight } from "./flight.js";
@@ -203,6 +205,7 @@ export const portalInboundParams = queryParams;
 const chart = queryParams.has("solo") ? queryParams.get("chart") || "" : "";
 export const terrain = GameWorld.createTerrain(MAP_SEED, rng, chart);
 terrain.city = GameWorld.CONFIG.arrakeen;
+if (OPERATION) terrain.sites = sites;
 export const ROCK_PATCHES = terrain.rockPatches;
 
 export const mobileInput = {
@@ -218,7 +221,7 @@ export const mobileInput = {
 const frameTimer = new THREE.Timer();
 frameTimer.connect(document);
 export const climbing = createClimbing();
-export let offlineTeam = PAGE_PARAMS.get("team"); // the admin panel can change this in solo play
+export let offlineTeam = PAGE_PARAMS.get("team") || (OPERATION ? "fremen" : null); // the admin panel can change this in solo play
 export const rockMaterial = createSandstoneMaterial({ seed: MAP_SEED, drift: 0.25 });
 
 ui.hudSeed.textContent = `Seed: ${MAP_SEED.toString(16).toUpperCase().padStart(6, "0")}`;
@@ -229,6 +232,7 @@ const { visualGroup: rockMesh, collisionMesh: rockCollisionMesh, monuments: rock
 StaticCollisionGroup.add(rockMesh);
 const arrakeen = terrain.city ? buildArrakeen(terrain.city, { shadows: CONFIG.shadowEnabled }) : null;
 if (arrakeen) scene.add(arrakeen.group);
+const settlements = OPERATION ? buildSettlements(scene) : null;
 export let worldCollisionMesh;
 let sietch;
 let heighlinerCollider = null;
@@ -255,6 +259,7 @@ function placeSietch() {
   }
   const shapes = new THREE.Group().add(rockCollisionMesh);
   if (arrakeen) shapes.add(arrakeen.collisionMesh);
+  if (settlements) shapes.add(settlements.collision);
   if (site) shapes.add(sietch.collider);
   if (heighlinerCollider) shapes.add(heighlinerCollider);
   sietchDoors.attach(site ? sietch : null, site);
@@ -279,6 +284,12 @@ export const wormBody = createWormBody(scene, {
 });
 export const breachStyle = { kind: "rise", dirX: 1, dirZ: 0, lean: 0 };
 // Raptor Scout ornithopters (flight.js). Declared here because animate() reads it.
+const pads = GameWorld.aircraftPads(terrain);
+if (OPERATION) {
+  pads.push(safraPad);
+  // Face west along the escort route so both missions launch towards the fight.
+  pads.find(p => p.id === "arrakeen").yaw = -Math.PI / 2;
+}
 export const flight = createFlight({
   scene, camera, player,
   touch: IS_MOBILE,
@@ -287,7 +298,7 @@ export const flight = createFlight({
   spill: spillSoloCargo,
   detonate: triggerHoltzmanDetonation,
   onShield: active => sfx.shieldToggle.play({ volumeMultiplier: 0.8, playbackRate: active ? 1.04 : 0.86 }),
-  pads: GameWorld.aircraftPads(terrain),
+  pads,
   shadows: CONFIG.shadowEnabled,
   groundAt: (x, z) => sampleGroundHeight(x, z),
   raycast: (origin, direction, maxDistance) => raycastWorldCollision(origin, direction, maxDistance),
@@ -329,6 +340,9 @@ export const flight = createFlight({
 function updateSurfaceVisibility() {
   const site = terrain.city;
   if (arrakeen) arrakeen.group.visible = isTerrainVisibleAt(site.x, site.z, site.halfX, site.halfZ);
+  if (settlements) for (const { site, group } of settlements.models) {
+    group.visible = isTerrainVisibleAt(site.x, site.z, site.radius, site.radius);
+  }
   for (const { model, mode, down, skidOffset } of flight.crafts) {
     const { x, y, z } = model.group.position;
     const parked = mode === "landed" && !GameWorld.isOnHeighlinerDeck(x, y - skidOffset, z);
@@ -422,6 +436,11 @@ export const stormSystem = createStormSystem({
   flying: () => flight.piloting && flight.mode !== "landed",
   indoors: () => {
     const site = terrain.overlook?.site;
+    if (settlements?.models.some(({ site }) => {
+      const dx = player.position.x - site.x, dz = player.position.z - site.z;
+      const inside = site.home ? dx > -35 && dx < 3 && Math.abs(dz) < 31 : dz > -17 && dz < 3 && Math.abs(dx) < 8;
+      return inside && player.position.y < site.y + (site.home ? 15 : 11);
+    })) return true;
     return Boolean(site && Number.isFinite(insideFloor(site, player.position.x, player.position.z))
       && player.position.y < insideFloor(site, player.position.x, player.position.z) + 16);
   },
@@ -437,12 +456,18 @@ export const patrol = createPatrolView({
 });
 export const spiceObjective = createSpiceObjective();
 export const updateRaceHud = createRaceHud(scene);
-// One bank per team base (rock patches 0 and 1). Offline play uses the first.
+// The race keeps its original two banks. Solo pilots can bank at their faction's home.
 export const spiceDepots = { fremen: createSpiceDepot(ROCK_PATCHES[0]), harkonnen: createSpiceDepot(ROCK_PATCHES[1]) };
+if (OPERATION) {
+  spiceDepots.safra = createSpiceDepot({ x: safra.x + 13, z: safra.z - 6 }, "SAFRA STORES");
+  spiceDepots.field = createSpiceDepot({ x: ThopterKit.field.x, z: ThopterKit.field.z + 52 }, "SPICE DEPOT");
+}
 export const spiceDepot = spiceDepots.fremen;
 export function homeDepot() {
-  return (mp.connected && spiceDepots[mp.team]) || spiceDepot;
+  if (OPERATION) return offlineTeam === "harkonnen" ? spiceDepots.field : spiceDepots.safra;
+  return spiceDepots[mp.team ?? offlineTeam] || spiceDepot;
 }
+export const operation = OPERATION ? createOperation({ scene, camera, player, flight, patrol, settlements, state, team: () => offlineTeam }) : null;
 export const portalSystem = createPortalSystem();
 export const trainingDummy = createTrainingDummy();
 export const shieldedDummies = [
@@ -506,7 +531,10 @@ const adminPanel = createAdminPanel({
   available: () => !mp.connected,
   team: () => (offlineTeam === "harkonnen" ? "harkonnen" : "fremen"),
   setTeam: (team) => {
-    offlineTeam = team;
+    if (offlineTeam !== team) {
+      offlineTeam = team;
+      operation?.reset();
+    }
     state.launcher = ThopterKit.launcher(team);
     state.rockets = state.launcher.capacity;
     state.nextRocketAt = 0;
@@ -651,6 +679,7 @@ function animate() {
   else if (glider.active || glider.wormLeap || !updateWormRide(delta)) updateMovement(delta);
   flight.update(delta, { interact: state.flightInteractQueued && !state.paused && controls.isLocked });
   patrol.update(delta);
+  operation?.update(delta);
   state.flightInteractQueued = false;
   syncFlightButtons?.();
   sietchDoors.update(delta, keyState.KeyE && !state.paused && controls.isLocked && !flight.piloting);

@@ -210,6 +210,8 @@ function getDefaultOverlayCopy(isMobile) {
 export const IS_MOBILE = isProbablyMobile();
 export const DEFAULT_OVERLAY_COPY = getDefaultOverlayCopy(IS_MOBILE);
 export const PAGE_PARAMS = new URLSearchParams(window.location.search);
+export const OPERATION = PAGE_PARAMS.has("solo") && !PAGE_PARAMS.has("sandbox") && !PAGE_PARAMS.has("atlas")
+  && !PAGE_PARAMS.has("ref") && !PAGE_PARAMS.has("chart");
 
 export function randomRange(min, max, rand = Math.random) {
   return min + (rand() * (max - min));

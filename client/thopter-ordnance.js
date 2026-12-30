@@ -42,7 +42,7 @@ function damage(p, hit, list) {
     if (!amount || (t !== hit && kit.projectiles[p.kind].rocket && !clearPath(p, t))) continue;
     if (t.hull) {
       flight.strike(t.hull, p.kind, amount);
-      if (kit.projectiles[p.kind].rocket && !t.hull.down) flight.applyImpulse(t.id, kit.missileImpulse(p, hit, t, amount));
+      if (kit.projectiles[p.kind].rocket && !t.hull.stationary && !t.hull.down) flight.applyImpulse(t.id, kit.missileImpulse(p, hit, t, amount));
     } else if (shieldedDummies.includes(t.dummy) || t.dummy.shieldActive) {
       t.dummy.shieldHitFlash = 1;
       if (p.kind === "lasgun") triggerHoltzmanDetonation(t.dummy.group.position);

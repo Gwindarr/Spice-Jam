@@ -113,7 +113,7 @@ animate();
     }
 
     // ── Solo ──
-    const solo = await open('&solo');
+    const solo = await open('&solo&sandbox');
     // A passing worm is within mounting range while the player banks. Even a
     // tap entirely between frames must deposit once and never queue a ride.
     const bank = await solo.evaluate(() => __t.homeDepot().worldPos.toArray());

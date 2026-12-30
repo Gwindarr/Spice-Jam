@@ -28,11 +28,12 @@
 
   function create({ wing = ships(), ground, obstacle, shoot, damage }) {
     let phase = "idle", age = 0, wait = 0, serial = 0, lost = 0, anchor, target;
-    let approach;
+    let approach, objective;
     let nextBurst = 0, turn = 0, exposure = 0, exitYaw = 0;
     const rounds = [];
 
     function clear(delay = 0) {
+      objective = null;
       target = null;
       phase = "idle";
       exposure = age = 0;
@@ -41,8 +42,9 @@
       for (const c of wing) c.down = true;
     }
 
-    function start(p) {
+    function start(p, defendedSite = null) {
       if (phase !== "idle") return false;
+      objective = defendedSite;
       serial++;
       phase = "inbound";
       lost = age = turn = 0;
@@ -154,8 +156,24 @@
       shoot({ id: c.id, direction: d });
     }
 
-    function step(dt, pilots) {
+    function validTarget(p, pilots) {
+      return p === objective ? !p.down : pilots.includes(p) && exposed(p);
+    }
+
+    function withdraw() {
+      if (phase !== "sweep" && phase !== "inbound") return;
+      // Raiding scouts head back along their approach, regular patrols fly home.
+      const home = World.CONFIG.bases.harkonnen;
+      exitYaw = objective ? Math.atan2(anchor.x - approach.x, anchor.z - approach.z)
+        : Math.atan2(home.x - anchor.x, home.z - anchor.z);
+      phase = "leaving";
+      target = null;
+      age = 0;
+    }
+
+    function step(dt, pilots, autoStart = true) {
       if (phase === "idle") {
+        if (!autoStart) return;
         wait = Math.max(0, wait - dt);
         if (wait) return;
         const p = pilots.find(exposed);
@@ -185,15 +203,11 @@
           const d = distance(p, leader);
           if (d < nearest) { target = p; nearest = d; }
         }
+        // Attack the ground installation on alternate passes. Drawing fire
+        // in a fighter gives the defenders a respite, but never a free win.
+        if (objective && !objective.down && (!target || Math.floor(age / 12) % 2 === 0)) target = objective;
         lost = target ? 0 : lost + dt;
-        if (age >= duration || lost > 16) {
-          // Keep flying past the rally point instead of circling it at close range.
-          const home = World.CONFIG.bases.harkonnen;
-          exitYaw = Math.atan2(home.x - anchor.x, home.z - anchor.z);
-          phase = "leaving";
-          target = null;
-          age = 0;
-        }
+        if (age >= duration || lost > 16) withdraw();
       }
       if (phase === "leaving" && age >= 9) { clear(cooldown); return; }
       wing.forEach((c, i) => {
@@ -210,7 +224,7 @@
       });
       for (let i = rounds.length - 1; i >= 0; i--) {
         const r = rounds[i], p = r.target;
-        if (!pilots.includes(p) || !exposed(p)) { rounds.splice(i, 1); continue; }
+        if (!validTarget(p, pilots)) { rounds.splice(i, 1); continue; }
         const hull = { hull: p, id: p.id, x: p.x, y: p.y + Tuning.raptorHullHeight * p.frame.size / 2, z: p.z, yaw: p.yaw };
         const length = Math.min(r.left, Tuning.raptorGunSpeed * dt);
         const result = Kit.trace(r, length, [hull], ground, obstacle);
@@ -228,7 +242,8 @@
         shield: { ...c.shield }, health: c.health, down: c.down, downCause: c.downCause, speed: c.speed,
       })) };
     }
-    return { wing, start, step, snapshot, clear, dismiss: () => clear(cooldown), get phase() { return phase; }, get target() { return target?.id; } };
+    return { wing, start, step, snapshot, clear, withdraw, dismiss: () => clear(cooldown), get phase() { return phase; },
+      get objective() { return objective; }, get target() { return target?.id; } };
   }
-  return { ships, create };
+  return { ships, create, duration };
 });

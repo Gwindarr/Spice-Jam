@@ -1,7 +1,7 @@
 // Keyboard, mouse and touch input, and the start overlay.
 import * as THREE from "three";
 import { enableAudio } from "./audio.js";
-import { CONFIG, DEFAULT_OVERLAY_COPY, IS_MOBILE } from "./config.js";
+import { CONFIG, DEFAULT_OVERLAY_COPY, IS_MOBILE, OPERATION, PAGE_PARAMS } from "./config.js";
 import { foldGlider, jumpFromWorm, openGlider } from "./glider.js";
 import { equipWeapon, tryPrimaryAttack } from "./knife.js";
 import {
@@ -270,6 +270,7 @@ export function bindEvents() {
   }
 
   const startFromOverlay = (event) => {
+    if (event.target.closest("a, summary, details")) return;
     event?.preventDefault?.();
     enableAudio();
     controls.lock();
@@ -321,8 +322,60 @@ export function bindEvents() {
     DEFAULT_OVERLAY_COPY.hint,
     DEFAULT_OVERLAY_COPY.cta
   );
+  if (!portalSystem.hasInboundPortal) prepareBriefing();
   ui.resumeHint.textContent = IS_MOBILE ? "PAUSED · TAP ANYWHERE TO RESUME" : "PAUSED · CLICK ANYWHERE TO RESUME";
   setDevHudCollapsed(true);
+}
+
+function prepareBriefing() {
+  const heavy = PAGE_PARAMS.get("team") === "harkonnen";
+  const mode = OPERATION ? (heavy ? "harkonnen" : "fremen") : PAGE_PARAMS.has("solo") ? "sandbox" : "race";
+  const panel = ui.overlay.querySelector(".panel");
+  ui.overlay.classList.add("briefing");
+  ui.overlay.dataset.mode = mode;
+  const label = document.createElement("div");
+  label.className = "dispatch";
+  label.textContent = "Spice Jam   /   " + ({
+    race: "Multiplayer", sandbox: "Training grounds", fremen: "Fremen · Sietch Safra", harkonnen: "Harkonnen · Arrakeen",
+  })[mode];
+  panel.prepend(label);
+  const [name, task, action, cta] = {
+    fremen: ["Hold the pass", "Two enemy scouts are closing on West Watch. Keep the outpost alive, then silence the spice harvester.",
+      "Leave the hall and board the Dragonfly, or cross the ridge on foot with your launcher.", "Defend West Watch"],
+    harkonnen: ["Harvest escort", "Fremen raiders are closing on the harvester. Protect it, then find and disable both outposts.",
+      "Board the Raptor on the landing field. Fly west and watch for the twin wind traps.", "Launch patrol"],
+    race: ["Spice race", "Bring spice back to your team’s bank. The richest haul wins the five-minute race.",
+      "Follow the compass. Hold E to harvest, then press E at the bank. Noise draws the worm.", "Join the race"],
+    sandbox: ["Free flight", "Test your weapons, practice flying or explore the desert.", "Open Admin for aircraft and events. Open Atlas to travel.", "Enter sandbox"],
+  }[mode];
+  ui.overlayTitle.textContent = name;
+  ui.overlayBody.textContent = task;
+  ui.overlayHint.textContent = action;
+  ui.overlayCta.textContent = cta;
+  const guide = document.createElement("details");
+  const toggle = document.createElement("summary");
+  toggle.textContent = "Controls";
+  const controls = document.createElement("p");
+  controls.textContent = DEFAULT_OVERLAY_COPY.hint + (IS_MOBILE
+    ? "\nTap E to board · Hold Up to take off"
+    : "\nE to board · Space to take off · Click for guns · F for secondary weapon · X for aircraft shield");
+  guide.append(toggle, controls);
+  const nav = document.createElement("nav");
+  nav.setAttribute("aria-label", "Choose a mission or game mode");
+  for (const [id, text] of [["fremen","Fremen"], ["harkonnen","Harkonnen"], ["race","Race"], ["sandbox","Sandbox"]]) {
+    const link = document.createElement("a");
+    link.textContent = text;
+    const params = new URLSearchParams(PAGE_PARAMS);
+    for (const k of ["solo","sandbox","atlas","team","chart"]) params.delete(k);
+    if (id !== "race") params.set("solo","");
+    if (id === "sandbox") params.set("sandbox","");
+    if (id === "harkonnen" || id === "fremen") params.set("team",id);
+    if (id === "race") params.delete("seed");
+    link.href = "?" + params;
+    if (id === mode) link.setAttribute("aria-current","page");
+    nav.append(link);
+  }
+  panel.append(guide, nav);
 }
 
 function clearMovementInput() {

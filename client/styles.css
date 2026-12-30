@@ -1149,3 +1149,77 @@ body.spice-mobile-ui #playerHud .hud-status {
 body.spice-mobile-ui #hudPlayerCount {
   display: none;
 }
+
+/* Keep the actual spawn in view while choosing a side. */
+body:has(#overlay.briefing:not(.hidden)) > :is(#playerHud, #devHud, #atlasToggle, #adminToggle, #reticle, #flightPrompt, #raceHud, #killFeed, #mobileControls) { visibility: hidden; }
+body #overlay.briefing {
+  --signal: #ffcf80;
+  cursor: default;
+  justify-content: start;
+  padding: 0;
+  z-index: 65;
+  background: linear-gradient(90deg, #100c08fa, #181009dc 22%, #1a10076b 43%, transparent 73%), linear-gradient(0deg, #120a0466, transparent 45%);
+}
+body #overlay.briefing[data-mode=fremen] { --signal: #96d7d5; }
+body #overlay.briefing[data-mode=harkonnen] { --signal: #ffa47c; }
+body #overlay.briefing .panel {
+  margin-left: 6vw;
+  width: min(410px, 87vw);
+  padding: 28px 0;
+  max-height: 100dvh;
+  overflow: auto;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+  font-family: "Trebuchet MS", system-ui, sans-serif;
+  text-shadow: 0 1px 6px #160c04;
+}
+.briefing .dispatch {
+  display: flex;
+  align-items: center;
+  text-transform: uppercase;
+  letter-spacing: .16em;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--signal);
+}
+.briefing .dispatch::before { content: ""; width: 10px; height: 10px; transform: rotate(45deg); border: 1px solid; box-shadow: inset 0 0 0 2px #19140e; background: currentColor; margin: 0 15px 0 3px; }
+.briefing h1 { font: 400 clamp(44px,5.2vw,78px)/1.04 Georgia,serif; letter-spacing: -.05em; color: #fff2d8; margin: 21px 0; }
+.briefing #overlayBody { font-size: 18px; line-height: 1.45; color: #fff0d7; max-width: 37ch; }
+.briefing #overlayHint { margin: 18px 0 6px; color: #dfd2b9; font-size: 15px; max-width: 43ch; }
+body #overlay.briefing .cta {
+  cursor: pointer; background: var(--signal); color: #241609; border-radius: 2px; border: 0;
+  font: bold 13px/1.3 "Trebuchet MS", sans-serif; letter-spacing: .08em; padding: 15px 21px;
+}
+.briefing .cta::after { content: " →"; margin-left: 17px; }
+.briefing .cta:hover { filter: brightness(1.12); }
+.briefing details { margin-top: 18px; font-size: 14px; color: #e6d2b4; }
+.briefing summary { cursor: pointer; width: fit-content; }
+.briefing details p { white-space: pre-line; color: #e6d2b4; font-size: 13px; }
+.briefing nav { border-top: 1px solid #edc58555; display: flex; flex-wrap: wrap; gap: 3px clamp(14px,2vw,24px); margin-top: 26px; padding-top: 6px; }
+.briefing nav a { text-decoration: none; color: #f2dfc7; font-size: 14px; padding: 10px 0; }
+.briefing nav a:hover, .briefing nav a[aria-current] { color: var(--signal); box-shadow: inset 0 -2px; }
+#objectiveMarker {
+  position: fixed; pointer-events: none; width: 12px; height: 12px;
+  border: 2px solid #a6f6eb; box-shadow: 0 0 4px #201609,inset 0 0 4px #201609;
+  transform: translate(-50%,-50%) rotate(45deg); z-index: 6;
+}
+#objectiveMarker.enemy { border-color: #ff9871; }
+#raceHud.replay { pointer-events: auto; cursor: pointer; }
+@media (max-width: 700px) {
+  body #overlay.briefing { background: linear-gradient(0deg,#100b06f5 12%,#100b06bf 49%,#100b0633 94%); align-items: end; }
+  .briefing .dispatch { font-size: 10px; letter-spacing: .12em; }
+  .briefing h1 { margin: 14px 0; }
+  .briefing #overlayBody { font-size: 16px; }
+  .briefing nav a { font-size: 13px; }
+}
+@media (max-height: 540px) {
+  body #overlay.briefing .panel { width: min(395px,82vw); padding: 14px 0; }
+  .briefing h1 { font-size: 38px; margin: 10px 0; }
+  .briefing #overlayBody, .briefing #overlayHint { font-size: 14px; margin: 8px 0; line-height: 1.35; }
+  body #overlay.briefing .cta { margin-top: 6px; padding: 12px 18px; }
+  .briefing details { margin-top: 9px; }
+  .briefing nav { margin-top: 10px; padding-top: 0; }
+}

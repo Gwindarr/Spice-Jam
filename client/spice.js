@@ -1,9 +1,9 @@
 // Spice patches, plume eruptions, harvesting, banking and dropped spice.
 import * as THREE from "three";
-import { CONFIG, randomRange } from "./config.js";
+import { CONFIG, OPERATION, randomRange } from "./config.js";
 import {
   MAP_SEED, ROCK_PATCHES, terrain, camera, controls, flight, homeDepot, player, rng, scene, sfx, spiceDepots,
-  spiceObjective,
+  offlineTeam, spiceObjective,
 } from "./main.js";
 import { refillMaulaToFull } from "./maula.js";
 import { emitNoiseHotspot, emitNoiseImpulse } from "./noise.js";
@@ -153,11 +153,11 @@ function getSpicePrompt(canHarvest, nearDepot = false) {
     const progress = THREE.MathUtils.clamp(state.harvestTimer / CONFIG.spiceHarvestDuration, 0, 1);
     return `Harvesting spice patch: ${Math.round(progress * 100)}%`;
   }
-  if (state.spiceCarry > 0 && nearDepot) return "Press E at the Sietch Bank to deposit spice.";
-  if (state.spiceCarry <= 0 && nearDepot) return "Sietch Bank: bring harvested spice here to score.";
-  if (state.spiceCarry >= CONFIG.spiceMaxCarry) return "Bag full — return to the sietch depot.";
+  if (state.spiceCarry > 0 && nearDepot) return "Press E at your bank to deposit spice.";
+  if (state.spiceCarry <= 0 && nearDepot) return "Bring harvested spice here to score.";
+  if (state.spiceCarry >= CONFIG.spiceMaxCarry) return "Bag full — return to your bank.";
   if (canHarvest) return "Stand in the spice patch and hold E to harvest.";
-  if (state.spiceCarry > 0) return "Return to the glowing Sietch Bank on rock to deposit.";
+  if (state.spiceCarry > 0) return "Return to your glowing bank to deposit.";
   return "Leave rock and find a spice patch in the open sand.";
 }
 
@@ -174,7 +174,10 @@ export function showCargoDelivery(amount, bonus = 0) {
 
 export function loadSoloCargo(craft) {
   ThopterKit.load(craft, state);
-  if (!craft.cargo || !ThopterKit.padAt(player.position, GameWorld.RAPTOR_PADS, "fremen")) return;
+  if (!craft.cargo) return;
+  const team = offlineTeam || "fremen";
+  const pad = ThopterKit.padAt(player.position, flight.pads, team);
+  if (!pad && !(OPERATION && team === "harkonnen" && flight.workshop)) return;
   state.spiceScore += craft.cargo;
   showCargoDelivery(craft.cargo);
   craft.cargo = craft.plumeCargo = 0;
@@ -1002,7 +1005,7 @@ function cleanupPlumeEvent() {
   plumeEventState.coreNode = null;
 }
 
-export function createSpiceDepot(startPatch = ROCK_PATCHES[0]) {
+export function createSpiceDepot(startPatch = ROCK_PATCHES[0], title) {
   const depotX = startPatch.x;
   const depotZ = startPatch.z - 10;
   const depotY = sampleGroundHeight(depotX, depotZ);
@@ -1054,7 +1057,7 @@ export function createSpiceDepot(startPatch = ROCK_PATCHES[0]) {
   halo.position.y = 2.5;
   group.add(halo);
 
-  const bankLabel = createBankLabel("#ffd07a");
+  const bankLabel = createBankLabel("#ffd07a", title);
   bankLabel.position.set(0, 7.4, 0);
   group.add(bankLabel);
 

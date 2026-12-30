@@ -1,7 +1,7 @@
 // On-screen meters, prompts and death feedback.
 import * as THREE from "three";
 import { CONFIG, IS_MOBILE } from "./config.js";
-import { camera, climbing, flight, homeDepot, player, raptorWeapons, spiceObjective, thumper, updateRaceHud } from "./main.js";
+import { camera, climbing, flight, homeDepot, operation, player, raptorWeapons, spiceObjective, thumper, updateRaceHud } from "./main.js";
 import { canGlide } from "./glider.js";
 import { npcKnifeHint } from "./knife.js";
 import { MAX_RIDGE_LIFT } from "./ridge-lift.js";
@@ -85,7 +85,8 @@ export function refreshHud() {
   const harvestProgress = state.harvestNode
     ? Math.round(THREE.MathUtils.clamp(state.harvestTimer / CONFIG.spiceHarvestDuration, 0, 1) * 100)
     : 0;
-  updateRaceHud({
+  if (operation) operation.draw();
+  else updateRaceHud({
     race: mp.connected && mp.race, team: mp.team, player, camera, state,
     nodes: spiceObjective.nodes, depot: homeDepot(), now: getSynchronizedWorldTimeSeconds(),
     riding: wormRide.active, progress: harvestProgress, cargo: craft?.cargo,
@@ -223,7 +224,7 @@ export function refreshHud() {
     ui.hudStatus.textContent = state.lasgunReport;
   } else if (craft) {
     const field = ThopterKit.field;
-    const base = GameWorld.RAPTOR_PADS.find(p => p.id === (mp.team || "fremen"));
+    const base = operation?.homePad ?? GameWorld.RAPTOR_PADS.find(p => p.id === (mp.team || "fremen"));
     const range = p => Math.hypot(p.x - player.position.x, p.z - player.position.z);
     const home = craft.cargo > 0 || (craft.fuel <= 20 && range(base) < range(field));
     const dest = home ? base : field;

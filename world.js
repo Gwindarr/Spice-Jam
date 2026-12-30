@@ -303,6 +303,18 @@ function createRockPatches() {
   function duneHeight(terrain, x, z, surface = region) {
     const height = wildHeight(terrain, x, z, surface);
     const w = surface.city = cityWeight(terrain, x, z);
+    // Only the solo operation supplies these footprints. Keep the exterior
+    // continuous with the surrounding dunes, even on a hand-painted chart.
+    if (terrain.sites) for (const site of terrain.sites) {
+      const edge = site.radius + 48;
+      if (Math.abs(x - site.x) >= edge || Math.abs(z - site.z) >= edge) continue;
+      const t = Math.min(1, (edge - Math.hypot(x - site.x, z - site.z)) / 48);
+      if (t <= 0) continue;
+      const blend = t * t * (3 - 2 * t);
+      surface.stone += ((site.sand ? 0 : 1) - surface.stone) * blend;
+      surface.cliff *= 1 - blend;
+      return height + (site.y - height) * blend;
+    }
     if (w === 0) return height;
     surface.stone = Math.max(surface.stone, w * 0.72);
     surface.cliff *= 1 - w;
@@ -351,6 +363,9 @@ function createRockPatches() {
     return 14 + basin + Math.max(high, low) + overlap * overlap / 20;
   }
   function isBedrock(terrain, x, z) {
+    if (terrain.sites) for (const site of terrain.sites) {
+      if ((x - site.x) ** 2 + (z - site.z) ** 2 <= (site.radius + 10) ** 2) return !site.sand;
+    }
     if (cityWeight(terrain, x, z) >= 0.75) return true;
     return Atlas.isRock(Atlas.sample(terrain.atlas, x, z, region));
   }
@@ -373,6 +388,7 @@ function createRockPatches() {
   }
   function spicePosition(seed, id, cycle, type, nodes, terrain = createTerrain(seed)) {
     const valid = (x,z) => {
+      if (terrain.sites?.some(p => Math.hypot(x-p.x,z-p.z) < p.radius + 50)) return false;
       if (terrain.rockPatches.some(p => Math.hypot(x-p.x,z-p.z) < p.radius + (type === 'plume' ? 140 : 46))) return false;
       return !nodes.some(n => n.id !== id && (n.active || n.reserved) && Number.isFinite(n.x) && Math.hypot(x-n.x,z-n.z) < 95);
     };

@@ -226,7 +226,7 @@ function moveOnFoot(delta, style, forward, lowering, runActive, crouchActive, gr
 function finishMovement(delta, wasGrounded, lowering, runActive, crouchActive) {
   const climb = climbState;
   const velocity = player.userData.velocity;
-  carryOnRaptor(flight.crafts, delta);
+  carryOnRaptor(flight.solids, delta);
   stepStart.copy(player.position);
   player.position.addScaledVector(velocity, delta);
 
@@ -239,7 +239,7 @@ function finishMovement(delta, wasGrounded, lowering, runActive, crouchActive) {
   const rockY = resolveRockCollisions(delta, velocity, true);
   resolveDummyCollision(velocity);
   sietchDoors.block(stepStart, player.position, velocity);
-  const hull = resolveRaptorCollisions(flight.crafts, stepStart, velocity, delta);
+  const hull = resolveRaptorCollisions(flight.solids, stepStart, velocity, delta);
   const supportY = Math.max(rockY, hull.y);
   const onHull = hull.craft && hull.y === supportY;
   const impactSpeed = onHull ? Math.max(0, hull.craft.hullVy - incomingY) : Math.max(0, -incomingY, -velocity.y);
