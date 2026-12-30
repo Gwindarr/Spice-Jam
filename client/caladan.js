@@ -103,8 +103,15 @@ export function createCaladan({
     entered = false;
   let drag = null;
   let throttle = null;
+  let flightLook = null;
   const visiting = () => active || transit >= 0;
+  function releaseLook() {
+    if (flightLook && flight.mode === "flight") camera.rotation.copy(flightLook);
+    flightLook = null;
+    held.delete("Look");
+  }
   const clear = () => {
+    releaseLook();
     held.clear();
     drag = null;
     throttle = null;
@@ -200,14 +207,17 @@ export function createCaladan({
         (flight.routeOpen(raid)
           ? " to defend " + raids[raid].region + ". "
           : " to unlock a launch point and supplies in " + raids[raid].region + ". ") +
-        (mobile
-          ? "Slide ▲ to steer. Drag Guns to aim at the diamond."
-          : "A/D steer. Aim at the diamond and fire in bursts.")
+        (afloat
+          ? mobile
+            ? "Slide ▲ to steer. Drag Guns to aim at the diamond."
+            : "A/D steer. Aim at the diamond and fire in bursts."
+          : mobile
+            ? "Drag to steer. Slide ▲ sideways to strafe."
+            : "Mouse steers. A/D strafe. Hold right mouse to aim independently.")
     );
   }
   function stopPatrol() {
     if (!flight.patrol) return;
-    if (flight.mode === "flight") camera.rotation.set(-0.084, flight.heading, 0, "YXZ");
     flight.patrol.stop();
     shell.classList.remove("on-patrol");
     write(resetButton, "Home");
@@ -229,6 +239,7 @@ export function createCaladan({
       }
       return;
     }
+    if (code === "KeyE" || code === "KeyX") releaseLook();
     if (code === "KeyX" || (code === "KeyE" && flight.crashed)) {
       flight.restart(camera);
       return;
@@ -304,7 +315,7 @@ export function createCaladan({
     if (btn?.dataset.action) action(btn.dataset.action);
     else if (btn?.dataset.hold) {
       held.add(btn.dataset.hold);
-      if (mobile && flight.steering) {
+      if (mobile && (flight.mode === "boat" || flight.mode === "flight")) {
         if (["KeyW", "KeyS"].includes(btn.dataset.hold))
           throttle = { id: event.pointerId, x: event.clientX, side: 0 };
         if (btn.dataset.hold === "KeyF") drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
@@ -333,21 +344,28 @@ export function createCaladan({
   window.addEventListener(
     "pointerdown",
     (event) => {
-      if (visiting() && !shell.contains(event.target)) {
-        event.stopPropagation();
-        if (!mobile && active && controls.isLocked && transit < 0) {
-          if (event.button === 0) held.add("MouseFire");
-          if (event.button === 2) held.add("Look");
-        }
+      if (visiting() && !shell.contains(event.target)) event.stopPropagation();
+    },
+    true
+  );
+  // Mouse events report each button even when firing during free look.
+  window.addEventListener(
+    "mousedown",
+    (event) => {
+      if (mobile || !active || !controls.isLocked || transit >= 0 || shell.contains(event.target)) return;
+      if (event.button === 0) held.add("MouseFire");
+      if (event.button === 2) {
+        held.add("Look");
+        if (flight.mode === "flight" && !flightLook) flightLook = camera.rotation.clone();
       }
     },
     true
   );
   window.addEventListener(
-    "pointerup",
+    "mouseup",
     (e) => {
       if (e.button === 0) held.delete("MouseFire");
-      if (e.button === 2) held.delete("Look");
+      if (e.button === 2) releaseLook();
     },
     true
   );
@@ -355,7 +373,7 @@ export function createCaladan({
     "pointercancel",
     () => {
       held.delete("MouseFire");
-      held.delete("Look");
+      releaseLook();
     },
     true
   );
@@ -386,11 +404,11 @@ export function createCaladan({
           forward: key("KeyW") - key("KeyS"),
           fire: held.has("MouseFire") || held.has("KeyF"),
           side: throttle?.side ?? key("KeyD") - key("KeyA"),
+          flightLook,
           look: !!drag || held.has("Look"),
           center: held.has("KeyQ"),
           vertical: key("Space") - Math.max(key("KeyC"), key("ControlLeft")),
-          fast:
-            held.has("ShiftLeft") || held.has("ShiftRight") || (mobile && held.has("KeyW") && flight.patrol?.boost),
+          fast: held.has("ShiftLeft") || held.has("ShiftRight"),
         }
       : null;
     flight.draw(dt, camera, input);
@@ -460,7 +478,7 @@ export function createCaladan({
     else if (flight.patrol.canRecover) help = label;
     else if (!flight.patrol.result) {
       const showAim = (escort || flight.patrol.needsAimHelp) && aim?.lead && !aim.limited;
-      help = flight.patrol.hint || (showAim ? "Aim at the diamond" : "");
+      help = flight.patrol.hint?.(afloat) || (showAim ? "Aim at the diamond" : "");
     }
     write(guidance, help === label ? (mobile ? "" : "E   ·   " + help) : help);
     const mode = afloat
@@ -485,7 +503,7 @@ export function createCaladan({
         (flight.hull < 100 ? "   /   HULL " + flight.hull + "%" : "")
     );
     write(interact, label);
-    course.hidden = !running || !flight.steering || flight.crashed;
+    course.hidden = !running || (!afloat && !flightLook) || flight.crashed;
     if (!course.hidden) course.style.setProperty("--bearing", camera.rotation.y - flight.heading + "rad");
     lead.hidden = !aim?.lead;
     if (!lead.hidden) {
@@ -494,7 +512,7 @@ export function createCaladan({
     }
     sight.hidden = fire.hidden = !aim;
     boarding.hidden = !flight.canBoardBoat;
-    boost.hidden = !afloat;
+    boost.hidden = !afloat && flight.mode !== "flight";
     for (const btn of vertical) btn.hidden = afloat;
     if (aim) {
       sight.style.setProperty("--heat", aim.heat * 360 + "deg");
@@ -549,9 +567,11 @@ export function createCaladan({
     wind.classList.toggle("alert", flight.strain > 65 && !flight.gliding);
 
     const moveHelp =
-      (flight.steering
-        ? "W/S  Throttle    ·    A/D  Turn    ·    Q  Centre" + (afloat ? "" : "    ·    Space / C  Height")
-        : "WASD  Move    ·    Space / C  Up / down") +
+      (afloat
+        ? "W/S  Throttle    ·    A/D  Turn    ·    Q  Centre"
+        : flight.mode === "flight"
+          ? "Mouse  Steer  ·  W/S  Fly  ·  A/D  Strafe  ·  Space/C  Height  ·  Hold RMB  Aim"
+          : "WASD  Move    ·    Space / C  Up / down") +
       "    ·    Shift  Boost    ·    " +
       (aim ? "Click / F  Guns    ·    " : "");
     if (flight.patrol) {

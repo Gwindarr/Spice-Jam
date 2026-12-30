@@ -128,8 +128,12 @@ lower the body as it hovers. The four-wing Dragonfly boosts to 78 m/s with a
 110-point hull. It turns more tightly, climbs faster, brakes harder and holds
 position when you release the controls.
 
-Aim with the mouse and hold **W** to fly through the arch straight ahead.
-**A/D** strafe, **S** reverses, **Shift** boosts and **Space/C** change height.
+In free flight, pursuit and convoy escort, steer with the mouse and hold **W**
+to fly where you look. **A/D** strafe, **S** reverses, **Shift** boosts and
+**Space/C** change height. Hold the **right mouse button** to aim without
+changing course. Release it to return to your original view. On touch, drag
+to steer, slide **▲** sideways to strafe and hold **Boost** for extra speed.
+
 Hard impacts damage the hull. A head-on collision at full boost can destroy
 the craft and return you to Court Shoals after 2.5 seconds. Engine smoke
 appears at 75% hull. At 50% the smoke darkens and sparks fly. At 25% both
@@ -182,7 +186,8 @@ or [a patrol boat](http://127.0.0.1:3001/?solo&caladan&boat&convoy). The Dragonf
 Get the freighters Tern and Gull through the amber buoys in North Sound.
 Each can take two hits and sinks on the third. Saving one ship counts as a partial rescue.
 
-- Hold **W** to match convoy speed, steer with **A/D** and boost with **Shift** to get ahead.
+- In a thopter, ease off **W** to stay near the ships. In the boat, hold **W**
+  to match convoy speed and steer with **A/D**. **Shift** boosts either craft.
 - Aim at the green diamond and fire with **Click** or **F**. Five hits sink a skiff.
   If it has already launched, shoot the torpedo itself. One hit stops it.
 - Press **V** or tap **Pulse** to destroy all torpedoes within 180 m. The pulse
@@ -214,10 +219,9 @@ has left to go before escaping.
 - The [armoured corsair](http://127.0.0.1:3001/?solo&caladan&patrol=corsair) follows the cliffs of North Sound. Its cannon hits hardest and reloads fastest.
 - The [air raider](http://127.0.0.1:3001/?solo&caladan&patrol=air) changes altitude over West Spires. It flies low enough for a boat to intercept.
 
-On a boat or during a pursuit, the mouse aims independently of **A/D** steering.
+On a boat, the mouse aims independently of **A/D** steering.
 The arrow shows your course. Hold the **right mouse button** to keep looking
-off to one side or hold **Q** to centre the camera. In a thopter, use **Space/C**
-to climb or descend during the chase. On touch, slide **▲** sideways to steer
+off to one side or hold **Q** to centre the camera. On touch, slide **▲** sideways to steer
 and drag **Guns** to aim while firing.
 
 When the brackets turn red, change course, altitude or duck behind an island.

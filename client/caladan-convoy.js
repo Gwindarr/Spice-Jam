@@ -250,7 +250,6 @@ export function createConvoy(scene, islands, shell, sfx, marker, mobile) {
     start,
     update,
     kind: "convoy",
-    maritime: true,
     get active() {
       return group.visible;
     },
@@ -263,12 +262,13 @@ export function createConvoy(scene, islands, shell, sfx, marker, mobile) {
     get cruise() {
       return run.lead.speed;
     },
-    get hint() {
+    hint(afloat) {
       if (!run.cooldown && run.skiffs.some((s) => run.inRange(s.torpedo, pilot))) {
         return mobile ? "Tap Pulse to stop the torpedo" : "V   ·   Pulse now";
       }
-      if (run.time < 4) return mobile ? "Slide ▲ to steer · Drag Guns to aim" : "Hold W to match speed · A/D to steer";
-      return "";
+      if (run.time >= 4) return "";
+      if (afloat) return mobile ? "Slide ▲ to steer · Drag Guns to aim" : "Hold W to match speed · A/D to steer";
+      return mobile ? "Drag to steer · Slide ▲ to strafe" : "Hold right mouse to aim without turning";
     },
     stop() {
       group.visible = false;

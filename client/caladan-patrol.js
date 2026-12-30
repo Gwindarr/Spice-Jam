@@ -244,9 +244,6 @@ export function createPatrol(scene, islands, shell, onHit) {
     get progress() {
       return run.progress;
     },
-    get maritime() {
-      return run.kind !== "air";
-    },
     get result() {
       return run.result;
     },
