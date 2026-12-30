@@ -25,9 +25,10 @@ The default bind address is `127.0.0.1`. For LAN testing, explicitly set `HOST=0
 
 ## Solo missions
 
-Press **Esc** to free the mouse for a screenshot. Click the game to resume.
-Open **Admin → Play as** to switch sides in solo. This restarts the objective
-where you are. The opening screen starts you at the selected faction’s base.
+Press **Esc** to hide the gameplay HUD and free the mouse for a screenshot.
+Click the game to resume. **Admin → Play as** switches sides and restarts
+the objective where you are. After a win or loss, **R** replays the mission
+from the selected faction’s base. An explicit map seed carries over.
 
 On the API test site or localhost, choose **Admin → Test activities** and
 select **Fremen mission** or **Harkonnen mission**. The mission waits until
@@ -50,8 +51,9 @@ spots you, one other fighter can swing around your flank while the rest
 keep firing at the harvester. Break sight behind the crawler or a ridge
 and move quietly away from where they last saw you.
 
-Four direct rocket hits destroy the harvester. Missiles ignore
-friendly objectives when locking on. Direct fire and explosions can still damage them.
+Four direct rocket hits destroy the harvester. Aircraft missiles and the
+Harkonnen Hammer ignore friendly objectives and targets behind terrain
+when acquiring a lock. Direct fire and explosions can still damage allies.
 
 Eliminate the attackers or hold for 75 seconds. East Well is beyond the
 Shield Wall. An outpost goes dark when its generators fall.

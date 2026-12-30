@@ -65,6 +65,12 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map()
     return shot;
   }
 
+  // Rules.visible adds standing chest height. Muzzles and hull centres are
+  // already world positions, so check the actual line between them.
+  function visibleFromWeapon(a, b) {
+    return Rules.visible(terrain, { x:a.x, y:a.y - 3.3, z:a.z }, { x:b.x, y:b.y - 3.3, z:b.z });
+  }
+
   // Whether a dart the player fired could have reached any of these points by now. Uses the dart up.
   function reaches(player, shotId, points, tolerance, now) {
     const craft = player && vehicles.craftOf(player);
@@ -77,8 +83,7 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map()
       if (along < -tolerance || along > Tuning.raptorGunRange + tolerance) continue;
       if (Math.hypot(dx - along * d.x, dy - along * d.y, dz - along * d.z) > tolerance) continue;
       if (age + LATENCY < along / Tuning.raptorGunSpeed || age > Tuning.raptorGunRange / Tuning.raptorGunSpeed + 1) continue;
-      // visible() looks from chest height, so start both ends that much lower.
-      if (!Rules.visible(terrain, { ...shot, y: shot.y - 3.3 }, { ...p, y: p.y - 3.3 })) continue;
+      if (!visibleFromWeapon(shot, p)) continue;
       craft.shots = craft.shots.filter(s => s !== shot);
       return true;
     }
@@ -202,7 +207,7 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map()
     const spec = launcher ? Kit.launcher(player.team) : Kit.rifle;
     const origin = { x: player.x, y: player.y + (player.crouching ? 2 : 3.3), z: player.z };
     const p = Kit.footShot(player.id, origin, d, ++serial, spec.kind ?? 'rifle', spec.turn ? targets() : [],
-      (from, to) => Rules.visible(terrain, from, to));
+      visibleFromWeapon);
     player[ammo]--;
     player[ready] = now + spec.interval * 1000;
     active.set(p.id, p);
@@ -216,7 +221,7 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map()
     if (!craft || !craft.payload || now < craft.nextSpecial || !validAim(craft, direction)) return false;
     const list = targets();
     if (craft.weapon === 'lasgun' && (craft.shield.active || now < player.reactionUntil)) return false;
-    const p = Kit.launch(craft, direction, list, ++serial);
+    const p = Kit.launch(craft, direction, list, ++serial, visibleFromWeapon);
     craft.payload--;
     craft.nextSpecial = now + Kit.weapons[p.kind].interval * 1000;
     player.gunsAt = now;

@@ -117,8 +117,8 @@
     const { x, y, z } = origin;
     const p = { id, kind, source: owner, owner, age: 0, x, y, z, d: { x: d.x, y: d.y, z: d.z } };
     if (projectiles[kind].turn) {
-      const target = lock(p, d, targets, owner);
-      if (target && (!visible || visible(p, target))) p.lock = target.id;
+      const target = lock(p, d, targets, owner, undefined, visible);
+      if (target) p.lock = target.id;
     }
     return p;
   }
@@ -196,7 +196,7 @@
   }
 
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-  function lock(origin, d, targets, source, cone = 0.987) {
+  function lock(origin, d, targets, source, cone = 0.987, visible) {
     let best = null, score = cone;
     for (const t of targets) {
       // Never guide a player's rocket into the installation they are
@@ -205,12 +205,13 @@
       const r = distance(t, origin);
       if (r < 1 || r > 510) continue;
       const dot = ((t.x - origin.x) * d.x + (t.y - origin.y) * d.y + (t.z - origin.z) * d.z) / r;
-      if (dot > score) { best = t; score = dot; }
+      // A hidden hull must not displace a visible target inside the cone.
+      if (dot > score && (!visible || visible(origin, t))) { best = t; score = dot; }
     }
     return best;
   }
 
-  function launch(craft, direction, targets, id) {
+  function launch(craft, direction, targets, id, visible) {
     const size = frames[craft.pad.model].size;
     const offset = (craft.weapon === "mine" ? -13 : Tuning.raptorGunForward) * size;
     const p = {
@@ -218,7 +219,7 @@
       x: craft.x + Math.sin(craft.yaw) * offset, y: craft.y + Tuning.raptorGunHeight * size,
       z: craft.z + Math.cos(craft.yaw) * offset, d: { x: direction.x, y: direction.y, z: direction.z },
     };
-    if (p.kind === "missile") p.lock = lock(p, p.d, targets, p.source)?.id;
+    if (p.kind === "missile") p.lock = lock(p, p.d, targets, p.source, undefined, visible)?.id;
     return p;
   }
 

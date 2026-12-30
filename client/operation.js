@@ -57,6 +57,9 @@ export function createOperation({ scene, camera, player, flight, patrol, ordnanc
   function reset() {
     patrol.reset();
     ambush.reset();
+    // A team change starts a fresh mission. In-flight rounds and planted
+    // mines from the old side must not hit the restored objectives.
+    ordnance.reset();
     for (const t of targets) {
       t.friendlyObjective = imperial() ? t === crawler : t !== crawler;
       t.health = t.frame.hp;

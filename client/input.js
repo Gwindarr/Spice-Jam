@@ -288,6 +288,7 @@ export function bindEvents() {
   });
 
   controls.addEventListener("lock", () => {
+    document.body.classList.remove("solo-paused");
     state.paused = false;
     state.hasPlayed = true;
     ui.overlay.classList.add("hidden");
@@ -296,7 +297,10 @@ export function bindEvents() {
   });
 
   controls.addEventListener("unlock", () => {
-    if (!mp.connected) state.paused = true;
+    if (!mp.connected) {
+      state.paused = true;
+      document.body.classList.add("solo-paused");
+    }
     clearMovementInput();
   });
 

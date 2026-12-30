@@ -126,7 +126,7 @@ export function createOrdnance() {
   function showSight(target, shoulder, dt, muzzlePos) {
     const lead = shoulder && !state.launcher.turn;
     lock.hidden = true;
-    if (!target || (shoulder && !clearPath(camera.position, target))) {
+    if (!target) {
       tracked = null;
       return;
     }
@@ -252,7 +252,7 @@ export function createOrdnance() {
       sendMoveUpdate();
       mp.emit("thopterFire", { direction: { x: direction.x, y: direction.y, z: direction.z } });
     } else {
-      launch(kit.launch(craft, direction, targets(), ++serial));
+      launch(kit.launch(craft, direction, targets(), ++serial, clearPath));
     }
     return true;
   }
@@ -370,8 +370,8 @@ export function createOrdnance() {
     const shoulder = !flight.piloting && !state.paused && !state.pvpDead && state.playerHealth > 0 &&
       state.equippedWeapon === "launcher" && state.rockets && !isHolstered();
     const list = seek || shoulder || active.size ? targets() : [];
-    const target = seek ? kit.lock(muzzle, direction, list, craft.id)
-      : shoulder && kit.lock(camera.position, camera.getWorldDirection(dir), list, null, state.launcher.turn ? .987 : .94);
+    const target = seek ? kit.lock(muzzle, direction, list, craft.id, undefined, clearPath)
+      : shoulder && kit.lock(camera.position, camera.getWorldDirection(dir), list, null, state.launcher.turn ? .987 : .94, clearPath);
     showSight(target, shoulder, dt, muzzle);
     for (const item of active.values()) {
       const { p, mesh, beacon } = item;
@@ -419,6 +419,8 @@ export function createOrdnance() {
   }
 
   function reset(snapshot = []) {
+    lock.hidden = true;
+    tracked = null;
     for (const { mesh } of active.values()) mesh?.removeFromParent();
     active.clear();
     beamSounds.clear();

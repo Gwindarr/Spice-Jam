@@ -27,6 +27,8 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
     assert.equal(seed.headers()['x-spice-revision'], expected, 'Running API process must be the candidate revision');
     for (const file of ['index.html','client/main.js','client/input.js','client/styles.css','client/operation.js','client/ambush.js',
       'client/admin.js','client/config.js','client/squad.js','client/raider.js','client/npcs.js',
+      'client/audio.js','client/footsteps.js','client/worm-sound.js','client/flight-motion.js',
+      'client/caladan-convoy.js','client/caladan-convoy-run.js',
       'client/thopter-ordnance.js','client/terrain.js','client/strongholds.js',
       'client/hud.js','client/state.js','client/movement.js','client/spawn.js',
       'client/knife.js','client/thopter-kit.js','client/atomic-fx.js','client/craft-fx.js','client/atlas.js',
@@ -75,13 +77,16 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
     assert.ok(result.shrapnel > 0 && result.wave > 0);
     await page.evaluate(() => document.exitPointerLock());
     await page.waitForFunction(() => !app.controls.isLocked);
-    assert.equal(await page.locator('#pauseControls, #resumeHint, #overlay:visible').count(),0);
+    assert.equal(await page.locator('#pauseControls, #resumeHint, #overlay:visible, #raceHud:visible, #objectiveMarker:visible, #reticle:visible, #playerHud:visible').count(),0);
     await page.locator('#adminToggle').click();
     await page.getByRole('button',{name:/Harkonnen · belt/i}).click();
     assert.equal(await page.evaluate(() => app.offlineTeam),'harkonnen');
+    assert.equal(new URL(page.url()).searchParams.get('team'),'harkonnen');
+    assert.equal(await page.locator('#adminPanel .always button.on').textContent(),'Harkonnen mission');
     await page.locator('#adminToggle').click();
     await page.mouse.click(640,360);
     await page.waitForFunction(() => app.controls.isLocked);
+    await page.locator('#raceHud').waitFor({state:'visible'});
     await page.evaluate(() => document.exitPointerLock());
     await page.waitForFunction(() => !app.controls.isLocked);
     await page.locator('#adminToggle').click();

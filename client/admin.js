@@ -62,11 +62,14 @@ export function createAdminPanel(ctx) {
   }
 
   // Test site only: start an activity from inside the game instead of from a start screen.
+  const activityButtons = new Map();
   if (ctx.testSite) {
     const activityRow = group("Test activities", true);
+    const seed = new URLSearchParams(location.search).get("seed");
     for (const [label, query] of ctx.activities) {
-      const element = button(activityRow, label, () => { window.location.search = query; });
-      if (window.location.search.replace(/^\?/, "") === query) element.classList.add("on");
+      activityButtons.set(query, button(activityRow, label, () => {
+        window.location.search = query && seed ? query + "&seed=" + encodeURIComponent(seed) : query;
+      }));
     }
   }
 
@@ -133,6 +136,7 @@ export function createAdminPanel(ctx) {
 
   function refresh() {
     const usable = ctx.available();
+    for (const [query, element] of activityButtons) element.classList.toggle("on", query === ctx.activity());
     const shown = usable || ctx.testSite;
     toggle.style.display = shown ? "" : "none";
     panel.classList.toggle("online", !usable);

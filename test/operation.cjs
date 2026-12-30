@@ -398,6 +398,36 @@ const { chromium } = require('playwright');
       assert.equal(result.final, 'won');
       assert.equal(result.reward, fremen ? 10 : 12);
       await page.locator('#raceHud.replay').waitFor({ state: 'visible' });
+      if (fremen) {
+        // Switch sides with a missile already headed for the crawler.
+        await page.evaluate(() => document.exitPointerLock());
+        await page.waitForFunction(() => st.paused);
+        await page.evaluate(() => {
+          const { operation, raptorWeapons: { ordnance } } = game;
+          const hull = operation.targets[2];
+          operation.reset();
+          const { x, y, z } = hull.model.group.position;
+          const shot = { id: 'switch-test', kind:'missile', lock:hull.id, age:0, x, y, z:z+30,
+            d:{x:0,y:0,z:-1}, source:'fremen', owner:'local' };
+          ordnance.launch(shot, true);
+        });
+        await page.locator('#adminToggle').click();
+        await page.getByRole('button', {name:/Harkonnen · belt/i}).click();
+        await page.locator('#adminToggle').click();
+        await page.mouse.click(640,360);
+        await page.waitForFunction(() => !st.paused);
+        assert.equal(await page.evaluate(() => {
+          const crawler = game.operation.targets[2];
+          advance(.5);
+          const intact = crawler.health === crawler.frame.hp;
+          game.flight.strike(crawler, 'missile', 500);
+          return intact;
+        }), true);
+        await page.locator('#raceHud.replay').waitFor({state:'visible'});
+        await page.keyboard.press('r');
+        await page.locator('#overlay[data-mode=harkonnen]').waitFor({state:'visible'});
+        assert.equal(new URL(page.url()).searchParams.get('seed'), 'abcdef');
+      }
       await page.close();
     }
     assert.deepEqual(errors, []);
