@@ -12,7 +12,7 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const CEILING_OPEN = 28, CEILING_BELT = 95, CEILING_ROCK = 240, CLIMB_REACH = 90;
 // Thopter speed includes headroom for sideways movement during a turn.
 const FOOT_SPEED = Tuning.playerSpeed * Tuning.playerRunMultiplier, RAPTOR_SPEED = 115, LIGHTER_SPEED = 175;
-const RAPTOR_MODES = new Set(['landed', 'glide', 'hover', 'jet']);
+const RAPTOR_MODES = new Set(['landed', 'glide', 'soar', 'hover', 'jet']);
 const nearRock = (terrain, at) => terrain.rockPatches.some(p => Math.hypot(at.x - p.x, at.z - p.z) < p.radius + CLIMB_REACH);
 // How far above the dunes a player on foot may be at this spot.
 function footCeiling(player, at, terrain) {

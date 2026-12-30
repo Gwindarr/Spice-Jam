@@ -16,7 +16,7 @@ import { createShipping, slowAlongside } from "./caladan-trade.js";
 import { createSea, swellHeight, cloudDeck, horizon } from "./caladan-sea.js";
 import { reflectOvercast } from "./caladan-wet.js";
 import { createCaladanOrbit } from "./caladan-orbit.js";
-import { FLIGHT, pilotView, flightMotion, advanceFlight, finishFlight } from "./flight-motion.js";
+import { FLIGHT, pilotView, flightMotion, advanceFlight, finishFlight, modelPose } from "./flight-motion.js";
 import { chaseView } from "./flight-camera.js";
 import { CONFIG } from "./config.js";
 
@@ -380,7 +380,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
       return;
     }
     const pressure = clamp((v.length() - 30) / 55, -0.55, 1);
-    const rate = gliding ? -0.42 : pressure < 0 ? pressure * 0.6 : (pressure * weather) / 9;
+    const rate = gliding || pilot.mode === "soar" ? -0.42 : pressure < 0 ? pressure * 0.6 : (pressure * weather) / 9;
     strain = clamp(strain + rate * dt, 0, 1);
     if (strain < 1) strainTick = 0;
     else if ((strainTick -= dt) <= 0) {
@@ -473,7 +473,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     if (gliding) {
       const turn = Math.atan2(sin(look.y - yaw), cos(look.y - yaw));
       yaw += turn * (1 - Math.exp(-2.6 * dt));
-      bank = damp(bank, clamp(turn * 0.94 + input.turn * 0.3, -0.65, 0.65), 5, dt);
+      bank = damp(bank, -clamp(turn * 0.94 + input.turn * 0.3, -0.65, 0.65), 5, dt);
       glide(dt, clamp(look.x - pilotView + input.climb * 0.32, -0.88, 0.6), -input.turn);
       pitch = damp(pitch, clamp(v.y * 0.009, -0.41, 0.38), 5, dt);
       Object.assign(pilot, { yaw: yaw + PI, mode: "glide", bank, pitch });
@@ -672,12 +672,11 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
       });
     } else if (flying) {
       scout.update(dt, {
-        mode: pilot.mode,
+        ...modelPose(pilot.mode),
         power: gliding ? 0 : pilot.power,
         climb: gliding ? 0 : pilot.climbInput,
         altitude: (p.y - Math.max(0, island.ground(p.x, p.z, p.y))) / ship.scale.y,
-        flapSpeed: gliding ? 0 : 1,
-        jetPower: gliding ? 0 : undefined,
+        ...(gliding ? { flapSpeed: 0, jetPower: 0 } : {}),
         bank,
         pitch,
       });

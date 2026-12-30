@@ -128,6 +128,11 @@ for a standard pad launch. With a full tank the Raptor boosts to about 96 m/s an
 to 88 m/s. The Raptor has a 150-point hull. The Dragonfly turns more tightly,
 climbs faster and has a lighter 110-point hull on Caladan.
 
+A thopter under way keeps its speed and turns wider the faster it flies. Let go of
+**W** and **Shift** to glide: the wings lock out, the jets cut and no fuel burns.
+Dive to gain speed, pull up to trade it for height. Below 16 m/s the wings beat again
+and the craft hovers. **S** brakes to a hover. This is the same on Arrakis and Caladan.
+
 In free flight, pursuit and convoy escort, steer with the mouse and hold **W**
 to fly where you look. **A/D** strafe, **Shift** boosts even from a hover and
 **Space/C** change height. **S** brakes. Hold it past a stop to descend.

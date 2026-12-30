@@ -89,7 +89,7 @@
       && Math.hypot(position.x - p.x, position.z - p.z) <= Tuning.raptorRearmRange);
   }
   function burn(craft, dt) {
-    if (!craft.armed || craft.mode === "landed") return;
+    if (!craft.armed || craft.mode === "landed" || craft.mode === "soar") return; // a glide burns nothing
     const rate = craft.mode === "jet" ? 1.1 : craft.mode === "hover" ? 0.3 : 0.43;
     // The Solo burns less fuel in kg per second but has only half the Dragonfly's tank.
     const tankRate = craft.pad.model === "dragonfly-solo" ? 1.4 : 1;

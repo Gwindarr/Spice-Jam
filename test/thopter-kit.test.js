@@ -303,3 +303,13 @@ test('Arrakeen walls stop fire online while the main gate stays open', () => {
   assert.equal(clear(-100), false);
   assert.ok(Rules.footCeiling({}, { x: city.x, z: city.z + 154 }, terrain) > 30);
 });
+
+test('a glide with the jets and wings shut down burns no fuel', () => {
+  const craft = { armed: true, mode: 'soar', pad: { model: 'raptor' }, ...Kit.supplies('raptor') };
+  Kit.burn(craft, 60);
+  assert.equal(craft.fuel, 100);
+  craft.mode = 'glide'; // powered cruise on beating wings
+  Kit.burn(craft, 60);
+  assert.ok(craft.fuel < 100);
+  assert.ok(require('../game-rules').RAPTOR_MODES.has('soar'));
+});

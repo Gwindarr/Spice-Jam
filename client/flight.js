@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { createRaptorScout } from "../assets/raptor-scout.js";
 import { createDragonflyThopter } from "../assets/dragonfly-thopter.js";
 import { createGuildLighter } from "../assets/guild-lighter.js";
-import { FLIGHT, pilotView, flightMotion, advanceFlight, finishFlight } from "./flight-motion.js";
+import { FLIGHT, pilotView, flightMotion, advanceFlight, finishFlight, modelPose } from "./flight-motion.js";
 
 export { FLIGHT };
 
@@ -416,14 +416,16 @@ export function createFlight(deps) {
         } else if (deps.touch) {
           prompt = pilot.mode === "landed" ? "Hold Up to launch · E to exit"
             : Math.round(api.speed) + " m/s · " + (pilot.fuel <= 20 ? "Low fuel · Return to pad"
-              : "Push past ring to boost · Pull back to land");
+              : pilot.mode === "soar" ? "Gliding · Pull back to brake and land"
+              : "Push past ring to boost · Let go to glide · Pull back to land");
         } else if (pilot.mode === "landed") {
           prompt = pilot.label + (api.onPad ? " · Refueled and armed" : " · Return to pad to resupply") + " · Space take off · E exit";
         } else {
           const fuel = pilot.fuel <= 20 ? "Low fuel · Return to pad · " : "";
           const secondary = ThopterKit.weapons[pilot.weapon].capacity ? " · F " + ThopterKit.weapons[pilot.weapon].name : "";
           prompt = fuel + Math.round(api.speed) + " m/s · Click guns" + secondary + (pilot.thumper ? " · Hold Q to aim drop" : "") +
-            " · W fly · A/D strafe · Shift boost · S brake · Space/C rise/dive";
+            (pilot.mode === "soar" ? " · Gliding · W wings · Shift jets · S brake to hover"
+              : " · W fly · Shift jets · Let go to glide · S brake · A/D strafe · Space/C rise/dive");
         }
       } else {
         prompt = pilot.mode === "landed"
@@ -463,7 +465,7 @@ export function createFlight(deps) {
       if (craft.down || (!craft.occupant && camera.position.distanceToSquared(g) > 700 * 700)) continue;
       const floor = craft.occupant ? floorAt(g.x, g.y, g.z) : g.y - craft.skidOffset;
       craft.model.update(delta, {
-        mode: craft.mode,
+        ...modelPose(craft.mode),
         bank: craft === pilot ? craft.bank : 0,
         pitch: craft === pilot ? craft.pitch : 0,
         climb: craft === pilot ? craft.climbInput : 0,
