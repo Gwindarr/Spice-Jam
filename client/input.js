@@ -334,8 +334,8 @@ function prepareBriefing() {
   const [name, task, action, cta] = {
     fremen: ["Hold the pass", "Two enemy scouts are closing on West Watch. Keep the outpost alive, then silence the spice harvester.",
       "Leave the hall and board the Dragonfly, or cross the ridge on foot with your launcher.", "Defend West Watch"],
-    harkonnen: ["Harvest escort", "Fremen raiders are closing on the harvester. Protect it, then find and disable both outposts.",
-      "Board the Raptor on the landing field. Fly west and watch for the twin wind traps.", "Launch patrol"],
+    harkonnen: ["Harvest escort", "Protect the harvester from a Fremen ambush, then disable the generators at two Fremen outposts.",
+      "Fly the Raptor west. Watch for moving sand and gliders off the Shield Wall.", "Launch patrol"],
     race: ["Spice race", "Bring spice back to your team’s bank. The richest haul wins the five-minute race.",
       "Follow the compass. Hold E to harvest, then press E at the bank. Noise draws the worm.", "Join the race"],
     sandbox: ["Free flight", "Test your weapons, practice flying or explore the desert.", "Open Admin for aircraft and events. Open Atlas to travel.", "Enter sandbox"],

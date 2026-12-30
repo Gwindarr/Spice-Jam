@@ -36,6 +36,8 @@ const { chromium } = require('playwright');
         window.st = (await import('/client/state.js')).state;
         window.respawn = (await import('/client/spawn.js')).respawnAtBase;
         window.ground = await import('/client/terrain.js');
+        window.actors = await import('/client/npcs.js');
+        window.trainingCount = actors.npcs.length;
         st.wormCooldown = 300;
         st.adminDayTime = .06;
       });
@@ -90,25 +92,98 @@ const { chromium } = require('playwright');
           for (let i = 0; i < seconds * 30; i++) {
             patrol.update(1 / 30);
             operation.update(1 / 30);
+            game.raptorWeapons.ordnance.update(1 / 30, null);
+            actors.updateNpcs(1 / 30);
           }
         };
         approach();
-        const phase = operation.phase, shields = flight.patrol.every(c => c.shield.active);
-        advance(17);
-        return { phase, shields, before: guard.frame.hp, after: guard.health };
+        const { phase, ambush } = operation;
+        const aircraft = flight.patrol.filter(c => !c.down);
+        if (game.offlineTeam === 'fremen') {
+          advance(17);
+          return { phase, aircraft: aircraft.length, shields: aircraft.every(c => c.shield.active),
+            before: guard.frame.hp, after: guard.health, infantry: ambush.fighters.length };
+        }
+        const sands = ambush.fighters.filter(f => f.mode === 'sand');
+        const wings = ambush.fighters.filter(f => f.mode === 'ridge');
+        const cliffs = wings.every(f => ground.getSurfaceType(f.from.x, f.from.z) === 'rock' && f.from.y > f.post.y + 40);
+        advance(6);
+        const concealed = sands.every(f => !f.npc.root.visible && f.wake.visible && !actors.npcs.includes(f.npc)
+          && f.npc.root.position.distanceTo(f.from) > 0 && ground.getSurfaceType(f.npc.root.position.x, f.npc.root.position.z) === 'sand');
+        const gliding = wings.some(f => f.wing.active && f.wing.spread === 1 && actors.npcs.includes(f.npc)
+          && f.npc.root.position.y < f.from.y && f.npc.root.position.y > f.post.y);
+        advance(6);
+        const aiming = sands.some(f => f.glint.visible && f.npc.root.userData.launcherRoot.visible && !f.npc.root.userData.knifeRoot.visible);
+        advance(8);
+        const landed = wings.every(f => !f.wing.active && f.npc.root.position.distanceTo(f.post) < .01);
+        return {phase, aircraft: aircraft.length, sand: sands.length, wings: wings.length,
+          cliffs, concealed, gliding, aiming, landed, before: guard.frame.hp, after: guard.health};
+
       });
       console.log(faction, raid);
       assert.equal(raid.phase, 'defend');
-      assert.ok(raid.shields && raid.after < raid.before && raid.after > 0);
+      if (fremen) {
+        assert.equal(raid.aircraft, 2);
+        assert.equal(raid.infantry, 0);
+        assert.ok(raid.shields && raid.after < raid.before && raid.after > 0);
+      } else {
+        assert.equal(raid.aircraft, 0);
+        assert.equal(raid.sand, 2);
+        assert.equal(raid.wings, 2);
+        assert.ok(raid.cliffs && raid.concealed && raid.gliding && raid.aiming && raid.landed);
+        assert.equal(raid.before - raid.after, 72);
+        const ambush = await page.evaluate(() => {
+          const { operation, player, raptorWeapons: { ordnance } } = game;
+          advance(60);
+          const failed = operation.phase;
+          operation.reset();
+          approach();
+          advance(4);
+          const { fighters } = operation.ambush;
+          const scout = fighters.find(f => f.mode === 'sand');
+          player.position.copy(scout.npc.root.position);
+          advance(1);
+          const exposed = actors.npcs.includes(scout.npc) && !scout.wake.visible && scout.npc.root.visible;
+          operation.reset();
+          const reset = actors.npcs.length === trainingCount && !scout.npc.root.visible;
+          approach();
+          advance(5);
+          window.shoot = f => {
+            const at = f.npc.targetPivot.getWorldPosition(player.position.clone());
+            const above = at.clone();
+            above.y += 12;
+            const d = at.sub(above).normalize();
+            for (let i = 0; i < 3; i++) {
+              ordnance.fireOnFoot(above, d, 'rifle');
+              ordnance.update(1 / 20, null);
+            }
+          };
+          const wing = fighters.find(f => f.wing.active);
+          shoot(wing);
+          const downed = wing.npc.dead && !wing.wing.active;
+          advance(7);
+          shoot(fighters.find(f => f.glint.visible));
+          advance(2.5);
+          const interrupted = operation.targets[2].health === operation.targets[2].frame.hp;
+          return {failed, exposed, reset, downed, interrupted};
+        });
+        assert.deepEqual(ambush, {failed:'lost', exposed:true, reset:true, downed:true, interrupted:true});
+      }
       const result = await page.evaluate(() => {
         const { flight, patrol, operation } = game;
         const [west, east, crawler] = operation.targets;
-        advance(60);
+        advance(70);
         const undefended = operation.phase;
         operation.reset();
         approach();
-        for (const scout of flight.patrol) flight.strike(scout, 'missile', 500);
-        advance(.3);
+        if (game.offlineTeam === 'fremen') {
+          for (const scout of flight.patrol) flight.strike(scout, 'missile', 500);
+        } else {
+          advance(20);
+          for (const f of operation.ambush.fighters) shoot(f);
+        }
+        advance(5);
+        if (actors.npcs.length !== trainingCount) throw Error('Ambushers survived mission cleanup');
         const counter = operation.phase;
         operation.draw();
         const route = document.querySelector('#raceRoute').textContent;

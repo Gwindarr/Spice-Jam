@@ -1,15 +1,16 @@
-// Two sides of one solo encounter. The patrol flies the attack, and the
-// ordinary armor, ordnance and worm code decides which machines survive.
+// Two sides of one solo encounter. The Harkonnen send aircraft to West
+// Watch while Fremen infantry ambush the harvester.
 import * as THREE from "three";
 import { buildMachinery, buildWreck, safra, safraPad, watch, well, cut } from "./strongholds.js";
 import { isTerrainVisibleAt } from "./terrain.js";
 import { IS_MOBILE } from "./config.js";
+import { createAmbush } from "./ambush.js";
 import { emitNoiseHotspot } from "./noise.js";
 
 const range = (a,b) => Math.hypot(a.x - b.x, a.z - b.z);
 const percent = c => Math.ceil(c.health * 100 / c.frame.hp);
 
-export function createOperation({ scene, camera, player, flight, patrol, settlements, state, team }) {
+export function createOperation({ scene, camera, player, flight, patrol, ordnance, dustFX, settlements, state, team }) {
   const imperial = () => team() === "harkonnen";
   const raptor = flight.crafts.find(c => c.id === "arrakeen");
   const dragonfly = flight.crafts.find(c => c.id === safraPad.id);
@@ -34,6 +35,7 @@ export function createOperation({ scene, camera, player, flight, patrol, settlem
   }
   const west = installation(watch), east = installation(well), crawler = installation(cut);
   const targets = [west, east, crawler];
+  const ambush = createAmbush({ crawler, player, ordnance, dustFX });
   const hud = document.getElementById("raceHud");
   const title = document.getElementById("raceTitle");
   const needle = document.getElementById("raceNeedle");
@@ -54,6 +56,7 @@ export function createOperation({ scene, camera, player, flight, patrol, settlem
   }
   function reset() {
     patrol.reset();
+    ambush.reset();
     for (const t of targets) {
       t.health = t.frame.hp;
       t.down = false;
@@ -80,6 +83,7 @@ export function createOperation({ scene, camera, player, flight, patrol, settlem
       state.spiceScore += score;
     }
     patrol.withdraw();
+    ambush.withdraw();
   }
   function update(dt) {
     for (const t of targets) {
@@ -89,19 +93,25 @@ export function createOperation({ scene, camera, player, flight, patrol, settlem
       t.wreck.visible = nearby && t.down && !t.consumed;
       if (range(pos,t) < 150 && Math.abs(pos.y - t.y) < 200) found.add(t);
     }
-    if (!state.hasPlayed || state.paused || ended()) return;
+    if (!state.hasPlayed || state.paused) return;
+    ambush.update(dt);
+    if (ended()) return;
     const lost = defended().find(t => t.down);
     if (lost) {
       end(false, lost.label + " destroyed");
       return;
     }
     if (phase === "deploy" && range(pos,guard) < (imperial() ? 385 : 230) && pos.y - guard.y < 400) {
-      patrol.raid(guard, imperial() ? -Math.PI / 2 : Math.PI / 2);
+      if (imperial()) ambush.start();
+      else patrol.raid(guard, Math.PI / 2);
       phase = "defend";
     }
     if (phase === "defend") {
       elapsed += dt;
-      if (patrol.phase === "cleared" || patrol.phase === "leaving" || patrol.phase === "idle") {
+      const held = imperial() ? ambush.cleared || elapsed >= HarkonnenPatrol.duration
+        : ["cleared", "leaving", "idle"].includes(patrol.phase);
+      if (held) {
+        ambush.withdraw();
         phase = "raid";
       }
     }
@@ -145,15 +155,17 @@ export function createOperation({ scene, camera, player, flight, patrol, settlem
       } else if (flight.pilot?.mode === "landed") note = IS_MOBILE ? "Hold Up to launch" : "Hold Space to launch";
     } else if (phase === "defend") {
       instruction = imperial() ? "Protect the harvester" : "Defend West Watch";
-      note = "Hull " + percent(guard) + "% · Hold " + Math.max(1,Math.ceil(HarkonnenPatrol.duration - elapsed)) + "s or down both scouts";
+      const seconds = Math.max(1, Math.ceil(HarkonnenPatrol.duration - elapsed));
+      note = "Hull " + percent(guard) + "% · Hold " + seconds + "s" + (imperial() ? " · " + ambush.warning : " or down both scouts");
     } else {
       target = hostiles().find(t => !t.down);
       if (!target) return;
-      heading = imperial() ? "Harkonnen · Outposts " + Number(east.down || west.down) + "/2" : "Fremen · Stop the harvest";
+      heading = imperial() ? "Harkonnen · Fremen outposts " + Number(east.down || west.down) + "/2" : "Fremen · Stop the harvest";
       instruction = imperial() ? "Search the " + (target === east ? "eastern" : "western") + " ridge" : "Destroy the harvester";
-      note = imperial() ? "Fly low and look for the wind traps" : "Use rockets or lure a worm with a thumper";
+      note = target === east ? "Cross the Shield Wall · Look for twin wind traps"
+        : target === west ? "Fly low and look for the wind traps" : "Use rockets or lure a worm with a thumper";
       if (found.has(target)) {
-        instruction = target.label;
+        instruction = imperial() ? "Disable " + target.label : target.label;
         note = "Hull " + percent(target) + "% · " + (imperial() ? "Hit the generators outside" : "Strike or draw a worm here");
       }
     }
@@ -185,5 +197,5 @@ export function createOperation({ scene, camera, player, flight, patrol, settlem
   document.addEventListener("keydown",event => {
     if (event.code === "KeyR" && !event.repeat && !document.querySelector("dialog[open]")) replay();
   });
-  return {start,reset,update,draw,targets,get homePad() {return imperial() ? raptor.pad : dragonfly.pad;},get phase() {return phase;}};
+  return {start,reset,update,draw,targets,ambush,get homePad() {return imperial() ? raptor.pad : dragonfly.pad;},get phase() {return phase;}};
 }

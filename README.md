@@ -38,8 +38,14 @@ hold **Space** to gain altitude and follow the compass.
 | [Fremen at Sietch Safra](http://localhost:3001/?solo&team=fremen) | Fly the Dragonfly east or cross the ridge on foot. Defend the West Watch generators. | Destroy the harvester or plant a thumper on the sand beside it and escape the breach. |
 | [Harkonnen at Arrakeen](http://localhost:3001/?solo&team=harkonnen) | Climb above the city in the Raptor and fly west to protect the harvester. | Scout the two ridges and knock out the generators outside East Well and West Watch. |
 
-Two shielded scouts attack the objective and can turn on a defending aircraft.
-Down both or hold for 75 seconds. An outpost goes dark when its generators fall.
+At West Watch, two shielded Harkonnen scouts can turn on your aircraft.
+At the harvester, watch for moving sand to the south and Fremen gliders
+coming off the northern cliffs. Flying within 16 metres of a hidden fighter
+flushes them out. A glint on a raised launcher gives you 2.5 seconds to
+interrupt the shot. Four direct hits destroy the harvester.
+
+Eliminate the attackers or hold for 75 seconds. East Well is beyond the
+Shield Wall. An outpost goes dark when its generators fall.
 The rock shelter remains. The Fremen need both outposts intact and earn 10 spice
 for winning. The Harkonnen need the harvester intact and earn 12 spice.
 Dying returns you to your own base while the fight continues. After the result,

@@ -25,7 +25,8 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
     page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()); });
     const seed = await page.request.get(new URL('/seed.js',site).href);
     assert.equal(seed.headers()['x-spice-revision'], expected, 'Running API process must be the candidate revision');
-    for (const file of ['index.html','client/main.js','client/input.js','client/styles.css','client/operation.js',
+    for (const file of ['index.html','client/main.js','client/input.js','client/styles.css','client/operation.js','client/ambush.js',
+      'client/npcs.js','client/thopter-ordnance.js','client/terrain.js','client/strongholds.js',
       'client/knife.js','client/thopter-kit.js','client/atomic-fx.js','client/craft-fx.js','client/atlas.js',
       'client/caladan.js','assets/sandcomb.js','harvester.js','world.js']) {
       const response = await page.request.get(new URL(file === 'index.html' ? '/' : '/' + file,site).href);
@@ -82,6 +83,18 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
     await page.goto(new URL('/?solo&team=harkonnen',site).href,{waitUntil:'domcontentloaded',timeout:60000});
     await page.locator('#overlay[data-mode=harkonnen] #overlayCta').click();
     await page.waitForFunction(() => document.pointerLockElement);
+    const raid = await page.evaluate(async () => {
+      const {operation, player, flight} = await import('/client/main.js');
+      const {x,y,z} = operation.targets[2];
+      player.position.set(x, y, z + 26);
+      operation.update(1 / 60);
+      for (let i = 0; i < 150; i++) operation.update(1 / 30);
+      const fighters = operation.ambush.fighters;
+      return {phase:operation.phase, aircraft:flight.patrol.filter(c => !c.down).length,
+        sand:fighters.filter(f => f.mode === 'sand' && !f.npc.root.visible).length,
+        gliding:fighters.some(f => f.wing.active)};
+    });
+    assert.deepEqual(raid,{phase:'defend',aircraft:0,sand:2,gliding:true});
     const fleet = await page.evaluate(() => new Promise((resolve,reject) => {
       const socket = io({forceNew:true,transports:['websocket'],reconnection:false});
       const timer = setTimeout(() => { socket.disconnect(); reject(Error('No multiplayer snapshot')); },15000);

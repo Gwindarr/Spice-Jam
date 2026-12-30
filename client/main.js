@@ -478,7 +478,7 @@ export function homeDepot() {
   if (OPERATION) return offlineTeam === "harkonnen" ? spiceDepots.field : spiceDepots.safra;
   return spiceDepots[mp.team ?? offlineTeam] || spiceDepot;
 }
-export const operation = OPERATION ? createOperation({ scene, camera, player, flight, patrol, settlements, state, team: () => offlineTeam }) : null;
+export const operation = OPERATION ? createOperation({ scene, camera, player, flight, patrol, ordnance: raptorWeapons.ordnance, dustFX, settlements, state, team: () => offlineTeam }) : null;
 export const portalSystem = createPortalSystem();
 export const trainingDummy = createTrainingDummy();
 export const shieldedDummies = [

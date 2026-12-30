@@ -260,6 +260,12 @@ export function createOrdnance() {
     } else launch(kit.footShot("local", origin, direction, ++serial, kind, kit.projectiles[kind].turn ? targets() : [], clearPath));
   }
 
+  function fireLance(npc, origin, direction) {
+    const shot = kit.footShot(npc.root.uuid, origin, direction, ++serial, "lance");
+    launch(shot);
+    return shot.id;
+  }
+
   function launch(p, silent = false) {
     const spec = kit.projectiles[p.kind];
     const model = p.kind === "mine" ? mine : spec.rocket ? rocket : spec.gravity ? slug : null;
@@ -411,7 +417,7 @@ export function createOrdnance() {
     beams.length = 0;
     for (const p of snapshot) launch(p, true);
   }
-  return { fire, fireOnFoot, fit, update, launch, impact, reset,
+  return { fire, fireOnFoot, fireLance, fit, update, launch, impact, reset,
     get allWeapons() { return allWeapons && !mp.connected; },
     toggleWeapons() { if (!mp.connected) allWeapons = !allWeapons; },
   };

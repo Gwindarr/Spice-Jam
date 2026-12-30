@@ -83,10 +83,7 @@ export function createPatrolView({ camera, player, flight, weapons, ground, team
       for (const { mark } of markers) if (!mark.hidden) mark.hidden = true;
       return;
     }
-    const friendly = team() === "harkonnen" && !local.objective;
-    const name = local.objective && team() === "harkonnen" ? "Fremen raiders" : "Harkonnen patrol";
-    const heading = hud.querySelector("strong");
-    if (heading.textContent !== name) heading.textContent = name;
+    const friendly = team() === "harkonnen";
     const pos = player.position;
     let nearest, range = Infinity, count = 0;
     camera.updateMatrixWorld();

@@ -80,8 +80,7 @@ export function sampleRockPatchHeight(worldX, worldZ, patches = ROCK_PATCHES) {
   return height;
 }
 
-function buildTerrainTile(x0, z0, step) {
-  const segments = CONFIG.terrainTileSegments;
+function buildTerrainTile(x0, z0, step, segments = CONFIG.terrainTileSegments) {
   const size = segments * step;
   const side = segments + 1;
   const ring = side + 2;
@@ -176,6 +175,38 @@ function buildTerrainTile(x0, z0, step) {
   mesh.castShadow = CONFIG.shadowEnabled;
   mesh.receiveShadow = CONFIG.shadowEnabled;
   mesh.matrixAutoUpdate = false;
+  return mesh;
+}
+
+// A low moving crest of loose sand. Reuse the terrain shader so the
+// ripples stay fixed in world space as the sand heaves underneath them.
+export function createSandWake(post) {
+  const steps = 12;
+  const mesh = buildTerrainTile(post.x - 3, post.z - 3, .5, steps);
+  const geo = mesh.geometry, vertices = geo.attributes.position;
+  geo.setIndex(new THREE.Uint16BufferAttribute(duneIndices(steps, 0), 1));
+  mesh.name = "Disturbed sand";
+  mesh.visible = false;
+  scene.add(mesh);
+  mesh.move = (p, yaw, surge) => {
+    mesh.visible = true;
+    const sin = Math.sin(yaw), cos = Math.cos(yaw);
+    const half = steps / 2;
+    let i = 0;
+    for (let row = -half; row <= half; row++) {
+      for (let col = -half; col <= half; col++) {
+        const u = col / half, v = row / half;
+        const across = 2.6 * u + .24 * Math.sin(6 * v), along = 4.5 * v - 1.4;
+        const x = across * cos + along * sin, z = along * cos - across * sin;
+        const crest = smoothstep(1 - u * u - v * v) * (.32 + .16 * surge + .14 * v + .04 * Math.sin(9 * v + 2 * u));
+        const y = sampleDuneHeight(p.x + x, p.z + z);
+        vertices.setXYZ(i++, p.x + x, y + crest - .10, p.z + z);
+      }
+    }
+    vertices.needsUpdate = true;
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+  };
   return mesh;
 }
 

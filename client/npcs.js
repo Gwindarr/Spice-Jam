@@ -13,17 +13,17 @@ import { broadcastWormRadio } from "./worm.js";
 
 export const npcs = [];
 
-// ── NPC System ─────────────────────────────────────────────────────────────
-export function createNpc(spawnX, spawnZ, opts = {}) {
-  const groundY = samplePlayerGroundHeight(spawnX, spawnZ);
+function suitMaterials(root) {
+  const materials = new Set();
+  root.traverse(child => {
+    const mat = child.material;
+    if (mat?.emissive && !mat.emissive.getHex() && !mat.transparent) materials.add(mat);
+  });
+  return [...materials];
+}
 
-  // Full player model — recolour in-place, add mohawk
-  const root = createPlayer();
-  root.position.set(spawnX, groundY, spawnZ);
-  root.rotation.y = Math.random() * Math.PI * 2;
-  scene.add(root);
-
-  // Map original player hex colours → enemy blue scheme
+function outfitTrainingEnemy(root) {
+  // Map original player hex colours to the training enemy colours.
   const RECOLOR = new Map([
     [0x3a2f25, 0x12202e], // undersuit: brown → deep navy
     [0x7e6a53, 0x1b3a55], // cloth: tan → blue-grey
@@ -59,6 +59,31 @@ export function createNpc(spawnX, spawnZ, opts = {}) {
     root.add(spike);
   }
 
+  // Spice cargo always visible + glowing on NPC
+  if (root.userData.spiceCargoMesh) {
+    root.userData.spiceCargoMesh.visible = true;
+    root.userData.spiceGlowMesh.visible = true;
+    root.userData.spiceCargoMat.emissiveIntensity = 0.8;
+    root.userData.spiceGlowMat.opacity = 0.15;
+  }
+
+  return { armorMat, mohawkMat, flashMats };
+}
+
+// ── NPC System ─────────────────────────────────────────────────────────────
+export function createNpc(spawnX, spawnZ, opts = {}) {
+  const groundY = samplePlayerGroundHeight(spawnX, spawnZ);
+
+  // Fremen wear the ordinary stillsuit. Only training enemies carry glowing spice.
+  const root = createPlayer();
+  root.position.set(spawnX, groundY, spawnZ);
+  root.rotation.y = Math.random() * Math.PI * 2;
+  scene.add(root);
+
+  const { armorMat, mohawkMat, flashMats } = opts.fremen
+    ? { flashMats: suitMaterials(root) }
+    : outfitTrainingEnemy(root);
+
   let shieldSphere = null;
   if (opts.hasShield) {
     shieldSphere = new THREE.Mesh(
@@ -76,14 +101,6 @@ export function createNpc(spawnX, spawnZ, opts = {}) {
     shieldSphere.position.y = 3.9;
     shieldSphere.renderOrder = 6;
     root.add(shieldSphere);
-  }
-
-  // Spice cargo always visible + glowing on NPC
-  if (root.userData.spiceCargoMesh) {
-    root.userData.spiceCargoMesh.visible = true;
-    root.userData.spiceGlowMesh.visible = true;
-    root.userData.spiceCargoMat.emissiveIntensity = 0.8;
-    root.userData.spiceGlowMat.opacity = 0.15;
   }
 
   // Floating health bar (billboarded each frame)
@@ -149,6 +166,11 @@ export function createNpc(spawnX, spawnZ, opts = {}) {
     shieldSphere,
     shieldHitFlash: 0,
   };
+  if (opts.fremen) {
+    // The mission owns their lifetime. They never respawn as training enemies.
+    npc.respawnDelay = Infinity;
+    return npc;
+  }
   npc.onKill = ({ deathKind } = {}) => {
     if (deathKind === "atomic") {
       broadcastWormRadio("Enemy atomized — nothing left but glass.");
