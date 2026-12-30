@@ -68,7 +68,7 @@ function createWake(parent) {
   const dummy = new THREE.Object3D(),
     trail = [];
   let since = 0;
-  return (dt, time, weather, p, yaw, speed, scale, landing) => {
+  function update(dt, time, weather, p, yaw, speed, scale, landing) {
     if (!dt) return;
     if (trail.length && trail[0].p.distanceToSquared(p) > 140 * 140) trail.length = 0;
     since += dt;
@@ -99,7 +99,11 @@ function createWake(parent) {
     }
     foam.count = count;
     foam.instanceMatrix.needsUpdate = true;
+  }
+  update.clear = () => {
+    since = trail.length = foam.count = 0;
   };
+  return update;
 }
 
 export function createBoat(kind) {
@@ -222,6 +226,7 @@ export function createBoat(kind) {
   function resetRide() {
     previous = height = up = 0;
     airborne = false;
+    wake.clear();
   }
   function update(dt, time, weather, p, yaw, speed, damage = 0, bank = 0) {
     if (!dt && airborne) return;
