@@ -2,13 +2,13 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import {
-  MAX_SUN_INTENSITY, audioState, flight, player, raptorWeapons, scene, sfx, shieldedDummies, sun,
+  MAX_SUN_INTENSITY, atomicFX, audioState, flight, player, raptorWeapons, sfx, shieldedDummies, sun,
 } from "./main.js";
 import { getAllTrainingDummies } from "./maula.js";
 import { emitNoiseHotspot, emitNoiseImpulse } from "./noise.js";
 import { npcs } from "./npcs.js";
 import { respawnAtBase } from "./spawn.js";
-import { glider, mp, state, ui } from "./state.js";
+import { glider, mp, state } from "./state.js";
 import { hitTarget, killHazardTarget } from "./targets.js";
 import { getSurfaceType, isInsideStartMesaSafeZone } from "./terrain.js";
 import { broadcastWormRadio } from "./worm.js";
@@ -134,196 +134,77 @@ export function updateShieldVisual(delta) {
   );
 }
 
-// Holtzman detonation: heavy pressure wave with a soft low-end hit.
-// Avoid sharp high-frequency cracks, which read like a snap or whip.
+// One pressure hit followed by a filtered, rolling tail. All detonations
+// share a compressor so simultaneous hits can't stack at full volume.
 export function createHoltzmanBlast() {
-  let ctx = null;
-  let noiseBuf = null;
-
-  function ensureCtx() {
-    if (ctx) return ctx;
+  let ctx, noise, bus;
+  function init() {
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return null;
+    if (!AC) return;
     ctx = new AC();
-    const len = Math.floor(ctx.sampleRate * 5);
-    noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const data = noiseBuf.getChannelData(0);
-    for (let i = 0; i < len; i += 1) data[i] = Math.random() * 2 - 1;
-    return ctx;
-  }
-
-  function createSaturator(amount = 2.2) {
-    const shaper = ctx.createWaveShaper();
-    const samples = 512;
-    const curve = new Float32Array(samples);
-    for (let i = 0; i < samples; i += 1) {
-      const x = (i / (samples - 1)) * 2 - 1;
-      curve[i] = Math.tanh(x * amount);
-    }
-    shaper.curve = curve;
-    shaper.oversample = "2x";
-    return shaper;
+    noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 6), ctx.sampleRate);
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    bus = ctx.createDynamicsCompressor();
+    bus.threshold.value = -16;
+    bus.knee.value = 17;
+    bus.ratio.value = 6;
+    bus.attack.value = 0.003;
+    bus.release.value = 0.32;
+    bus.connect(ctx.destination);
   }
 
   return {
-    play(strength) {
-      if (!audioState.enabled || strength < .01) return;
-      if (!ensureCtx()) return;
+    play(strength, scale = 1) {
+      if (!audioState.enabled || strength < 0.01) return;
+      if (!ctx) init();
+      if (!ctx) return;
       if (ctx.state === "suspended") ctx.resume();
       const now = ctx.currentTime;
-      const master = ctx.createGain();
-      master.gain.value = CONFIG.sfxMasterVolume * Math.sqrt(strength);
-      const compressor = ctx.createDynamicsCompressor();
-      compressor.threshold.value = -18;
-      compressor.knee.value = 24;
-      compressor.ratio.value = 4.5;
-      compressor.attack.value = 0.004;
-      compressor.release.value = 0.55;
-      master.connect(compressor);
-      compressor.connect(ctx.destination);
+      const size = THREE.MathUtils.smoothstep(scale, 0.25, 2);
+      const pitch = 1.21 - 0.39 * size;
+      const volume = CONFIG.sfxMasterVolume * Math.sqrt(strength);
+      const attack = 0.012 + (1 - strength) * 0.065;
 
-      // Sub pressure: quick body hit, no click.
-      const subOsc = ctx.createOscillator();
-      subOsc.type = "sine";
-      subOsc.frequency.setValueAtTime(44, now);
-      subOsc.frequency.exponentialRampToValueAtTime(26, now + 1.25);
-      const subGain = ctx.createGain();
-      subGain.gain.setValueAtTime(0.0001, now);
-      subGain.gain.linearRampToValueAtTime(1.1, now + 0.035);
-      subGain.gain.exponentialRampToValueAtTime(0.001, now + 1.4);
-      subOsc.connect(subGain);
-      subGain.connect(master);
-      subOsc.start(now);
-      subOsc.stop(now + 1.45);
+      function envelope(node, peak, onset, decay, end) {
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0, now);
+        gain.gain.linearRampToValueAtTime(volume * peak, now + onset);
+        gain.gain.exponentialRampToValueAtTime(volume * peak * 0.28, now + decay);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + end);
+        node.connect(gain);
+        gain.connect(bus);
+      }
 
-      // Low-mid boom: saturated mass around the chest instead of a sharp crack.
-      const bodyOsc = ctx.createOscillator();
-      bodyOsc.type = "triangle";
-      bodyOsc.frequency.setValueAtTime(118, now);
-      bodyOsc.frequency.exponentialRampToValueAtTime(58, now + 0.9);
-      const bodyDrive = createSaturator(2.8);
-      const bodyLP = ctx.createBiquadFilter();
-      bodyLP.type = "lowpass";
-      bodyLP.frequency.value = 360;
-      bodyLP.Q.value = 0.8;
-      const bodyGain = ctx.createGain();
-      bodyGain.gain.setValueAtTime(0.0001, now);
-      bodyGain.gain.linearRampToValueAtTime(0.72, now + 0.055);
-      bodyGain.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
-      bodyOsc.connect(bodyDrive);
-      bodyDrive.connect(bodyLP);
-      bodyLP.connect(bodyGain);
-      bodyGain.connect(master);
-      bodyOsc.start(now);
-      bodyOsc.stop(now + 1.15);
+      // The quick downward sweep carries the hit on small speakers too.
+      const body = ctx.createOscillator();
+      body.frequency.setValueAtTime(164 * pitch, now);
+      body.frequency.exponentialRampToValueAtTime(63 * pitch, now + 0.085);
+      body.frequency.exponentialRampToValueAtTime(31 * pitch, now + 0.44);
+      envelope(body, 0.86, attack, 0.29, 1.2);
+      body.start(now);
+      body.stop(now + 1.21);
 
-      // Pressure wash: slow air movement, deliberately low-passed.
-      const pressureNoise = ctx.createBufferSource();
-      pressureNoise.buffer = noiseBuf;
-      const pressureLP = ctx.createBiquadFilter();
-      pressureLP.type = "lowpass";
-      pressureLP.frequency.setValueAtTime(420, now);
-      pressureLP.frequency.exponentialRampToValueAtTime(120, now + 1.8);
-      pressureLP.Q.value = 0.9;
-      const pressureGain = ctx.createGain();
-      pressureGain.gain.setValueAtTime(0.0001, now);
-      pressureGain.gain.linearRampToValueAtTime(0.5, now + 0.12);
-      pressureGain.gain.exponentialRampToValueAtTime(0.001, now + 2.25);
-      pressureNoise.connect(pressureLP);
-      pressureLP.connect(pressureGain);
-      pressureGain.connect(master);
-      pressureNoise.start(now);
-      pressureNoise.stop(now + 2.35);
-
-      // Small grit layer for scale, kept below the low-end so it does not snap.
-      const gritNoise = ctx.createBufferSource();
-      gritNoise.buffer = noiseBuf;
-      const gritBP = ctx.createBiquadFilter();
-      gritBP.type = "bandpass";
-      gritBP.frequency.value = 720;
-      gritBP.Q.value = 0.75;
-      const midGain = ctx.createGain();
-      midGain.gain.setValueAtTime(0.0001, now);
-      midGain.gain.linearRampToValueAtTime(0.18, now + 0.08);
-      midGain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
-      gritNoise.connect(gritBP);
-      gritBP.connect(midGain);
-      midGain.connect(master);
-      gritNoise.start(now);
-      gritNoise.stop(now + 1);
-
-      // Long ground rumble tail.
-      const rumbleNoise = ctx.createBufferSource();
-      rumbleNoise.buffer = noiseBuf;
-      const rumbleLP = ctx.createBiquadFilter();
-      rumbleLP.type = "lowpass";
-      rumbleLP.frequency.setValueAtTime(150, now);
-      rumbleLP.frequency.exponentialRampToValueAtTime(52, now + 4.2);
-      rumbleLP.Q.value = 1.1;
-      const rumbleGain = ctx.createGain();
-      rumbleGain.gain.setValueAtTime(0.0001, now);
-      rumbleGain.gain.linearRampToValueAtTime(0.46, now + 0.35);
-      rumbleGain.gain.exponentialRampToValueAtTime(0.001, now + 4.75);
-      rumbleNoise.connect(rumbleLP);
-      rumbleLP.connect(rumbleGain);
-      rumbleGain.connect(master);
-      rumbleNoise.start(now);
-      rumbleNoise.stop(now + 4.9);
-
-      setTimeout(() => {
-        try { master.disconnect(); } catch (e) {}
-        try { compressor.disconnect(); } catch (e) {}
-      }, 5200);
+      function wash(high, low, peak, onset, decay, end) {
+        const source = ctx.createBufferSource();
+        source.buffer = noise;
+        const filter = ctx.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.setValueAtTime(high * pitch, now);
+        filter.frequency.exponentialRampToValueAtTime(low * pitch, now + decay);
+        filter.Q.value = 1.2;
+        source.connect(filter);
+        envelope(filter, peak, onset, decay, end);
+        source.start(now, Math.random() * (noise.duration - end - 0.05));
+        source.stop(now + end + 0.02);
+      }
+      // The air absorbs the upper frequencies first. Bigger yields leave
+      // a deeper, longer rumble without a second impact or a delay line.
+      wash(380 + 840 * strength, 230, 1.75, attack, 0.34, 1.55);
+      wash(285, 105, 3.1, 0.09, 0.86 + size * 0.43, 3.2 + size);
+      wash(122, 67, 3.6, 0.28, 1.48 + size * 0.84, 3.6 + size * 2.1);
     },
   };
-}
-
-// Keep one independently animated group per active blast, including both ends of one beam.
-const blasts = [];
-function createHoltzmanExplosion() {
-  const group = new THREE.Group();
-  group.visible = false;
-  group.renderOrder = 12;
-  const m = (color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false, depthTest: false });
-  const mds = (color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
-
-  // White core flash
-  const flash = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 16), m(0xffffff));
-  group.add(flash);
-
-  // Initial fireball
-  const fireball = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 16), m(0xff7700));
-  group.add(fireball);
-
-  // Ground shockwave ring (fast)
-  const shockwave = new THREE.Mesh(new THREE.RingGeometry(0.88, 1.0, 64), mds(0xffee88));
-  shockwave.rotation.x = -Math.PI * 0.5;
-  group.add(shockwave);
-
-  // Outer slower pressure ring
-  const outerWave = new THREE.Mesh(new THREE.RingGeometry(0.92, 1.0, 64), mds(0xffffff));
-  outerWave.rotation.x = -Math.PI * 0.5;
-  group.add(outerWave);
-
-  // Rising stem column
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(1, 4, 1, 12), m(0xdd6622));
-  group.add(stem);
-
-  // Mushroom cap (flattened sphere)
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), m(0xff9944));
-  group.add(cap);
-
-  // Cap anvil ring (torus around the cap)
-  const capRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.35, 8, 48), m(0xffbb66));
-  capRing.rotation.x = Math.PI * 0.5;
-  group.add(capRing);
-
-  // Dark smoke layer on top of cap
-  const smoke = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), m(0x332211));
-  group.add(smoke);
-
-  scene.add(group);
-  return { group, flash, fireball, shockwave, outerWave, stem, cap, capRing, smoke };
 }
 
 export function triggerHoltzmanDetonation(pos) {
@@ -346,28 +227,13 @@ export function showReaction({ outcome, points }, ours) {
     if (ours) sfx.shieldToggle.play({ playbackRate: 1.24 });
     return;
   }
-  // One pressure hit for nearby observers, even when both ends detonate.
-  let strength = 0;
-  for (const point of points) {
-    let fx = blasts.find(f => !f.group.visible);
-    if (!fx) {
-      if (blasts.length < 8) { fx = createHoltzmanExplosion(); blasts.push(fx); }
-      else fx = blasts.reduce((a, b) => a.age > b.age ? a : b);
-    }
-    fx.age = 0;
-    fx.strength = 1 - THREE.MathUtils.smoothstep(player.position.distanceTo(point) / point.scale, 35, 920);
-    strength = Math.max(strength, fx.strength);
-    fx.group.visible = true;
-    fx.group.position.copy(point);
-    fx.group.scale.setScalar(point.scale);
-    for (const part of fx.group.children) part.material.opacity = 0;
-    if (!mp.connected && getSurfaceType(point.x, point.z) === "sand" && !isInsideStartMesaSafeZone(point.x, point.z)) {
-      emitNoiseHotspot("atomic_holtzman", fx.group.position, 1, { radius: 540, ttl: 30, signLevel: 1 });
-    }
-  }
-  sfx.holtzmanBlast.play(strength);
-  state.wormShake = Math.max(state.wormShake, CONFIG.wormShakeBreach * 1.4 * strength);
+  const strength = atomicFX.burst(points, player.position);
   if (!mp.connected) {
+    for (const point of points) {
+      if (getSurfaceType(point.x, point.z) === "sand" && !isInsideStartMesaSafeZone(point.x, point.z)) {
+        emitNoiseHotspot("atomic_holtzman", point, 1, { radius: 540, ttl: 30, signLevel: 1 });
+      }
+    }
     const aboard = flight.piloting;
     flight.blast(points);
     if (!aboard) {
@@ -389,89 +255,6 @@ export function showReaction({ outcome, points }, ours) {
     } else if (amount > 0) hitTarget(actor, 1.5, amount, { silent: true, bypassShield: true });
   }
   if (strength > 0) emitNoiseImpulse(0.2 * strength);
-}
-
-export function updateHoltzmanExplosion(delta) {
-  let flash = 0;
-  for (const fx of blasts) {
-    if (!fx.group.visible) continue;
-    fx.age += delta;
-    if (fx.age >= CONFIG.holtzmanExplosionDuration) { fx.group.visible = false; continue; }
-    animateBlast(fx, fx.age);
-    const t = fx.age;
-    flash = Math.max(flash, fx.strength * (t < 0.06 ? t / 0.06 : 1 - (t - 0.06) / 0.9));
-  }
-  ui.explosionFlash.style.opacity = flash.toFixed(3);
-}
-
-function animateBlast(holtzmanExplosion, t) {
-  // === CORE FLASH (t 0 → 0.4s) ===
-  const flashProg = Math.min(1, t / 0.4);
-  holtzmanExplosion.flash.scale.setScalar(1 + flashProg * 28);
-  holtzmanExplosion.flash.material.opacity = Math.max(0, 1.0 - flashProg * 1.1);
-
-  // === FIREBALL (t 0 → 2.5s) ===
-  const fireProg = Math.min(1, t / 2.5);
-  holtzmanExplosion.fireball.scale.set(1 + fireProg * 22, 1 + fireProg * 18, 1 + fireProg * 22);
-  holtzmanExplosion.fireball.position.y = fireProg * 6;
-  holtzmanExplosion.fireball.material.opacity = Math.max(0, 0.88 * (1 - fireProg * fireProg));
-  holtzmanExplosion.fireball.material.color.setRGB(
-    THREE.MathUtils.lerp(1.0, 0.18, fireProg),
-    THREE.MathUtils.lerp(0.6, 0.06, fireProg), 0
-  );
-
-  // === FAST GROUND SHOCKWAVE (t 0 → 0.9s) ===
-  const waveProg = Math.min(1, t / 0.9);
-  holtzmanExplosion.shockwave.scale.setScalar(1 + waveProg * 90);
-  holtzmanExplosion.shockwave.material.opacity = Math.max(0, 0.95 * (1 - waveProg * waveProg));
-
-  // === SLOW OUTER PRESSURE WAVE (t 0.2 → 3s) ===
-  const owProg = Math.min(1, Math.max(0, (t - 0.2) / 2.8));
-  holtzmanExplosion.outerWave.scale.setScalar(1 + owProg * 160);
-  holtzmanExplosion.outerWave.material.opacity = Math.max(0, 0.55 * (1 - owProg));
-
-  // === STEM / RISING COLUMN (t 0.3 → 5s) ===
-  const stemStart = 0.3;
-  const stemProg = Math.min(1, Math.max(0, (t - stemStart) / 4.7));
-  if (stemProg > 0) {
-    const stemH = stemProg * 60;
-    holtzmanExplosion.stem.scale.set(1 + stemProg * 2.5, stemH, 1 + stemProg * 2.5);
-    holtzmanExplosion.stem.position.y = stemH * 0.5;
-    const stemFade = stemProg < 0.8 ? 1 : 1 - (stemProg - 0.8) / 0.2;
-    holtzmanExplosion.stem.material.opacity = Math.min(0.72, stemProg * 3) * stemFade;
-    holtzmanExplosion.stem.material.color.setRGB(
-      THREE.MathUtils.lerp(0.9, 0.25, stemProg),
-      THREE.MathUtils.lerp(0.45, 0.18, stemProg),
-      THREE.MathUtils.lerp(0.1, 0.12, stemProg)
-    );
-  }
-
-  // === MUSHROOM CAP (t 0.6 → 5.5s) ===
-  const capStart = 0.6;
-  const capProg = Math.min(1, Math.max(0, (t - capStart) / 4.9));
-  if (capProg > 0) {
-    const stemTopY = Math.min(1, Math.max(0, (t - stemStart) / 4.7)) * 60;
-    holtzmanExplosion.cap.scale.set(1 + capProg * 28, 0.4 + capProg * 8, 1 + capProg * 28);
-    holtzmanExplosion.cap.position.y = stemTopY + 2;
-    const capFade = capProg < 0.75 ? 1 : 1 - (capProg - 0.75) / 0.25;
-    holtzmanExplosion.cap.material.opacity = Math.min(0.78, capProg * 2.5) * capFade;
-    holtzmanExplosion.cap.material.color.setRGB(
-      THREE.MathUtils.lerp(1.0, 0.22, capProg),
-      THREE.MathUtils.lerp(0.55, 0.15, capProg), 0
-    );
-
-    // Cap anvil ring
-    const capR = 1 + capProg * 26;
-    holtzmanExplosion.capRing.scale.set(capR, capR, capR);
-    holtzmanExplosion.capRing.position.y = stemTopY + 4;
-    holtzmanExplosion.capRing.material.opacity = Math.min(0.65, capProg * 2) * capFade;
-
-    // Smoke layer on top
-    holtzmanExplosion.smoke.scale.set(1 + capProg * 20, 0.3 + capProg * 5, 1 + capProg * 20);
-    holtzmanExplosion.smoke.position.y = stemTopY + 10 + capProg * 12;
-    holtzmanExplosion.smoke.material.opacity = Math.min(0.55, capProg * 1.8) * capFade;
-  }
-
 }
 
 export function updateHoltzmanDeath(delta) {

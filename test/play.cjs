@@ -605,6 +605,29 @@ animate();
     }
     await solo.mouse.up();
     assert.ok((await read(solo)).hp > 0, 'shooting a parked craft does not hurt the shooter');
+    // Two distant endpoints are visible at once, with one delayed pressure hit.
+    const pressure = await solo.evaluate(async () => {
+      const { atomicFX, sfx, scene, player, camera } = await import('/client/main.js');
+      const reports = [];
+      sfx.holtzmanBlast.play = (strength, scale) => reports.push(scale);
+      const centre = camera.getWorldDirection(player.position.clone()).multiplyScalar(260).add(player.position);
+      const points = [-1, 1].map(side => ({
+        x: centre.x + 55 * side, y: centre.y, z: centre.z, scale: side > 0 ? 1.5 : 0.75,
+      }));
+      atomicFX.burst(points, player.position);
+      atomicFX.update(0.1);
+      const wave = scene.getObjectByName('Holtzman wave');
+      const cloud = scene.getObjectByName('Holtzman cloud');
+      const early = { fronts: wave.count, reports: reports.length };
+      await new Promise(requestAnimationFrame);
+      atomicFX.update(1);
+      atomicFX.update(2);
+      const smoke = cloud.visible && !wave.visible;
+      atomicFX.update(12);
+      const clear = !scene.children.some(c => c.name.startsWith('Holtzman ') && c.visible);
+      return { early, reports, smoke, clear };
+    });
+    assert.deepEqual(pressure, { early: { fronts: 2, reports: 0 }, reports: [1.5], smoke: true, clear: true });
     await solo.context().close();
 
     // ── Two connected players ──

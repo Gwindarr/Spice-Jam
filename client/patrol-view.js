@@ -38,7 +38,7 @@ export function createPatrolView({ camera, player, flight, weapons, ground, team
     wing.forEach((c, i) => {
       const incoming = data?.ships[i];
       if (!incoming) { c.down = true; return; }
-      if (incoming.down && !c.down && !fresh) flight.patrolDestroyed(c);
+      if (incoming.down && !c.down && !fresh) flight.patrolDestroyed(c, incoming.downCause);
       if (fresh || c.down) Object.assign(c, incoming, { kick: null });
       c.shield = incoming.shield;
       c.health = incoming.health;

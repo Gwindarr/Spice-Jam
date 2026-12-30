@@ -122,7 +122,7 @@ export const CONFIG = {
   maulaProjectileRadius: 0.18,
   maulaFireNoiseImpulse: 0.16,
   maulaImpactNoiseImpulse: 0.22,
-  holtzmanExplosionDuration: 6.0,
+  holtzmanExplosionDuration: 11.0,
   lasgunImpactDamage: 34,
   lasgunFireDuration: 0.18,
   lasgunBeamDuration: 0.12,

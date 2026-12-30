@@ -374,6 +374,11 @@ has its own yield, with a lethal radius from about 9 to 70 m. Damage falls to
 zero at twice that radius. Distance includes altitude. Overlapping blasts deal
 the higher damage once. At close range even a shield-only blast can kill you.
 
+A flash marks each detonation. The fireball rises into a mushroom cloud, and a
+low blast kicks up sand across the dunes. The boom and camera jolt arrive with
+the pressure wave, about a second later at 390 m. Damage is immediate. A
+double detonation plays one boom, from the stronger blast at your position.
+
 On foot, press **4** for the 32-round rifle. Fire with a click or release the
 touch aim stick. Deposit spice or respawn to refill. The rifle and aircraft
 cannon both fire unguided rounds that drop with distance. Lead moving targets.

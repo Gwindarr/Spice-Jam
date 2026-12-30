@@ -62,7 +62,7 @@
           entryYaw: wrap(yaw + Math.PI - side * (i ? 0.65 : 0.37)), entryHeight: p.y + (i ? 65 : 10),
           shield: { ...Kit.newShield(), active: true }, lastHits: 0, kick: null, raiseShield: false, lowerAt: warning + (i ? 3.5 : 1),
           evadeUntil: 0, readyAt: 0, lastHealth: frame.hp,
-          down: false, health: frame.hp, ammo: frame.rounds, burst: 0, breakUntil: 0 });
+          down: false, downCause: undefined, health: frame.hp, ammo: frame.rounds, burst: 0, breakUntil: 0 });
       });
       return true;
     }
@@ -225,7 +225,7 @@
       return { serial, phase, target: target?.id, ships: wing.map(c => ({
         x: c.x, y: c.y, z: c.z, yaw: c.yaw, mode: c.mode,
         bank: c.bank + (c.kick?.bank ?? 0), pitch: c.pitch + (c.kick?.pitch ?? 0),
-        shield: { ...c.shield }, health: c.health, down: c.down, speed: c.speed,
+        shield: { ...c.shield }, health: c.health, down: c.down, downCause: c.downCause, speed: c.speed,
       })) };
     }
     return { wing, start, step, snapshot, clear, dismiss: () => clear(cooldown), get phase() { return phase; }, get target() { return target?.id; } };

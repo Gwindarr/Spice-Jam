@@ -111,7 +111,8 @@ test('patrol targets take validated gun and lasgun hits without becoming boardab
   v.damage(a, 200);
   assert.ok(a.down);
   assert.ok(!b.down);
-  v.damage(b, 200);
+  v.damage(b, 200, 'tester', 'atomic_holtzman');
+  assert.equal(p.snapshot().ships[1].downCause, 'atomic_holtzman');
   advance(1);
   assert.equal(p.phase, 'cleared');
   advance(95);
@@ -119,6 +120,7 @@ test('patrol targets take validated gun and lasgun hits without becoming boardab
   assert.ok(p.start(pilot), 'Admin may start a fresh encounter');
   assert.equal(a.health, a.frame.hp);
   assert.equal(a.down, false);
+  assert.equal(p.snapshot().ships[1].downCause, undefined);
   p.clear();
   assert.equal(p.snapshot(), null);
 });

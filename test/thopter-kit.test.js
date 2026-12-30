@@ -398,7 +398,7 @@ test('a long-range lasgun hit resolves once, even if both ships explode or the f
     [.39, 'none', false, false], [.4, 'shield', false, true], [.7, 'gunner', true, false], [.85, 'both', true, true],
   ]) {
     const events = [];
-    const { pilot, craft, target, w, fly } = setup('dragonfly', {
+    const { pilot, craft, target, v, w, fly } = setup('dragonfly', {
       random: () => roll, onReaction: result => events.push(result),
     });
     fly();
@@ -409,6 +409,9 @@ test('a long-range lasgun hit resolves once, even if both ships explode or the f
     assert.equal(events[0].outcome, outcome);
     assert.equal(Boolean(craft.down), shooterDown);
     assert.equal(Boolean(target.down), targetDown);
+    for (const c of v.state()) {
+      assert.equal(c.downCause, c.down ? 'atomic_holtzman' : undefined);
+    }
     if (!targetDown) {
       assert.equal(target.health, target.frame.hp);
       assert.equal(target.shield.charge, 1);

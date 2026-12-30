@@ -92,10 +92,11 @@ export function createCraftFX({ scene, camera, dustFX, noise, groundAt }) {
   const light = new THREE.PointLight(0xff9c47, 0, 110, 1.7);
   scene.add(light);
 
-  function flash(point, intensity) {
+  function flash(point, intensity, distance = 110) {
     if (intensity < light.intensity) return;
     light.position.copy(point);
     light.intensity = intensity;
+    light.distance = distance;
   }
 
   function puff(point, size, life, heat, opacity, rise, delay = 0) {
@@ -213,6 +214,11 @@ export function createCraftFX({ scene, camera, dustFX, noise, groundAt }) {
 
   function shock(amount) { rumble = Math.max(rumble, amount); }
 
+  function shatter(point) {
+    spray(point, 76, 90);
+    spray(point, 18, 57, null, true);
+  }
+
   function explode(point) {
     const range = camera.position.distanceTo(point);
     shock(1 - smoothstep(range, 20, 290));
@@ -226,8 +232,7 @@ export function createCraftFX({ scene, camera, dustFX, noise, groundAt }) {
       puff(vent, rand(23, 38), rand(3.2, 5.4), 0, 0.94, rand(6, 10), delay + 0.12);
       puff(vent, rand(19, 32), rand(0.82, 1.6), rand(0.82, 1.45), 1, rand(7, 15), delay);
     }
-    spray(point, 76, 90);
-    spray(point, 18, 57, null, true);
+    shatter(point);
     // Only a low blast sends a pressure front through the sand.
     const ground = groundAt(point.x, point.z);
     if (point.y - ground > 19) return;
@@ -239,7 +244,7 @@ export function createCraftFX({ scene, camera, dustFX, noise, groundAt }) {
   }
 
   return {
-    explode, shock,
+    explode, shatter, shock, flash,
     exhaust(point) {
       puff(point, 3.5, 0.68, 0.06, 0.48, 1);
     },

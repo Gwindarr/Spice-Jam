@@ -47,7 +47,7 @@ export function createFlight(deps) {
     online, localId, emit, sendMove, remotePlayers,
     normalOf,          // (raycast hit, out) -> the rock face's normal
     onDamaged,         // () -> the craft the player is flying was hit
-    onDestroyed,       // (position, craft, wasOurs) -> a craft blew up; wasOurs: the player was flying it
+    onDestroyed,       // (position, craft, wasOurs, cause) -> a craft blew up; wasOurs: the player was flying it
     blocked,           // () -> true when the player cannot board or fly (dead, riding, climbing)
     onBoard, onExit,
   } = deps;
@@ -709,7 +709,7 @@ export function createFlight(deps) {
         const ours = craft === pilot;
         if (ours) leaveSeat();
         craft.occupant = null;
-        setDown(craft, true, ours);
+        setDown(craft, true, ours, data.downCause);
         continue;
       }
       if (craft.down && data.down) continue;
@@ -740,10 +740,10 @@ export function createFlight(deps) {
   }
 
   // Shows or hides a craft as destroyed. A craft that has just gone down blows up where it is.
-  function setDown(craft, down, ours = false) {
+  function setDown(craft, down, ours = false, cause) {
     if (down && !craft.down) {
       craft.shield.active = false;
-      onDestroyed?.(craft.model.group.position, craft, ours);
+      onDestroyed?.(craft.model.group.position, craft, ours, cause);
     }
     craft.down = down;
     craft.kick = null;
@@ -766,7 +766,7 @@ export function createFlight(deps) {
     if (craft.health > 0) return;
     const ours = craft === pilot;
     if (ours) leaveSeat();
-    setDown(craft, true, ours);
+    setDown(craft, true, ours, cause);
   }
 
   // Where the segment from start to end enters a craft's hull box (grown by pad), nearest first.
@@ -863,7 +863,7 @@ export function createFlight(deps) {
         if (!craft.down) damageLocal(craft, ThopterKit.reactionDamage(craft.model.group.position, points), "atomic_holtzman");
       }
     },
-    patrolDestroyed(craft) { setDown(craft, true); },
+    patrolDestroyed(craft, cause) { setDown(craft, true, false, cause); },
     hitTest,
     nearestHull,
     strike,

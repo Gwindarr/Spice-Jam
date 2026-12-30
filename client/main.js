@@ -6,6 +6,7 @@ import { createAdminPanel } from "./admin.js";
 import { createStormSystem } from "./storm.js";
 import { insideFloor } from "./sietch-site.js";
 import { buildArrakeen } from "./arrakeen-view.js";
+import { createAtomicFX } from "./atomic-fx.js";
 import { createSfxBank } from "./audio.js";
 import { renderCamera, updateCameraRig } from "./camera.js";
 import { createCraftFX } from "./craft-fx.js";
@@ -44,7 +45,7 @@ import { buildSietch } from "./sietch.js";
 import { createSietchDoors } from "./sietch-doors.js";
 import { mulberry32, readStoredServerSeed } from "./seed.js";
 import {
-  createShieldVisual, triggerHoltzmanDetonation, updateHoltzmanDeath, updateHoltzmanExplosion,
+  createShieldVisual, triggerHoltzmanDetonation, updateHoltzmanDeath,
   updateShieldSystem, updateShieldVisual,
 } from "./shield.js";
 import {
@@ -266,6 +267,10 @@ export const dustFX = createDustSystem(scene, { capacity: IS_MOBILE ? 900 : 2600
 export const craftFX = createCraftFX({
   scene, camera, dustFX, groundAt: sampleGroundHeight, noise: sandMaterial.userData.uniforms.uNoise.value,
 });
+export const atomicFX = createAtomicFX({
+  scene, camera, sun, dustFX, craftFX, groundAt: sampleGroundHeight, noise: sandMaterial.userData.uniforms.uNoise.value,
+  sound: sfx.holtzmanBlast, flash: ui.explosionFlash, mobile: IS_MOBILE, duration: CONFIG.holtzmanExplosionDuration,
+});
 export const wormBody = createWormBody(scene, {
   materials: wormMaterials,
   groundHeight: sampleGroundHeight,
@@ -301,10 +306,14 @@ export const flight = createFlight({
     sfx.armorHit.play();
     craftFX.shock(0.3);
   },
-  onDestroyed: (position, craft, wasOurs) => {
+  onDestroyed: (position, craft, wasOurs, cause) => {
     if (!mp.connected) spillSoloCargo(craft);
-    craftFX.explode(position);
-    sfx.craftBlast.play({ volumeMultiplier: Math.min(1, 240 / (60 + camera.position.distanceTo(position))) });
+    // An atomic hit already has its own flash, pressure wave and delayed report.
+    if (cause === "atomic_holtzman") craftFX.shatter(position);
+    else {
+      craftFX.explode(position);
+      sfx.craftBlast.play({ volumeMultiplier: Math.min(1, 240 / (60 + camera.position.distanceTo(position))) });
+    }
     if (wasOurs && !mp.connected) { // solo: the pilot goes down with the craft
       state.playerHealth = 0;
       state.holtzmanDeathTimer = 2.0;
@@ -655,7 +664,7 @@ function animate() {
   updateLasgunRockFX(delta);
   updateMaulaDustFX(delta);
   updateKnifeHitFX(delta);
-  updateHoltzmanExplosion(delta);
+  atomicFX.update(delta);
   updateHoltzmanDeath(delta);
   updateNoiseHotspots(delta);
   if (!mp.connected) updateWormActor(delta);

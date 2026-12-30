@@ -27,7 +27,7 @@ function createVehicles({ terrain, broadcast, patrol = [], getPlayer = () => nul
 
   // y is null while a craft sits on its pad: each page seats it on its own copy of the rock.
   const state = () => crafts.map(c => ({ id: c.id, model: c.pad.model, x: c.x, y: c.y, z: c.z, yaw: c.yaw, occupant: c.occupant, mode: c.occupant ? c.mode : 'landed',
-    health: Math.max(0, Math.round(c.health)), down: Boolean(c.down), shield: { ...c.shield }, thumper: c.thumper,
+    health: Math.max(0, Math.round(c.health)), down: Boolean(c.down), downCause: c.down?.cause, shield: { ...c.shield }, thumper: c.thumper,
     passengers: c.passengers?.map(p => p.id), ...stores(c) }));
   function stores(c) {
     return c.armed ? { weapon: c.weapon, ammo: c.ammo, payload: c.payload, fuel: c.fuel, cargo: c.cargo, bags: c.bags, thumper: c.thumper } : {};
@@ -267,7 +267,10 @@ function createVehicles({ terrain, broadcast, patrol = [], getPlayer = () => nul
     craft.health = Math.max(0, craft.health - hit.damage);
     if (craft.patrol) {
       craft.down = craft.health === 0;
-      if (craft.down) craft.shield.active = false;
+      if (craft.down) {
+        craft.downCause = cause;
+        craft.shield.active = false;
+      }
       return true; // The next patrol snapshot includes hull damage.
     }
     if (craft.health <= 0) destroy(craft, attackerId, cause);
@@ -283,7 +286,7 @@ function createVehicles({ terrain, broadcast, patrol = [], getPlayer = () => nul
     for (const p of craft.passengers || []) Object.assign(p, { vehicle: null, vehicleMode: null, flying: false });
     craft.passengers = [];
     spill(craft);
-    const down = craft.down = {};
+    const down = craft.down = { cause };
     craft.shield.active = false;
     Object.assign(craft, { occupant: null, mode: 'landed', health: 0, y: heightOf(craft) });
     announce();
