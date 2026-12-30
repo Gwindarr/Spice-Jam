@@ -1,10 +1,12 @@
 // Sound effects and footsteps.
 import * as THREE from "three";
 import { CONFIG, randomRange } from "./config.js";
+import { createFootstep } from "./footsteps.js";
 import { createLasgunHum } from "./lasgun.js";
 import { audioState, controls, player, sfx } from "./main.js";
 import { createHoltzmanBlast } from "./shield.js";
 import { state } from "./state.js";
+import { createWormHiss } from "./worm-sound.js";
 
 export function enableAudio() {
   audioState.enabled = true;
@@ -80,24 +82,23 @@ function createAudioEffect(sources, options = {}) {
 
 export function createSfxBank() {
   return {
-    sandStep: createAudioEffect([
-      "assets/audio/kenney/footsteps/footstep00.ogg",
-      "assets/audio/kenney/footsteps/footstep01.ogg",
-      "assets/audio/kenney/footsteps/footstep02.ogg",
-      "assets/audio/kenney/footsteps/footstep03.ogg",
-    ], { volume: 0.28, poolSize: 2, playbackRateMin: 0.9, playbackRateMax: 0.98 }),
-    rockStep: createAudioEffect([
-      "assets/audio/kenney/weapons/footstep_concrete_000.ogg",
-      "assets/audio/kenney/weapons/footstep_concrete_001.ogg",
-      "assets/audio/kenney/weapons/footstep_concrete_002.ogg",
-    ], { volume: 0.36, poolSize: 2, playbackRateMin: 0.96, playbackRateMax: 1.04 }),
+    sandStep: createFootstep({
+      urls: [1, 2, 3, 4, 5].map(n => `assets/audio/custom/sand-step-${n}.wav`),
+      volume: 0.2 * CONFIG.sfxMasterVolume,
+      isEnabled: () => audioState.enabled,
+    }),
+    rockStep: createFootstep({
+      urls: [1, 2, 3, 4, 5, 6, 7].map(n => `assets/audio/custom/rock-step-${n}.wav`),
+      volume: 0.36 * CONFIG.sfxMasterVolume,
+      isEnabled: () => audioState.enabled,
+    }),
     knifeDraw: createAudioEffect("assets/audio/kenney/weapons/drawKnife1.ogg", { volume: 0.34, poolSize: 2 }),
     knifeSwing: createAudioEffect("assets/audio/kenney/weapons/knifeSlice.ogg", { volume: 0.36, poolSize: 2, playbackRateMin: 0.96, playbackRateMax: 1.05 }),
     hitSoft: createAudioEffect([
       "assets/audio/kenney/weapons/impactPunch_medium_000.ogg",
       "assets/audio/kenney/weapons/impactPunch_medium_001.ogg",
     ], { volume: 0.42, poolSize: 2, playbackRateMin: 0.94, playbackRateMax: 1.06 }),
-    maulaFire: createAudioEffect("assets/audio/kenney/weapons/laserSmall_001.ogg", { volume: 0.30, poolSize: 2, playbackRateMin: 0.65, playbackRateMax: 0.78 }),
+    maulaFire: createAudioEffect("assets/audio/custom/maula-fire.wav", { volume: 0.7, poolSize: 2, playbackRateMin: 0.97, playbackRateMax: 1.03 }),
     maulaKick: createAudioEffect("assets/audio/kenney/weapons/impactPunch_medium_000.ogg", { volume: 0.38, poolSize: 2, playbackRateMin: 0.52, playbackRateMax: 0.64 }),
     maulaReload: createAudioEffect("assets/audio/kenney/weapons/drawKnife1.ogg", { volume: 0.32, poolSize: 1, playbackRateMin: 1.3, playbackRateMax: 1.5 }),
     maulaReady: createAudioEffect("assets/audio/kenney/weapons/footstep_concrete_000.ogg", { volume: 0.3, poolSize: 1, playbackRateMin: 1.7, playbackRateMax: 1.9 }),
@@ -117,9 +118,14 @@ export function createSfxBank() {
     holtzmanBlast: createHoltzmanBlast(),
     shieldToggle: createAudioEffect("assets/audio/kenney/shield/forceField_003.ogg", { volume: 0.34, poolSize: 2, playbackRateMin: 0.82, playbackRateMax: 1.04 }),
     shieldHum: createAudioEffect("assets/audio/kenney/shield/forceField_001.ogg", { volume: 0.26, loop: true }),
-    thumperPulse: createAudioEffect("assets/audio/kenney/shield/forceField_003.ogg", { volume: 0.3, poolSize: 2, playbackRateMin: 0.68, playbackRateMax: 0.82 }),
+    thumperPulse: createAudioEffect("assets/audio/custom/thumper.wav", { volume: 0.6, poolSize: 2 }),
+    wormHiss: createWormHiss({
+      url: "assets/audio/custom/worm-hiss.mp3",
+      volume: 0.9 * CONFIG.sfxMasterVolume,
+      isEnabled: () => audioState.enabled,
+    }),
     wormWarning: createAudioEffect("assets/audio/kenney/worm/spaceEngineLow_001.ogg", { volume: 0.32, poolSize: 1, playbackRateMin: 0.9, playbackRateMax: 0.96 }),
-    wormBreach: createAudioEffect("assets/audio/kenney/worm/lowFrequency_explosion_000.ogg", { volume: 0.52, poolSize: 1, playbackRateMin: 0.82, playbackRateMax: 0.9 }),
+    wormBreach: createAudioEffect("assets/audio/custom/worm-breach.mp3", { volume: 0.8, poolSize: 1 }),
     wormDevour: createAudioEffect("assets/audio/kenney/worm/explosionCrunch_001.ogg", { volume: 0.58, poolSize: 1, playbackRateMin: 0.82, playbackRateMax: 0.92 }),
     spiceBlow: createAudioEffect("assets/audio/kenney/worm/lowFrequency_explosion_000.ogg", { volume: 0.85, poolSize: 1, playbackRateMin: 0.42, playbackRateMax: 0.55 }),
   };
@@ -127,21 +133,7 @@ export function createSfxBank() {
 
 export function playSurfaceFootstep(surfaceType, volumeMultiplier = 1, playbackRate = 1) {
   const effect = surfaceType === "rock" ? sfx.rockStep : sfx.sandStep;
-  if (surfaceType === "rock") {
-    effect.play({ volumeMultiplier, playbackRate });
-    return;
-  }
-
-  const shapedVolume = volumeMultiplier * CONFIG.footstepSandVolumeMultiplier;
-  const shapedPlayback = THREE.MathUtils.clamp(
-    playbackRate * randomRange(CONFIG.footstepSandPitchMin, CONFIG.footstepSandPitchMax),
-    0.6,
-    1.1
-  );
-  effect.play({
-    volumeMultiplier: shapedVolume,
-    playbackRate: shapedPlayback,
-  });
+  effect.play({ volumeMultiplier, playbackRate });
 }
 
 export function updateFootstepAudio(delta, horizSpeed, crouchActive, runActive) {

@@ -229,8 +229,7 @@ export function tryProjectileAttack() {
     state.maulaReloadTimer = CONFIG.maulaReloadDuration;
     sfx.maulaReload.play({});
   }
-  sfx.maulaFire.play({ volumeMultiplier: 0.9 });
-  sfx.maulaKick.play({});
+  sfx.maulaFire.play({});
   emitNoiseImpulse(CONFIG.maulaFireNoiseImpulse);
   return true;
 }
@@ -337,7 +336,7 @@ export function updateMaulaProjectiles(delta) {
     const craftHit = hit ? null : flight.hitTest(tempProjectileStart, tempProjectileEnd, CONFIG.maulaProjectileRadius);
     if (craftHit) {
       flight.strike(craftHit.craft, "maula", CONFIG.maulaImpactDamage);
-      sfx.armorHit.play({ volumeMultiplier: 0.36, playbackRate: 1.5 });
+      sfx.armorHit.play({ volumeMultiplier: 0.5, playbackRate: 0.55 }); // slowed to a low clank; sped up, it clucks
       emitNoiseImpulse(CONFIG.maulaImpactNoiseImpulse);
       hit = true;
     }
