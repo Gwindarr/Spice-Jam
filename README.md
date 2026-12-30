@@ -63,12 +63,16 @@ Dying returns you to your own base while the fight continues. After the result,
 press **R** or tap the result on mobile to replay, or carry on exploring.
 
 Use [Sandbox](http://localhost:3001/?solo&sandbox) for the original training
-grounds and free flight. The [multiplayer race](http://localhost:3001/) has its
-own bases, team scores and timer.
+grounds and free flight. [Multiplayer](http://localhost:3001/) has its own bases and
+team scores.
 
 ## Spice race
 
-The first connection starts a five-minute team race. Follow the arrow to spice, hold
+Off by default: multiplayer has no rounds or timer, and the richest field erupts
+1:15 after someone joins an empty server, then every 2:45. Run the server with
+`SPICE_RACE=1` to bring the race back. The rest of this section describes it.
+
+The first connection then starts a five-minute team race. Follow the arrow to spice, hold
 E to harvest, then follow it home and press E at your bank. The richest field sits
 between the two bases. Both teams get its bearing after 30 seconds. It erupts at
 1:15 elapsed and refills at 3:00. The first team to bank any spice from that field

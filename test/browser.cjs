@@ -9,7 +9,7 @@ const path = require('node:path');
  let child,browser,observer;
  try {
   let base=process.env.GAME_URL;
-  if(!base){child=spawn(process.execPath,['server.js'],{cwd:path.resolve(__dirname,'..'),env:{...process.env,PORT:'0',MAP_SEED:'11259375'}});base=await new Promise((resolve,reject)=>{child.stdout.on('data',d=>{const m=String(d).match(/listening on :(\d+)/);if(m)resolve(`http://localhost:${m[1]}`)});child.stderr.on('data',d=>process.stderr.write(d));child.on('error',reject)});}
+  if(!base){child=spawn(process.execPath,['server.js'],{cwd:path.resolve(__dirname,'..'),env:{...process.env,PORT:'0',MAP_SEED:'11259375',SPICE_RACE:'1'}});base=await new Promise((resolve,reject)=>{child.stdout.on('data',d=>{const m=String(d).match(/listening on :(\d+)/);if(m)resolve(`http://localhost:${m[1]}`)});child.stderr.on('data',d=>process.stderr.write(d));child.on('error',reject)});}
   const executablePath=process.env.CHROME_PATH || (process.platform==='darwin'?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':undefined);
   browser=await chromium.launch({executablePath,headless:true,args:['--disable-features=LocalNetworkAccessChecks']});
   const page=await browser.newPage({viewport:{width:1440,height:900}});const errors=[],badResponses=[];
