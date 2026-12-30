@@ -664,32 +664,44 @@ function beginWormRide(player) {
   io.emit("wormRide", { riderId: player.id, maxSeconds: WORM_CFG.rideMaxSeconds, seat: worm.rideSeat });
 }
 
-// Ends a ride: the rider is set down beside the worm, which then dives away.
+// Ends a ride. The rider is left where they stand on the worm's back and comes down from
+// there: a leap carries them clear while the worm swims on, and a worm that tires, meets rock
+// or loses its rider dives where it is and sinks away under them.
 function endWormRide(reason) {
   const rider = players.get(worm.riderId);
   worm.riderId = null;
   if (rider) {
     const seat = wormSeatPoint(worm.rideSeat || 0);
-    const sideX = -Math.cos(seat.yaw);
-    const sideZ = Math.sin(seat.yaw);
-    rider.x = clampToPlayableBounds(seat.x + (sideX * Tuning.wormDismountSide));
-    rider.z = clampToPlayableBounds(seat.z + (sideZ * Tuning.wormDismountSide));
-    rider.y = World.groundHeight(terrain, rider.x, rider.z);
+    const now = Date.now();
+    rider.x = clampToPlayableBounds(seat.x);
+    rider.z = clampToPlayableBounds(seat.z);
+    rider.y = World.groundHeight(terrain, rider.x, rider.z) + Tuning.wormRiderHeight;
     rider.vx = 0;
     rider.vz = 0;
     rider.surfaceType = surfaceAt(rider.x, rider.z);
     rider.moveBudget = 3;
-    rider.lastMoveAt = Date.now();
-    io.emit("wormRide", { riderId: null, lastRiderId: rider.id, reason, x: rider.x, y: rider.y, z: rider.z });
+    rider.lastMoveAt = now;
+    // They leave with the worm's speed and from its height, so allow both until they are down.
+    rider.glideUntil = now + 5000;
+    rider.glideFall = { y: rider.y + 10, start: now };
+    io.emit("wormRide", {
+      riderId: null, lastRiderId: rider.id, reason, x: rider.x, y: rider.y, z: rider.z,
+      vx: worm.velocity.x, vz: worm.velocity.z,
+    });
     io.emit("playerMoved", movedPayload(rider));
   } else {
     io.emit("wormRide", { riderId: null, reason });
   }
-  // The worm dives where it stands, and stays down a while.
-  worm.state = "off_map";
-  worm.velocity.x = 0;
-  worm.velocity.z = 0;
   setWormTargetHotspot(null);
+  if (reason === "jump") {
+    // The worm keeps going and dives once it is well clear, so it can be seen leaving.
+    startWormRetreat();
+    worm.retreatTime = WORM_CFG.retreatSlowSeconds;
+  } else {
+    worm.state = "off_map";
+    worm.velocity.x = 0;
+    worm.velocity.z = 0;
+  }
   worm.cooldown = Math.max(worm.cooldown, 8);
 }
 

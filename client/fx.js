@@ -648,10 +648,13 @@ export function createWormMaterials() {
 export function buildWormMaw({ materials, shadows = true } = {}) {
   const root = new THREE.Group();
   const plateGeometry = createPlateGeometry(48);
-  const BODY_RADIUS = 21;
-  const PLATE_LENGTH = 11.5;
-  const PLATE_STEP = 10.2;
-  const PLATE_COUNT = 11;
+  // The same plates as the travelling body: same girth, same length, same spacing. The mouth
+  // model is drawn with its rim 22.6 units out and scaled up to the body where it is used.
+  const MODEL_SCALE = GameTuning.wormBodyRadius / 22.6;
+  const BODY_RADIUS = GameTuning.wormBodyRadius / MODEL_SCALE;
+  const PLATE_LENGTH = (GameTuning.wormBodySpacing * 1.13) / MODEL_SCALE;
+  const PLATE_STEP = GameTuning.wormBodySpacing / MODEL_SCALE;
+  const PLATE_COUNT = 7;
 
   const plates = new THREE.InstancedMesh(plateGeometry, materials.plate, PLATE_COUNT);
   const matrix = new THREE.Matrix4();
@@ -661,10 +664,12 @@ export function buildWormMaw({ materials, shadows = true } = {}) {
   const up = new THREE.Vector3(0, 1, 0);
   const rand = seededRandom(0xB0D1);
   for (let i = 0; i < PLATE_COUNT; i += 1) {
-    const radius = BODY_RADIUS * (0.97 + (rand() * 0.06)) * (i === 0 ? 0.96 : 1);
+    // The head plate is the body's slightly narrower first plate, as on the travelling worm.
+    const radius = BODY_RADIUS * (1 + (0.03 * Math.sin(i * 1.7))) * (i === 0 ? 0.9 : 1);
     rotation.setFromAxisAngle(up, rand() * Math.PI * 2);
     scale.set(radius, PLATE_LENGTH, radius);
-    offset.set(0, 4 - (i * PLATE_STEP), 0);
+    // Keep the top of the head plate where the mouth rim rolls out of it.
+    offset.set(0, 11.1 - (0.62 * PLATE_LENGTH) - (i * PLATE_STEP), 0);
     plates.setMatrixAt(i, matrix.compose(offset, rotation, scale));
   }
   plates.castShadow = shadows;

@@ -252,7 +252,7 @@ function connectMultiplayer(serverUrl) {
     if (flight.passenger) flight.forceExit();
     raptorWeapons.ordnance.reset();
     wormRide.riderId = null;
-    stopLocalRide(NaN, NaN, "lost");
+    stopLocalRide("lost");
     if (reason === "io server disconnect" && !mp.sessionReplaced) {
       setTimeout(() => { if (!socket.connected) socket.connect(); }, mp.serverFull ? 15000 : 3000);
     }
@@ -467,7 +467,7 @@ function connectMultiplayer(serverUrl) {
     wormRide.riderId = data.riderId || null;
     if (data.seat > 0) wormRide.seat = data.seat;
     if (data.riderId && data.riderId === socket.id) startLocalRide(data.maxSeconds, Number(data.seat));
-    else if (!data.riderId && data.lastRiderId === socket.id) stopLocalRide(data.x, data.z, data.reason);
+    else if (!data.riderId && data.lastRiderId === socket.id) stopLocalRide(data.reason, data.vx, data.vz);
   });
 
   socket.on("wormStrike", applyNetworkWormStrike);

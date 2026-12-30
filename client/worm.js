@@ -517,7 +517,7 @@ export function applyNetworkWormState(data) {
     if (wormRide.active) wormRide.left = data.rideLeft ?? wormRide.left;
     else startLocalRide(data.rideLeft, data.rideSeat);
   } else if (wormRide.active && mp.connected) {
-    stopLocalRide(NaN, NaN, "lost");
+    stopLocalRide("lost");
   }
   state.wormNetPhase = data.phase ?? state.wormNetPhase;
   state.wormNetTimer = typeof data.timer === "number" ? data.timer : state.wormNetTimer;

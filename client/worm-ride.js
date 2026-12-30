@@ -3,12 +3,12 @@ import * as THREE from "three";
 import { CONFIG, IS_MOBILE } from "./config.js";
 import { terrain, ROCK_PATCHES, camera, mobileInput, player, rideReins, wormBody } from "./main.js";
 import { sendMoveUpdate } from "./multiplayer.js";
-import { tempForward } from "./scratch.js";
+import { tempForward, tempRight } from "./scratch.js";
 import { cancelHarvest } from "./spice.js";
 import { glider, keyState, mp, remotePlayers, state, worm, wormRide } from "./state.js";
 import { getSurfaceType, sampleGroundHeight } from "./terrain.js";
 import {
-  getDisplayedWormPhase, getDisplayedWormState, setWormTargetHotspot,
+  getDisplayedWormPhase, getDisplayedWormState, setWormTargetHotspot, startWormRetreat,
 } from "./worm.js";
 
 // Worm riding. Online the server owns the ride; offline the page runs the same rules.
@@ -99,32 +99,54 @@ export function startLocalRide(seconds, seat) {
   cancelHarvest(false);
 }
 
-export function stopLocalRide(x, z, reason) {
+// The rider comes down from where they stand on the worm's back: no setting down beside it.
+// A leap throws them clear with the worm's own speed; otherwise the worm sinks away under them.
+const LEAP_UP = 14, LEAP_SIDE = 18;
+
+export function stopLocalRide(reason, wormVx = worm.velocity.x, wormVz = worm.velocity.z) {
   if (!wormRide.active) return;
   wormRide.active = false;
   wormRide.leapQueued = false;
   updateRideButtons(false);
-  if (reason !== "glide" && Number.isFinite(x) && Number.isFinite(z)) {
-    player.position.set(x, sampleGroundHeight(x, z), z);
+  const data = player.userData;
+  if (reason === "jump") {
+    const direction = wormBody.riderDirection(tempForward, wormRide.seat);
+    // Off to the side the rider is looking toward, so they choose which flank to land on.
+    camera.getWorldDirection(tempRight);
+    const side = (tempRight.x * -direction.z + tempRight.z * direction.x) >= 0 ? 1 : -1;
+    data.velocity.set(
+      (Number(wormVx) || 0) * 0.5 - direction.z * LEAP_SIDE * side,
+      LEAP_UP,
+      (Number(wormVz) || 0) * 0.5 + direction.x * LEAP_SIDE * side,
+    );
+  } else if (reason !== "glide") {
+    data.velocity.set(0, 0, 0);
   }
-  player.userData.velocity.set(0, 0, 0);
+  if (reason !== "glide") {
+    data.grounded = false;
+    data.jumpBuffer = data.coyoteTimer = 0;
+    // Coming off a worm is not a fall: the landing costs nothing.
+    data.wormDrop = true;
+  }
   wormRide.note = reason === "rock" ? "The worm will not cross rock"
     : reason === "spent" ? "The worm tires and dives"
     : reason === "jump" ? "You leap clear" : "";
   wormRide.noteTimer = wormRide.note ? 3 : 0;
 }
 
-// Ordinary dismounts place the rider beside the worm. A glide leaves
-// the pilot at the current crown position as the plates sink away.
 function endOfflineRide(reason) {
-  const direction = wormBody.riderDirection(tempForward, wormRide.seat);
-  const x = player.position.x - direction.z * CONFIG.wormDismountSide;
-  const z = player.position.z + direction.x * CONFIG.wormDismountSide;
-  worm.state = "off_map";
-  worm.velocity.set(0, 0, 0);
+  const vx = worm.velocity.x, vz = worm.velocity.z;
   setWormTargetHotspot(null);
+  if (reason === "jump") {
+    // The worm keeps going and dives once it is well clear.
+    startWormRetreat();
+    worm.retreatTime = CONFIG.wormRetreatSlowSeconds ?? 10;
+  } else {
+    worm.state = "off_map";
+    worm.velocity.set(0, 0, 0);
+  }
   state.wormCooldown = Math.max(state.wormCooldown, 8);
-  stopLocalRide(x, z, reason);
+  stopLocalRide(reason, vx, vz);
 }
 
 export function releaseForGlide() {

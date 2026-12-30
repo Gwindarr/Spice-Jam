@@ -273,7 +273,8 @@ function finishMovement(delta, wasGrounded, lowering, runActive, crouchActive) {
 
   if (!wasGrounded && player.userData.grounded && impactSpeed > 1.0) {
     const landingSurface = state.surfaceType;
-    const fallHurt = fallDamage(impactSpeed, landingSurface === "sand");
+    const fallHurt = player.userData.wormDrop ? 0 : fallDamage(impactSpeed, landingSurface === "sand");
+    player.userData.wormDrop = false;
     if (fallHurt > 0 && state.wormPhase === "idle" && !wormRide.active && state.spawnProtectionTimer <= 0) {
       state.damageFlashTimer = Math.max(state.damageFlashTimer, 0.3);
       if (mp.connected) {

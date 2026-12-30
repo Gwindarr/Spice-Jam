@@ -312,10 +312,22 @@ test('a player can mount the worm as it leaves a breach, steer it, and leap off'
   assert.ok(Math.hypot(seen.x-worm.position.x,seen.z-worm.position.z)<require('../tuning').wormSeatMax+30,'rider is carried on the body, own moves ignored');
   a.s.emit('wormDismount');await delay(400);
   const end=rides.at(-1);assert.equal(end.riderId,null);assert.equal(end.lastRiderId,a.w.id);assert.equal(end.reason,'jump');
-  assert.equal(worm.state,'off_map');
-  // Walking on from where the worm set them down is accepted.
-  const corrections=[];a.s.on('positionCorrection',c=>corrections.push(c));pos={x:end.x,z:end.z};
-  await step({x:end.x+10,z:end.z});await step({x:end.x+10,z:end.z});await delay(200);
+  // The worm swims on after a leap, and the rider is left on its back, not set down beside it.
+  assert.equal(worm.state,'retreat');
+  const Tuning=require('../tuning');
+  assert.ok(Math.hypot(end.x-worm.position.x,end.z-worm.position.z)<Tuning.wormSeatMax+40,'left where they were riding');
+  assert.ok(Math.abs(end.y-(World.groundHeight(terrain,end.x,end.z)+Tuning.wormRiderHeight))<0.01,'at the height of its back');
+  assert.ok(Math.hypot(end.vx,end.vz)>20,'and told how fast the worm was going');
+  // Leaping clear at the worm's speed, landing and walking on are all accepted.
+  const corrections=[];a.s.on('positionCorrection',c=>corrections.push(c));
+  let x=end.x,y=end.y,z=end.z,vy=14;
+  for(let i=0;i<30;i++){
+    await delay(50);vy-=73*0.05;x+=end.vx*0.5*0.05;z+=(end.vz*0.5+18)*0.05;
+    y=Math.max(World.groundHeight(terrain,x,z),y+vy*0.05);
+    a.s.emit('move',{x,y,z,rotY:0,equipped:'knife'});
+  }
+  pos={x,z};
+  await step({x:x+10,z});await step({x:x+10,z});await delay(200);
   assert.deepEqual(corrections,[]);
 });
 
