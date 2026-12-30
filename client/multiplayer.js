@@ -490,10 +490,26 @@ function connectMultiplayer(serverUrl) {
     triggerHoltzmanDetonation(pos, { emitWormHotspot: false, emitNetwork: false });
   });
 
-  socket.on("playerDamaged", ({ id, health, attackerId, attackType, damage }) => {
+  socket.on("playerDamaged", ({ id, health, attackerId, attackType, damage, shieldPierced, shieldActive, shieldCharge }) => {
     if (id === socket.id) {
       const prevHealth = state.playerHealth;
       state.playerHealth = health;
+      if (shieldPierced) {
+        state.shieldFlash = 1;
+        if (Number.isFinite(Number(shieldCharge))) {
+          state.shieldCharge = Math.max(0, Math.min(state.shieldCharge, Number(shieldCharge)));
+        } else {
+          state.shieldCharge = Math.max(0, state.shieldCharge - CONFIG.knifeShieldDrain);
+        }
+        if (shieldActive === false || state.shieldCharge <= 0.001) {
+          state.shieldCharge = 0;
+          state.shieldActive = false;
+          broadcastWormRadio("Crysknife collapsed your shield!");
+          sfx.shieldToggle.play({ volumeMultiplier: 0.95, playbackRate: 0.8 });
+        } else {
+          sfx.shieldToggle.play({ volumeMultiplier: 0.78, playbackRate: 1.32 });
+        }
+      }
       const tookDamage = prevHealth - health;
       if (tookDamage > 0) {
         const poisonTickLikely = state.playerPoisonTimer > 0
@@ -512,6 +528,10 @@ function connectMultiplayer(serverUrl) {
         const dealtDamage = Math.max(0, prevHealth - health);
         rp.data.health = health;
         rp.hitFlash = 1.0;
+        if (shieldPierced) {
+          rp._shieldBlockFlash = Math.max(rp._shieldBlockFlash || 0, 1.0);
+          if (typeof shieldActive === "boolean") rp.data.shieldActive = shieldActive;
+        }
         // Keep local impact effects immediate. Only count damage accepted by the server.
         const confirmed = damage ?? dealtDamage;
         if (attackerId === socket.id && confirmed > 0) {

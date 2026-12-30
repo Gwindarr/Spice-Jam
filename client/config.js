@@ -97,7 +97,9 @@ export const CONFIG = {
   thumperDeployReach: 13,
 
   knifeRange: 5.2,
+  knifeMaxVerticalOffset: 5.5,
   knifeArcDegrees: 74,
+  knifeCloseArcDegrees: 96,
   knifeDuration: 0.34,
   knifeHitStart: 0.12,
   knifeHitEnd: 0.24,

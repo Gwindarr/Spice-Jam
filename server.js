@@ -1471,10 +1471,10 @@ function killRaptorPilot({ pilotId, attackerId, cause }) {
 }
 
 function isShieldBlockedAttack(attackType) {
-  return attackType === "knife" || attackType === "maula" || ["raptorGuns", "mine", "missile"].includes(attackType);
+  return attackType === "maula" || ["raptorGuns", "mine", "missile"].includes(attackType);
 }
 
-function applyPlayerDamage(targetId, damage, attackerId, attackType = "generic") {
+function applyPlayerDamage(targetId, damage, attackerId, attackType = "generic", extra = null) {
   const target = players.get(targetId);
   if (!target || target.health <= 0) return false;
   if (isSpawnProtected(target)) return false;
@@ -1485,7 +1485,14 @@ function applyPlayerDamage(targetId, damage, attackerId, attackType = "generic")
   const clampedDamage = Math.max(0, Math.min(Number(damage) || 0, target.health));
   target.health = Math.max(0, target.health - clampedDamage);
   target.lastDamagedAt = Date.now();
-  io.emit("playerDamaged", { id: targetId, health: target.health, attackerId, attackType, damage: clampedDamage });
+  io.emit("playerDamaged", {
+    id: targetId,
+    health: target.health,
+    attackerId,
+    attackType,
+    damage: clampedDamage,
+    ...(extra || {}),
+  });
   if (target.health <= 0) {
     vehicles.release(target, { home: true });
     dropPlayerCarriedSpice(target);
@@ -1968,6 +1975,7 @@ io.on("connection", (socket) => {
     const attacker = players.get(socket.id);
     const target = players.get(targetId);
     if (attacker?.vehicle) return;
+    const wasShielded = Boolean(target && !target.vehicle && target.shieldActive);
     const damage = Rules.hit(attacker, target, attackType, terrain);
     if (!damage) return;
     if (target.vehicle) { // the hull takes it, not the pilot
@@ -1978,7 +1986,14 @@ io.on("connection", (socket) => {
       socket.emit("shieldBlocked", { targetId, attackType });
       return;
     }
-    if (!applyPlayerDamage(targetId, damage, socket.id, attackType)) return;
+    const shieldPierced = attackType === "knife" && wasShielded;
+    const extra = shieldPierced
+      ? { shieldPierced: true, shieldActive: Boolean(target.shieldActive), shieldCharge: target.shieldCharge }
+      : null;
+    if (!applyPlayerDamage(targetId, damage, socket.id, attackType, extra)) return;
+    if (shieldPierced && !target.shieldActive && target.health > 0) {
+      io.emit("playerMoved", movedPayload(target));
+    }
     if (attackType === "maula" && target.health > 0 && !target.shieldActive) {
       target.poisonTimer = POISON_DURATION;
       target.poisonAttackerId = socket.id;

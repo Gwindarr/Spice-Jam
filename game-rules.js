@@ -236,6 +236,13 @@ function hit(player, target, type, terrain, now = Date.now()) {
     if (range > 7 || Math.abs(player.y - target.y) > 6 || facing < range * Math.cos(50 * Math.PI / 180)
         || now - player.lastKnifeAt < 460) return 0;
     player.lastKnifeAt = now;
+    if (!target.vehicle && target.shieldActive && finite(target.shieldUpdatedAt)) shield(target, true, now);
+    if (!target.vehicle && target.shieldActive) {
+      const charge = finite(target.shieldCharge) ? target.shieldCharge : 1;
+      target.shieldCharge = Math.max(0, charge - Tuning.knifeShieldDrain);
+      target.shieldActive = target.shieldCharge > 0;
+      return Tuning.knifeShieldedDamage;
+    }
     return Tuning.knifeDamage;
   }
   if (range > Tuning.lasgunRange + 5 || (range > 10 && facing < range * Math.cos(20 * Math.PI / 180))) return 0;

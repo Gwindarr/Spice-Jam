@@ -40,6 +40,8 @@
 
     // Weapons
     knifeDamage: 25,
+    knifeShieldedDamage: 15,
+    knifeShieldDrain: 0.35,
     maulaImpactDamage: 20,
     maulaPoisonDamagePerSecond: 4,
     maulaPoisonDuration: 6,
