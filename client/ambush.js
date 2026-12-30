@@ -6,7 +6,8 @@ import { clearPath } from "./collision.js";
 import { applyGliderPose } from "./glider-model.js";
 import { createNpc, npcs } from "./npcs.js";
 import { animateStride, applyHolster, updateCrouch } from "./player-model.js";
-import { advanceToPost, createRaiderCombat } from "./raider.js";
+import { advanceToPost, createRaiderCombat, exposedPlayer } from "./raider.js";
+import { createSquad } from "./squad.js";
 import { resetDamageableTargetState } from "./targets.js";
 import { createSandWake, getSurfaceType, sampleGroundHeight, smoothstep } from "./terrain.js";
 
@@ -96,6 +97,7 @@ function sightTexture() {
 export function createAmbush({ crawler, player, ordnance, dustFX }) {
   const target = crawler.model.group.position;
   const fighters = [], pool = [];
+  const squad = createSquad(fighters);
   const muzzle = new THREE.Vector3(), direction = new THREE.Vector3();
   let age, nextAim, shooter, withdrawing, glintMap;
 
@@ -125,6 +127,7 @@ export function createAmbush({ crawler, player, ordnance, dustFX }) {
   }
 
   function reset() {
+    squad.clear();
     for (const f of fighters) {
       if (f.shot) ordnance.impact({id: f.shot, expired: true});
       resetDamageableTargetState(f.npc);
@@ -153,7 +156,7 @@ export function createAmbush({ crawler, player, ordnance, dustFX }) {
     });
     const { npc } = f;
     npc.alertUntil = 0;
-    f.fight = createRaiderCombat(f, ordnance);
+    f.fight = createRaiderCombat(f, ordnance, squad.report);
     npc.root.position.copy(from);
     npc.spawnPos.copy(from);
     npc.root.rotation.set(0, Math.atan2(post.x - from.x, post.z - from.z), 0);
@@ -277,6 +280,7 @@ export function createAmbush({ crawler, player, ordnance, dustFX }) {
   function update(dt) {
     if (!fighters.length) return;
     age += dt;
+    if (!exposedPlayer() || crawler.down) squad.clear();
     if (crawler.down) shooter = null;
     for (const f of fighters) {
       if (f.mode === "gone") continue;
@@ -314,9 +318,11 @@ export function createAmbush({ crawler, player, ordnance, dustFX }) {
 
     // One exposed launcher at a time. Killing the shooter interrupts the
     // wind-up. Each survivor carries the same four rounds as a Fremen player.
-    if (withdrawing || crawler.down || shooter || age < nextAim) return;
+    if (withdrawing || crawler.down) return;
+    squad.update(dt, shooter);
+    if (shooter || age < nextAim) return;
     for (const f of fighters) {
-      if (f.mode !== "ready" || f.npc.dead || !f.ammo) continue;
+      if (f.mode !== "ready" || f.npc.dead || !f.ammo || f.flank) continue;
       if (!shooter || f.lastFire < shooter.lastFire) shooter = f;
     }
     if (shooter) shooter.fireAt = age + 2.5;
@@ -324,6 +330,7 @@ export function createAmbush({ crawler, player, ordnance, dustFX }) {
 
   function withdraw() {
     withdrawing = true;
+    squad.clear();
     if (shooter) shooter.glint.visible = false;
     shooter = null;
     for (const f of fighters) if (f.mode === "sand") detach(f);
@@ -333,6 +340,7 @@ export function createAmbush({ crawler, player, ordnance, dustFX }) {
     get cleared() { return fighters.every(f => f.npc.dead); },
     get warning() {
       if (shooter) return "Launcher aiming " + (shooter.side > 0 ? "east" : "west") + " of crawler";
+      if (fighters.some(f => f.flank?.running && !f.npc.dead)) return "Fremen moving to flank";
       if (fighters.some(f => !f.npc.dead && f.wing.active)) return "Gliders off the north cliffs";
       if (fighters.some(f => f.mode === "sand")) return "Watch the sand south of the crawler";
       if (fighters.some(f => f.mode === "engaged" && !f.npc.dead)) return "Raiders engaging";

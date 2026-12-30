@@ -26,7 +26,8 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
     const seed = await page.request.get(new URL('/seed.js',site).href);
     assert.equal(seed.headers()['x-spice-revision'], expected, 'Running API process must be the candidate revision');
     for (const file of ['index.html','client/main.js','client/input.js','client/styles.css','client/operation.js','client/ambush.js',
-      'client/raider.js','client/npcs.js','client/thopter-ordnance.js','client/terrain.js','client/strongholds.js',
+      'client/admin.js','client/config.js','client/squad.js','client/raider.js','client/npcs.js',
+      'client/thopter-ordnance.js','client/terrain.js','client/strongholds.js',
       'client/hud.js','client/state.js','client/movement.js','client/spawn.js',
       'client/knife.js','client/thopter-kit.js','client/atomic-fx.js','client/craft-fx.js','client/atlas.js',
       'client/caladan.js','assets/sandcomb.js','harvester.js','world.js']) {
@@ -81,7 +82,11 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
     await page.locator('#adminToggle').click();
     await page.mouse.click(640,360);
     await page.waitForFunction(() => app.controls.isLocked);
-    await page.goto(new URL('/?solo&mission&team=harkonnen',site).href,{waitUntil:'domcontentloaded',timeout:60000});
+    await page.evaluate(() => document.exitPointerLock());
+    await page.waitForFunction(() => !app.controls.isLocked);
+    await page.locator('#adminToggle').click();
+    await page.getByRole('button',{name:'Harkonnen mission', exact:true}).click();
+    await page.waitForURL(new URL('/?solo&mission&team=harkonnen',site).href);
     await page.locator('#overlay[data-mode=harkonnen] #overlayCta').click();
     await page.waitForFunction(() => document.pointerLockElement);
     const raid = await page.evaluate(async () => {

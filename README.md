@@ -45,8 +45,10 @@ coming off the northern cliffs. Flying within 16 metres of a hidden fighter
 flushes them out. A glint on a raised launcher gives you 2.5 seconds to
 interrupt the shot. Raiders move after firing. On foot, crouch to approach
 quietly. If a raider hears you, sees you or takes a hit, expect a sidestep,
-a knife at close range or rifle fire across open ground. A ridge can break
-contact long enough for them to return to the attack.
+a knife at close range or rifle fire across open ground. Once a raider
+spots you, one other fighter can swing around your flank while the rest
+keep firing at the harvester. Break sight behind the crawler or a ridge
+and move quietly away from where they last saw you.
 
 Four direct rocket hits destroy the harvester. Missiles ignore
 friendly objectives when locking on. Direct fire and explosions can still damage them.

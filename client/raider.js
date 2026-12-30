@@ -55,7 +55,9 @@ function move(f, dx, dz, step) {
     const y = sampleGroundHeight(x, z);
     end.set(x, y + 1.6, z);
     if (Math.abs(y - p.y) > step * .95 + .08 || !clearPath(start, end) || flight.hitTest(start, end, .7)) continue;
-    if (Math.hypot(x - f.post.x, z - f.post.z) > 40 && end.distanceToSquared(f.post) > start.distanceToSquared(f.post)) continue;
+    const anchor = f.flank?.point ?? f.post;
+    if (!f.flank?.running && Math.hypot(x - anchor.x, z - anchor.z) > 40
+      && end.distanceToSquared(anchor) > start.distanceToSquared(anchor)) continue;
     p.set(x, y, z);
     return step;
   }
@@ -70,7 +72,7 @@ export function advanceToPost(f, dt) {
   return !move(f, dx, dz, Math.min(d, dt * 6));
 }
 
-export function createRaiderCombat(f, ordnance) {
+export function createRaiderCombat(f, ordnance, report) {
   const { npc } = f, root = npc.root, p = root.position;
   const last = new THREE.Vector3(), aim = new THREE.Vector3(), muzzle = new THREE.Vector3();
   const dir = new THREE.Vector3(), dodge = new THREE.Vector3();
@@ -93,7 +95,53 @@ export function createRaiderCombat(f, ordnance) {
     if (cause === "hit" && !npcClearView(npc)) return;
     last.copy(player.position);
     memory = 4;
+    if (cause === "hit" || cause === "sight") report(f, last);
   };
+
+  function pose(dt, moved, raised) {
+    updateCrouch(root, false, dt);
+    animateStride(root, moved / Math.max(.001, dt), true, dt);
+    npc.headDot.position.y = 4.1;
+    applyGliderPose(root, f.wing, dt);
+    applyHolster(root, false, weapon, "lance");
+    root.userData.stowed.launcher.visible = weapon !== "launcher";
+    advanceArms(root, {weapon, holstered: false, raised, swing, recoil, reload: 0, aim: raised ? aim : null}, dt);
+    solveFigure(root);
+    npc.spawnPos.copy(p);
+  }
+
+  // Swing wide of the spotter's line of fire, then close from the side.
+  // A blocked run has a deadline. A direct hit takes priority over the run.
+  function flankStep(route, dt) {
+    route.remaining -= dt;
+    if (route.remaining <= 0 || evade > 0 || (memory && p.distanceToSquared(last) < 14 ** 2)) {
+      route.running = false;
+      return 0;
+    }
+    const dx = route.point.x + route.offset.x - p.x;
+    const dz = route.point.z + route.offset.z - p.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 2 || route.stuck > .8) {
+      if (route.wide) {
+        route.wide = false;
+        route.offset.multiplyScalar(.5);
+        route.stuck = 0;
+      } else {
+        route.running = false;
+        // Search the reported position. Only personal sight permits a shot.
+        if (!memory) {
+          last.copy(route.point);
+          memory = 4;
+        }
+      }
+      return 0;
+    }
+    const turn = shortestAngleDelta(Math.atan2(dx, dz), root.rotation.y);
+    root.rotation.y += THREE.MathUtils.clamp(turn, -8 * dt, 8 * dt);
+    const step = move(f, dx, dz, Math.min(d, 14 * dt));
+    route.stuck = step ? 0 : route.stuck + dt;
+    return step;
+  }
 
   // Returns control to the escort after a short search at the last contact.
   // No live tracking behind a ridge, even while the backstab alert persists.
@@ -103,6 +151,17 @@ export function createRaiderCombat(f, ordnance) {
     recoil = Math.max(0, recoil - dt * 5);
     swing = Math.min(1, swing + dt / CONFIG.knifeCooldown);
     if (!exposedPlayer()) memory = 0;
+    if (f.flank?.running) {
+      const step = flankStep(f.flank, dt);
+      if (f.flank.running) {
+        memory = Math.max(0, memory - dt);
+        npc.alertUntil = state.elapsed + CONFIG.npcAlertSeconds;
+        weapon = "rifle";
+        cooldown = Math.max(cooldown, .25);
+        pose(dt, step, false);
+        return true;
+      }
+    }
     if (memory <= 0 && evade <= 0) {
       weapon = null;
       windup = 0;
@@ -114,6 +173,7 @@ export function createRaiderCombat(f, ordnance) {
       last.copy(player.position);
       memory = 4;
       npc.alertUntil = state.elapsed + CONFIG.npcAlertSeconds;
+      report(f, last);
     } else memory = Math.max(0, memory - dt);
     const dx = last.x - p.x, dz = last.z - p.z;
     const distance = Math.hypot(dx, dz);
@@ -165,14 +225,7 @@ export function createRaiderCombat(f, ordnance) {
       }
     }
     const raised = weapon === "rifle" && visible && (windup > 0 || cooldown < .5 || recoil > 0);
-    updateCrouch(root, false, dt);
-    animateStride(root, moved / Math.max(.001, dt), true, dt);
-    npc.headDot.position.y = 4.1;
-    applyGliderPose(root, f.wing, dt);
-    applyHolster(root, false, weapon, "lance");
-    root.userData.stowed.launcher.visible = weapon !== "launcher";
-    advanceArms(root, {weapon, holstered: false, raised, swing, recoil, reload: 0, aim: raised ? aim : null}, dt);
-    solveFigure(root);
+    pose(dt, moved, raised);
     const attacking = windup > 0;
     windup = Math.max(0, windup - dt);
     if (attacking && !windup) {
@@ -193,7 +246,6 @@ export function createRaiderCombat(f, ordnance) {
         }
       }
     }
-    npc.spawnPos.copy(p);
     return true;
   };
 }

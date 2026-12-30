@@ -239,11 +239,18 @@ const { chromium } = require('playwright');
           // Put the crawler between the two and stop making noise.
           const crawler = operation.targets[2];
           const p = player.position, enemy = shooter.npc.root.position;
+          const seen = p.clone();
           const away = p.clone().set(crawler.x - enemy.x, 0, crawler.z - enemy.z).normalize();
           p.set(crawler.x, crawler.y, crawler.z).addScaledVector(away, 24);
           p.y = ground.samplePlayerGroundHeight(p.x, p.z);
           st.shieldActive = false;
-          advance(12);
+          // The second ambusher is still underground when the first spots
+          // us. It should surface on schedule and search the old position.
+          advance(2);
+          const runner = operation.ambush.fighters.find(f => f.flank);
+          const searched = runner?.flank.running && runner.flank.point.equals(seen);
+          advance(10);
+          const lost = searched && !runner.flank && !runner.shot;
           const resumed = [shooter.mode, shooter.npc.root.userData.launcherRoot.visible, st.playerHealth];
           faceRaider(3.7);
           st.playerHealth = 10;
@@ -253,7 +260,7 @@ const { chromium } = require('playwright');
           const recovered = st.playerHealth === 100 && !st.killedByRaider;
           operation.reset();
           approach();
-          return {hint, first, second, dodge, turned, drewKnife, counter, cancelled, shieldCut, rifle, blocked, resumed, death, recovered};
+          return {hint, first, second, dodge, turned, drewKnife, counter, cancelled, shieldCut, rifle, blocked, lost, resumed, death, recovered};
         });
         console.log('Raider combat', combat);
         assert.match(combat.hint, /Backstab/);
@@ -264,9 +271,69 @@ const { chromium } = require('playwright');
         assert.deepEqual(combat.shieldCut, ['engaged', 85, .65]);
         assert.deepEqual(combat.rifle, [true, 55]);
         assert.deepEqual(combat.blocked, [55, 1]);
+        assert.ok(combat.lost);
         assert.deepEqual(combat.resumed, ['ready', true, 55]);
         assert.deepEqual(combat.death, ['knife', 0]);
         assert.ok(combat.recovered);
+        const squad = await page.evaluate(async () => {
+          const { hitTarget } = await import('/client/targets.js');
+          const { operation, player } = game;
+          const { fighters } = operation.ambush;
+          const crawler = operation.targets[2];
+          operation.reset();
+          st.spawnProtectionTimer = st.noiseLevel = st.noiseImpulse = 0;
+          st.shieldActive = false;
+          st.playerHealth = 1000; // stay alive to observe both rifles
+          approach();
+          advance(21.2);
+          const aiming = fighters.find(f => f.glint.visible);
+          const spotter = fighters[0], root = spotter.npc.root;
+          const previousShot = spotter.shot;
+          const forward = root.getWorldDirection(player.position.clone());
+          const p = player.position.copy(root.position).addScaledVector(forward, -24);
+          p.y = ground.samplePlayerGroundHeight(p.x, p.z);
+          advance(.7);
+          const quiet = fighters.every(f => !f.flank && f.mode !== 'engaged');
+          hitTarget(spotter.npc, 1, 25);
+          advance(.25);
+          const delay = fighters.every(f => !f.flank);
+          advance(.6);
+          const helper = fighters.find(f => f.flank);
+          if (!helper || helper === spotter) throw Error('No support after a visible hit');
+          const reserve = fighters.filter(f => f !== helper && f !== spotter);
+          const hp = crawler.health;
+          const helperShot = helper.shot;
+          advance(4);
+          const moving = helper.flank?.running && helper.npc.root.position.distanceTo(helper.post) > 40
+            && helper.shot === helperShot && !helper.glint.visible && helper.npc.root.userData.rifleRoot.visible;
+          advance(6);
+          const delta = helper.npc.root.position.clone().sub(p);
+          const lateral = Math.abs(delta.x * forward.z - delta.z * forward.x);
+          const crossfire = helper.shot !== helperShot && spotter.shot !== previousShot
+            && helper.flank?.running === false && lateral > 15;
+          const pressure = reserve.every(f => !f.flank && f.mode !== 'engaged')
+            && reserve.includes(aiming) && aiming.ammo === 3 && hp - crawler.health === 72;
+          // Losing the runner and one launcher must leave the survivor on task.
+          shoot(helper);
+          shoot(reserve[0]);
+          advance(1);
+          const lastLauncher = helper.npc.dead && reserve[0].npc.dead && fighters.every(f => !f.flank);
+          operation.reset();
+          st.playerHealth = 100;
+          approach();
+          advance(20);
+          const lone = fighters[1].npc.root;
+          p.copy(lone.position).addScaledVector(lone.getWorldDirection(p.clone()), -4);
+          p.y = ground.samplePlayerGroundHeight(p.x, p.z);
+          hitTarget(fighters[1].npc, 1, 100, { silent:true });
+          advance(1);
+          const interrupted = fighters[1].npc.dead && fighters.every(f => !f.flank);
+          operation.reset();
+          approach();
+          return {quiet, delay, moving, crossfire, pressure, lastLauncher, interrupted};
+        });
+        console.log('Squad response', squad);
+        assert.deepEqual(squad, {quiet:true, delay:true, moving:true, crossfire:true, pressure:true, lastLauncher:true, interrupted:true});
       }
       const result = await page.evaluate(() => {
         const { flight, patrol, operation } = game;
