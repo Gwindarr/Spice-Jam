@@ -34,7 +34,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       assert.ok(response.ok() && (await response.body()).equals(readFileSync(file)), file + ' differs from candidate');
     }
     console.log(site.origin, expected, 'server and public files match');
-    await page.goto(new URL('/?solo&team=fremen',site).href, {waitUntil:'domcontentloaded',timeout:60000});
+    await page.goto(new URL('/?solo&mission&team=fremen',site).href, {waitUntil:'domcontentloaded',timeout:60000});
     await page.locator('#overlay[data-mode=fremen] #overlayCta').click();
     await page.waitForFunction(() => document.pointerLockElement);
     const result = await page.evaluate(async () => {
@@ -81,7 +81,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
     await page.locator('#adminToggle').click();
     await page.mouse.click(640,360);
     await page.waitForFunction(() => app.controls.isLocked);
-    await page.goto(new URL('/?solo&team=harkonnen',site).href,{waitUntil:'domcontentloaded',timeout:60000});
+    await page.goto(new URL('/?solo&mission&team=harkonnen',site).href,{waitUntil:'domcontentloaded',timeout:60000});
     await page.locator('#overlay[data-mode=harkonnen] #overlayCta').click();
     await page.waitForFunction(() => document.pointerLockElement);
     const raid = await page.evaluate(async () => {

@@ -17,6 +17,7 @@ const STYLE = `
     background: rgba(70, 48, 26, 0.7); color: inherit; font: inherit; cursor: pointer; }
   #adminPanel button:hover { background: rgba(120, 82, 40, 0.85); }
   #adminPanel button.on { background: #c9963f; color: #20140a; }
+  #adminPanel.online > :not(.always) { display: none; }
   #adminPanel p { margin: 10px 0 0; font-size: 10px; text-transform: none; letter-spacing: 0; color: #b89a6a; }
 `;
 
@@ -42,11 +43,12 @@ export function createAdminPanel(ctx) {
     }
   }
 
-  function group(title) {
+  function group(title, always = false) {
     const heading = document.createElement("h4");
     heading.textContent = title;
     const row = document.createElement("div");
     row.className = "row";
+    if (always) { heading.classList.add("always"); row.classList.add("always"); }
     panel.append(heading, row);
     return row;
   }
@@ -57,6 +59,15 @@ export function createAdminPanel(ctx) {
     element.addEventListener("click", () => { run(); refresh(); });
     row.appendChild(element);
     return element;
+  }
+
+  // Test site only: start an activity from inside the game instead of from a start screen.
+  if (ctx.testSite) {
+    const activityRow = group("Test activities", true);
+    for (const [label, query] of ctx.activities) {
+      const element = button(activityRow, label, () => { window.location.search = query; });
+      if (window.location.search.replace(/^\?/, "") === query) element.classList.add("on");
+    }
   }
 
   const teamRow = group("Play as");
@@ -122,15 +133,17 @@ export function createAdminPanel(ctx) {
 
   function refresh() {
     const usable = ctx.available();
-    toggle.style.display = usable ? "" : "none";
-    if (!usable) panel.classList.remove("open");
+    const shown = usable || ctx.testSite;
+    toggle.style.display = shown ? "" : "none";
+    panel.classList.toggle("online", !usable);
+    if (!shown) panel.classList.remove("open");
     access.classList.toggle("on", ctx.allWeapons());
     access.setAttribute("aria-pressed", String(ctx.allWeapons()));
     for (const [team, element] of Object.entries(teamButtons)) element.classList.toggle("on", ctx.team() === team);
     for (const [label, element] of Object.entries(timeButtons)) element.classList.toggle("on", dayChoice === label);
   }
   function setOpen(open) {
-    panel.classList.toggle("open", open && ctx.available());
+    panel.classList.toggle("open", open && (ctx.available() || ctx.testSite));
     refresh();
   }
   toggle.addEventListener("click", () => setOpen(!panel.classList.contains("open")));

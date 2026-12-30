@@ -29,14 +29,15 @@ Press **Esc** to free the mouse for a screenshot. Click the game to resume.
 Open **Admin → Play as** to switch sides in solo. This restarts the objective
 where you are. The opening screen starts you at the selected faction’s base.
 
-Choose **Fremen** or **Harkonnen** on the start screen. The mission waits until
+On the API test site or localhost, choose **Admin → Test activities** and
+select **Fremen mission** or **Harkonnen mission**. The mission waits until
 you approach your first objective. Use **E** beside your aircraft to board,
 hold **Space** to gain altitude and follow the compass.
 
 | Start | First objective | Counterattack |
 | --- | --- | --- |
-| [Fremen at Sietch Safra](http://localhost:3001/?solo&team=fremen) | Fly the Dragonfly east or cross the ridge on foot. Defend the West Watch generators. | Destroy the harvester or plant a thumper on the sand beside it and escape the breach. |
-| [Harkonnen at Arrakeen](http://localhost:3001/?solo&team=harkonnen) | Climb above the city in the Raptor and fly west to protect the harvester. | Scout the two ridges and knock out the generators outside East Well and West Watch. |
+| [Fremen at Sietch Safra](http://localhost:3001/?solo&mission&team=fremen) | Fly the Dragonfly east or cross the ridge on foot. Defend the West Watch generators. | Destroy the harvester or plant a thumper on the sand beside it and escape the breach. |
+| [Harkonnen at Arrakeen](http://localhost:3001/?solo&mission&team=harkonnen) | Climb above the city in the Raptor and fly west to protect the harvester. | Scout the two ridges and knock out the generators outside East Well and West Watch. |
 
 At West Watch, two shielded Harkonnen scouts can turn on your aircraft.
 At the harvester, watch for moving sand to the south and Fremen gliders
