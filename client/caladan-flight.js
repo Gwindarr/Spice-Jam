@@ -10,12 +10,15 @@ import { outerRegion, westLaunch } from "./caladan-coast.js";
 import { createBoat } from "./caladan-boats.js";
 import { createCaladanGuns } from "./caladan-guns.js";
 import { createPatrol } from "./caladan-patrol.js";
+import { createConvoy } from "./caladan-convoy.js";
 import { raids } from "./caladan-routes.js";
 import { createShipping, slowAlongside } from "./caladan-trade.js";
 import { createSea, swellHeight, cloudDeck, horizon } from "./caladan-sea.js";
 import { reflectOvercast } from "./caladan-wet.js";
 import { createCaladanOrbit } from "./caladan-orbit.js";
-import { FLIGHT } from "./flight.js";
+import { FLIGHT, pilotView, flightMotion, advanceFlight, finishFlight } from "./flight-motion.js";
+import { chaseView } from "./flight-camera.js";
+import { CONFIG } from "./config.js";
 
 const { clamp, damp } = THREE.MathUtils;
 const { sin, cos, hypot, PI } = Math;
@@ -120,18 +123,19 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
   const shipping = createShipping(scene);
   scene.add(boat.group);
   guns.fit(boat, "boat");
-  let type = "raptor";
+  let type = "raptor", pilot, motion;
   function selectThopter(next) {
     if (hangar[type]) {
       hangar[type].model.group.visible = false;
       hangar[type].updateDamage(0, 0);
     }
     type = next;
+    pilot = { modelType: type, pad: { model: type }, armed: true, ...ThopterKit.supplies(type) };
     if (hangar[type]) return;
     const create = type === "dragonfly" ? createDragonflyThopter : createRaptorScout;
     const model = create(THREE, { shadows: false, particles: false, exhaustColor: 0xff9436 });
     reflectOvercast(model.group);
-    model.group.scale.setScalar(type === "dragonfly" ? 1.54 : 1.29);
+    model.group.scale.setScalar(FLIGHT.scale * ThopterKit.frames[type].size);
     scene.add(model.group);
     guns.fit(model, type);
     hangar[type] = { model, updateDamage: createDamageTrail(scene, model, type) };
@@ -140,12 +144,11 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
   const particles = weatherEffects(scene);
   const blast = createBlast(scene);
   const lighterDamage = createDamageTrail(scene, harbour.lighter, "lighter");
-  let patrol;
+  let patrol, pursuit, convoy;
   const health = {};
   const modelType = () => (mode === "boat" ? "raptor" : mode === "lighter" ? "lighter" : type);
   const canFire = () => !down && (mode === "flight" || mode === "boat") && !(patrol?.active && patrol.result);
   let gliding = false,
-    fuel = 100,
     strain = 0,
     strainTick = 0,
     lastHit = "",
@@ -175,7 +178,6 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     lookTime = 0,
     previousLook = 0,
     previousTilt = 0;
-  const steering = () => mode === "boat" || (mode === "flight" && patrol?.active);
 
   const atPort = () => harbour.onApron(p.x, p.z) && p.y >= harbour.deck;
   const canBoard = () => mode === "walk" && atPort() && p.y < harbour.deck + 6 && harbour.nearHull(p.x, p.z, 14);
@@ -186,7 +188,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     (mode === "boat" || mode === "flight") &&
     shipping.nearest &&
     p.distanceTo(shipping.nearest.position) < 78 &&
-    (hullPercent() < 100 || (raptor() && fuel < 99));
+    (hullPercent() < 100 || (mode === "flight" && pilot.fuel < 99));
   const alongside = () => v.length() < 12;
   let serviced = 0;
   let inbound = false,
@@ -194,7 +196,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
 
   function arrive(view) {
     inbound = levelOff = false;
-    fuel = 100;
+    pilot.fuel = 100;
     mode = "walk";
     harbour.park();
     p.copy(harbour.arrival);
@@ -205,7 +207,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
   function reset(view, startAtHarbour = false) {
     westStart = false;
     inbound = levelOff = false;
-    fuel = 100;
+    pilot.fuel = 100;
     if (!down || patrol?.active) lossTime = 0;
     health.flight = aircraft[type].health;
     health.lighter = aircraft.lighter.health;
@@ -226,8 +228,9 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     harbour.park();
     mode = "flight";
     p.copy(spawn);
-    view.rotation.set(-0.084, 0, 0, "YXZ");
-    camera.fov = 56;
+    view.rotation.set(pilotView, 0, 0, "YXZ");
+    camera.fov = CONFIG.cameraFov;
+    resetPilot();
   }
 
   function boardBoat(view) {
@@ -278,7 +281,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     if (nearSupply()) {
       if (!alongside()) return;
       health[mode] = aircraft[modelType()].health;
-      if (raptor()) fuel = 100;
+      if (mode === "flight") pilot.fuel = 100;
       serviced = 3;
       return;
     }
@@ -313,9 +316,15 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     } else {
       mode = "flight";
       p.y = Math.max(12, island.ground(p.x, p.z, p.y) + 9);
-      view.rotation.x = -0.084;
+      view.rotation.x = pilotView;
       yaw = view.rotation.y;
+      resetPilot();
     }
+  }
+
+  function resetPilot() {
+    Object.assign(pilot, { yaw: yaw + PI, mode: "hover", pitch: 0, bank: 0 });
+    motion = flightMotion(pilot.yaw);
   }
 
   // Find the velocity into the surface before the slide/clamp removes it.
@@ -401,39 +410,36 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     v.z = -cos(course) * speed;
   }
 
-  // The helm owns the heading. Mouse look moves only the sight, with a
-  // delayed return to a trailing view when the pilot stops aiming.
-  function steer(dt, view, input) {
-    const boat = mode === "boat";
-    const agile = !boat && type === "dragonfly";
-    const high = THREE.MathUtils.smoothstep(v.length(), 30, boat ? 65 : 90);
-    const rate = (boat ? 1.64 : agile ? 2.2 : 1.72) * (1 - 0.26 * high);
-    helmRate = damp(helmRate, -input.side * rate, boat ? 8 : agile ? 14 : 10, dt);
+  // Only the boat has a rudder and an independently trailing camera.
+  function sail(dt, view, input) {
+    const rudder = input.rudder ?? -input.turn;
+    const high = THREE.MathUtils.smoothstep(v.length(), 30, 65);
+    const rate = 1.64 * (1 - 0.26 * high);
+    helmRate = damp(helmRate, -rudder * rate, 8, dt);
     yaw += helmRate * dt;
-    bank = damp(bank, helmRate * (boat ? -0.16 : 0.31), 6, dt);
+    bank = damp(bank, helmRate * -0.16, 6, dt);
     const look = view.rotation;
     if (input.fire || input.look || Math.abs(look.y - previousLook) + Math.abs(look.x - previousTilt) > 0.0001)
       lookTime = 1.25;
     else lookTime = Math.max(0, lookTime - dt);
-    const neutral = boat ? -0.106 : patrol?.maritime ? -0.2 : -0.09;
-    if (input.center || (!lookTime && (input.side || v.length() > 2))) {
+    if (input.center || (!lookTime && (rudder || v.length() > 2))) {
       const follow = input.center ? 17 : 7;
       const angle = yaw - look.y;
       look.y += Math.atan2(sin(angle), cos(angle)) * (1 - Math.exp(-follow * dt));
-      look.x = damp(look.x, neutral, follow * 0.68, dt);
+      look.x = damp(look.x, -0.106, follow * 0.68, dt);
     }
     // Keep upward aim available without submerging the camera.
-    look.x = clamp(look.x, -1.16, boat ? 0.47 : 0.86);
+    look.x = clamp(look.x, -1.16, 0.47);
     previousLook = look.y;
     previousTilt = look.x;
-  }
 
-  function sail(dt, input) {
-    const speed = input.forward * (input.forward < 0 ? 15 : input.fast ? 65 : 43);
+    const mission = patrol?.active ? patrol : null;
+    const boost = input.jet || (mobile && input.forward > 0 && mission?.boost);
+    const speed = input.forward * (input.forward < 0 ? 15 : boost ? 65 : (mission?.cruise ?? 43));
     desired.set(-sin(yaw) * speed, 0, -cos(yaw) * speed);
     const reversing = desired.dot(v) < 0;
     if (!boat.airborne) v.lerp(desired, 1 - Math.exp(-(reversing ? 5.8 : input.forward ? 3.4 : 1.8) * dt));
-    if (patrol?.active) patrol.limitApproach(p, v);
+    if (mission) mission.limitApproach(p, v);
     else if (shipping.nearest) slowAlongside(p, v, shipping.nearest.position, 35);
     // Test the bow and both chines so the boat can reverse off a shoal.
     const dx = v.x * dt,
@@ -453,74 +459,92 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     p.z += dz;
   }
 
-  function move(dt, view, input) {
-    const pilotingLighter = mode === "lighter";
-    const flying = mode === "flight" || pilotingLighter;
-    const profile = aircraft[modelType()];
-    const agile = mode === "flight" && type === "dragonfly";
-    const helm = steering();
-    const forward = input.forward,
-      side = helm ? 0 : input.side;
-    const reserve = raptor() && !fuel;
-    const speed = reserve ? 23 : flying ? (input.fast ? profile.boost : profile.cruise) : input.fast ? 24 : 12;
-    const heading = view.rotation.y,
-      angle = view.rotation.x;
-    const turn = Math.atan2(sin(heading - yaw), cos(heading - yaw));
-    if (!helm) {
-      const response = gliding ? 2.6 : flying ? profile.turn * 2.125 : 6.8;
-      yaw += turn * (1 - Math.exp(-response * dt));
-      bank = damp(bank, clamp(turn * 0.94 - side * 0.3, -0.65, 0.65), 5, dt);
+  // Gliding and impacts change the actual path outside powered flight.
+  // Carry that path into the next frame instead of restoring the old throttle.
+  function syncMotion() {
+    motion.speed = hypot(v.x, v.z);
+    motion.track = motion.speed > 0 ? Math.atan2(v.x, v.z) : pilot.yaw;
+    motion.strafe = motion.brakeTime = 0;
+    motion.vy = v.y;
+  }
+
+  function flyThopter(dt, view, input, floor) {
+    const look = input.flightLook || view.rotation;
+    if (gliding) {
+      const turn = Math.atan2(sin(look.y - yaw), cos(look.y - yaw));
+      yaw += turn * (1 - Math.exp(-2.6 * dt));
+      bank = damp(bank, clamp(turn * 0.94 + input.turn * 0.3, -0.65, 0.65), 5, dt);
+      glide(dt, clamp(look.x - pilotView + input.climb * 0.32, -0.88, 0.6), -input.turn);
+      pitch = damp(pitch, clamp(v.y * 0.009, -0.41, 0.38), 5, dt);
+      Object.assign(pilot, { yaw: yaw + PI, mode: "glide", bank, pitch });
+      syncMotion();
+      return;
     }
+    advanceFlight(motion, pilot, input, look, dt, p.y, floor);
+    yaw = pilot.yaw - PI;
+    const { step, lateral } = motion;
+    const x = sin(pilot.yaw), z = cos(pilot.yaw);
+    if (dt > 0) v.set((x * step + z * lateral) / dt, motion.vy, (z * step - x * lateral) / dt);
+  }
+
+  function moveOther(dt, view, input) {
+    const pilotingLighter = mode === "lighter";
+    const forward = input.forward, side = -input.turn;
+    const speed = pilotingLighter ? (input.jet ? FLIGHT.lighterJetSpeed : FLIGHT.lighterCruiseSpeed) : input.jet ? 24 : 12;
+    const { y: heading, x: angle } = view.rotation;
+    const turn = Math.atan2(sin(heading - yaw), cos(heading - yaw));
+    const follow = pilotingLighter ? 1.9 * 2.125 : 6.8;
+    yaw += turn * (1 - Math.exp(-follow * dt));
+    bank = damp(bank, clamp(turn * 0.94 - side * 0.3, -0.65, 0.65), 5, dt);
     const space = pilotingLighter ? THREE.MathUtils.smoothstep(p.y, FLIGHT.spaceFrom, FLIGHT.spaceFull) : 0;
     const limit = 1.1 + space * (FLIGHT.spaceNoseMax - 1.1);
     const climb = clamp(angle + 0.084, -limit, limit);
-    const nose = mode === "walk" || helm ? 0 : climb;
-    const dir = flying ? yaw : heading;
+    const nose = mode === "walk" ? 0 : climb;
+    const dir = pilotingLighter ? yaw : heading;
     desired.set(
       -sin(dir) * forward * cos(nose) + cos(dir) * side,
       forward * sin(nose),
       -cos(dir) * forward * cos(nose) - sin(dir) * side
     );
     desired.clampLength(0, 1).multiplyScalar(speed);
-    if (input.vertical) desired.y = input.vertical * (reserve ? 12 : flying ? profile.seaClimb : 11);
+    if (input.climb) desired.y = input.climb * (pilotingLighter ? FLIGHT.lighterClimbSpeed : 11);
     if (pilotingLighter) {
-      if (input.vertical > 0 && input.fast) desired.y = FLIGHT.lighterOrbitalClimbSpeed;
+      if (input.climb > 0 && input.jet) desired.y = FLIGHT.lighterOrbitalClimbSpeed;
       // Taper the landing jets near the deck or surface. A nose dive
       // under forward thrust still carries its full impact speed.
-      if (input.vertical < 0) {
+      if (input.climb < 0) {
         const clearance = canFold()
           ? p.y - GameWorld.HEIGHLINER.deckY - 10
           : p.y - Math.max(0, island.ground(p.x, p.z, p.y)) - 8;
-        desired.y = -clamp(clearance, 4, profile.seaClimb);
+        desired.y = -clamp(clearance, 4, FLIGHT.lighterClimbSpeed);
       }
       if (inbound && p.y > 150 && forward > 0 && p.z < harbour.pad.z && Math.abs(p.x - harbour.pad.x) < 30)
         desired.z = Math.min(desired.z, (harbour.pad.z - p.z) * 0.65);
-      if (input.vertical <= 0) levelOff = false;
+      if (input.climb <= 0) levelOff = false;
       if (levelOff) desired.y = 0;
-      if (inbound && input.vertical > 0 && !canFold()) inbound = false;
+      if (inbound && input.climb > 0 && !canFold()) inbound = false;
       if (canFold()) {
         // The magnetic deck brakes the Lighter before the Navigator's sanctum.
         desired.clampLength(0, 46);
         desired.z = Math.max(desired.z, Math.min(0, orbit.berth.z - p.z));
       }
     }
-    if (raptor() && !gliding) {
-      const burn = forward || side ? (input.fast ? 1.15 : 0.44) : 0.08;
-      fuel = Math.max(0, fuel - dt * (burn + 0.22 * Math.max(0, desired.y / profile.seaClimb)));
-    }
     if (mode === "walk") {
-      if (input.vertical > 0 && lift === 0) lift = 10;
+      if (input.climb > 0 && lift === 0) lift = 10;
       lift -= 26 * dt;
       desired.y = lift;
     }
-    const hold = agile && !forward && !side && !input.vertical;
-    const response = !flying ? 8 : hold ? 13 : profile.throttle * 1.65;
-    if (gliding) glide(dt, clamp(nose + input.vertical * 0.32, -0.88, 0.6), side);
-    else v.lerp(desired, 1 - Math.exp(-response * dt));
-    if (hold && v.lengthSq() < 0.01) v.set(0, 0, 0);
+    const response = pilotingLighter ? 1.65 * 1.65 : 8;
+    v.lerp(desired, 1 - Math.exp(-response * dt));
     if (mode === "walk") v.y = lift;
     const attitude = clamp(v.y * 0.009 - forward * 0.07, -0.41, 0.38);
     pitch = damp(pitch, THREE.MathUtils.lerp(attitude, nose, space), 5, dt);
+  }
+
+  function move(dt, view, input) {
+    const pilotingLighter = mode === "lighter";
+    const flying = mode === "flight" || pilotingLighter;
+    const powered = mode === "flight" && !gliding;
     // Test short segments so even a boosted pass cannot tunnel through a
     // ridge. Slide on the unobstructed axis when skimming the coast.
     const margin = pilotingLighter ? 8 : flying ? 5 : mode === "walk" ? 2.3 : 1.2;
@@ -529,11 +553,14 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
       if (!pilotingLighter && harbour.nearHull(x, z, flying ? 4 : 0.5)) h = Math.max(h, harbour.deck + 12);
       return Math.max(flying ? Math.max(0, swellHeight(x, z, time, weather)) : -Infinity, h) + margin;
     };
-    const maxHeight = pilotingLighter ? FLIGHT.lighterHardCeiling : 450;
+    const maxHeight = pilotingLighter ? FLIGHT.lighterHardCeiling : GameTuning.raptorMaxElevation;
     const ceiling = (x, z) =>
       p.y > island.roof(x, z) && p.y >= island.ground(x, z, p.y)
         ? maxHeight
         : Math.min(maxHeight, island.roof(x, z) - margin);
+    if (mode === "flight") flyThopter(dt, view, input, floor(p.x, p.z));
+    else moveOther(dt, view, input);
+    const vx = v.x, vz = v.z;
     const steps = Math.max(1, Math.ceil((dt * v.length()) / 1.4));
     for (let j = 0; j < steps; j++) {
       for (const axis of ["x", "z"]) {
@@ -561,7 +588,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
       const nextY = clamp(targetY, bottom, top);
       // A straight burn from the pad levels off on the bay centreline.
       // Releasing and pressing climb again allows a higher orbit.
-      if (pilotingLighter && p.y < orbit.bay.y && nextY >= orbit.bay.y && !forward && atPort()) {
+      if (pilotingLighter && p.y < orbit.bay.y && nextY >= orbit.bay.y && !input.forward && atPort()) {
         levelOff = true;
         p.y = orbit.bay.y;
         v.y = 0;
@@ -572,6 +599,13 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
         v.y = 0;
         lift = 0;
       }
+    }
+    if (powered) {
+      if (v.x !== vx || v.z !== vz) syncMotion();
+      motion.vy = v.y;
+      finishFlight(motion, pilot, dt, p.y <= floor(p.x, p.z) + 0.05);
+      bank = pilot.bank;
+      pitch = pilot.pitch;
     }
     if (!flying) {
       if (mode === "walk" && p.y < 1.5) mode = "swim";
@@ -600,8 +634,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
         else down -= dt;
       } else {
         lossTime = Math.max(0, lossTime - dt);
-        if (steering()) steer(dt, view, input);
-        if (mode === "boat") sail(dt, input);
+        if (mode === "boat") sail(dt, view, input);
         else move(dt, view, input);
         const distance = hypot(p.x, p.z);
         atEdge = distance > sailingRadius - 90;
@@ -626,8 +659,8 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
       craft.position.copy(p);
       craft.rotation.y = yaw + PI;
     }
-    const highSpeed = !gliding && input?.fast && v.length() > 46;
     if (pilotingLighter) {
+      const highSpeed = input?.jet && v.length() > 46;
       harbour.lighter.update(dt, {
         mode: highSpeed ? "jet" : "hover",
         power: input?.forward > 0 ? (highSpeed ? 1 : 0.52) : 0,
@@ -639,31 +672,42 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
       });
     } else if (flying) {
       scout.update(dt, {
-        mode: highSpeed ? "jet" : gliding || v.length() > 6 ? "glide" : "hover",
+        mode: pilot.mode,
+        power: gliding ? 0 : pilot.power,
+        climb: gliding ? 0 : pilot.climbInput,
+        altitude: (p.y - Math.max(0, island.ground(p.x, p.z, p.y))) / ship.scale.y,
         flapSpeed: gliding ? 0 : 1,
         jetPower: gliding ? 0 : undefined,
         bank,
         pitch,
-        fold: highSpeed ? 0.78 : 0,
       });
     }
     const aspect = renderer.domElement.width / Math.max(1, renderer.domElement.height);
     camera.aspect = aspect;
-    camera.fov = damp(camera.fov, flying || afloat ? 56 + Math.min(12, v.length() * 0.14) : 76, 5, dt);
+    camera.fov = mode === "flight" ? chaseView.fov(hypot(motion.speed, motion.strafe))
+      : damp(camera.fov, flying || afloat ? 56 + Math.min(12, v.length() * 0.14) : 76, 5, dt);
     camera.updateProjectionMatrix();
     camera.rotation.copy(view.rotation);
     if (flying || afloat) {
-      camera.rotation.z = bank * (steering() ? 0.045 : 0.13) + 0.045 * hitWait * sin(time * 53);
+      camera.rotation.z = (afloat ? bank * 0.045 : pilotingLighter ? bank * 0.13 : 0) + 0.045 * hitWait * sin(time * 53);
       const pullback = down ? 22 * (1 - Math.exp(-4 * (recoveryTime - down))) : 0;
       // Leave the lower deck clear of the landscape touch controls.
       const boatDistance = mobile && aspect > 1.5 ? 1.62 : 1.36;
-      const distance = clamp(48 / aspect, 29, 61) * (pilotingLighter ? 2.4 : afloat ? boatDistance : 1) + pullback;
-      camera.getWorldDirection(chase).multiplyScalar(-distance);
-      chase.y += (pilotingLighter ? 15 : afloat ? 10.5 : patrol?.active ? 8.2 : 5.8) + pullback * 0.16;
-      if (afloat) chase.y += boat.height * 0.65;
+      let distance;
+      if (mode === "flight") {
+        const angle = chaseView.orbit(view.rotation.x);
+        distance = hypot(CONFIG.cameraDistance + chaseView.distance, CONFIG.cameraHeight - chaseView.pivot) + pullback;
+        const back = distance * cos(angle);
+        chase.set(sin(view.rotation.y) * back, distance * sin(angle), cos(view.rotation.y) * back);
+        chase.y += chaseView.pivot + chaseView.lift - FLIGHT.skidOffset;
+      } else {
+        distance = clamp(48 / aspect, 29, 61) * (pilotingLighter ? 2.4 : boatDistance) + pullback;
+        camera.getWorldDirection(chase).multiplyScalar(-distance);
+        chase.y += (pilotingLighter ? 15 : 10.5 + boat.height * 0.65) + pullback * 0.16;
+      }
       const swell = swellHeight(p.x + chase.x, p.z + chase.z, time, weather);
       if (swell > 0) chase.y = Math.max(chase.y, swell + 4 - p.y);
-      if (steering()) chase.y = Math.max(chase.y, 4 - p.y);
+      if (afloat) chase.y = Math.max(chase.y, 4 - p.y);
       // Stop the boom before a wall, or before the camera dives underwater.
       let f = 1;
       for (let i = 1; i <= 20; i++) {
@@ -678,10 +722,10 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
         }
       }
       // Retract straight away, ease back out after clearing the obstruction.
-      boom = Math.min(f, damp(boom, f, 6, dt));
+      boom = Math.min(f, damp(boom, f, mode === "flight" ? CONFIG.cameraFollowSharpness : 6, dt));
       camera.position.copy(p).addScaledVector(chase, boom);
       if (afloat) boat.body.visible = !down && boom * distance > 12;
-      else craft.visible = !down && boom * distance > (pilotingLighter ? 20 : 8);
+      else craft.visible = !down && boom * distance > (pilotingLighter ? 20 : FLIGHT.noseReach);
     } else camera.position.copy(p);
     scoutDamage(input ? dt : 0, health.flight);
     lighterDamage(input ? dt : 0, health.lighter);
@@ -751,9 +795,6 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     get sight() {
       return canFire() ? guns.sight : null;
     },
-    get steering() {
-      return !!steering();
-    },
     get heading() {
       return yaw;
     },
@@ -766,7 +807,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
         shipping.nearest &&
         (nearSupply() ||
           hullPercent() < 100 ||
-          (raptor() && fuel < 60) ||
+          (mode === "flight" && pilot.fuel < 60) ||
           p.distanceTo(shipping.nearest.position) < 450)
       ) {
         return orbit.marker(camera, p, shipping.nearest.position, "Supply ship");
@@ -775,7 +816,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
         !down &&
         !patrol?.active &&
         (mode === "boat" || mode === "flight") &&
-        (hypot(p.x, p.z) > 810 || (raptor() && fuel <= 15))
+        (hypot(p.x, p.z) > 810 || (mode === "flight" && pilot.fuel <= 15))
       )
         return orbit.waypoint(camera, p, true);
       if (down || mode !== "lighter" || p.y < 150 || canFold()) return null;
@@ -788,11 +829,14 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     get name() {
       return aircraft[type].name;
     },
+    get boostSpeed() {
+      return Math.round(ThopterKit.performance(pilot).boost);
+    },
     get gliding() {
       return gliding;
     },
     get fuel() {
-      return raptor() ? Math.ceil(fuel) : null;
+      return mode === "flight" ? Math.ceil(pilot.fuel) : null;
     },
     get loss() {
       return lossTime > 0 ? loss : "";
@@ -808,17 +852,28 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     },
     startPatrol(view, shell, kind, afloat) {
       reset(view);
-      const { origin, yaw: course } = raids[kind];
-      p.set(origin[0], spawn.y, origin[1]);
+      patrol?.stop();
+      let course;
+      if (kind === "convoy") {
+        convoy ??= createConvoy(scene, island, shell, sfx, orbit.marker, mobile);
+        patrol = convoy;
+        course = convoy.start(p);
+      } else {
+        const { origin, yaw } = raids[kind];
+        p.set(origin[0], spawn.y, origin[1]);
+        course = yaw;
+        pursuit ??= createPatrol(scene, island, shell, (damage, cause) => {
+          damageHull(damage, cause);
+          return down > 0;
+        });
+        patrol = pursuit;
+        pursuit.start(afloat ? "boat" : type, kind);
+      }
       yaw = view.rotation.y = course;
-      if (afloat) boardBoat(view);
-      patrol ??= createPatrol(scene, island, shell, (damage, cause) => {
-        damageHull(damage, cause);
-        return down > 0;
-      });
-      patrol.start(afloat ? "boat" : type, kind);
-      previousLook = course;
-      previousTilt = view.rotation.x = afloat ? -0.106 : patrol.maritime ? -0.2 : -0.09;
+      if (afloat) {
+        boardBoat(view);
+        previousTilt = view.rotation.x = -0.106;
+      } else resetPilot();
     },
     get openRoutes() {
       return shipping.count;
@@ -833,9 +888,10 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
       yaw = view.rotation.y = shipping.launch(kind, p);
       p.y = spawn.y;
       if (afloat) boardBoat(view);
+      else resetPilot();
     },
     recoverCargo() {
-      if (!patrol?.active || !patrol.recover()) return false;
+      if (!patrol?.active || !patrol.canRecover || !patrol.recover()) return false;
       shipping.open(patrol.kind, patrol.progress);
       if (mode === "boat") boat.setCargo(true);
       return true;
@@ -856,7 +912,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
       if (down) return "Restart";
       if (nearSupply()) {
         if (!alongside()) return "Slow to resupply";
-        return raptor() ? "Repair and refuel" : "Repair hull";
+        return mode === "flight" ? "Repair and refuel" : "Repair hull";
       }
       if (mode === "boat") return "Dive";
       if (canFold()) return "Passage to Arrakis";
@@ -875,7 +931,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
           (westStart ? "West Sound" : "Court Shoals")
         );
       if (hitWait > 0) return lastHit + " · Hull " + this.hull + "%";
-      if (serviced > 0) return "Resupplied · " + (raptor() ? "Hull and fuel restored" : "Hull restored");
+      if (serviced > 0) return "Resupplied · " + (mode === "flight" ? "Hull and fuel restored" : "Hull restored");
       if (nearSupply()) return alongside() ? this.action : "Slow below 12 m/s for supplies";
       if (mode === "flight" && p.y < harbour.deck && harbour.onApron(p.x, p.z, 40))
         return "Climb above the landing pad to land";
@@ -912,7 +968,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
       return storm;
     },
     get speed() {
-      return v.length();
+      return mode === "flight" && !down && !patrol?.result ? hypot(motion.speed, motion.strafe) : v.length();
     },
     get place() {
       if (canFold()) return "Guild Heighliner";

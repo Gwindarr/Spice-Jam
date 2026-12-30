@@ -69,7 +69,7 @@ export function createCaladanGuns(scene, islands, sfx, mobile) {
     sight.lead = sight.tracking = false;
     // Converge both barrels on the sight at target depth. The diamond
     // predicts the intercept, but the pilot has to put the sight over it.
-    if (patrol?.target && patrol.intercept(toward, muzzle, tune.raptorGunSpeed)) {
+    if (patrol?.intercept(toward, muzzle, tune.raptorGunSpeed, camera)) {
       projected.copy(toward).project(camera);
       if (projected.z > 0 && projected.z < 1 && Math.abs(projected.x) < 0.98 && Math.abs(projected.y) < 0.95) {
         sight.lead = true;
