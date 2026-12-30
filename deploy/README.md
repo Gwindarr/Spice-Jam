@@ -23,20 +23,35 @@ filesystem view and cannot access home directories. Its definition is in
 [`spice-jam.service`](spice-jam.service); the test copy's is
 [`spice-jam-test.service`](spice-jam-test.service).
 
-Each release contains `server.js`, `game-rules.js`, `city-collision.js`, `vehicles.js`, `raptor-weapons.js`, `race.js`, `static-files.js`, `world.js`, `tuning.js`, `storm.js`,
-`index.html`, the package files, `client/`, `vendor/`, and `assets/`.
-Install locked runtime dependencies in the release with `npm ci --omit=dev` before
-switching the symlink. Keep releases root-owned and readable by the service user.
-Do not include `.git`, credentials, review evidence, or development dependencies.
+## Test on API first
 
-Validate a new release on a separate loopback port before changing `current`, then
-restart only `spice-jam.service`. Check the public page and Socket.IO handshake.
+1. Identify the commit currently running on API from the `X-Spice-Revision` header
+   on `https://api.bananatriangles.com/seed.js`. For an older release without
+   that header, match the deployed source files to a commit before switching.
+2. Merge the active API work and the feature changes. Test the combined checkout with
+   `npm test`, `npm run test:operation`, `npm run test:play` and `npm run test:caladan`.
+3. Run `npm run package:api -- <active-commit>` from a clean checkout. It checks
+   ancestry and creates `review/release-<revision>/` containing the runtime archive,
+   the base revision and two SHA-256 manifests. The archive includes the server,
+   `harvester.js`, client, assets and pinned dependencies' lockfile.
+4. On the test host, compare the live files in `/opt/spice-jam-test/current`
+   with `base.sha256` using `sha256sum -c`. Stop on any difference and merge
+   those changes first. Extract `api.tar.gz` into a new release directory,
+   verify `release.sha256` there and install with `npm ci --omit=dev`.
+   Keep releases root-owned and readable by the service user.
+5. Start the candidate on a separate loopback port. Use an SSH forward to
+   test it with `GAME_URL=http://127.0.0.1:<port> npm run test:api`. Recheck
+   the previous release is still active before switching the test symlink.
+   Restart only `spice-jam-test.service`.
+6. Run `npm run test:api` with no overrides. It checks the public server revision,
+   client files, missions, team switching, pause screen, vehicle armor, explosions
+   and multiplayer snapshot. Record the revision and result before calling it live.
 
-```bash
-systemctl status spice-jam --no-pager
-journalctl -u spice-jam -n 50 --no-pager
-curl -I https://api.bananatriangles.com/
-```
+## Promotion
+
+After approval on API, promote the same verified release directory to
+`/opt/spice-jam/releases/`. Only this step changes the Spice site and restarts
+`spice-jam.service`. Check the public page and Socket.IO handshake after switching.
 
 To roll back, point `current` at a previously verified release and restart the service.
 Game state is in memory; restarting clears players, scores, and the current map.

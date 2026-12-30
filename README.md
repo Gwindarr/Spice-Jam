@@ -23,6 +23,32 @@ The server serves both the static game files and the local Socket.IO multiplayer
 
 The default bind address is `127.0.0.1`. For LAN testing, explicitly set `HOST=0.0.0.0`.
 
+## Solo missions
+
+Press **Esc** to free the mouse for a screenshot. Click the game to resume.
+Open **Admin → Play as** to switch sides in solo. This restarts the objective
+where you are. The opening screen starts you at the selected faction’s base.
+
+Choose **Fremen** or **Harkonnen** on the start screen. The mission waits until
+you approach your first objective. Use **E** beside your aircraft to board,
+hold **Space** to gain altitude and follow the compass.
+
+| Start | First objective | Counterattack |
+| --- | --- | --- |
+| [Fremen at Sietch Safra](http://localhost:3001/?solo&team=fremen) | Fly the Dragonfly east or cross the ridge on foot. Defend the West Watch generators. | Destroy the harvester or plant a thumper on the sand beside it and escape the breach. |
+| [Harkonnen at Arrakeen](http://localhost:3001/?solo&team=harkonnen) | Climb above the city in the Raptor and fly west to protect the harvester. | Scout the two ridges and knock out the generators outside East Well and West Watch. |
+
+Two shielded scouts attack the objective and can turn on a defending aircraft.
+Down both or hold for 75 seconds. An outpost goes dark when its generators fall.
+The rock shelter remains. The Fremen need both outposts intact and earn 10 spice
+for winning. The Harkonnen need the harvester intact and earn 12 spice.
+Dying returns you to your own base while the fight continues. After the result,
+press **R** or tap the result on mobile to replay, or carry on exploring.
+
+Use [Sandbox](http://localhost:3001/?solo&sandbox) for the original training
+grounds and free flight. The [multiplayer race](http://localhost:3001/) has its
+own bases, team scores and timer.
+
 ## Spice race
 
 The first connection starts a five-minute team race. Follow the arrow to spice, hold
@@ -64,7 +90,7 @@ that URL to revisit the geography. **Restore original** followed by **Apply &
 explore** restores the default chart. Closing without applying discards edits.
 The chart does not save player progress. Online play ignores custom charts.
 
-The 8 × 8 km sector is an original layout inspired by Frank Herbert’s
+The 12 × 12 km sector is an original layout inspired by Frank Herbert’s
 [cartographic notes in Dune](https://cdn4.libris.ro/userdocspdf/1356/Dune%20-%20Frank%20Herbert.pdf#page=4).
 We compressed the distances and kept the original 4 × 4 km race in the centre.
 
@@ -90,9 +116,11 @@ looks down as you cross a crest so you can see the drop.
 
 The new terrain types affect gameplay. For this prototype, exposed rock and
 the salt crust use the existing solid-ground rules for noise, thumpers and worm
-rides. Eight extra spice fields favour open sand outside the basin.
+rides. Eight spice fields lie outside the basin in the original 8 km sector.
+Another twelve fill the new 2 km border. Old chart links keep their painted
+terrain in the centre and generate the surrounding desert automatically.
 
-The 33 × 33 control points in `client/atlas.js` sit 250 m apart. The terrain
+The 49 × 49 control points in `client/atlas.js` sit 250 m apart. The terrain
 sampler blends neighbouring rules at world coordinates. A bounded cache holds
 seeded outcrop descriptions. The client builds and releases meshes around the
 camera through `client/terrain.js`, while the server uses the same functions
@@ -247,7 +275,7 @@ With hand climbing, jump toward the rock, hold **W** to climb and rest
 on the narrow shelf before the second ascent. On seed `abcdef`, approach
 the foot of the climb from **X −347, Z −3114** facing west.
 
-## Fabric glider (solo)
+## Fremen glider
 
 Start at **Shield Wall 01** in the [solo atlas](http://127.0.0.1:3001/?solo&atlas&seed=abcdef).
 Face the gap and hold **Space** (touch **Jump**) through takeoff. Release
@@ -279,7 +307,8 @@ and only someone who can glide wears one.
 
 ## Sandcomb harvester (prototype)
 
-One harvester, the Sandcomb, works the spice fields in every match and in solo play.
+The Sandcomb works the spice fields in every match and in solo play.
+The solo mission targets a separate stationary harvester at the spice cut.
 The server runs it online, so everyone sees the same machine in the same place.
 
 - It rolls at 5 m/s to the nearest live field it can reach over sand, rakes it for
@@ -360,6 +389,7 @@ npm run test:arrakeen
 npm run test:caladan
 npm run test:traversal
 npm run test:play
+npm run test:operation
 ```
 
 The browser check starts a disposable local server and uses keyboard movement to
@@ -377,6 +407,9 @@ camera clearance, footing, and jumps from the tip, wall and vault. It also
 checks the Raptor hull, canopy, engines, moving deck and flyover clearance at 20, 60 and 144 FPS,
 and that both Dragonflies and the Guild Lighter are solid exactly where they are drawn.
 
+The operation check boards and launches both aircraft, verifies each respawn,
+then exercises the raid, missile hits, worm damage and both mission outcomes.
+
 The play check covers climbing, holstering, weapon switching, worm riding and flight in solo
 play, then checks multiplayer interactions, including a pilot taking off with another
 player on the roof and a third watching. It prints the frame rate. Set `UNCAPPED=1`
@@ -390,8 +423,8 @@ result. The deterministic terrain/placement model lives in `world.js`.
 
 Local training NPCs have no shared authoritative health state: their kills award spice
 in offline play only. Multiplayer atomic damage requires a validated hit on a shielded
-player; local training explosions remain visual. PvP drops, patch harvesting, banking,
-and worm interactions remain shared.
+player or vehicle. The server rolls once and broadcasts the outcome and blast sizes.
+Local training explosions leave networked players and vehicles unharmed.
 
 The Raptor Scout can climb to 450 m elevation. Hold **Space** on the approach
 to clear the Shield Wall. The same ceiling applies on both sides of the ridge.
@@ -421,8 +454,8 @@ momentum when you leave the roof, and normal fall damage applies.
 Moving wings and landing gear do not provide footing. Combat uses a separate hitbox.
 
 The server tracks each aircraft's health (`vehicles.js`). The hull protects its pilot
-until it breaks. Hits flash against the armor, damaged engines trail smoke, and
-a badly damaged craft catches fire. These effects and the blast on destruction
+until it breaks. Hull hits flash and scorch the armor. Engines trail smoke at
+65% hull or less and catch fire below 30%. These effects and the blast on destruction
 are visual only (`client/craft-fx.js`).
 Flying into rock damages it by closing speed, and two craft that touch while either is
 flying destroy each other. The worm swallows a craft, and its pilot, that is on sand or
@@ -447,6 +480,113 @@ has a third bay and the longest range.
 | Gun rounds | 128 | 192 | 192 |
 | Tank | 55 kg | 110 kg | 160 kg |
 
+#### Harkonnen patrol
+
+In the sandbox and multiplayer race, after 25 seconds of Fremen flight
+outside the bases and Arrakeen landing field,
+two black and red Solo scouts split high and low. You have six seconds before
+they can open fire. The arrow points to the nearer scout. Red chevrons show hull
+strength. Both scouts arrive with shields up, including when called from the
+Shield Wall. Look for a cyan **SHIELD** label and a charge bar. Without incoming
+fire, the lead lowers its field after 7 seconds and the wingman after 9.5 seconds.
+
+Scouts bank away for 1.25 seconds after a hit, even when the shield absorbs it.
+They raise their fields again for up to 2.4 seconds when hit with enough charge
+in reserve or when they recharge to 60%. Watch for a field coming back up
+while you're holding a beam on target.
+
+Strafe across their three-round bursts, shoot down both scouts or boost clear.
+Landing stops the attacks. The patrol also holds fire within 170 m of either base
+and 180 m of the landing field. Harkonnen pilots, people on foot and Guild
+Lighters are safe. The scouts leave after losing contact for 16 seconds or
+after 75 seconds on station. Another patrol can form after a 150-second cooldown.
+
+In **solo** play, fly out as Fremen, press **Esc**, then choose **Admin → Call
+patrol** and click the game to resume. **Clear patrol** ends the encounter.
+In multiplayer the server runs one patrol shared by everyone in the round.
+
+#### Vehicle shields
+
+Both Dragonflies, the Raptor and the Guild Lighter have a Holtzman field.
+Press **X** or tap the **Shield** meter to toggle it as pilot. The field starts
+off and drops when the pilot exits. Each craft has its own charge.
+
+- A full charge lasts 12 seconds without hits and absorbs up to 100 damage.
+  A missile costs 84 charge and a patrol burst costs 24. Excess damage reaches
+  the hull. Crashes, collisions and worms bypass the field.
+- A rocket can knock you off course even if the shield absorbs all the damage.
+  For a hovering aircraft, a direct broadside hit pushes a Solo about 23 m, a
+  midsize Dragonfly about 14 m and a loaded Raptor about 10 m. The stabilizers
+  settle the roll and drift over two seconds. You can steer against it immediately.
+  Nearby blasts push away from the explosion, with less force farther out.
+  Parked aircraft rock on their skids and stay in place.
+- Lower the field to recharge. Charging starts after 0.6 seconds, or 2.5 seconds
+  after depletion. A full recharge takes 16 seconds. You need 25% to raise it.
+- Lower your aircraft's field before firing a mounted lasgun.
+
+#### Lasgun feedback
+
+An active personal or vehicle shield cuts the beam on contact. The shooter must
+release and fire again after 0.8 seconds. Each contact gets one roll, shared by
+all players. The gameplay odds are set in `tuning.js`.
+
+| Outcome | Chance |
+|---|---:|
+| Shield holds, no blast or hull damage | 40% |
+| Blast at the shield only | 30% |
+| Blast at the gunner only | 15% |
+| Blasts at both ends | 15% |
+
+Even at maximum range, the gunner has a **30% chance of backfire**. Each blast
+has its own yield, with a lethal radius from about 9 to 70 m. Damage falls to
+zero at twice that radius. Distance includes altitude. Overlapping blasts deal
+the higher damage once. At close range even a shield-only blast can kill you.
+
+A flash marks each detonation. The fireball rises into a mushroom cloud, and a
+low blast kicks up sand across the dunes. The boom and camera jolt arrive with
+the pressure wave, about a second later at 390 m. Damage is immediate. A
+double detonation plays one boom, from the stronger blast at your position.
+
+#### Crysknife ambushes
+
+Approach an unshielded ground patrol quietly from behind. Crouching helps.
+When the knife HUD reads **Backstab · 3×**, aim at the bot and strike. A hit
+within 45° of its back deals 75 damage. It cannot also roll a critical hit.
+An alert bot takes the normal 25 damage, with a 12% chance of 38.
+
+Each bot sees up to 36 m in a 120° forward cone. Rocks and terrain block
+its view. Noise can give you away from any direction, and taking a hit
+alerts the bot immediately. Once alerted, it keeps track of you within
+10 m in the open, even behind it. Break contact and stay quiet for 10 seconds
+to get another opening.
+
+This is local to the training bots. Against another player the server awards
+25 damage for a valid knife hit from any direction. Shields still block the blade.
+
+#### Fighting aircraft on foot
+
+Press **5** for your faction's shoulder launcher. Click to fire or hold the
+touch aim stick and release. Deposit spice or respawn to refill. In solo,
+**Admin → Play as** switches faction and **Heal and refill** restores ammo.
+
+| Weapon | Rounds | Time between shots | Unshielded person | Vehicle field | Hull |
+|---|---:|---:|---:|---:|---:|
+| Rifle (**4**) | 32 | 0.36 s | 45 | 12 | 8 |
+| Fremen Lance (**5**) | 4 | 1.35 s | 76 | 72 | 72 |
+| Harkonnen Hammer (**5**) | 3 | 2.2 s | 92 | 100 | 100 |
+
+- The Lance flies straight at 270 m/s. Aim at **LEAD** to intercept a moving
+  aircraft. The marker estimates its current course. A turn can spoil the shot.
+- The Hammer flies at 152 m/s. Wait for **LOCK** to track an aircraft, or fire
+  without a lock for a straight shot. Sharp turns can break tracking.
+- Rockets kick aircraft even through a shield. Blast damage falls to zero at
+  10 m for the Lance and 18 m for the Hammer. A partly charged field blocks
+  the corresponding fraction of hull damage. Only lasguns risk atomic feedback.
+- Rifle and aircraft cannon rounds drop with distance. A crysknife or maula
+  dart can hurt someone on foot but cannot damage aircraft armor or drain its field.
+
+#### Flight and weapons
+
 Look to steer, use **A/D** to strafe without
 turning away from the target, **Shift** to boost, **S** to brake, and **Space/C** to rise or dive.
 Release the controls to hold altitude. Holding **S** past a stop begins a descent after 0.85 seconds.
@@ -455,22 +595,26 @@ to boost, and pull it back to slow down and land.
 
 All three thopters have twin nose guns. Take off and hold **left click**
 or the **Guns** button to fire. The guns turn a little to follow the sight and jam if
-they overheat. Darts take time to arrive. Six hits bring down a Solo and nine bring
+they overheat. Darts take time to arrive. Against an unshielded hull, six hits bring down a Solo and nine bring
 down a Dragonfly or Raptor. Seven hits kill someone on foot, though shields stop the
 darts. Strafing the sand can draw the worm to the target. Firing also makes a low craft louder.
 
-Land on the circular field east of Arrakeen to refit for free. Press **1–6** or tap a
+Land on the circular field east of Arrakeen to refit for free. Press **1–6** or **8**, or tap a
 loadout. The Raptor starts with missiles, the Dragonfly with a lasgun and the Solo with guns alone.
-Press **F**, right click, or tap the secondary weapon button to fire once.
+Press **F**, right click, or tap the secondary weapon button to fire. Hold for a sustained lasgun beam.
+A lethal lasgun hit on an unshielded character burns the silhouette away to
+windblown ash. The handheld lasgun has the same effect.
 
 | Key | Loadout | Solo | Dragonfly | Raptor | Use |
 |---|---|---:|---:|---:|---|
 | 1 | Guided missiles | 3 | 6 | 6 | Watch for LOCK. Sharp turns can break tracking. |
-| 2 | Lasgun pulses | 9 | 18 | 18 | Instant hits. Striking a shield triggers a Holtzman detonation. |
+| 2 | Lasgun | 27 | 54 | 54 | Hold to sustain the beam. Watch for shields. |
 | 3 | Proximity mines | 2 | 5 | 5 | Drop a trap behind you. It arms after 0.9 s and lasts 40 s. |
 | 4 | Guns only | 118 m/s | 94 m/s | 108 m/s | Fastest boost and best range at full fuel. |
 | 5 | Cargo | — | 20 spice | 30 spice | Bank the hold by landing on any home thopter pad. |
 | 6 | Transport | — | 3 seats | 4 seats | Seats include the pilot. Take teammates along in multiplayer. |
+| 7 | Thumper rack | — | — | 1 | Toggle the canister. Uses one bay. |
+| 8 | Cannon | 10 | 20 | 20 | Each round strips 62 charge or deals 62 hull damage. |
 
 **Cargo.** Harvest on foot, then press **E** to board. Your bag transfers to the hold
 until it fills. Get out and collect more while the cargo stays with the craft. Carry

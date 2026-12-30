@@ -158,13 +158,13 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map()
   const obstacle = (p, d, range) => City.hit(terrain.city, p, d, range);
   function targets() {
     const list = [];
-    for (const c of vehicles.crafts) {
+    for (const c of vehicles.combatants) {
       if (c.down) continue;
       const floor = c.y ?? (c.id === 'arrakeen' ? Kit.field.y : ground(c.x, c.z));
       list.push({ id: c.id, hull: c, x: c.x, y: floor + Tuning.raptorHullHeight * c.frame.size / 2, z: c.z, yaw: c.yaw });
     }
     for (const p of players.values()) {
-      if (!p.vehicle && p.health > 0) list.push({ id: p.id, player: p, x: p.x, y: p.y + 2.6, z: p.z });
+      if (!p.vehicle && p.health > 0) list.push({ id: p.id, player: p, x: p.x, y: p.y + (p.crouching ? 1.76 : 2.6), z: p.z });
     }
     return list;
   }
@@ -176,15 +176,46 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map()
     for (const t of list) {
       const amount = Kit.damage(p, hit, t);
       if (!amount || (t !== hit && !Rules.visible(terrain, p, t))) continue;
-      if (t.hull) vehicles.damage(t.hull, amount, p.owner, p.kind);
-      else if (p.kind === 'lasgun' && t.player.shieldActive) detonate(t.player, p.owner, true);
+      if (t.hull) {
+        vehicles.damage(t.hull, amount, p.owner, p.kind);
+        if (Kit.projectiles[p.kind].rocket && !t.hull.down) {
+          const impulse = Kit.missileImpulse(p, hit, t, amount);
+          if (t.hull.patrol || t.hull.mode !== 'landed') Kit.addKick(t.hull, impulse);
+          // Scouts transmit their actual attitude and position in patrol snapshots.
+          if (!t.hull.patrol) broadcast('thopterImpulse', { id: t.id, impulse });
+        }
+      } else if (p.kind === 'lasgun' && t.player.shieldActive) detonate(t.player, p.owner);
       else hurt(t.id, amount, p.owner, p.kind);
     }
   }
+  // Clients send aim only. Team, muzzle, ammunition, lock and impact are
+  // authoritative, just as for weapons mounted on a craft.
+  function fireOnFoot(player, d, now, weapon) {
+    if (!player || player.vehicle || player.health <= 0 || player.equipped !== weapon ||
+        World.isInsideHeighliner(player.x, player.y, player.z) ||
+        !Rules.record(d) || ![d.x, d.y, d.z].every(Rules.finite) ||
+        Math.abs(Math.hypot(d.x, d.y, d.z) - 1) > .01) return false;
+    const launcher = weapon === 'launcher';
+    const ammo = launcher ? 'rockets' : 'rifleAmmo';
+    const ready = launcher ? 'nextRocketAt' : 'nextRifleAt';
+    if (!player[ammo] || now < player[ready]) return false;
+    const spec = launcher ? Kit.launcher(player.team) : Kit.rifle;
+    const origin = { x: player.x, y: player.y + (player.crouching ? 2 : 3.3), z: player.z };
+    const p = Kit.footShot(player.id, origin, d, ++serial, spec.kind ?? 'rifle', spec.turn ? targets() : [],
+      (from, to) => Rules.visible(terrain, from, to));
+    player[ammo]--;
+    player[ready] = now + spec.interval * 1000;
+    active.set(p.id, p);
+    broadcast('thopterLaunch', p);
+    return true;
+  }
+  const fireRifle = (player, d, now = Date.now()) => fireOnFoot(player, d, now, 'rifle');
+  const fireRocket = (player, d, now = Date.now()) => fireOnFoot(player, d, now, 'launcher');
   function special(player, direction, now = Date.now()) {
     const craft = flyingCraft(player);
     if (!craft || !craft.payload || now < craft.nextSpecial || !validAim(craft, direction)) return false;
     const list = targets();
+    if (craft.weapon === 'lasgun' && (craft.shield.active || now < player.reactionUntil)) return false;
     const p = Kit.launch(craft, direction, list, ++serial);
     craft.payload--;
     craft.nextSpecial = now + Kit.weapons[p.kind].interval * 1000;
@@ -202,7 +233,7 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map()
       if (result) resolve(p, result, list);
     }
   }
-  return { fire, hitPlayer, hitCraft, groundHit, noise, drop, special, tick,
+  return { fire, hitPlayer, hitCraft, groundHit, noise, drop, fireRifle, fireRocket, special, tick,
     snapshot: () => Array.from(active.values()), reset: () => active.clear() };
 }
 

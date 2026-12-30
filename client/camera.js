@@ -175,7 +175,7 @@ function clearCameraBoom(origin, boom) {
     tempCameraProbe.copy(origin);
     tempCameraProbe.y += offset;
     const hit = raycastWorldCollision(tempCameraProbe, tempCameraDir, clear);
-    const hull = flight.piloting ? Infinity : raptorObstruction(harvester.hullsWith(flight.crafts), tempCameraProbe, tempCameraDir, clear);
+    const hull = flight.piloting ? Infinity : raptorObstruction(harvester.hullsWith(flight.solids), tempCameraProbe, tempCameraDir, clear);
     const nearest = Math.min(hit?.distance ?? Infinity, hull);
     if (nearest <= clear) clear = Math.max(0, nearest - 0.35);
   }
@@ -184,7 +184,7 @@ function clearCameraBoom(origin, boom) {
 
 export function updateCameraRig(delta) {
   if (state.wormPhase === "devour" || state.wormPhase === "recover") {
-    if (!flight.piloting) player.visible = true;
+    if (!flight.piloting) player.visible = !(state.pvpDead && state.pvpDeathKind === "lasgun");
     cameraPitchAssist = cameraDrop = cameraFall = 0;
     updateDevourCamera(delta);
     return;
@@ -206,14 +206,14 @@ export function updateCameraRig(delta) {
   // Pull back and up while riding so the whole worm is in view.
   wormRide.cam = THREE.MathUtils.damp(wormRide.cam, wormRide.active ? 1 : 0, 2.5, delta);
   const cameraHeight = THREE.MathUtils.lerp(CONFIG.cameraHeight, CONFIG.crouchCameraHeight, crouchAmount) + (wormRide.cam * 18) + (flight.cam * 4);
-  const cameraDistance = THREE.MathUtils.lerp(CONFIG.cameraDistance, CONFIG.crouchCameraDistance, crouchAmount) + (wormRide.cam * 60) + (flight.cam * (flight.isLighter ? 42 : 30));
+  const cameraDistance = CONFIG.cameraDistance + (wormRide.cam * 60) + (flight.cam * (flight.isLighter ? 42 : 30));
   // Orbit around the body when looking up or down. Vertical smoothing
   // affects the far end only, never the origin of the visibility check.
   const feetY = player.position.y;
   cameraLookY = THREE.MathUtils.damp(cameraLookY ?? feetY, feetY, 16, delta);
   cameraLookY = THREE.MathUtils.clamp(cameraLookY, feetY - 0.5, feetY + 0.5);
   tempCameraLook.copy(player.position);
-  const pivotHeight = 2.9 * player.scale.y + wormRide.cam * 18 + flight.cam * 4;
+  const pivotHeight = 2.9 + (CONFIG.crouchCameraHeight - CONFIG.cameraHeight) * crouchAmount + wormRide.cam * 18 + flight.cam * 4;
   tempCameraLook.y += THREE.MathUtils.lerp(pivotHeight, 6.5, glideBlend);
   const rise = cameraHeight - pivotHeight;
   const neutral = Math.atan2(rise, cameraDistance);
@@ -264,7 +264,8 @@ export function updateCameraRig(delta) {
   camera.position.copy(tempCameraLook).addScaledVector(tempCameraBoom, cameraBoom);
   // With the rock immediately behind us, keep the cloak out of the lens.
   const viewDistance = camera.position.distanceTo(tempCameraLook);
-  if (!flight.piloting) player.visible = glider.active || viewDistance > (player.visible ? 1.65 : 2.05);
+  if (!flight.piloting) player.visible = !(state.pvpDead && state.pvpDeathKind === "lasgun") &&
+    (glider.active || viewDistance > (player.visible ? 1.65 : 2.05));
 
   const camGroundY = sampleGroundHeight(camera.position.x, camera.position.z, camera.position.y);
   camera.position.y = Math.max(camera.position.y, camGroundY + 1.5);

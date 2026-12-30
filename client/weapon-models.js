@@ -1,6 +1,6 @@
-// Dart pistol and lasgun models. Rendering only.
+// Dart pistol, rifle and lasgun models. Rendering only.
 //
-// Both are drawn side-on: +Y runs along the barrel, +X is up, Z is the thickness. Most parts are
+// Drawn side-on: +Y runs along the barrel, +X is up, Z is the thickness. Most parts are
 // flat outlines given in [forward, up] pairs and extruded with a bevelled edge. The points hands
 // hold are GRIPS in arms.js; move them together with the grips here.
 import * as THREE from "three";
@@ -160,5 +160,99 @@ export function createLasgun(shadows) {
   muzzle.position.set(0, 2.64, 0);
   group.add(muzzle);
   group.userData.muzzle = muzzle;
+  return group;
+}
+
+// Short stock, ribbed fore-end, offset sight and a long, banded muzzle.
+export function createRifle(shadows) {
+  const { group, plate, tube, ring } = toolkit(shadows);
+  const dark = metal(0x272420), receiver = metal(0x716354), brass = metal(0xd59b49);
+  plate([[0,.11],[1.23,.11],[1.38,.03],[1.23,-.14],[.52,-.12],[.08,-.27],[0,-.24]], .22, receiver);
+  plate([[.55,-.08],[.78,-.08],[.69,-.39],[.52,-.36]], .15, dark);
+  plate([[.95,-.12],[1.14,-.12],[1.22,-.48],[1,-.52]], .16, dark);
+  plate([[1,-.42],[1.2,-.39],[1.22,-.48],[1,-.52]], .17, brass);
+  tube(.08, 2.83, .065, dark);
+  tube(1.24, 1.95, .125, dark);
+  for (let i = 0; i < 6; i++) ring(1.32 + .11 * i, .124, .014, receiver);
+  tube(1.94, 2.04, .115, brass);
+  tube(2.5, 2.83, .095, receiver);
+  ring(2.76, .095, .019, brass);
+  tube(.48, 1.08, .089, dark, .18);
+  tube(.9, 1.12, .109, brass, .18);
+  tube(.46, .48, .075, glow(0xff9a1b, 0xb45d10, 1), .18);
+  const muzzle = new THREE.Object3D();
+  muzzle.position.y = 2.86;
+  group.add(muzzle);
+  group.userData.muzzle = muzzle;
+  return group;
+}
+
+// Build a shared set of meshes on first use. Instances share geometry and
+// materials, including the one strapped to the pack when the gun is stowed.
+const launchers = new Map();
+export function setLauncherModel(root, kind) {
+  if (root.userData.kind === kind) return;
+  if (!launchers.has(kind)) launchers.set(kind, buildLauncher(kind));
+  root.userData.kind = kind;
+  root.clear();
+  root.add(launchers.get(kind).clone());
+  root.userData.muzzle = root.getObjectByName("Rocket muzzle");
+}
+
+function buildLauncher(kind) {
+  const { group, plate, tube, ring, add } = toolkit(true);
+  const dark = metal(0x201f20), steel = metal(0x655f56), bore = metal(0x090807, .92, .05);
+  const heavy = kind === "hammer";
+  const lamp = heavy ? glow(0xff4628, 0xff1705, 1.8) : glow(0x7de9ff, 0x0fcfff, 1.6);
+  group.name = heavy ? "Harkonnen Hammer" : "Fremen Lance";
+  // Shoulder rest, trigger grip and support rail align with the two arm grips.
+  plate([[-.29,-.14],[.42,-.14],[.32,-.35],[-.28,-.33]], .34, dark);
+  plate([[.57,-.14],[.85,-.14],[.75,-.56],[.54,-.56]], .17, dark);
+  plate([[1.07,-.12],[1.79,-.12],[1.72,-.34],[1.18,-.34]], .22, steel);
+  if (heavy) {
+    // Black faceted mantlet, recessed red vents and a boxy targeting optic.
+    const armor = metal(0x343638, .34, .68), edge = metal(0x797679);
+    plate([[-.95,-.18],[-.95,.18],[-.65,.32],[.69,.32],[1,.18],[1,-.19],[.85,-.28],[-.71,-.28]], .61, armor);
+    tube(-1.16, -.93, .34, steel, 0, 0, .29);
+    tube(-1.18, -1.16, .27, bore);
+    ring(-1.17, .28, .027, lamp);
+    tube(.94, 2.31, .248, dark);
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        const y = -.68 + i * .18;
+        plate([[y,-.12],[y+.08,-.12],[y+.17,.15],[y+.09,.15]], .025, i === 0 ? lamp : bore, { side: .31 * side, bevel: .005 });
+      }
+      add(new THREE.BoxGeometry(.16, .74, .13), armor, 1.55, 0, side * .26);
+    }
+    plate([[.17,.25],[.82,.25],[.68,.56],[.21,.56]], .34, dark);
+    add(new THREE.BoxGeometry(.12, .03, .23), lamp, .17, .42);
+    for (const y of [1.05, 1.86, 2.1]) tube(y, y+.11, .292, armor);
+    tube(2.2, 2.42, .32, edge);
+    tube(2.42, 2.45, .26, bore);
+    ring(2.45, .22, .025, lamp);
+  } else {
+    // Slim sandstone tube, flared rear bell and diagonal cloth bindings.
+    const sand = metal(0xc09861, .75, .25), brass = metal(0xe2ac55);
+    const cloth = new THREE.MeshStandardMaterial({ color: 0x724c35, roughness: 1 });
+    tube(-1, 2.3, .192, sand);
+    tube(-1.17, -.79, .314, brass, 0, 0, .195);
+    tube(-1.2, -1.17, .268, bore);
+    ring(-1.19, .253, .019, lamp);
+    for (const start of [-.7, 1.13]) {
+      tube(start, start+.64, .206, cloth);
+      add(new THREE.TubeGeometry(new Helix(start, start+.63, .21, 5, 0), 72, .022, 5), sand);
+    }
+    for (const y of [-.74, -.02, .78, 1.08, 1.78, 2.18]) ring(y, .195, .026, brass);
+    tube(.19, .77, .109, dark, .27);
+    tube(.15, .22, .127, brass, .27);
+    tube(.13, .15, .091, lamp, .27);
+    tube(2.19, 2.42, .211, steel, 0, 0, .252);
+    tube(2.42, 2.44, .206, bore);
+    ring(2.44, .212, .027, brass);
+  }
+  const muzzle = new THREE.Object3D();
+  muzzle.position.y = 2.49;
+  muzzle.name = "Rocket muzzle";
+  group.add(muzzle);
   return group;
 }

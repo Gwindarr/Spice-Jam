@@ -1,10 +1,11 @@
 // On-screen meters, prompts and death feedback.
 import * as THREE from "three";
 import { CONFIG, IS_MOBILE } from "./config.js";
-import { camera, climbing, flight, homeDepot, player, raptorWeapons, spiceObjective, thumper, updateRaceHud } from "./main.js";
+import { camera, climbing, flight, homeDepot, operation, player, raptorWeapons, spiceObjective, thumper, updateRaceHud } from "./main.js";
 import { canGlide } from "./glider.js";
+import { npcKnifeHint } from "./knife.js";
 import { MAX_RIDGE_LIFT } from "./ridge-lift.js";
-import { getClimbStyle } from "./movement.js";
+import { getClimbStyle, isHolstered } from "./movement.js";
 import { getSynchronizedWorldTimeSeconds } from "./multiplayer.js";
 import { getShieldHotspotStrength, isShieldOperational } from "./shield.js";
 import { formatCycleTime } from "./sky.js";
@@ -54,6 +55,18 @@ export function refreshHud() {
     ui.hudCraft.textContent = craft?.label || "";
     ui.hudCraft.hidden = !craft;
   }
+  const field = flight.pilot?.shield;
+  ui.vehicleShield.hidden = !field;
+  if (field) {
+    const status = field.active ? "On" : ThopterKit.shieldReady(field) ? "Off" : "Wait";
+    const control = flight.passenger ? "" : IS_MOBILE ? "Tap · " : "X · ";
+    const percent = Math.ceil(field.charge * 100);
+    ui.fieldLabel.textContent = control + "Shield " + status;
+    ui.vehicleShield.disabled = flight.passenger;
+    ui.vehicleShield.setAttribute("aria-pressed", String(field.active));
+    ui.fieldValue.textContent = percent + "%";
+    ui.fieldFill.style.width = percent + "%";
+  }
   const shieldChargePercent = craft ? Math.ceil(craft.fuel) : Math.round(state.shieldCharge * 100);
   const shieldMeter = getShieldHotspotStrength(
     state.surfaceType,
@@ -72,7 +85,8 @@ export function refreshHud() {
   const harvestProgress = state.harvestNode
     ? Math.round(THREE.MathUtils.clamp(state.harvestTimer / CONFIG.spiceHarvestDuration, 0, 1) * 100)
     : 0;
-  updateRaceHud({
+  if (operation) operation.draw();
+  else updateRaceHud({
     race: mp.connected && mp.race, team: mp.team, player, camera, state,
     nodes: spiceObjective.nodes, depot: homeDepot(), now: getSynchronizedWorldTimeSeconds(),
     riding: wormRide.active, progress: harvestProgress, cargo: craft?.cargo,
@@ -91,7 +105,8 @@ export function refreshHud() {
   if (craft) {
     const light = craft.weapon === "scout";
     ui.hudCargo.textContent = light ? "Scout" : ThopterKit.weapons[craft.weapon].name + " " + craft.payload;
-    ui.hudScore.textContent = light ? "Light" : raptorWeapons.cooldown > 0 ? raptorWeapons.cooldown.toFixed(1) + "s" : craft.payload ? "Ready" : "Empty";
+    ui.hudScore.textContent = light ? "Light" : craft.weapon === "lasgun" && field.active ? "Locked"
+      : raptorWeapons.cooldown > 0 ? raptorWeapons.cooldown.toFixed(1) + "s" : craft.payload ? "Ready" : "Empty";
     if (craft.weapon === "cargo" || craft.weapon === "transport") {
       ui.hudCargo.textContent = craft.weapon === "cargo"
         ? "Hold " + craft.cargo + "/" + ThopterKit.hold(craft.modelType, craft.thumper)
@@ -118,6 +133,10 @@ export function refreshHud() {
     }
   } else if (state.equippedWeapon === "lasgun") {
     ui.hudWeapon.textContent = "Lasgun";
+  } else if (state.equippedWeapon === "rifle") {
+    ui.hudWeapon.textContent = "Rifle " + state.rifleAmmo + "/" + CONFIG.rifleCapacity;
+  } else if (state.equippedWeapon === "launcher") {
+    ui.hudWeapon.textContent = state.launcher.name + " " + state.rockets + "/" + state.launcher.capacity;
   } else {
     ui.hudWeapon.textContent = "Knife";
   }
@@ -126,17 +145,17 @@ export function refreshHud() {
   const noiseHue = Math.round(170 - state.noiseLevel * 170);
   const signHue = Math.round(42 - state.signLevel * 42);
   const wormHue = Math.round(58 - wormMeter * 58);
-  ui.healthLabel.textContent = craft ? "Hull" : "HP";
+  ui.healthLabel.textContent = flight.pilot ? "Hull" : "HP";
+  ui.shieldLabel.parentElement.style.display = flight.isLighter ? "none" : "";
   ui.shieldLabel.textContent = craft ? "Fuel" : "Shd";
-  ui.shieldFill.style.backgroundColor = craft && craft.fuel <= 20 ? "#ff6544" : "#85cfff";
-  const hpFraction = craft ? craft.health / craft.frame.hp : state.playerHealth / CONFIG.playerMaxHealth;
+  const hpFraction = flight.pilot ? flight.pilot.health / flight.pilot.frame.hp : state.playerHealth / CONFIG.playerMaxHealth;
   const hpHue = Math.round(hpFraction * 120);
   ui.hudHealthValue.textContent = `${Math.round(hpFraction * 100)}%`;
   ui.healthFill.style.width = `${(hpFraction * 100).toFixed(1)}%`;
   ui.healthFill.style.backgroundColor = `hsl(${hpHue}, 85%, 42%)`;
   ui.hudShieldValue.textContent = `${shieldChargePercent}%`;
   ui.shieldFill.style.width = `${shieldChargePercent}%`;
-  ui.shieldFill.style.backgroundColor = `hsl(${Math.round(182 + (shieldChargePercent * 0.28))}, 82%, 60%)`;
+  ui.shieldFill.style.backgroundColor = craft && craft.fuel <= 20 ? "#ff6544" : `hsl(${Math.round(182 + (shieldChargePercent * 0.28))}, 82%, 60%)`;
   ui.hudWormValue.textContent = `${Math.round(wormMeter * 100)}%`;
   ui.hudWormFillPlayer.style.width = `${(wormMeter * 100).toFixed(1)}%`;
   ui.hudWormFillPlayer.style.backgroundColor = `hsl(${wormHue}, 92%, 52%)`;
@@ -177,6 +196,13 @@ export function refreshHud() {
     ui.hudContextValue.textContent = `${climbPct}%`;
     ui.hudContextFill.style.width = `${climbPct}%`;
     ui.hudContextFill.style.backgroundColor = climbPct < 25 ? "#e0683c" : "#8fc7a0";
+  } else if (state.equippedWeapon === "launcher") {
+    const wait = Math.max(0, state.nextRocketAt - performance.now()) / 1000;
+    ui.hudContextMeter.style.display = "";
+    ui.hudContextLabel.textContent = "Rkt";
+    ui.hudContextValue.textContent = !state.rockets ? "Empty" : wait ? wait.toFixed(1) + "s" : "Ready";
+    ui.hudContextFill.style.width = (state.rockets ? Math.max(0, 1 - wait / state.launcher.interval) * 100 : 0) + "%";
+    ui.hudContextFill.style.backgroundColor = state.launcher.turn ? "#ff765e" : "#8fcfd6";
   } else if (state.equippedWeapon === "lasgun") {
     const lasgunPct = Math.round(state.lasgunCharge * 100);
     const lasHue = Math.round(state.lasgunCharge * 190);
@@ -192,9 +218,13 @@ export function refreshHud() {
   ui.signFill.style.backgroundColor = `hsl(${signHue}, 88%, 48%)`;
   ui.wormFill.style.width = `${(wormMeter * 100).toFixed(1)}%`;
   ui.wormFill.style.backgroundColor = `hsl(${wormHue}, 92%, 52%)`;
-  if (craft) {
+  const knifeHint = state.equippedWeapon === "knife" && !flight.piloting && !isHolstered()
+    && state.playerHealth > 0 && !state.pvpDead && npcKnifeHint();
+  if (state.lasgunReport && performance.now() < state.lasgunLockUntil + 850) {
+    ui.hudStatus.textContent = state.lasgunReport;
+  } else if (craft) {
     const field = ThopterKit.field;
-    const base = GameWorld.RAPTOR_PADS.find(p => p.id === (mp.team || "fremen"));
+    const base = operation?.homePad ?? GameWorld.RAPTOR_PADS.find(p => p.id === (mp.team || "fremen"));
     const range = p => Math.hypot(p.x - player.position.x, p.z - player.position.z);
     const home = craft.cargo > 0 || (craft.fuel <= 20 && range(base) < range(field));
     const dest = home ? base : field;
@@ -234,6 +264,8 @@ export function refreshHud() {
     ui.hudStatus.textContent = strikeDistance <= radius
       ? (maw ? "Inside the maw · run!" : "Worm strike · run!")
       : (maw ? "Watch for the retreat" : "Worm nearby · stay clear");
+  } else if (knifeHint) {
+    ui.hudStatus.textContent = knifeHint;
   } else if (canGlide(true)) {
     const jump = IS_MOBILE ? "Jump" : "Space";
     if (!player.userData.grounded) ui.hudStatus.textContent = "Tap " + jump + " to glide";
@@ -261,6 +293,9 @@ export function refreshHud() {
     ui.hudStatus.textContent = state.interactHint;
   } else if (state.canHarvest) {
     ui.hudStatus.textContent = "Hold E to harvest";
+  } else if (state.equippedWeapon === "launcher" && !state.holstered) {
+    ui.hudStatus.textContent = !state.rockets ? "Empty · Deposit spice to refill"
+      : (state.launcher.turn ? "Guided · Aim at aircraft for lock" : "Unguided · Aim at the lead marker");
   } else {
     ui.hudStatus.textContent = player.userData.raptorContact && state.surfaceType === "rock"
       ? "Craft hull" : state.surfaceType === "rock" ? "Rock is safe" : "Open sand";
@@ -271,11 +306,18 @@ export function refreshDeathFeedback() {
   if (state.holtzmanDeathTimer > 0) {
     const flash = 0.5 + (0.5 * Math.sin(state.elapsed * 28));
     ui.deathFlash.style.opacity = `${(0.55 + flash * 0.12).toFixed(3)}`;
+    if (state.deathByPatrol) {
+      ui.deathText.textContent = "Shot down";
+      ui.deathHint.textContent = "Harkonnen patrol · Strafe across bursts or boost clear";
+      return;
+    }
     ui.deathText.textContent = state.deathByStorm ? "Lost in the storm" : state.deathByFall ? "Fallen" : "Atomized";
     ui.deathHint.textContent = state.deathByStorm
       ? "The storm caught you in the open"
       : state.deathByFall
       ? "You hit the ground too hard"
+      : state.lasgunReport && performance.now() < state.lasgunLockUntil + 1400
+      ? state.lasgunReport
       : "Holtzman interaction — you were within the blast radius";
     return;
   }

@@ -40,6 +40,7 @@
 
     // Weapons
     knifeDamage: 25,
+    rifleCapacity: 32,
     knifeShieldedDamage: 15,
     knifeShieldDrain: 0.35,
     maulaImpactDamage: 20,
@@ -61,6 +62,9 @@
     shieldNoiseBonusRock: 0.18,
     shieldSignFloorSand: 0.58,
     shieldHotspotBonus: 0.34,
+    holtzmanLockMs: 800,
+    // Percentages per new contact. Gunner and both add up to the HUD backfire risk.
+    holtzmanOdds: { none: 40, shield: 30, gunner: 15, both: 15 },
     holtzmanExplosionLethalRadius: 35,
     holtzmanExplosionDamageRadius: 70,
     holtzmanExplosionDamage: 80,
@@ -121,6 +125,8 @@
     raptorMaxElevation: 450,    // world height, with room to clear the Shield Wall from the lowlands
     raptorHealth: 150,            // standard hull health, light airframes override it
     raptorRespawnSeconds: 30,     // a destroyed craft is back on its pad after this long
+    missileImpulse: 54000,       // effective N·s on a direct hit, scales with splash damage
+    missileRecovery: 2.6,        // per second, speed halves in ~0.27 seconds
     raptorCrashSafeSpeed: 30,     // hitting rock slower than this does nothing
     raptorCrashDamagePerSpeed: 2.4, // cruise speed head-on costs about a third; jet speed destroys it
     raptorRamRange: 9,            // two craft this close, with one of them flying, destroy each other

@@ -41,14 +41,15 @@ export function aimAndGetMuzzle(muzzle, target, out) {
   raiseHold = RAISE_HOLD;
   aimPoint.copy(target);
   const arms = player.userData.armState;
+  // A key change and a click can arrive before the next animation frame.
+  arms.weapon = state.equippedWeapon;
   arms.raise = 1;
   arms.stow = 0;
   arms.hasAim = true;
   arms.aim.copy(target);
   solveFigure(player);
   muzzle.getWorldPosition(out);
-  chest.copy(player.position);
-  chest.y += 3.4 * player.scale.y;
+  player.userData.upperBody.localToWorld(chest.set(0, 0.75, 0));
   span.subVectors(out, chest);
   const length = span.length();
   span.divideScalar(length);

@@ -12,7 +12,7 @@ function setup(model = 'dragonfly', hooks = {}) {
   terrain.city = World.CONFIG.arrakeen;
   const events = [], players = new Map();
   const broadcast = (type, data) => events.push([type, structuredClone(data)]);
-  const v = createVehicles({ terrain, broadcast, later() {}, ...hooks });
+  const v = createVehicles({ terrain, broadcast, getPlayer: id => players.get(id), later() {}, ...hooks });
   const pilot = { id: 'pilot', team: 'fremen', health: 100, spiceCarry: 7, rotY: 0 };
   const craft = v.crafts.find(c => c.pad.model === model);
   const target = v.crafts.find(c => c !== craft);
@@ -46,6 +46,9 @@ test('all thopters refit for free on the Arrakeen field, never in flight or at a
     assert.equal(v.refit(pilot, 'mine'), false);
     move('landed', Kit.field);
     assert.equal(v.refit(pilot, '__proto__'), false);
+    assert.equal(v.refit(pilot, 'rifle'), false);
+    assert.equal(v.refit(pilot, 'cannon'), true);
+    assert.equal(craft.payload, solo ? 10 : 20);
     assert.equal(v.refit(pilot, 'mine'), true);
     assert.equal(pilot.spiceCarry, 7);
     assert.equal(craft.payload, solo ? 2 : 5);
@@ -69,7 +72,7 @@ test('speed and endurance depend on both airframe and loadout', () => {
   for (const model of ['raptor', 'dragonfly', 'dragonfly-solo']) {
     const craft = { armed: true, mode: 'jet', pad: { model }, ...Kit.supplies(model) };
     let speed = Infinity, fuel = Infinity;
-    for (const weapon of ['scout', 'mine', 'lasgun', 'missile']) {
+    for (const weapon of ['scout', 'mine', 'lasgun', 'cannon', 'missile']) {
       Kit.service(craft, weapon);
       Kit.burn(craft, 10);
       const max = Kit.performance(craft).boost;
@@ -104,7 +107,7 @@ test('both bases have a separate Solo with a shorter range, smaller target and n
   assert.equal(pilot.spiceCarry, 7);
   assert.equal(v.board({ ...Kit.field, id: 'friend', team: 'fremen', health: 100 }, craft.id), 'taken');
   assert.equal(craft.weapon, 'scout');
-  for (const [weapon, payload] of [['missile', 3], ['lasgun', 9], ['scout', 0]]) {
+  for (const [weapon, payload] of [['missile', 3], ['lasgun', 27], ['scout', 0]]) {
     assert.ok(v.refit(pilot, weapon));
     assert.equal(craft.payload, payload);
   }
@@ -232,7 +235,7 @@ test('the server spends only valid shots, honors cooldowns and refuses empty tan
   assert.equal(w.special(pilot, { x: 0, y: 0, z: -1 }, 1000), false);
   assert.equal(w.special(pilot, ahead, 1200), true);
   assert.equal(w.special(pilot, ahead, 1210), false);
-  assert.equal(craft.payload, 17);
+  assert.equal(craft.payload, Kit.weapons.lasgun.capacity - 1);
   move('hover', {}, 300000);
   assert.equal(craft.fuel, 0);
   assert.equal(w.special(pilot, ahead, 4000), false);
@@ -275,13 +278,13 @@ test('a mine arms behind its owner, triggers on another craft and is cleared on 
   assert.deepEqual(w.snapshot(), []);
 });
 
-test('the pulse lasgun strikes the nearest target instantly and reacts with shields', () => {
+test('the mounted lasgun strikes the nearest target instantly and reacts with shields', () => {
   const { w, pilot, players, target, events, fly } = setup();
   fly();
   const walker = { id: 'walker', health: 100, x: pilot.x, y: pilot.y, z: pilot.z + 70 };
   players.set(walker.id, walker);
   w.special(pilot, ahead, 1000);
-  assert.deepEqual(events.at(-1), ['hurt', walker.id, 55]);
+  assert.deepEqual(events.at(-1), ['hurt', walker.id, Kit.weapons.lasgun.foot]);
   walker.shieldActive = true;
   w.special(pilot, ahead, 1500);
   assert.deepEqual(events.at(-1), ['atomic', walker.id]);
@@ -302,4 +305,288 @@ test('Arrakeen walls stop fire online while the main gate stays open', () => {
   assert.equal(clear(-140), true);
   assert.equal(clear(-100), false);
   assert.ok(Rules.footCeiling({}, { x: city.x, z: city.z + 154 }, terrain) > 30);
+});
+
+test('only the pilot controls a vehicle shield, including on the Lighter, and exiting preserves its charge', () => {
+  for (const model of Object.keys(Kit.frames)) {
+    const { v, pilot, craft } = setup(model);
+    assert.equal(craft.shield.active, false);
+    assert.equal(v.toggleShield({ id: 'rider', vehicle: 'passenger', health: 100 }), false);
+    assert.equal(v.toggleShield(pilot), true);
+    assert.equal(pilot.shieldActive, false);
+    v.stepShields(3);
+    const snapshot = v.state().find(c => c.id === craft.id);
+    assert.deepEqual(snapshot.shield, { active: true, charge: .75, hits: 0, delay: 0 });
+    v.release(pilot);
+    assert.equal(craft.shield.active, false);
+    assert.equal(craft.shield.charge, .75);
+    assert.ok(snapshot.shield.active, 'a previous snapshot stays independent');
+    v.reset([]);
+    assert.deepEqual(craft.shield, Kit.newShield());
+  }
+});
+
+test('shield spillover, lockout and recharge are independent of hull damage and weapon reloads', () => {
+  const { v, pilot, craft, w, fly } = setup();
+  fly();
+  const hp = craft.health, ammo = craft.payload;
+  v.toggleShield(pilot);
+  assert.equal(w.special(pilot, ahead, 1000), false, 'own lasgun interlock');
+  assert.equal(craft.payload, ammo);
+  v.damage(craft, 10, pilot.id, 'crash');
+  assert.equal(craft.health, hp - 10);
+  assert.equal(craft.shield.charge, 1);
+  v.damage(craft, Kit.weapons.missile.hull, 'other', 'missile');
+  assert.equal(craft.health, hp - 10);
+  v.damage(craft, 18, 'other', 'raptorGuns');
+  assert.equal(craft.health, hp - 12);
+  assert.equal(craft.shield.hits, 2);
+  assert.equal(craft.shield.active, false);
+  v.stepShields(2.5);
+  assert.equal(craft.shield.charge, 0);
+  v.stepShields(3.9);
+  assert.equal(v.toggleShield(pilot), false);
+  v.stepShields(.2);
+  assert.equal(v.toggleShield(pilot), true);
+  for (let i = 0; i < 100; i++) v.stepShields(1 / 30);
+  assert.equal(craft.shield.active, false, 'idle drain');
+  assert.equal(craft.health, hp - 12);
+});
+
+test('beam on raised field causes a single 3D blast, including the firing ship at close range', () => {
+  for (const distance of [30, 52.5, 90]) {
+    const blasts = [], kills = [];
+    const { v, pilot, craft, target, w, fly } = setup('dragonfly', {
+      random: (() => { const rolls = [.5, Math.sqrt(.75 / 1.75)]; return () => rolls.shift(); })(),
+      onReaction: ({ points }, id) => blasts.push({ point: points[0], id }),
+      onDestroyed: e => kills.push(e.craft.id),
+    });
+    fly();
+    target.z = craft.z + distance;
+    const above = v.crafts.find(c => c !== target && c !== craft);
+    Object.assign(above, { x: target.x, z: target.z, y: target.y + 90 });
+    Kit.toggleShield(target.shield);
+    assert.ok(w.special(pilot, ahead, 1000));
+    assert.equal(blasts.length, 1);
+    assert.equal(blasts[0].point.z, target.z);
+    assert.equal(blasts[0].id, pilot.id);
+    assert.ok(target.down);
+    assert.equal(above.health, above.frame.hp);
+    assert.equal(Math.round(craft.health), distance === 30 ? 0 : craft.frame.hp - (distance === 52.5 ? 40 : 0));
+    assert.equal(kills.length, distance === 30 ? 2 : 1);
+  }
+});
+
+test('shield contact percentages and independent yields at both ends of a beam', () => {
+  const gun = { x: 0, y: 0, z: 0 }, shield = { ...gun, z: 300 };
+  const count = { none: 0, shield: 0, gunner: 0, both: 0 };
+  for (let i = 0; i < 100; i++) {
+    const { outcome } = Kit.reaction(gun, shield, () => (i + .5) / 100);
+    count[outcome]++;
+  }
+  assert.deepEqual(count, { none: 40, shield: 30, gunner: 15, both: 15 });
+  const rolls = [.99, 0, .999];
+  const { points } = Kit.reaction(gun, shield, () => rolls.shift());
+  assert.equal(points.length, 2);
+  assert.equal(Kit.reactionDamage({ ...shield, y: 40 }, points), 0);
+  assert.equal(Kit.reactionDamage({ ...gun, y: 40 }, points), 999);
+  assert.equal(Kit.reactionDamage({ ...gun, y: 100 }, points), Kit.reactionDamage({ ...gun, y: 100 }, [...points, ...points]));
+});
+
+test('a long-range lasgun hit resolves once, even if both ships explode or the field holds', () => {
+  for (const [roll, outcome, shooterDown, targetDown] of [
+    [.39, 'none', false, false], [.4, 'shield', false, true], [.7, 'gunner', true, false], [.85, 'both', true, true],
+  ]) {
+    const events = [];
+    const { pilot, craft, target, v, w, fly } = setup('dragonfly', {
+      random: () => roll, onReaction: result => events.push(result),
+    });
+    fly();
+    target.z = craft.z + 260;
+    Kit.toggleShield(target.shield);
+    assert.ok(w.special(pilot, ahead));
+    assert.equal(events.length, 1);
+    assert.equal(events[0].outcome, outcome);
+    assert.equal(Boolean(craft.down), shooterDown);
+    assert.equal(Boolean(target.down), targetDown);
+    for (const c of v.state()) {
+      assert.equal(c.downCause, c.down ? 'atomic_holtzman' : undefined);
+    }
+    if (!targetDown) {
+      assert.equal(target.health, target.frame.hp);
+      assert.equal(target.shield.charge, 1);
+      assert.ok(target.shield.active);
+    }
+    assert.ok(!w.special(pilot, ahead, Date.now() + 600));
+  }
+});
+
+test('cannon and rifle rounds travel, drop consistently, cannot home and have no splash', () => {
+  for (const kind of ['rifle', 'cannon']) {
+    const spec = Kit.projectiles[kind];
+    const p = { id: 1, kind, d: { ...ahead }, age: 0, x: 0, y: 100, z: 0 };
+    const preview = structuredClone(p);
+    const victim = { id: 2, x: 0, y: 94, z: spec.velocity };
+    for (let i = 0; i < 10; i++) assert.equal(Kit.advance(p, .1, [], () => 0), null);
+    Kit.advance(preview, 1, []);
+    assert.ok(Math.abs(p.y - 94) < 1e-6 && Math.abs(preview.y - p.y) < 1e-6);
+    assert.ok(Math.abs(p.z - spec.velocity) < 1e-6);
+    assert.ok(Kit.advance(p, .01, [victim], () => 0).hit);
+    assert.equal(Kit.damage(p, victim, { ...victim, id: 3 }), 0);
+  }
+});
+
+test('a cannon strips the shield before damaging the hull, without any Holtzman roll', () => {
+  const { w, pilot, craft, target, fly } = setup('dragonfly', { random() { assert.fail('unexpected feedback'); } });
+  fly();
+  assert.ok(Kit.service(craft, 'cannon'));
+  Kit.toggleShield(target.shield);
+  assert.ok(w.special(pilot, ahead, 1000));
+  assert.equal(w.snapshot()[0].lock, undefined);
+  w.tick(.15);
+  assert.equal(target.shield.hits, 0);
+  w.tick(.3);
+  assert.equal(target.shield.hits, 1);
+  assert.equal(target.health, target.frame.hp);
+  assert.ok(w.special(pilot, ahead, 1800));
+  w.tick(.45);
+  assert.equal(target.shield.active, false);
+  assert.equal(target.health, target.frame.hp - 24);
+  assert.equal(craft.payload, 18);
+});
+
+test('server verifies rifle ammo, weapon, origin, direction, cooldown and shields', () => {
+  const { w, pilot, target, players, fly } = setup();
+  fly();
+  const walker = { id: 'sniper', x: pilot.x, y: pilot.y, z: pilot.z + 25, health: 100, rifleAmmo: 2, equipped: 'maula' };
+  players.set(walker.id, walker);
+  assert.ok(!w.fireRifle(walker, ahead));
+  walker.equipped = 'rifle';
+  assert.ok(!w.fireRifle(walker, { ...ahead, x: Infinity }));
+  assert.ok(!w.fireRifle(walker, { ...ahead, y: 12 }));
+  assert.ok(!w.fireRifle({ ...walker, vehicle: 'pilot' }, ahead));
+  assert.ok(w.fireRifle(walker, ahead, 1000));
+  assert.ok(!w.fireRifle(walker, ahead, 1100));
+  assert.equal(w.snapshot()[0].y, walker.y + 3.3);
+  w.tick(.5);
+  assert.equal(target.health, target.frame.hp - Kit.rifle.hull);
+  Kit.toggleShield(target.shield);
+  assert.ok(w.fireRifle(walker, ahead, 1500));
+  w.tick(.5);
+  assert.equal(target.shield.hits, 1);
+  assert.equal(target.health, target.frame.hp - Kit.rifle.hull);
+  assert.ok(!w.fireRifle(walker, ahead, 2000));
+});
+
+test('a missile moves a shielded aircraft once and pushes nearby ships radially', () => {
+  const { w, v, pilot, target, craft, events, fly } = setup('raptor');
+  fly();
+  target.mode = 'hover';
+  Kit.toggleShield(target.shield);
+  const neighbor = v.crafts.find(c => c !== craft && c !== target && c.pad.model === target.pad.model);
+  Object.assign(neighbor, { mode: 'hover', x: target.x + 12, y: target.y, z: target.z - 10 });
+  assert.ok(w.special(pilot, ahead, 1000));
+  for (let i = 0; i < 40; i++) w.tick(1 / 30);
+  assert.equal(target.health, target.frame.hp);
+  assert.equal(target.shield.hits, 1);
+  const impulses = events.filter(([name]) => name === 'thopterImpulse').map(([, data]) => data);
+  assert.equal(impulses.length, 2);
+  const direct = impulses.find(k => k.id === target.id).impulse;
+  const splash = impulses.find(k => k.id === neighbor.id).impulse;
+  assert.ok(direct.z > 20 && direct.y > 0);
+  assert.ok(splash.x > 0 && splash.x < direct.z * .55);
+  assert.equal(target.kick.vz, direct.z);
+  assert.equal(craft.kick, null);
+  v.reset([pilot]);
+  assert.equal(target.kick, null);
+});
+
+test('missile displacement scales with loaded mass, is frame independent and settles on the skids', () => {
+  function hit(model, fps, load = {}) {
+    const c = { armed: model !== 'lighter', pad: { model }, frame: Kit.frames[model], yaw: 0,
+      mode: 'hover', ...Kit.supplies(model), ...load };
+    const target = { hull: c, x: 0, y: 0, z: 0 };
+    const p = { x: -5, y: 0, z: 0, d: { x: 1, y: 0, z: 0 } };
+    Kit.addKick(c, Kit.missileImpulse(p, target, target, Kit.weapons.missile.hull));
+    let displacement = 0, bank = 0, rebound = 0;
+    for (let i = 0; i < 3 * fps; i++) {
+      const q = Kit.stepKick(c, 1 / fps);
+      if (!q) break;
+      displacement += q.dx;
+      bank = Math.min(bank, q.bank);
+      rebound = Math.max(rebound, q.bank);
+    }
+    assert.equal(c.kick, null);
+    assert.ok(bank < 0 && rebound > 0);
+    return displacement;
+  }
+  const solo = hit('dragonfly-solo', 30);
+  assert.ok(solo > 20 && solo < 25);
+  assert.ok(Math.abs(solo - hit('dragonfly-solo', 144)) < 1e-6);
+  const medium = hit('dragonfly', 60);
+  const heavy = hit('raptor', 60, { weapon: 'cargo', cargo: 30, payload: 0 });
+  assert.ok(solo > medium && medium > heavy && heavy > hit('lighter', 60));
+  assert.ok(heavy < hit('raptor', 60, { weapon: 'cargo', cargo: 0, payload: 0 }));
+  assert.equal(hit('dragonfly', 60, { mode: 'landed' }), 0);
+});
+
+test('hand weapons distinguish flesh, armor and a partially charged vehicle shield', () => {
+  const { craft, v } = setup();
+  const round = { kind: 'rifle', owner: 'walker' };
+  const infantry = { id: 'infantry' }, aircraft = { id: craft.id, hull: craft };
+  assert.equal(Kit.damage(round, infantry, infantry), 45);
+  assert.equal(Kit.damage(round, aircraft, aircraft), 8);
+  for (const active of [false, true]) {
+    craft.shield.active = active;
+    for (const kind of ['knife', 'maula']) v.damage(craft, 25, 'walker', kind);
+    assert.equal(craft.health, craft.frame.hp);
+    assert.equal(craft.shield.charge, 1);
+  }
+  assert.equal(Kit.shieldHit(craft, 0, 'rifle').damage, 0);
+  assert.equal(craft.shield.hits, 0);
+  v.damage(craft, Kit.rifle.hull, 'walker', 'rifle');
+  assert.equal(craft.shield.charge, .88);
+  assert.equal(craft.health, craft.frame.hp);
+  craft.shield.charge = .06;
+  v.damage(craft, Kit.rifle.hull, 'walker', 'rifle');
+  assert.equal(craft.shield.active, false);
+  assert.equal(craft.health, craft.frame.hp - 4);
+  v.damage(craft, Kit.rifle.hull, 'walker', 'rifle');
+  assert.equal(craft.health, craft.frame.hp - 12);
+});
+
+test('server chooses the faction launcher and enforces ammo, origin, and reload time', () => {
+  for (const [team, kind, capacity] of [['fremen', 'lance', 4], ['harkonnen', 'hammer', 3]]) {
+    const { w, pilot, target, players, fly, events } = setup();
+    fly();
+    const walker = { id: 'walker', team, health: 100, equipped: 'rifle', x: pilot.x, y: pilot.y, z: pilot.z + 25 };
+    require('../game-rules').reset(walker);
+    players.set(walker.id, walker);
+    assert.equal(walker.rockets, capacity);
+    assert.ok(!w.fireRocket(walker, ahead));
+    walker.equipped = 'launcher';
+    for (const bad of [null, {}, { ...ahead, x: Infinity }, { ...ahead, z: .5 }]) assert.ok(!w.fireRocket(walker, bad));
+    assert.ok(!w.fireRocket({ ...walker, vehicle: 'pilot' }, ahead));
+    assert.ok(!w.fireRocket({ ...walker, health: 0 }, ahead));
+    target.shield.active = true;
+    target.mode = 'hover';
+    assert.ok(w.fireRocket(walker, ahead, 1000));
+    const shot = w.snapshot()[0];
+    assert.equal(shot.kind, kind);
+    assert.equal(shot.lock, kind === 'hammer' ? target.id : undefined);
+    assert.equal(shot.owner, walker.id);
+    assert.equal(shot.y, walker.y + 3.3);
+    assert.equal(walker.rockets, capacity - 1);
+    assert.ok(!w.fireRocket(walker, ahead, 1100));
+    for (let i = 0; i < 30; i++) w.tick(.05);
+    assert.equal(target.shield.hits, 1);
+    assert.equal(target.health, target.frame.hp);
+    assert.equal(Math.round(target.shield.charge * 100), kind === 'hammer' ? 0 : 28);
+    assert.ok(target.kick.vz > 0);
+    assert.equal(events.filter(([type]) => type === 'thopterImpulse').length, 1);
+    assert.equal(w.snapshot().length, 0);
+    for (let i = 1; i <= capacity; i++) assert.equal(w.fireRocket(walker, ahead, 1000 + i * 3000), i < capacity);
+    assert.equal(walker.rockets, 0);
+    assert.equal(Kit.choices.includes(kind), false);
+  }
 });

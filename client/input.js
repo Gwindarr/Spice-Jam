@@ -1,14 +1,14 @@
 // Keyboard, mouse and touch input, and the start overlay.
 import * as THREE from "three";
 import { enableAudio } from "./audio.js";
-import { CONFIG, DEFAULT_OVERLAY_COPY, IS_MOBILE } from "./config.js";
+import { CONFIG, DEFAULT_OVERLAY_COPY, IS_MOBILE, OPERATION, PAGE_PARAMS } from "./config.js";
 import { foldGlider, jumpFromWorm, openGlider } from "./glider.js";
 import { equipWeapon, tryPrimaryAttack } from "./knife.js";
 import {
   CAMERA_BASE_FOV, camera, controls, blowingSand, dustFX, flight, mobileInput, player, portalSystem, postFX, raptorWeapons, renderer, sfx,
   spiceObjective,
 } from "./main.js";
-import { resetHoltzmanFuse, toggleShieldVisual } from "./shield.js";
+import { toggleShieldVisual } from "./shield.js";
 import { isNearDepot } from "./spice.js";
 import { glider, keyState, mp, state, ui, wormRide } from "./state.js";
 import { tryDeployThumper } from "./thumper.js";
@@ -118,7 +118,6 @@ function endPrimaryAttack() {
   raptorWeapons.release();
   state.lasgunFiring = false;
   sfx.lasgunHum.stop();
-  resetHoltzmanFuse();
 }
 
 function startPrimaryAttack() {
@@ -149,6 +148,7 @@ export async function initMobileControlScheme() {
     isPassenger: () => flight.passenger,
     thopter: () => flight.pilot?.armed ? flight.pilot : null,
     onSecondary: raptorWeapons.secondary,
+    onSecondaryEnd: raptorWeapons.releaseSecondary,
     onMove: setMobileMoveInput,
     onLookDelta: applyMobileLookDelta,
     onJump: queueJump,
@@ -178,6 +178,10 @@ export async function initMobileControlScheme() {
 }
 
 export function bindEvents() {
+  ui.vehicleShield.addEventListener("click", event => {
+    event.stopPropagation();
+    if (controls.isLocked && !state.paused) flight.toggleShield();
+  });
   window.addEventListener("resize", onWindowResize);
   // A key released in another app or tab may never send us a keyup.
   window.addEventListener("blur", clearMovementInput);
@@ -205,8 +209,12 @@ export function bindEvents() {
       if (flight.piloting) raptorWeapons.aimThumper();
       else tryDeployThumper();
     }
+    if (flight.piloting && event.code === "KeyX" && !event.repeat && controls.isLocked && !state.paused) {
+      flight.toggleShield();
+      return;
+    }
     if (flight.gunner && !event.repeat && controls.isLocked && !state.paused) {
-      if (/^Digit[1-7]$/.test(event.code)) {
+      if (/^Digit[1-8]$/.test(event.code)) {
         raptorWeapons.ordnance.fit(Number(event.code[5]) - 1);
         return;
       }
@@ -221,6 +229,8 @@ export function bindEvents() {
     if (event.code === "Digit3" && !event.repeat) {
       equipWeapon("lasgun");
     }
+    if (event.code === "Digit4" && !event.repeat) equipWeapon("rifle");
+    if (event.code === "Digit5" && !event.repeat && !flight.piloting) equipWeapon("launcher");
     if (event.code === "KeyF" && !event.repeat) {
       toggleShieldVisual();
     }
@@ -234,6 +244,7 @@ export function bindEvents() {
     keyState.Control = event.ctrlKey;
 
     if (event.code === "Space") setJumpHeld(false);
+    if (event.code === "KeyF") raptorWeapons.releaseSecondary();
     if (event.code === "KeyQ") raptorWeapons.releaseThumper();
     if (event.code in keyState) {
       keyState[event.code] = false;
@@ -252,12 +263,14 @@ export function bindEvents() {
     });
 
     document.addEventListener("pointerup", (event) => {
+      if (event.button === 2) raptorWeapons.releaseSecondary();
       if (event.button !== 0) return;
       endPrimaryAttack();
     });
   }
 
   const startFromOverlay = (event) => {
+    if (event.target.closest("a, summary, details")) return;
     event?.preventDefault?.();
     enableAudio();
     controls.lock();
@@ -268,10 +281,6 @@ export function bindEvents() {
   } else {
     ui.overlay.addEventListener("click", startFromOverlay);
   }
-
-  ui.resumeHint.addEventListener("click", () => {
-    controls.lock();
-  });
 
   // After the first start, clicking anywhere on the game view resumes, not just the hint.
   renderer.domElement.addEventListener("click", () => {
@@ -288,18 +297,13 @@ export function bindEvents() {
     state.paused = false;
     state.hasPlayed = true;
     ui.overlay.classList.add("hidden");
-    ui.resumeHint.classList.remove("visible");
-    ui.pauseControls.classList.remove("visible");
     // Fire deferred initial plume event on first entry
     if (!mp.connected) spiceObjective.fireInitialPlumeEvent();
   });
 
   controls.addEventListener("unlock", () => {
     if (!mp.connected) state.paused = true;
-    ui.resumeHint.textContent = (mp.connected ? "MATCH LIVE" : "PAUSED") + (IS_MOBILE ? " · TAP TO RESUME" : " · CLICK TO RESUME");
     clearMovementInput();
-    ui.resumeHint.classList.add("visible");
-    ui.pauseControls.classList.add("visible");
   });
 
   const portalBody = portalSystem.hasInboundPortal
@@ -311,13 +315,63 @@ export function bindEvents() {
     DEFAULT_OVERLAY_COPY.hint,
     DEFAULT_OVERLAY_COPY.cta
   );
-  ui.resumeHint.textContent = IS_MOBILE ? "PAUSED · TAP ANYWHERE TO RESUME" : "PAUSED · CLICK ANYWHERE TO RESUME";
-  // The controls list waits on the pause screen, out of the way of the first click.
-  ui.pauseControls.textContent = DEFAULT_OVERLAY_COPY.controls;
+  if (!portalSystem.hasInboundPortal) prepareBriefing();
   setDevHudCollapsed(true);
 }
 
+function prepareBriefing() {
+  const heavy = PAGE_PARAMS.get("team") === "harkonnen";
+  const mode = OPERATION ? (heavy ? "harkonnen" : "fremen") : PAGE_PARAMS.has("solo") ? "sandbox" : "race";
+  const panel = ui.overlay.querySelector(".panel");
+  ui.overlay.classList.add("briefing");
+  ui.overlay.dataset.mode = mode;
+  const label = document.createElement("div");
+  label.className = "dispatch";
+  label.textContent = "Spice Jam   /   " + ({
+    race: "Multiplayer", sandbox: "Training grounds", fremen: "Fremen · Sietch Safra", harkonnen: "Harkonnen · Arrakeen",
+  })[mode];
+  panel.prepend(label);
+  const [name, task, action, cta] = {
+    fremen: ["Hold the pass", "Two enemy scouts are closing on West Watch. Keep the outpost alive, then silence the spice harvester.",
+      "Leave the hall and board the Dragonfly, or cross the ridge on foot with your launcher.", "Defend West Watch"],
+    harkonnen: ["Harvest escort", "Fremen raiders are closing on the harvester. Protect it, then find and disable both outposts.",
+      "Board the Raptor on the landing field. Fly west and watch for the twin wind traps.", "Launch patrol"],
+    race: ["Spice race", "Bring spice back to your team’s bank. The richest haul wins the five-minute race.",
+      "Follow the compass. Hold E to harvest, then press E at the bank. Noise draws the worm.", "Join the race"],
+    sandbox: ["Free flight", "Test your weapons, practice flying or explore the desert.", "Open Admin for aircraft and events. Open Atlas to travel.", "Enter sandbox"],
+  }[mode];
+  ui.overlayTitle.textContent = name;
+  ui.overlayBody.textContent = task;
+  ui.overlayHint.textContent = action;
+  ui.overlayCta.textContent = cta;
+  const guide = document.createElement("details");
+  const toggle = document.createElement("summary");
+  toggle.textContent = "Controls";
+  const controls = document.createElement("p");
+  controls.textContent = DEFAULT_OVERLAY_COPY.hint + (IS_MOBILE
+    ? "\nTap E to board · Hold Up to take off"
+    : "\nE to board · Space to take off · Click for guns · F for secondary weapon · X for aircraft shield");
+  guide.append(toggle, controls);
+  const nav = document.createElement("nav");
+  nav.setAttribute("aria-label", "Choose a mission or game mode");
+  for (const [id, text] of [["fremen","Fremen"], ["harkonnen","Harkonnen"], ["race","Race"], ["sandbox","Sandbox"]]) {
+    const link = document.createElement("a");
+    link.textContent = text;
+    const params = new URLSearchParams(PAGE_PARAMS);
+    for (const k of ["solo","sandbox","atlas","team","chart","caladan","port"]) params.delete(k);
+    if (id !== "race") params.set("solo","");
+    if (id === "sandbox") params.set("sandbox","");
+    if (id === "harkonnen" || id === "fremen") params.set("team",id);
+    if (id === "race") params.delete("seed");
+    link.href = "?" + params;
+    if (id === mode) link.setAttribute("aria-current","page");
+    nav.append(link);
+  }
+  panel.append(guide, nav);
+}
+
 export function clearMovementInput() {
+  raptorWeapons.releaseSecondary();
   raptorWeapons.releaseThumper(true);
   glider.hold = -1;
   glider.touchDive = false;

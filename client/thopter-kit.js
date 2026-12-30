@@ -12,17 +12,116 @@
       cruise: 52, boost: 94, agility: 1, rounds: 192, weapon: "lasgun" },
     "dragonfly-solo": { label: "Dragonfly Solo", size: 0.8, hp: 108, bays: 0, kg: 850, fuelKg: 55,
       cruise: 66, boost: 118, agility: 1.16, rounds: 128, weapon: "scout" },
-    lighter: { label: "Guild Lighter", size: 1, hp: Tuning.raptorHealth, bays: 0 },
+    lighter: { label: "Guild Lighter", size: 1, hp: Tuning.raptorHealth, bays: 0, kg: 4200 },
   };
+  // The capacitor is separate from hull HP. A full field can stop one
+  // missile. Only the part of a hit that exceeds the charge reaches the hull.
+  const newShield = () => ({ active: false, charge: 1, delay: 0, hits: 0 });
+  const shieldReady = s => s.delay <= 0 && s.charge >= 0.25;
+  function toggleShield(s) {
+    if (s.active) {
+      s.active = false;
+      s.delay = 0.6;
+    } else if (shieldReady(s)) s.active = true;
+    else return false;
+    return true;
+  }
+  function drainShield(s, fraction) {
+    s.charge = Math.max(0, s.charge - fraction);
+    if (s.charge < 1e-8) Object.assign(s, { active: false, charge: 0, delay: 2.5 });
+  }
+  function stepShield(s, dt) {
+    if (s.active) drainShield(s, dt / 12);
+    else {
+      s.charge = Math.min(1, s.charge + Math.max(0, dt - s.delay) / 16);
+      s.delay = Math.max(0, s.delay - dt);
+    }
+  }
+  function shieldHit(c, amount, cause) {
+    // A blade or poison dart can hit the shell but cannot penetrate armor
+    // or spend a vehicle's field. This also covers attacks aimed at a pilot.
+    if (!(amount > 0) || cause === "knife" || cause === "maula") return { damage: 0 };
+    const s = c.shield;
+    if (s?.active && cause === "lasgun") {
+      s.hits++;
+      return { detonate: true };
+    }
+    const round = projectiles[cause];
+    if (!round?.hull && cause !== "raptorGuns" && cause !== "patrol") return { damage: amount };
+    if (!s?.active) {
+      if (c.patrol && s && shieldReady(s)) c.raiseShield = true;
+      return { damage: amount };
+    }
+    // A partial field intercepts a fraction of the shot. Only that same
+    // fraction of its armor damage is stopped, even with unequal ratings.
+    const cost = round?.shield ? amount * round.shield / round.hull : amount;
+    const stopped = Math.min(1, s.charge * 100 / cost);
+    s.hits++;
+    drainShield(s, cost * stopped / 100);
+    return { damage: amount * (1 - stopped) };
+  }
+  const odds = Tuning.holtzmanOdds;
+  const total = odds.none + odds.shield + odds.gunner + odds.both;
+  const backfirePercent = Math.round(100 * (odds.gunner + odds.both) / total);
+  // Snapshot both ends before either pilot or craft can be destroyed.
+  // This is the only roll, made by the server or by the offline game.
+  function reaction(gunner, shield, random = Math.random) {
+    const roll = random() * total;
+    const outcome = roll < odds.none ? "none" : roll < odds.none + odds.shield ? "shield"
+      : roll < odds.none + odds.shield + odds.gunner ? "gunner" : "both";
+    const points = [];
+    function add({ x, y, z }) {
+      points.push({ x, y, z, scale: 0.25 + 1.75 * random() ** 2 });
+    }
+    if (outcome === "shield" || outcome === "both") add(shield);
+    if (outcome === "gunner" || outcome === "both") add(gunner);
+    return { outcome, points };
+  }
+
+  function reactionDamage(pos, points) {
+    // Overlapping shock fronts count once, at the stronger of the two.
+    let damage = 0;
+    for (const p of points) {
+      const d = Math.hypot(pos.x - p.x, pos.y - p.y, pos.z - p.z);
+      damage = Math.max(damage, blastDamage(d / p.scale));
+    }
+    return damage;
+  }
+  function blastDamage(distance) {
+    const inner = Tuning.holtzmanExplosionLethalRadius, outer = Tuning.holtzmanExplosionDamageRadius;
+    return distance < inner ? 999 : Tuning.holtzmanExplosionDamage * Math.max(0, (outer - distance) / (outer - inner));
+  }
+
   const weapons = {
-    missile: { name: "Missiles", capacity: 6, mountKg: 52, roundKg: 32, drag: 0.25, interval: 1.25, hull: 84, foot: 80, radius: 21, life: 3.2, velocity: 188 },
-    lasgun: { name: "Lasgun", capacity: 18, mountKg: 122, roundKg: 0.7, drag: 0.12, interval: 0.42, hull: 42, foot: 55, radius: 0, life: 0 },
+    missile: { name: "Missiles", rocket: true, turn: 2.1, capacity: 6, mountKg: 52, roundKg: 32, drag: 0.25, interval: 1.25, hull: 84, foot: 80, radius: 21, life: 3.2, velocity: 188 },
+    lasgun: { name: "Lasgun", capacity: 54, mountKg: 122, roundKg: 0.23, drag: 0.12, interval: 0.14, range: 510, hull: 14, foot: 18, radius: 0, life: 0 },
     mine: { name: "Mines", capacity: 5, mountKg: 27, roundKg: 14, drag: 0.08, interval: 1.5, hull: 120, foot: 95, radius: 27, life: 40, armTime: 0.9 },
     scout: { name: "Guns only", capacity: 0, mountKg: 0, roundKg: 0, drag: 0 },
     cargo: { name: "Cargo", capacity: 0, mountKg: 38, roundKg: 0, drag: 0.12 },
     transport: { name: "Transport", capacity: 0, mountKg: 45, roundKg: 0, drag: 0.08 },
+    cannon: { name: "Cannon", capacity: 20, mountKg: 86, roundKg: 3.5, drag: 0.14, interval: 0.62,
+      hull: 62, foot: 75, radius: 0, life: 1.9, velocity: 330, gravity: 12 },
   };
   const choices = Object.keys(weapons);
+  // Hand weapons never appear in the aircraft outfitter. Keep the ratings
+  // together here so the server and solo play resolve the same projectile.
+  const rifle = { interval: 0.36, hull: 8, shield: 12, foot: 45, radius: 0, life: 1.5, velocity: 380, gravity: 12 };
+  const lance = { kind: "lance", name: "Fremen Lance", rocket: true, capacity: 4, interval: 1.35,
+    hull: 72, foot: 76, radius: 10, life: 2.25, velocity: 270 };
+  const hammer = { kind: "hammer", name: "Harkonnen Hammer", rocket: true, capacity: 3, interval: 2.2,
+    hull: 100, foot: 92, radius: 18, life: 3.6, velocity: 152, turn: 1.35 };
+  const launcher = team => team === "harkonnen" ? hammer : lance;
+  const projectiles = { ...weapons, rifle, lance, hammer };
+
+  function footShot(owner, origin, d, id, kind, targets, visible) {
+    const { x, y, z } = origin;
+    const p = { id, kind, source: owner, owner, age: 0, x, y, z, d: { x: d.x, y: d.y, z: d.z } };
+    if (projectiles[kind].turn) {
+      const target = lock(p, d, targets, owner);
+      if (target && (!visible || visible(p, target))) p.lock = target.id;
+    }
+    return p;
+  }
   // Each bay fits one passenger seat or one full spice bag. The pilot sits up front.
   const bays = (model, thumper = false) => frames[model].bays - (model === "raptor" && thumper ? 1 : 0);
   const hold = (model, thumper) => bays(model, thumper) * Tuning.spiceMaxCarry;
@@ -97,8 +196,8 @@
   }
 
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-  function lock(origin, d, targets, source) {
-    let best = null, score = 0.987;
+  function lock(origin, d, targets, source, cone = 0.987) {
+    let best = null, score = cone;
     for (const t of targets) {
       if (!t.hull || t.id === source) continue;
       const r = distance(t, origin);
@@ -164,7 +263,7 @@
     const x = (t.x - p.x) / r, y = (t.y - p.y) / r, z = (t.z - p.z) / r;
     const dot = d.x * x + d.y * y + d.z * z;
     if (dot < 0.35) { p.lock = null; return; }
-    const k = Math.min(1, 2.1 * dt / Math.max(0.001, Math.acos(Math.min(1, dot))));
+    const k = Math.min(1, projectiles[p.kind].turn * dt / Math.max(0.001, Math.acos(Math.min(1, dot))));
     d.x += (x - d.x) * k;
     d.y += (y - d.y) * k;
     d.z += (z - d.z) * k;
@@ -174,7 +273,8 @@
 
   // Returns null while in flight, otherwise an impact or a silent expiry.
   function advance(p, dt, targets, groundAt, obstacle) {
-    const kit = weapons[p.kind];
+    const kit = projectiles[p.kind];
+    dt = Math.min(dt, Math.max(0, kit.life - p.age));
     p.age += dt;
     if (p.kind === "mine") {
       if (p.age >= kit.life) return { expired: true };
@@ -182,21 +282,98 @@
       const hit = targets.find(t => t.id !== p.source && t.id !== p.owner && distance(p, t) < (t.hull ? 16 : 10));
       return hit ? { hit } : null;
     }
-    if (p.kind === "lasgun") return trace(p, 510, targets, groundAt, obstacle);
-    guide(p, dt, targets);
-    const impact = trace(p, kit.velocity * dt, targets, groundAt, obstacle);
+    if (p.kind === "lasgun") return trace(p, kit.range, targets, groundAt, obstacle);
+    if (kit.turn) guide(p, dt, targets);
+    // Trace the chord using the midpoint velocity. Keep the initial direction
+    // so gravity gives the same displacement at any simulation tick rate.
+    const initial = p.d;
+    let length = kit.velocity * dt;
+    if (kit.gravity) {
+      const { x, y, z } = initial;
+      const vertical = y - kit.gravity * (p.age - dt / 2) / kit.velocity;
+      const speed = Math.hypot(x, vertical, z);
+      p.d = { x: x / speed, y: vertical / speed, z: z / speed };
+      length *= speed;
+    }
+    if (!groundAt) { // Online clients only extrapolate until the server reports impact.
+      p.x += p.d.x * length;
+      p.y += p.d.y * length;
+      p.z += p.d.z * length;
+      p.d = initial;
+      return null;
+    }
+    const impact = trace(p, length, targets, groundAt, obstacle);
+    p.d = initial;
     if (impact.hit || impact.blocked) return impact;
     return p.age >= kit.life ? { expired: true } : null;
   }
 
+  // A direct hit transfers mostly forward momentum. Splash radiates away
+  // from the blast. Use the hit before the shield absorbs any damage.
+  function missileImpulse(p, direct, target, amount) {
+    const c = target.hull;
+    const kg = c.armed && !c.patrol ? performance(c).kg : c.frame.kg;
+    const r = Math.max(.01, distance(target, p));
+    const forward = target === direct ? .72 : 0;
+    const radial = (1 - forward) / r;
+    const x = p.d.x * forward + (target.x - p.x) * radial;
+    const y = p.d.y * forward + (target.y - p.y) * radial;
+    const z = p.d.z * forward + (target.z - p.z) * radial;
+    // A level impact also kicks the aircraft up out of its flight path.
+    const lift = y + .27 * Math.hypot(x, z);
+    const scale = (Tuning.missileImpulse / kg) * (amount / weapons.missile.hull)
+      / Math.max(.01, Math.hypot(x, lift, z));
+    return { x: x * scale, y: lift * scale, z: z * scale };
+  }
+
+  function addKick(c, impulse) {
+    const landed = c.mode === "landed";
+    const x = impulse.x + (c.kick?.vx || 0);
+    const y = impulse.y + (c.kick?.vy || 0);
+    const z = impulse.z + (c.kick?.vz || 0);
+    const k = Math.min(1, 80 / Math.max(1, Math.hypot(x, y, z)));
+    const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw);
+    const tilt = landed ? .007 : .031;
+    c.kick = {
+      vx: landed ? 0 : x * k, vy: landed ? 0 : y * k, vz: landed ? 0 : z * k,
+      roll: -(x * cos - z * sin) * k * tilt,
+      tip: -(x * sin + z * cos + y * .4) * k * tilt * .72,
+      age: 0, bank: 0, pitch: 0,
+    };
+  }
+
+  // Integrate the extra world-space velocity separately from steering. The
+  // stabilizers oppose it exponentially and rock past level on recovery.
+  function stepKick(c, dt) {
+    const q = c.kick;
+    if (!q) return;
+    const time = Math.min(dt, 2 - q.age);
+    const decay = Math.exp(-Tuning.missileRecovery * time);
+    const travel = (1 - decay) / Tuning.missileRecovery;
+    q.dx = q.vx * travel;
+    q.dy = q.vy * travel;
+    q.dz = q.vz * travel;
+    q.vx *= decay;
+    q.vy *= decay;
+    q.vz *= decay;
+    q.age += time;
+    const rock = Math.exp(-3 * q.age) * Math.cos(7 * q.age);
+    q.bank = q.roll * rock;
+    q.pitch = q.tip * rock;
+    if (q.age >= 2) c.kick = null;
+    return q;
+  }
+
   function damage(p, direct, target) {
     if (target.id === p.source || target.id === p.owner) return 0;
-    const kit = weapons[p.kind], full = target.hull ? kit.hull : kit.foot;
+    const kit = projectiles[p.kind], full = target.hull ? kit.hull : kit.foot;
     if (target === direct) return full;
     if (!kit.radius) return 0;
     return Math.round(full * Math.max(0, 1 - distance(p, target) / kit.radius));
   }
 
-  return { frames, capacity, needsBay, weapons, choices, supplies, service, padAt, field, atField, performance, burn, lock, launch, guide, advance, damage,
+  return { newShield, shieldReady, toggleShield, stepShield, shieldHit, reaction, backfirePercent, reactionDamage, blastDamage,
+    frames, capacity, needsBay, weapons, choices, rifle, launcher, footShot, projectiles, supplies, service, padAt, field, atField, performance, burn, lock, launch, trace, guide, advance, damage,
+    missileImpulse, addKick, stepKick,
     bays, hold, load, refitBlocked, thumperKg, canFitThumper };
 });

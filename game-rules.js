@@ -2,8 +2,8 @@ const World = require('./world');
 const Tuning = require('./tuning');
 const Kit = require('./client/thopter-kit');
 const City = require('./city-collision');
-const WEAPONS = new Set(['knife', 'maula', 'lasgun']);
-const WORLD_EDGE = (World.CONFIG.worldSize * 0.5) - 10;
+const WEAPONS = new Set(['knife', 'maula', 'lasgun', 'rifle', 'launcher']);
+const WORLD_EDGE = World.CONFIG.walkLimit;
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -35,9 +35,14 @@ function reset(player, now = Date.now()) {
   player.lastKnifeAt = -Infinity;
   player.lastDartAt = -Infinity;
   player.lastLaserAt = now;
+  player.reactionUntil = 0;
   player.laserCharge = 1;
   player.laserUpdatedAt = now;
   player.darts = Tuning.maulaMaxDarts;
+  player.rifleAmmo = Tuning.rifleCapacity;
+  player.nextRifleAt = 0;
+  player.rockets = Kit.launcher(player.team).capacity;
+  player.nextRocketAt = 0;
   player.shot = null;
   player.thumperUntil = 0;
   player.shieldCharge = 1;
@@ -159,7 +164,7 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0, crafts = [
   }
   const dt = Math.max(0, (now - player.lastMoveAt) / 1000);
   const carry = support || elapsed < 0.8 ? Tuning.raptorFootGripSpeed : 0;
-  const craft = player.vehicle === 'raptor' && crafts.find(c => c.occupant === player.id);
+  const craft = flying && crafts.find(c => c.occupant === player.id);
   // The wing's speed outlasts the wing: a pilot who folds it low and fast is still moving at
   // that speed through the drop and the landing run.
   const winged = gliding || glideFall || now < (player.glideUntil || 0);
@@ -178,7 +183,14 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0, crafts = [
   }
   const speed = limit + pullSpeed;
   const available = Math.min(3 + speed * 0.35, player.moveBudget + dt * speed);
-  const travelled = distance(player, data);
+  // Only a server-confirmed missile can extend the flight budget. Discount
+  // at most the displacement along this hit, without granting sideways speed.
+  const kick = craft?.kick && Kit.stepKick(craft, dt);
+  let travelled = distance(player, data);
+  if (kick && travelled > 0) {
+    const projection = ((data.x - player.x) * kick.dx + (data.z - player.z) * kick.dz) / travelled;
+    travelled -= Math.max(0, Math.min(travelled, projection));
+  }
   player.lastMoveAt = now;
   player.moveBudget = available;
   if (travelled > available) return false;
@@ -198,16 +210,18 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0, crafts = [
 // Terrain occlusion and a small allowance for interpolation/muzzle offsets.
 function visible(terrain, a, b) {
   const length = distance(a, b);
+  const start = a.y + (a.crouching ? 2 : 3.3);
+  const dy = b.y + (b.crouching ? 2 : 3.3) - start;
   if (terrain.city) {
-    const span = Math.hypot(length, b.y - a.y);
-    if (span > 0 && City.hit(terrain.city, { x: a.x, y: a.y + 3.3, z: a.z },
-      { x: (b.x - a.x) / span, y: (b.y - a.y) / span, z: (b.z - a.z) / span }, span) !== null) return false;
+    const span = Math.hypot(length, dy);
+    if (span > 0 && City.hit(terrain.city, { x: a.x, y: start, z: a.z },
+      { x: (b.x - a.x) / span, y: dy / span, z: (b.z - a.z) / span }, span) !== null) return false;
   }
   const steps = Math.ceil(length / 3);
   for (let i = 1; i < steps; i++) {
     const t = i / steps;
     const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
-    const y = a.y + 3.3 + (b.y - a.y) * t;
+    const y = start + dy * t;
     if (World.groundHeight(terrain, x, z) > y + 1) return false;
   }
   return true;
@@ -234,18 +248,19 @@ function fireDart(player, data, now = Date.now()) {
   if (magnitude < .99 || magnitude > 1.01) return false;
   player.darts--;
   player.lastDartAt = now;
-  player.shot = { x: player.x, y: player.y, z: player.z, direction: data.direction, at: now };
+  player.shot = { x: player.x, y: player.y, z: player.z, crouching: player.crouching, direction: data.direction, at: now };
   return true;
 }
 
 function hit(player, target, type, terrain, now = Date.now()) {
   if (!player || !target || player.id === target.id || player.health <= 0 || target.health <= 0) return 0;
   if (World.isInsideHeighliner(player.x, player.y, player.z) || World.isInsideHeighliner(target.x, target.y, target.z)) return 0;
+  if (target.vehicle && (type === 'knife' || type === 'maula')) return 0;
   if (type === 'maula') {
     const shot = player.shot;
     if (!shot || now - shot.at > 2000) return 0;
     const dx = target.x - shot.x, dz = target.z - shot.z;
-    const dy = target.y + 2.56 - (shot.y + 3.3);
+    const dy = target.y + (target.crouching ? 1.76 : 2.56) - (shot.y + (shot.crouching ? 2 : 3.3));
     const along = dx * shot.direction.x + dy * shot.direction.y + dz * shot.direction.z;
     const flight = Math.max(0, along / Tuning.maulaProjectileSpeed);
     const miss = Math.hypot(dx - along * shot.direction.x,
@@ -270,7 +285,7 @@ function hit(player, target, type, terrain, now = Date.now()) {
     }
     return Tuning.knifeDamage;
   }
-  if (range > Tuning.lasgunRange + 5 || (range > 10 && facing < range * Math.cos(20 * Math.PI / 180))) return 0;
+  if (now < player.reactionUntil || range > Tuning.lasgunRange + 5 || (range > 10 && facing < range * Math.cos(20 * Math.PI / 180))) return 0;
   const elapsed = Math.min(.1, Math.max(0, (now - player.lastLaserAt) / 1000));
   player.laserCharge = Math.min(1, player.laserCharge + Math.max(0, (now - player.laserUpdatedAt) / 1000 - .15) * Tuning.lasgunRechargeRate);
   player.laserUpdatedAt = now;

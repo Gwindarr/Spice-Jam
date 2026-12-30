@@ -5,14 +5,14 @@ import { scene } from "./main.js";
 import { sampleGroundHeight } from "./terrain.js";
 
 export function createMesaWeaponSign() {
-  const sign = createHintLabel(["WEAPONS", "1 KNIFE   2 DARTS   3 LASGUN"], "#ffe2a8", 7.2, 2.1);
+  const sign = createHintLabel(["WEAPONS", "1 KNIFE   2 DARTS   3 LASGUN   4 RIFLE   5 ROCKETS"], "#ffe2a8", 11.5, 2.1);
   sign.position.set(CONFIG.playerStart.x - 24, sampleGroundHeight(CONFIG.playerStart.x - 24, CONFIG.playerStart.z + 10) + 6.2, CONFIG.playerStart.z + 10);
   scene.add(sign);
   return sign;
 }
 
 export function createHoltzmanWarningSign() {
-  const sign = createHintLabel(["LASGUN + SHIELD", "= BOOM"], "#ffd0a0", 6.8, 2.0);
+  const sign = createHintLabel(["LASGUN + SHIELD", "ATOMIC RISK"], "#ffd0a0", 6.8, 2.0);
   sign.position.set(CONFIG.playerStart.x - 24, sampleGroundHeight(CONFIG.playerStart.x - 24, CONFIG.playerStart.z - 6) + 5.7, CONFIG.playerStart.z - 6);
   scene.add(sign);
   return sign;

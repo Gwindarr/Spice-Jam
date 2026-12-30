@@ -7,12 +7,14 @@
   // One place for the map's size and layout; the server and the page both read it.
   const CONFIG = {
     worldSize: Atlas.SIZE,
+    walkLimit: Atlas.SIZE / 2 - 10,
     raceSize: Atlas.CORE,
     // Each team spawns and banks at its own base, about 2,000 units apart.
     bases: { fremen: { x: -700, z: -700 }, harkonnen: { x: 700, z: 700 } },
     playerStart: { x: -700, z: -700 },
-    spiceNodeCount: 32,
+    spiceNodeCount: 44,
     frontierStart: 23,
+    outerStart: 31,
     landmarkCount: 8,
     outpostCount: 34,
     // The field coordinates are relative to Arrakeen's centre.
@@ -301,6 +303,18 @@ function createRockPatches() {
   function duneHeight(terrain, x, z, surface = region) {
     const height = wildHeight(terrain, x, z, surface);
     const w = surface.city = cityWeight(terrain, x, z);
+    // Only the solo operation supplies these footprints. Keep the exterior
+    // continuous with the surrounding dunes, even on a hand-painted chart.
+    if (terrain.sites) for (const site of terrain.sites) {
+      const edge = site.radius + 48;
+      if (Math.abs(x - site.x) >= edge || Math.abs(z - site.z) >= edge) continue;
+      const t = Math.min(1, (edge - Math.hypot(x - site.x, z - site.z)) / 48);
+      if (t <= 0) continue;
+      const blend = t * t * (3 - 2 * t);
+      surface.stone += ((site.sand ? 0 : 1) - surface.stone) * blend;
+      surface.cliff *= 1 - blend;
+      return height + (site.y - height) * blend;
+    }
     if (w === 0) return height;
     surface.stone = Math.max(surface.stone, w * 0.72);
     surface.cliff *= 1 - w;
@@ -349,6 +363,9 @@ function createRockPatches() {
     return 14 + basin + Math.max(high, low) + overlap * overlap / 20;
   }
   function isBedrock(terrain, x, z) {
+    if (terrain.sites) for (const site of terrain.sites) {
+      if ((x - site.x) ** 2 + (z - site.z) ** 2 <= (site.radius + 10) ** 2) return !site.sand;
+    }
     if (cityWeight(terrain, x, z) >= 0.75) return true;
     return Atlas.isRock(Atlas.sample(terrain.atlas, x, z, region));
   }
@@ -371,6 +388,7 @@ function createRockPatches() {
   }
   function spicePosition(seed, id, cycle, type, nodes, terrain = createTerrain(seed)) {
     const valid = (x,z) => {
+      if (terrain.sites?.some(p => Math.hypot(x-p.x,z-p.z) < p.radius + 50)) return false;
       if (terrain.rockPatches.some(p => Math.hypot(x-p.x,z-p.z) < p.radius + (type === 'plume' ? 140 : 46))) return false;
       return !nodes.some(n => n.id !== id && (n.active || n.reserved) && Number.isFinite(n.x) && Math.hypot(x-n.x,z-n.z) < 95);
     };
@@ -401,10 +419,13 @@ function createRockPatches() {
     for (let i=0;i<10000;i++) {
       // A custom solo chart can paint over every outer sand field.
       const outer = frontier && i < 500;
-      const edge = (outer ? CONFIG.worldSize : CONFIG.raceSize) * 0.5 - 70;
+      // Keep the original eight frontier fields in the 8 km sector. The
+      // extra twelve populate the new 2 km border at the same density.
+      const rim = id >= CONFIG.outerStart;
+      const edge = (outer ? (rim ? CONFIG.worldSize : 8000) : CONFIG.raceSize) * 0.5 - 70;
       const x=randomRange(-edge,edge,rng),z=randomRange(-edge,edge,rng);
       if (outer) {
-        if (Math.max(Math.abs(x), Math.abs(z)) < CONFIG.raceSize / 2 + 100) continue;
+        if (Math.max(Math.abs(x), Math.abs(z)) < (rim ? 4000 : CONFIG.raceSize / 2) + 100) continue;
         const s = Atlas.sample(terrain.atlas, x, z, region);
         if (s.erg + s.bled < 0.94 || s.stone > 0.01 || cityWeight(terrain, x, z) > 0) continue;
       }

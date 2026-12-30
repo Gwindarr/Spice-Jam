@@ -92,10 +92,11 @@ export function createCraftFX({ scene, camera, dustFX, noise, groundAt }) {
   const light = new THREE.PointLight(0xff9c47, 0, 110, 1.7);
   scene.add(light);
 
-  function flash(point, intensity) {
+  function flash(point, intensity, distance = 110) {
     if (intensity < light.intensity) return;
     light.position.copy(point);
     light.intensity = intensity;
+    light.distance = distance;
   }
 
   function puff(point, size, life, heat, opacity, rise, delay = 0) {
@@ -198,11 +199,13 @@ export function createCraftFX({ scene, camera, dustFX, noise, groundAt }) {
     d.pulse = Math.max(0, d.pulse - delta * 12);
     if (health === 1) { damage.delete(craft); return; }
     if (!group.visible || camera.position.distanceToSquared(group.position) > 750 ** 2) return;
-    // Release smoke in world space from the moving engine bay.
+    // Fresh impacts still flash and leave scorch marks. Only sustained
+    // damage produces a continuous trail from the moving engine bay.
+    if (health > 0.65) return;
     d.smoke -= delta;
     if (d.smoke > 0) return;
     d.smoke += 0.045 + 0.12 * health ** 2;
-    const burning = health < 0.42;
+    const burning = health < 0.30;
     hullMeshes[0].parent.localToWorld(vent.set(0.58, craft.modelType === "lighter" ? 1.3 : 0.76, -1.65));
     puff(vent, 6 + 9 * (1 - health), 1.1 + 1.35 * (1 - health), 0, 0.98 - 0.51 * health, 10 + 4 * health);
     if (burning) {
@@ -212,6 +215,11 @@ export function createCraftFX({ scene, camera, dustFX, noise, groundAt }) {
   }
 
   function shock(amount) { rumble = Math.max(rumble, amount); }
+
+  function shatter(point) {
+    spray(point, 76, 90);
+    spray(point, 18, 57, null, true);
+  }
 
   function explode(point) {
     const range = camera.position.distanceTo(point);
@@ -226,8 +234,7 @@ export function createCraftFX({ scene, camera, dustFX, noise, groundAt }) {
       puff(vent, rand(23, 38), rand(3.2, 5.4), 0, 0.94, rand(6, 10), delay + 0.12);
       puff(vent, rand(19, 32), rand(0.82, 1.6), rand(0.82, 1.45), 1, rand(7, 15), delay);
     }
-    spray(point, 76, 90);
-    spray(point, 18, 57, null, true);
+    shatter(point);
     // Only a low blast sends a pressure front through the sand.
     const ground = groundAt(point.x, point.z);
     if (point.y - ground > 19) return;
@@ -239,7 +246,7 @@ export function createCraftFX({ scene, camera, dustFX, noise, groundAt }) {
   }
 
   return {
-    explode, shock,
+    explode, shatter, shock, flash,
     exhaust(point) {
       puff(point, 3.5, 0.68, 0.06, 0.48, 1);
     },
@@ -251,11 +258,11 @@ export function createCraftFX({ scene, camera, dustFX, noise, groundAt }) {
       puff(point, 23, 1.7, 0.02, 0.76, 6, 0.12);
       spray(point, 36, 68);
     },
-    muzzle(point, local) {
+    muzzle(point, local, size = 1) {
       if (local) recoil = 1;
-      flash(point, 260);
-      puff(point, 7.8, 0.105, 2.7, 1, 0);
-      puff(point, 3, 0.34, 0, 0.24, 3);
+      flash(point, 260 * size);
+      puff(point, 7.8 * size, 0.105, 2.7, 1, 0);
+      puff(point, 3 * size, 0.34, 0, 0.24, 3);
     },
     impact(point, direction, armor) {
       flash(point, armor ? 460 : 190);

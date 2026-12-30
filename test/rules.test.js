@@ -27,6 +27,18 @@ test('map generation gives distinct, reachable sand patches across seeds', () =>
   }
 });
 
+test('walkers cross the old map edge and stay inside the new 12 km square', () => {
+  for (const axis of ['x', 'z']) for (const sign of [-1, 1]) {
+    const at = d => axis === 'x' ? player('walker', d * sign, 0) : player('walker', 0, d * sign);
+    for (const d of [4001, 5500, 5990]) {
+      const p = at(d);
+      assert.ok(Rules.move(p, { ...p }, terrain, 1100));
+    }
+    const p = at(5990);
+    assert.equal(Rules.move(p, { ...p, [axis]: 5991 * sign }, terrain, 1100), false);
+  }
+});
+
 test('height limit allows climbing rock formations and lift belts but not flying over open sand', () => {
   const patch = terrain.rockPatches[2];
   const at = (team, x, z, up) => {
@@ -180,6 +192,15 @@ test('combat rejects invented types, long-range knives, dead attackers, and cool
   assert.equal(Rules.hit(a,b,'knife',terrain,3000),0);
 });
 
+test('turning during a player knife fight never changes damage', () => {
+  const a = player(), b = player('b', BASE.x, BASE.z + 4);
+  for (const [i, yaw] of [0, Math.PI / 2, Math.PI, 0].entries()) {
+    b.rotY = yaw;
+    assert.equal(Rules.hit(a, b, 'knife', terrain, 2000 + i * 500), 25);
+  }
+  assert.equal(Rules.hit(a, b, 'backstab', terrain, 4000), 0);
+});
+
 test('maula hits require a fired dart, plausible travel, aim, ammo, and one use per projectile', () => {
   const a=player(),b=player('b',BASE.x,BASE.z+8);a.equipped='maula';
   assert.equal(Rules.hit(a,b,'maula',terrain,2000),0);
@@ -319,10 +340,16 @@ test('craft: weapons, crashes and mid-air collisions destroy it, and it comes ba
   const knifer = { ...player('k', padA.x + beside, padA.z + besideZ), rotY: Math.atan2(-beside, -besideZ) };
   assert.equal(v.strike({ ...knifer, x: padA.x + 60 }, craft, 'knife', 5000), 0, 'out of reach');
   assert.equal(v.strike({ ...knifer, vehicle: 'raptor' }, craft, 'knife', 5000), 0, 'not from a cockpit');
-  assert.equal(v.strike(knifer, craft, 'knife', 5000), Tuning.knifeDamage);
-  assert.equal(v.strike(knifer, craft, 'knife', 5100), 0, 'the knife has its usual pause between cuts');
+  for (let t = 5000; t < 11000; t += 500) {
+    assert.equal(v.strike(knifer, craft, 'knife', t), 0, 'no penetration at point blank');
+    assert.equal(Rules.hit(knifer, { ...knifer, id: 'pilot', vehicle: 'raptor' }, 'knife', terrain, t), 0);
+  }
 
   assert.equal(v.damage(craft, 40, 'k', 'knife'), true);
+  assert.equal(state().health, Tuning.raptorHealth, 'the blade glances off the armor');
+  v.damage(craft, Tuning.maulaImpactDamage, 'k', 'maula');
+  assert.equal(state().health, Tuning.raptorHealth, 'poison darts cannot pierce armor');
+  v.damage(craft, 40, 'k', 'cannon');
   assert.equal(state().health, Tuning.raptorHealth - 40);
   assert.equal(destroyed.length, 0);
 
@@ -697,6 +724,30 @@ function airborne(model = 'raptor') {
   v.onMove(pilot, { vehicleMode: 'glide' });
   return { v, w, pilot, craft: v.craftOf(pilot), ground };
 }
+
+test('only server-confirmed missile travel in the impact direction augments boost', () => {
+  const Kit = require('../client/thopter-kit');
+  const { createVehicles } = require('../vehicles');
+  function atSpeed(direction, time) {
+    const v = createVehicles({ terrain, broadcast() {} });
+    const pad = World.RAPTOR_PADS.find(p => p.model === 'dragonfly-solo');
+    const p = player('pilot', pad.x, pad.z);
+    v.board(p, pad.id);
+    const craft = v.craftOf(p);
+    craft.mode = 'jet';
+    if (direction) Kit.addKick(craft, direction);
+    if (time) Kit.stepKick(craft, time);
+    p.moveBudget = 0;
+    return Rules.move(p, { x: p.x + 16, z: p.z, y: p.y + 40, rotY: Math.PI / 2,
+      equipped: 'knife', vehicleMode: 'jet', kick: { vx: 200 } }, terrain, 1100, 0, v.crafts);
+  }
+  const hit = { x: 60, y: 12, z: 0 };
+  assert.equal(atSpeed(hit), true);
+  assert.equal(atSpeed({ ...hit, x: -60 }), false);
+  assert.equal(atSpeed({ ...hit, x: 0, z: 60 }), false);
+  assert.equal(atSpeed(hit, 2), false);
+  assert.equal(atSpeed(null), false);
+});
 
 test('a Fremen can glide online: forward and down, never straight up, and falls when the wing folds', () => {
   const start = () => {

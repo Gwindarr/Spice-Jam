@@ -5,11 +5,11 @@ import { updateCameraRig } from "./camera.js";
 import { getPlayerSurfaceType } from "./collision.js";
 import { CONFIG } from "./config.js";
 import { syncMobileLookFromCamera } from "./input.js";
-import { camera, player, spiceObjective } from "./main.js";
+import { camera, offlineTeam, operation, player, spiceObjective } from "./main.js";
 import { applyRespawnMaulaLoadout } from "./maula.js";
 import { setSpiceCargoVisual } from "./spice.js";
 import { mp, state } from "./state.js";
-import { samplePlayerGroundHeight } from "./terrain.js";
+import { samplePlayerGroundHeight, updateTerrainTiles } from "./terrain.js";
 
 // ── End NPC System ──────────────────────────────────────────────────────────
 
@@ -17,8 +17,10 @@ import { samplePlayerGroundHeight } from "./terrain.js";
 export function respawnAtBase(opts = {}) {
   foldGlider();
   const applyMaulaLoadout = opts.applyMaulaLoadout === true;
-  const spawnX = Number.isFinite(opts.spawnX) ? opts.spawnX : CONFIG.playerStart.x;
-  const spawnZ = Number.isFinite(opts.spawnZ) ? opts.spawnZ : CONFIG.playerStart.z;
+  const team = mp.team ?? offlineTeam;
+  const home = operation?.start() ?? GameWorld.CONFIG.bases[team] ?? CONFIG.playerStart;
+  const spawnX = Number.isFinite(opts.spawnX) ? opts.spawnX : home.x;
+  const spawnZ = Number.isFinite(opts.spawnZ) ? opts.spawnZ : home.z;
   player.position.x = spawnX;
   player.position.z = spawnZ;
   player.position.y = samplePlayerGroundHeight(
@@ -30,14 +32,25 @@ export function respawnAtBase(opts = {}) {
   state.spiceCarry = 0;
   setSpiceCargoVisual(player, false);
   state.playerHealth = CONFIG.playerMaxHealth;
+  state.rifleAmmo = CONFIG.rifleCapacity;
+  state.launcher = ThopterKit.launcher(mp.team ?? offlineTeam);
+  state.rockets = state.launcher.capacity;
+  state.nextRocketAt = 0;
+  state.nextRifleAt = state.lasgunLockUntil = 0;
+  state.lasgunReport = "";
   state.surfaceType = getPlayerSurfaceType(player.position.y, 0);
   player.rotation.x = 0;
   state.pvpDeathPose = 0;
-  const starter = spiceObjective.nodes[mp.team === "harkonnen" ? 1 : 0];
+  const starter = spiceObjective.nodes[team === "harkonnen" ? 1 : 0];
   const dx = starter.x - spawnX, dz = starter.z - spawnZ;
   const pitch = Math.atan2(starter.group.position.y - player.position.y - 3, Math.hypot(dx, dz));
   player.rotation.y = Math.atan2(dx, dz);
   camera.rotation.set(THREE.MathUtils.clamp(pitch, -0.25, 0.06), Math.atan2(-dx, -dz), 0, "YXZ");
+  if (operation) {
+    player.rotation.y = home.yaw + Math.PI;
+    camera.rotation.set(-.11, home.yaw, 0, "YXZ");
+    updateTerrainTiles(spawnX, spawnZ, Infinity);
+  }
   syncMobileLookFromCamera();
   updateCameraRig(1);
   if (applyMaulaLoadout) {
@@ -46,15 +59,17 @@ export function respawnAtBase(opts = {}) {
 }
 
 function getRandomInitialSpawnOffset() {
+  const base = GameWorld.CONFIG.bases[offlineTeam] ?? CONFIG.playerStart;
   const angle = Math.random() * Math.PI * 2;
   const dist = Math.sqrt(Math.random()) * 7.5;
   return {
-    x: CONFIG.playerStart.x + Math.cos(angle) * dist,
-    z: CONFIG.playerStart.z + Math.sin(angle) * dist,
+    x: base.x + Math.cos(angle) * dist,
+    z: base.z + Math.sin(angle) * dist,
   };
 }
 
 export function placePlayerOnGround() {
+  if (operation) return respawnAtBase();
   const start = getRandomInitialSpawnOffset();
   respawnAtBase({ spawnX: start.x, spawnZ: start.z });
 }

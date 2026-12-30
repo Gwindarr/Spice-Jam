@@ -6,7 +6,7 @@ import { updatePlayerCount } from "./hud.js";
 import { createPlayer, flight, sandMaterial, scene, worldCollisionMesh, wormBody } from "./main.js";
 import { createMaulaProjectileMesh, maulaTrailGeo, maulaTrailMat, triggerMaulaDustPuff } from "./maula.js";
 import { getPlayerAccentColor, sanitizePlayerName } from "./multiplayer.js";
-import { animateStride, applyClimbPose, applyHolster, setPlayerTeamColor } from "./player-model.js";
+import { animateStride, applyClimbPose, applyHolster, setPlayerTeamColor, updateCrouch } from "./player-model.js";
 import { tempSupportNormal, tempUp, tempWormTarget } from "./scratch.js";
 import { disposeObject3D, setSpiceCargoVisual } from "./spice.js";
 import { pendingRemoteCarry, remoteDarts, remotePlayers, state, wormRide } from "./state.js";
@@ -102,6 +102,8 @@ function updateRemotePlayerState(rp) {
   // Weapon visibility
   if (ud.knifeRoot)  ud.knifeRoot.visible  = data.equipped === "knife";
   if (ud.maulaRoot)  ud.maulaRoot.visible   = data.equipped === "maula";
+  if (ud.rifleRoot) ud.rifleRoot.visible = data.equipped === "rifle";
+  if (ud.launcherRoot) ud.launcherRoot.visible = data.equipped === "launcher";
   if (ud.lasgunRoot) ud.lasgunRoot.visible  = data.equipped === "lasgun";
   // Spice cargo
   const carryingSpice = (Number(data.spiceCarry) || 0) > 0;
@@ -253,6 +255,7 @@ export function updateRemoteCombatFx(delta) {
 export function updateRemotePlayers(delta) {
   for (const [, rp] of remotePlayers) {
     if (rp.dead) {
+      if (rp.deathKind === "lasgun") continue;
       rp.deathTimer = (rp.deathTimer || 0) + delta;
       rp.mesh.rotation.x = Math.min(rp.deathTimer * 3, Math.PI / 2);
       rp.mesh.position.lerp(
@@ -261,6 +264,10 @@ export function updateRemotePlayers(delta) {
       continue;
     }
     rp.mesh.rotation.x = 0;
+    updateCrouch(rp.mesh, Boolean(rp.data.crouching && !rp.data.vehicle && wormRide.riderId !== rp.data.id), delta);
+    const crouch = rp.mesh.userData.crouchAmount;
+    if (rp.mesh.userData.nameplate) rp.mesh.userData.nameplate.position.y = 5.4 - crouch * 1.35;
+    rp.mesh.userData.teamIndicator.position.y = 3.8 - crouch * 1.3;
     // Remote shield visual
     const rpShield = rp.mesh.userData.shieldVisual;
     if (rpShield) {
@@ -270,7 +277,7 @@ export function updateRemotePlayers(delta) {
       if (rpShield.group.visible) {
         const a = rp._shieldAlpha;
         const pulse = 0.5 + 0.5 * Math.sin((state.elapsed * 4.8) + ((rp._shieldPulseOffset ??= Math.random() * Math.PI * 2)));
-        rpShield.group.position.y = 2.78;
+        rpShield.group.position.y = THREE.MathUtils.lerp(2.78, 1.9, crouch);
         rpShield.group.scale.setScalar(1 + a * 0.035 + pulse * 0.02);
         rp._shieldBlockFlash = Math.max(0, (rp._shieldBlockFlash || 0) - delta * 4.2);
         const blockFlash = rp._shieldBlockFlash || 0;
@@ -316,7 +323,7 @@ export function updateRemotePlayers(delta) {
     }
     applyClimbPose(rp.mesh, Boolean(rp.data.climbing), Math.min(1, (moved + vertical) / 6), delta);
     updateRemotePlayerState(rp);
-    applyHolster(rp.mesh, Boolean(rp.data.holstered), rp.data.equipped); // last: it hides the weapon in the hand
+    applyHolster(rp.mesh, Boolean(rp.data.holstered), rp.data.equipped, ThopterKit.launcher(rp.data.team).kind); // last: it hides the weapon in the hand
     updateRemoteArms(rp, delta);
     // Poison visual (damage is server-authoritative)
     if (rp.poisonTimer > 0) {

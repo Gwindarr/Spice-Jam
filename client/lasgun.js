@@ -12,11 +12,12 @@ import { isHolstered } from "./movement.js";
 import { sendMoveUpdate } from "./multiplayer.js";
 import { emitNoiseImpulse } from "./noise.js";
 import { npcs } from "./npcs.js";
+import { bodyCenter } from "./player-model.js";
 import {
   tempForward, tempKnifeDir, tempKnifeOffset, tempLasgunAimPoint, tempMaulaOrigin,
   tempProjectileCenter, tempProjectileDelta, tempSupportNormal, tempUp,
 } from "./scratch.js";
-import { resetHoltzmanFuse, triggerHoltzmanDetonation } from "./shield.js";
+import { cutLasgun, triggerHoltzmanDetonation } from "./shield.js";
 import { cancelHarvest } from "./spice.js";
 import { mp, remotePlayers, state } from "./state.js";
 import { hitTarget, triggerRemoteShieldBlockFeedback } from "./targets.js";
@@ -57,7 +58,7 @@ export function getLasgunAimPoint(out) {
 
 export function tryLasgunAttack() {
   if (
-    state.paused ||
+    state.paused || state.pvpDead || performance.now() < state.lasgunLockUntil ||
     !controls.isLocked ||
     state.wormPhase === "devour" ||
     state.wormPhase === "recover" ||
@@ -246,10 +247,6 @@ export function updateLasgunBeam(delta) {
   // Lasgun charge recharge when not firing
   if (!state.lasgunFiring) {
     state.lasgunCharge = Math.min(1, state.lasgunCharge + delta * CONFIG.lasgunRechargeRate);
-  }
-
-  if (!state.lasgunFiring) {
-    resetHoltzmanFuse();
     return;
   }
 
@@ -258,20 +255,16 @@ export function updateLasgunBeam(delta) {
       state.wormPhase === "devour" || state.wormPhase === "recover" ||
       state.holtzmanDeathTimer > 0 || state.pvpDead || flight.piloting || isHolstered()) {
     state.lasgunFiring = false;
-    resetHoltzmanFuse();
     sfx.lasgunHum.stop();
     return;
   }
 
-  // Drain power — skip once Holtzman resonance has begun (can't abort the reaction)
-  if (state.holtzmanFuse === 0) {
-    state.lasgunCharge = Math.max(0, state.lasgunCharge - delta * CONFIG.lasgunDrainRate);
-    if (state.lasgunCharge <= 0) {
-      state.lasgunFiring = false;
-      broadcastWormRadio("Lasgun power depleted.");
-      sfx.lasgunHum.stop();
-      return;
-    }
+  state.lasgunCharge = Math.max(0, state.lasgunCharge - delta * CONFIG.lasgunDrainRate);
+  if (state.lasgunCharge <= 0) {
+    state.lasgunFiring = false;
+    broadcastWormRadio("Lasgun power depleted.");
+    sfx.lasgunHum.stop();
+    return;
   }
 
   // Strain effect — pitch hum darker as charge dies
@@ -308,7 +301,8 @@ export function updateLasgunBeam(delta) {
     snapAim(sd.targetPivot, CONFIG.trainingDummyHitRadius);
   }
     for (const [, rp] of remotePlayers) {
-      tempProjectileCenter.set(rp.mesh.position.x, rp.mesh.position.y + 2.56, rp.mesh.position.z);
+      if (rp.dead || rp.data.vehicle) continue;
+      bodyCenter(rp.mesh, tempProjectileCenter);
       const tB = tempKnifeOffset.subVectors(tempProjectileCenter, camera.position).dot(tempForward);
       if (tB >= 0.5 && tB < lasgunAimDist) {
         tempKnifeDir.copy(camera.position).addScaledVector(tempForward, tB);
@@ -316,7 +310,7 @@ export function updateLasgunBeam(delta) {
           lasgunAimDist = tB; aimPoint.copy(tempProjectileCenter);
         }
       }
-      tempProjectileCenter.set(rp.mesh.position.x, rp.mesh.position.y + 4.66, rp.mesh.position.z);
+      rp.mesh.userData.headAnchor.getWorldPosition(tempProjectileCenter);
       const tH = tempKnifeOffset.subVectors(tempProjectileCenter, camera.position).dot(tempForward);
       if (tH >= 0.5 && tH < lasgunAimDist) {
         tempKnifeDir.copy(camera.position).addScaledVector(tempForward, tH);
@@ -404,27 +398,28 @@ export function updateLasgunBeam(delta) {
     }
   }
 
-  // Remote players (body y+2.56 r=1.4, head y+4.66 r=0.55)
+  // Remote players, with the head following the animated stance.
   for (const [, rp] of remotePlayers) {
+    if (rp.dead || rp.data.vehicle) continue;
     if (rp.data.shieldActive) {
-      tempProjectileCenter.set(rp.mesh.position.x, rp.mesh.position.y + 2.56, rp.mesh.position.z);
+      bodyCenter(rp.mesh, tempProjectileCenter);
       if (segmentHitsSphere(origin, tempLasgunEnd, tempProjectileCenter, 1.4 + 0.25)) {
         const d = origin.distanceTo(tempProjectileCenter);
         if (d < bestDistance) { bestDistance = d; bestType = "shielded_remote"; bestHeadshot = false; bestShieldedRemote = rp; }
       }
-      tempProjectileCenter.set(rp.mesh.position.x, rp.mesh.position.y + 4.66, rp.mesh.position.z);
+      rp.mesh.userData.headAnchor.getWorldPosition(tempProjectileCenter);
       if (segmentHitsSphere(origin, tempLasgunEnd, tempProjectileCenter, 0.55 + 0.25)) {
         const d = origin.distanceTo(tempProjectileCenter);
         if (d < bestDistance) { bestDistance = d; bestType = "shielded_remote"; bestHeadshot = true; bestShieldedRemote = rp; }
       }
       continue;
     }
-    tempProjectileCenter.set(rp.mesh.position.x, rp.mesh.position.y + 2.56, rp.mesh.position.z);
+    bodyCenter(rp.mesh, tempProjectileCenter);
     if (segmentHitsSphere(origin, tempLasgunEnd, tempProjectileCenter, 1.4 + 0.9)) {
       const d = origin.distanceTo(tempProjectileCenter);
       if (d < bestDistance) { bestDistance = d; bestType = "remote"; bestHeadshot = false; bestRemoteId = rp.data.id; }
     }
-    tempProjectileCenter.set(rp.mesh.position.x, rp.mesh.position.y + 4.66, rp.mesh.position.z);
+    rp.mesh.userData.headAnchor.getWorldPosition(tempProjectileCenter);
     if (segmentHitsSphere(origin, tempLasgunEnd, tempProjectileCenter, 0.55 + 0.7)) {
       const d = origin.distanceTo(tempProjectileCenter);
       if (d < bestDistance) { bestDistance = d; bestType = "remote"; bestHeadshot = true; bestRemoteId = rp.data.id; }
@@ -447,11 +442,12 @@ export function updateLasgunBeam(delta) {
     setThumperActive(false);
     broadcastWormRadio("Lasgun beam sheared through the thumper.");
   } else if (bestType === "dummy" && bestDummy) {
-    hitTarget(bestDummy, 0.35, CONFIG.lasgunDPS * delta, { continuous: true });
+    hitTarget(bestDummy, 0.35, CONFIG.lasgunDPS * delta, { continuous: true, deathKind: "lasgun" });
   } else if (bestType && bestType.startsWith("npc:")) {
     const ni = parseInt(bestType.slice(4));
-    hitTarget(npcs[ni], 0.4, CONFIG.lasgunDPS * delta, { continuous: true });
+    hitTarget(npcs[ni], 0.4, CONFIG.lasgunDPS * delta, { continuous: true, deathKind: "lasgun" });
   } else if (bestType === "raptor") {
+    if (mp.connected && bestCraft.shield.active) cutLasgun();
     flight.strike(bestCraft, "lasgun", CONFIG.lasgunDPS * delta);
   } else if (bestType === "remote" && bestRemoteId) {
       // Server damage is time-based, so ~20 Hz loses nothing and stays under its rate limit.
@@ -461,43 +457,15 @@ export function updateLasgunBeam(delta) {
         sendMoveUpdate();
         mp.emit("hitPlayer", { targetId: bestRemoteId, attackType: "lasgun" });
       }
-  } else if (bestType === "shielded" && bestShieldedDummy) {
-    if (state.holtzmanFuse === 0) sfx.holtzmanFuse.start();
-    state.holtzmanFuse += delta;
-    // Immediate strobe — any contact starts the warning
-    bestShieldedDummy.shieldHitFlash = Math.sin(state.elapsed * 45) > 0 ? 1.0 : 0.05;
-    bestShieldedDummy.shieldMessageTimer = (bestShieldedDummy.shieldMessageTimer || 0) - delta;
-    if (bestShieldedDummy.shieldMessageTimer <= 0) {
-      const fusePercent = Math.round((state.holtzmanFuse / CONFIG.holtzmanWarningTime) * 100);
-      broadcastWormRadio(`WARNING — HOLTZMAN RESONANCE ${fusePercent}% — RELEASE BEAM!`);
-      bestShieldedDummy.shieldMessageTimer = 0.12;
-    }
-    if (state.holtzmanFuse >= CONFIG.holtzmanWarningTime) {
-      triggerHoltzmanDetonation(bestShieldedDummy.group.position.clone(), { emitNetwork: true });
-    }
-  } else if (bestType === "shielded_npc" && bestShieldedNpc) {
-    if (state.holtzmanFuse === 0) sfx.holtzmanFuse.start();
-    state.holtzmanFuse += delta;
-    bestShieldedNpc.shieldHitFlash = Math.sin(state.elapsed * 45) > 0 ? 1.0 : 0.05;
-    bestShieldedNpc.shieldMessageTimer = (bestShieldedNpc.shieldMessageTimer || 0) - delta;
-    if (bestShieldedNpc.shieldMessageTimer <= 0) {
-      const fusePercent = Math.round((state.holtzmanFuse / CONFIG.holtzmanWarningTime) * 100);
-      broadcastWormRadio(`WARNING — HOLTZMAN RESONANCE ${fusePercent}% — RELEASE BEAM!`);
-      bestShieldedNpc.shieldMessageTimer = 0.12;
-    }
-    if (state.holtzmanFuse >= CONFIG.holtzmanWarningTime) {
-      triggerHoltzmanDetonation(bestShieldedNpc.group.position.clone(), { emitNetwork: true });
-    }
+  } else if (bestType === "shielded" || bestType === "shielded_npc") {
+    const target = bestType === "shielded" ? bestShieldedDummy : bestShieldedNpc;
+    target.shieldHitFlash = 1;
+    triggerHoltzmanDetonation(target.group.position);
   } else if (bestType === "shielded_remote" && bestShieldedRemote) {
-    if (state.holtzmanFuse === 0) sfx.holtzmanFuse.start();
-    state.holtzmanFuse += delta;
     triggerRemoteShieldBlockFeedback(bestShieldedRemote, bestShieldedRemote.mesh.position);
-    if (state.holtzmanFuse >= CONFIG.holtzmanWarningTime) {
-      triggerHoltzmanDetonation(bestShieldedRemote.mesh.position.clone(), { emitNetwork: true, targetId: bestShieldedRemote.data.id });
-    }
-  }
-  if (bestType !== "shielded" && bestType !== "shielded_npc" && bestType !== "shielded_remote") {
-    resetHoltzmanFuse();
+    cutLasgun();
+    sendMoveUpdate();
+    mp.emit("hitPlayer", { targetId: bestShieldedRemote.data.id, attackType: "lasgun" });
   }
 
   // Rock impact FX

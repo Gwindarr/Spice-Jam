@@ -28,15 +28,15 @@ export function createAtlasView({ terrain, player, controls, blocked, visit, sta
   dialog.setAttribute("aria-labelledby", "atlasTitle");
   dialog.innerHTML = `
     <section class="chart">
-      <canvas aria-label="Shaded relief of the eight kilometre sector"></canvas>
+      <canvas aria-label="Shaded relief of the ${Atlas.SIZE / 1000} kilometre sector"></canvas>
       <div class="north" aria-hidden="true">N<br>↑</div>
-      <span class="scale">1 km</span>
+      <span class="scale" style="width:${100000 / Atlas.SIZE}%">1 km</span>
       <i class="here" title="Your position"></i><i class="target"></i>
     </section>
     <section class="atlas-tools">
       <header><span>Spice Jam &nbsp; / &nbsp; Survey 01</span><button class="dismiss" aria-label="Close atlas">×</button></header>
       <h1 id="atlasTitle">Arrakis</h1>
-      <div class="atlas-sub">8 × 8 km &nbsp; · &nbsp; Seed ${terrain.atlas.seed.toString(16).toUpperCase().padStart(6, "0")}</div>
+      <div class="atlas-sub">${Atlas.SIZE / 1000} × ${Atlas.SIZE / 1000} km &nbsp; · &nbsp; Seed ${terrain.atlas.seed.toString(16).toUpperCase().padStart(6, "0")}</div>
       <div class="atlas-modes"><button data-mode="visit">Explore</button><button data-mode="paint">Paint regions</button></div>
       <p class="guide"></p>
       <div class="atlas-sites"></div>
@@ -82,7 +82,7 @@ export function createAtlasView({ terrain, player, controls, blocked, visit, sta
     const s = Atlas.sample(scratch.atlas, x, z);
     const id = Atlas.dominant(s);
     const y = GameWorld.groundHeight(scratch, x, z);
-    const rock = Atlas.isRock(s) || terrain.rockPatches.some(p => Math.hypot(x - p.x, z - p.z) <= p.radius);
+    const rock = GameWorld.isBedrock(scratch, x, z) || terrain.rockPatches.some(p => Math.hypot(x - p.x, z - p.z) <= p.radius);
     const changed = scratch.atlas.cells.some((value, i) => value !== terrain.atlas.cells[i]);
     const reason = blocked();
     chart.classList.toggle("painting", painting);

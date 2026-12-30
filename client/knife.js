@@ -6,15 +6,16 @@ import { tryLasgunAttack } from "./lasgun.js";
 import {
   camera, climbing, controls, flight, knifeHitFX, player, raptorWeapons, scene, sfx, shieldedDummies, spaceSystem, thumper,
 } from "./main.js";
-import { getAllTrainingDummies, tryMaulaAttack } from "./maula.js";
+import { getAllTrainingDummies, tryProjectileAttack } from "./maula.js";
 import { sendMoveUpdate } from "./multiplayer.js";
 import { emitNoiseImpulse } from "./noise.js";
-import { npcs } from "./npcs.js";
+import { npcClearView, npcFacingPlayer, npcs } from "./npcs.js";
 import { tempKnifeDir, tempKnifeOffset, tempProjectileCenter, tempProjectileDelta } from "./scratch.js";
 import { cancelHarvest } from "./spice.js";
 import { glider, mp, remotePlayers, state, wormRide } from "./state.js";
 import { hitTarget } from "./targets.js";
 import { setThumperActive } from "./thumper.js";
+import { setLauncherModel } from "./weapon-models.js";
 import { broadcastWormRadio } from "./worm.js";
 
 const tempProjectileClosest = new THREE.Vector3();
@@ -81,10 +82,6 @@ function evaluateKnifeTarget(basePosition, aimCenter, targetRadius = 0, strikeDi
   };
 }
 
-function testKnifeHitTarget(targetPosition, targetRadius = 0) {
-  return evaluateKnifeTarget(targetPosition, targetPosition, targetRadius) !== null;
-}
-
 export function resolveImpactDamage(baseDamage, { headshot = false } = {}) {
   const isCritical = !headshot && Math.random() < CONFIG.critChance;
   const multiplier = headshot
@@ -98,7 +95,7 @@ export function resolveImpactDamage(baseDamage, { headshot = false } = {}) {
 }
 
 export function equipWeapon(weapon) {
-  if (weapon !== "knife" && weapon !== "maula" && weapon !== "lasgun") return false;
+  if (!["knife", "maula", "lasgun", "rifle", "launcher"].includes(weapon)) return false;
   if (weapon === state.equippedWeapon) return false;
   const switchingOffMaula = state.equippedWeapon === "maula" && weapon !== "maula";
   if (switchingOffMaula && state.maulaReloadTimer > 0) {
@@ -124,6 +121,9 @@ export function equipWeapon(weapon) {
   const lasgunRoot = player.userData.lasgunRoot;
   if (knifeRoot) knifeRoot.visible = weapon === "knife";
   if (maulaRoot) maulaRoot.visible = weapon === "maula";
+  player.userData.rifleRoot.visible = weapon === "rifle";
+  player.userData.launcherRoot.visible = weapon === "launcher";
+  if (weapon === "launcher") setLauncherModel(player.userData.launcherRoot, state.launcher.kind);
   if (lasgunRoot) lasgunRoot.visible = weapon === "lasgun";
   if (weapon === "knife") {
     sfx.knifeDraw.play({ volumeMultiplier: 0.9 });
@@ -140,10 +140,36 @@ export function tryPrimaryAttack() {
   if (state.equippedWeapon === "lasgun") {
     return tryLasgunAttack();
   }
-  if (state.equippedWeapon === "maula") {
-    return tryMaulaAttack();
+  if (["rifle", "maula", "launcher"].includes(state.equippedWeapon)) {
+    return tryProjectileAttack();
   }
   return tryKnifeAttack();
+}
+
+// Use the same reach, cover and facing checks for the hint and the actual
+// impact. Even at touching distance, a backstab must be aimed at the bot.
+function npcKnifeTarget(dir = getKnifeStrikeDirection(tempKnifeDir)) {
+  let best;
+  for (const npc of npcs) {
+    if (npc.dead) continue;
+    const pos = npc.root.position;
+    tempKnifeAimCenter.set(pos.x, pos.y + 2.1, pos.z);
+    const match = evaluateKnifeTarget(pos, tempKnifeAimCenter, npc.bodyHitRadius, dir);
+    if (!match || (best && match.score >= best.score) || !npcClearView(npc)) continue;
+    const alert = npc.alertUntil > state.elapsed;
+    const aimed = match.distance > .35 && match.dot >= Math.cos(THREE.MathUtils.degToRad(CONFIG.knifeArcDegrees * .5));
+    const backstab = !alert && !npc.shieldActive && aimed && npcFacingPlayer(npc) <= -Math.SQRT1_2;
+    best = { npc, alert, backstab, score: match.score, impactPos: tempKnifeAimCenter.clone() };
+  }
+  return best;
+}
+
+export function npcKnifeHint() {
+  const target = npcKnifeTarget();
+  if (!target) return "";
+  if (target.npc.shieldActive) return "Enemy shielded";
+  if (target.alert) return "Enemy alert";
+  return target.backstab ? "Backstab · " + CONFIG.npcBackstabMultiplier + "×" : "";
 }
 
 function applyLocalShieldedKnifeHit(target, impactPos, strikeDir) {
@@ -188,7 +214,7 @@ function performKnifeHit() {
 
   // Tier 0: remote players (sorted by aim alignment and distance; friendly fire unchanged).
   for (const [, rp] of remotePlayers) {
-    if (rp.dead || (typeof rp.data.health === "number" && rp.data.health <= 0)) continue;
+    if (rp.dead || rp.data.vehicle || (typeof rp.data.health === "number" && rp.data.health <= 0)) continue;
     tempKnifeAimCenter.set(rp.mesh.position.x, rp.mesh.position.y + 2.3, rp.mesh.position.z);
     consider(0, "remote", rp, rp.mesh.position, tempKnifeAimCenter, 1.4);
   }
@@ -199,12 +225,9 @@ function performKnifeHit() {
     consider(1, "craft", craft, tempProjectileCenter, tempProjectileCenter, 1.4);
   }
 
-  // Tier 2: local NPCs.
-  for (const npc of npcs) {
-    if (!npc || npc.dead) continue;
-    tempKnifeAimCenter.set(npc.group.position.x, npc.group.position.y + 2.1, npc.group.position.z);
-    consider(2, "npc", npc, npc.group.position, tempKnifeAimCenter, npc.bodyHitRadius);
-  }
+  // Tier 2: local NPCs. Only an unaware, unshielded bot can be backstabbed.
+  const candidate = !best && npcKnifeTarget(strikeDir);
+  if (candidate) best = { ...candidate, tier: 2, kind: "npc", target: candidate.npc };
 
   // Tier 3: training dummies & shielded dummies.
   for (const dummy of getAllTrainingDummies()) {
@@ -252,12 +275,15 @@ function performKnifeHit() {
       }
     } else if (best.kind === "craft") {
       player.rotation.y = Math.atan2(strikeDir.x, strikeDir.z);
-      flight.strike(best.target, "knife", CONFIG.knifeDamage);
+      sfx.armorHit.play({ volumeMultiplier: 0.55, playbackRate: 1.35 });
       triggerKnifeImpact(best.impactPos, strikeDir);
     } else if (best.kind === "npc" || best.kind === "dummy") {
       const target = best.target;
       if (target.shieldActive) {
         applyLocalShieldedKnifeHit(target, best.impactPos, strikeDir);
+      } else if (best.backstab) {
+        hitTarget(target, 1, CONFIG.knifeDamage * CONFIG.npcBackstabMultiplier, { backstab: true });
+        triggerKnifeImpact(best.impactPos, strikeDir);
       } else {
         const result = resolveImpactDamage(CONFIG.knifeDamage);
         hitTarget(target, result.isCritical ? 1.25 : 1, result.damage, {
@@ -271,7 +297,7 @@ function performKnifeHit() {
       triggerKnifeImpact(best.impactPos, strikeDir);
     }
 
-    sfx.hitSoft.play({ volumeMultiplier: 0.96, playbackRate: randomRange(0.94, 1.04) });
+    if (best.kind !== "craft") sfx.hitSoft.play({ volumeMultiplier: 0.96, playbackRate: randomRange(0.94, 1.04) });
   }
   emitNoiseImpulse(hit ? CONFIG.knifeHitNoiseImpulse : CONFIG.knifeSwingNoiseImpulse);
   state.knifeHasHit = true;

@@ -503,7 +503,7 @@ async function checkGlider(page) {
     assert.ok(new URL(page.url()).searchParams.has('chart'));
     const checkLocation = async () => page.evaluate(async () => {
       const { terrain } = await import('/client/main.js');
-      return GameWorld.isBedrock(terrain, 3200, 2000);
+      return GameWorld.isBedrock(terrain, 4800, 3000);
     });
     assert.equal(await checkLocation(), true);
     await page.keyboard.press('m');

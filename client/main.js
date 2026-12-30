@@ -7,6 +7,7 @@ import { createStormSystem } from "./storm.js";
 import { createHarvester } from "./harvester.js";
 import { insideFloor } from "./sietch-site.js";
 import { buildArrakeen } from "./arrakeen-view.js";
+import { createAtomicFX } from "./atomic-fx.js";
 import { createSfxBank } from "./audio.js";
 import { renderCamera, updateCameraRig } from "./camera.js";
 import { createCraftFX } from "./craft-fx.js";
@@ -15,10 +16,13 @@ import {
   buildRockInstances, generateCollisionBVH, getPlayerSurfaceType, getWorldCollisionHitNormal, raycastWorldCollision,
   resolveRockCollisions,
 } from "./collision.js";
-import { CONFIG, DAY_NIGHT_KEYS, IS_MOBILE, MOON_RENDER_LAYER, PAGE_PARAMS } from "./config.js";
+import { CONFIG, DAY_NIGHT_KEYS, IS_MOBILE, MOON_RENDER_LAYER, OPERATION, PAGE_PARAMS } from "./config.js";
+import { buildSettlements, safra, safraPad, sites } from "./strongholds.js";
+import { createOperation } from "./operation.js";
 import { updateDesertFX } from "./desert-fx.js";
 import { foldGlider } from "./glider.js";
 import { createFlight } from "./flight.js";
+import { createPatrolView } from "./patrol-view.js";
 import {
   createBlowingSand, createDustSystem, createFootprints, createPostFX, createSandMaterial, createWormBody,
   createWormMaterials, installAtmosphere,
@@ -33,8 +37,9 @@ import { createMaulaDustFX, updateMaulaCombat, updateMaulaDustFX, updateMaulaPro
 import { updateMovement } from "./movement.js";
 import { initMultiplayer, sendMoveUpdate, tickMultiplayer } from "./multiplayer.js";
 import { emitNoiseHotspot, emitNoiseImpulse, updateNoiseHotspots, updateNoiseSystem } from "./noise.js";
+import { updateLasgunDeaths } from "./lasgun-death.js";
 import { createNpc, npcs, updateNpcs } from "./npcs.js";
-import { createPlayerModels } from "./player-model.js";
+import { createPlayerModels, updateCrouch } from "./player-model.js";
 import { createPortalSystem } from "./portal.js";
 import { createRaceHud } from "./race-hud.js";
 import { createSandstoneMaterial } from "./scenery.js";
@@ -43,7 +48,7 @@ import { buildSietch } from "./sietch.js";
 import { createSietchDoors } from "./sietch-doors.js";
 import { mulberry32, readStoredServerSeed } from "./seed.js";
 import {
-  createHoltzmanExplosion, createShieldVisual, updateHoltzmanDeath, updateHoltzmanExplosion,
+  createShieldVisual, triggerHoltzmanDetonation, updateHoltzmanDeath,
   updateShieldSystem, updateShieldVisual,
 } from "./shield.js";
 import {
@@ -201,6 +206,7 @@ export const portalInboundParams = queryParams;
 const chart = queryParams.has("solo") ? queryParams.get("chart") || "" : "";
 export const terrain = GameWorld.createTerrain(MAP_SEED, rng, chart);
 terrain.city = GameWorld.CONFIG.arrakeen;
+if (OPERATION) terrain.sites = sites;
 export const ROCK_PATCHES = terrain.rockPatches;
 
 export const mobileInput = {
@@ -216,7 +222,7 @@ export const mobileInput = {
 const frameTimer = new THREE.Timer();
 frameTimer.connect(document);
 export const climbing = createClimbing();
-export let offlineTeam = PAGE_PARAMS.get("team"); // the admin panel can change this in solo play
+export let offlineTeam = PAGE_PARAMS.get("team") || (OPERATION ? "fremen" : null); // the admin panel can change this in solo play
 export const rockMaterial = createSandstoneMaterial({ seed: MAP_SEED, drift: 0.25 });
 
 ui.hudSeed.textContent = `Seed: ${MAP_SEED.toString(16).toUpperCase().padStart(6, "0")}`;
@@ -227,6 +233,7 @@ const { visualGroup: rockMesh, collisionMesh: rockCollisionMesh, monuments: rock
 StaticCollisionGroup.add(rockMesh);
 const arrakeen = terrain.city ? buildArrakeen(terrain.city, { shadows: CONFIG.shadowEnabled }) : null;
 if (arrakeen) scene.add(arrakeen.group);
+const settlements = OPERATION ? buildSettlements(scene) : null;
 export let worldCollisionMesh;
 let sietch;
 let heighlinerCollider = null;
@@ -253,6 +260,7 @@ function placeSietch() {
   }
   const shapes = new THREE.Group().add(rockCollisionMesh);
   if (arrakeen) shapes.add(arrakeen.collisionMesh);
+  if (settlements) shapes.add(settlements.collision);
   if (site) shapes.add(sietch.collider);
   if (heighlinerCollider) shapes.add(heighlinerCollider);
   sietchDoors.attach(site ? sietch : null, site);
@@ -265,6 +273,10 @@ export const dustFX = createDustSystem(scene, { capacity: IS_MOBILE ? 900 : 2600
 export const craftFX = createCraftFX({
   scene, camera, dustFX, groundAt: sampleGroundHeight, noise: sandMaterial.userData.uniforms.uNoise.value,
 });
+export const atomicFX = createAtomicFX({
+  scene, camera, sun, dustFX, craftFX, groundAt: sampleGroundHeight, noise: sandMaterial.userData.uniforms.uNoise.value,
+  sound: sfx.holtzmanBlast, flash: ui.explosionFlash, mobile: IS_MOBILE, duration: CONFIG.holtzmanExplosionDuration,
+});
 export const wormBody = createWormBody(scene, {
   materials: wormMaterials,
   groundHeight: sampleGroundHeight,
@@ -273,13 +285,21 @@ export const wormBody = createWormBody(scene, {
 });
 export const breachStyle = { kind: "rise", dirX: 1, dirZ: 0, lean: 0 };
 // Raptor Scout ornithopters (flight.js). Declared here because animate() reads it.
+const pads = GameWorld.aircraftPads(terrain);
+if (OPERATION) {
+  pads.push(safraPad);
+  // Face west along the escort route so both missions launch towards the fight.
+  pads.find(p => p.id === "arrakeen").yaw = -Math.PI / 2;
+}
 export const flight = createFlight({
   scene, camera, player,
   touch: IS_MOBILE,
   loadCargo: loadSoloCargo,
   bag: () => state.spiceCarry,
   spill: spillSoloCargo,
-  pads: GameWorld.aircraftPads(terrain),
+  detonate: triggerHoltzmanDetonation,
+  onShield: active => sfx.shieldToggle.play({ volumeMultiplier: 0.8, playbackRate: active ? 1.04 : 0.86 }),
+  pads,
   shadows: CONFIG.shadowEnabled,
   groundAt: (x, z) => sampleGroundHeight(x, z),
   raycast: (origin, direction, maxDistance) => raycastWorldCollision(origin, direction, maxDistance),
@@ -298,10 +318,14 @@ export const flight = createFlight({
     sfx.armorHit.play();
     craftFX.shock(0.3);
   },
-  onDestroyed: (position, craft, wasOurs) => {
+  onDestroyed: (position, craft, wasOurs, cause) => {
     if (!mp.connected) spillSoloCargo(craft);
-    craftFX.explode(position);
-    sfx.craftBlast.play({ volumeMultiplier: Math.min(1, 240 / (60 + camera.position.distanceTo(position))) });
+    // An atomic hit already has its own flash, pressure wave and delayed report.
+    if (cause === "atomic_holtzman") craftFX.shatter(position);
+    else {
+      craftFX.explode(position);
+      sfx.craftBlast.play({ volumeMultiplier: Math.min(1, 240 / (60 + camera.position.distanceTo(position))) });
+    }
     if (wasOurs && !mp.connected) { // solo: the pilot goes down with the craft
       state.playerHealth = 0;
       state.holtzmanDeathTimer = 2.0;
@@ -317,6 +341,9 @@ export const flight = createFlight({
 function updateSurfaceVisibility() {
   const site = terrain.city;
   if (arrakeen) arrakeen.group.visible = isTerrainVisibleAt(site.x, site.z, site.halfX, site.halfZ);
+  if (settlements) for (const { site, group } of settlements.models) {
+    group.visible = isTerrainVisibleAt(site.x, site.z, site.radius, site.radius);
+  }
   for (const { model, mode, down, skidOffset } of flight.crafts) {
     const { x, y, z } = model.group.position;
     const parked = mode === "landed" && !GameWorld.isOnHeighlinerDeck(x, y - skidOffset, z);
@@ -410,6 +437,11 @@ export const stormSystem = createStormSystem({
   flying: () => flight.piloting && flight.mode !== "landed",
   indoors: () => {
     const site = terrain.overlook?.site;
+    if (settlements?.models.some(({ site }) => {
+      const dx = player.position.x - site.x, dz = player.position.z - site.z;
+      const inside = site.home ? dx > -35 && dx < 3 && Math.abs(dz) < 31 : dz > -17 && dz < 3 && Math.abs(dx) < 8;
+      return inside && player.position.y < site.y + (site.home ? 15 : 11);
+    })) return true;
     return Boolean(site && Number.isFinite(insideFloor(site, player.position.x, player.position.z))
       && player.position.y < insideFloor(site, player.position.x, player.position.z) + 16);
   },
@@ -429,14 +461,24 @@ export const harvester = createHarvester({
 });
 export const thumper = createThumper();
 export const raptorWeapons = createRaptorWeapons();
+export const patrol = createPatrolView({
+  camera, player, flight, weapons: raptorWeapons, ground: sampleGroundHeight,
+  team: () => mp.connected ? mp.team : offlineTeam || "fremen",
+});
 export const spiceObjective = createSpiceObjective();
 export const updateRaceHud = createRaceHud(scene);
-// One bank per team base (rock patches 0 and 1). Offline play uses the first.
+// The race keeps its original two banks. Solo pilots can bank at their faction's home.
 export const spiceDepots = { fremen: createSpiceDepot(ROCK_PATCHES[0]), harkonnen: createSpiceDepot(ROCK_PATCHES[1]) };
+if (OPERATION) {
+  spiceDepots.safra = createSpiceDepot({ x: safra.x + 13, z: safra.z - 6 }, "SAFRA STORES");
+  spiceDepots.field = createSpiceDepot({ x: ThopterKit.field.x, z: ThopterKit.field.z + 52 }, "SPICE DEPOT");
+}
 export const spiceDepot = spiceDepots.fremen;
 export function homeDepot() {
-  return (mp.connected && spiceDepots[mp.team]) || spiceDepot;
+  if (OPERATION) return offlineTeam === "harkonnen" ? spiceDepots.field : spiceDepots.safra;
+  return spiceDepots[mp.team ?? offlineTeam] || spiceDepot;
 }
+export const operation = OPERATION ? createOperation({ scene, camera, player, flight, patrol, settlements, state, team: () => offlineTeam }) : null;
 export const portalSystem = createPortalSystem();
 export const trainingDummy = createTrainingDummy();
 export const shieldedDummies = [
@@ -455,7 +497,6 @@ const holtzmanWarningSign = createHoltzmanWarningSign();
 const wormWarningSign = createWormWarningSign();
 const spiceCarrySign = createSpiceCarrySign();
 export const lasgunBeam = createLasgunBeam();
-export const holtzmanExplosion = createHoltzmanExplosion();
 export const lasgunRockFX = createLasgunRockFX();
 export const maulaDustFX = createMaulaDustFX();
 export const knifeHitFX = createKnifeHitFX();
@@ -501,7 +542,13 @@ const adminPanel = createAdminPanel({
   available: () => !mp.connected,
   team: () => (offlineTeam === "harkonnen" ? "harkonnen" : "fremen"),
   setTeam: (team) => {
-    offlineTeam = team;
+    if (offlineTeam !== team) {
+      offlineTeam = team;
+      operation?.reset();
+    }
+    state.launcher = ThopterKit.launcher(team);
+    state.rockets = state.launcher.capacity;
+    state.nextRocketAt = 0;
     climbing.reset();
   },
   teleport: (x, z, yaw) => {
@@ -519,6 +566,7 @@ const adminPanel = createAdminPanel({
   monuments: rockMonuments,
   setDayTime: (value) => { state.adminDayTime = value; },
   storm: stormSystem,
+  patrol,
   harvester: {
     describe: () => harvester.describe(),
     bring: () => {
@@ -574,6 +622,8 @@ const adminPanel = createAdminPanel({
   restore: () => {
     state.playerHealth = CONFIG.playerMaxHealth;
     climbing.state.energy = 1;
+    state.rockets = state.launcher.capacity;
+    state.rifleAmmo = CONFIG.rifleCapacity;
     if (!mp.connected && flight.pilot?.armed) ThopterKit.service(flight.pilot);
   },
 });
@@ -669,14 +719,18 @@ function animate() {
   updateWormUiTimers(delta);
   updateShieldSystem(delta);
   flight.syncRemoteCrafts();
+  if (flight.piloting || wormRide.active) updateCrouch(player, false, delta);
   if (flight.piloting) updateFlight(delta);
   else if (glider.active || glider.wormLeap || !updateWormRide(delta)) updateMovement(delta);
   flight.update(delta, { interact: state.flightInteractQueued && !state.paused && controls.isLocked });
+  patrol.update(delta);
+  operation?.update(delta);
   state.flightInteractQueued = false;
   syncFlightButtons?.();
   sietchDoors.update(delta, keyState.KeyE && !state.paused && controls.isLocked && !flight.piloting);
   if (sietchDoors.prompt && !flight.piloting) flight.say(sietchDoors.prompt, 0.12);
   raptorWeapons.update(delta);
+  updateNpcs(delta);
   updateKnifeCombat(delta);
   updateMaulaCombat(delta);
   updateMaulaProjectiles(delta);
@@ -690,21 +744,22 @@ function animate() {
   updateLasgunRockFX(delta);
   updateMaulaDustFX(delta);
   updateKnifeHitFX(delta);
-  updateHoltzmanExplosion(delta);
+  atomicFX.update(delta);
   updateHoltzmanDeath(delta);
   updateNoiseHotspots(delta);
   if (!mp.connected) updateWormActor(delta);
   updateWormBreach(delta);
-  craftFX.update(delta, flight.crafts);
+  craftFX.update(delta, flight.combatants);
   updateDesertFX(delta);
   updateTerrainTiles(camera.position.x, camera.position.z);
   updateSpiceObjective(delta);
   portalSystem.update(delta);
   updatePlumeEvent(delta);
   updateDroppedSpice(delta);
-  updateNpcs(delta);
+  updateLasgunDeaths(delta);
   tickMultiplayer(delta);
   updateCameraRig(delta);
+  patrol.draw();
   refreshHud();
   refreshDeathFeedback();
   renderFrame();

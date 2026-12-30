@@ -37,8 +37,6 @@ export const CONFIG = {
   playerCoyoteTime: 0.12,
   playerJumpBuffer: 0.14,
   playerStandHeight: 0,
-  crouchScale: 0.68,
-  crouchTransitionSpeed: 14,
   sfxMasterVolume: 0.72,
   footstepMinSpeed: 1.45,
   footstepWalkInterval: 0.42,
@@ -114,6 +112,9 @@ export const CONFIG = {
   dummyMaxHealth: 100,
   dummyRespawnDelay: 7.5,
   npcRespawnDelay: 7.5,
+  npcSightRange: 36,
+  npcAlertSeconds: 10,
+  npcBackstabMultiplier: 3,
 
   critChance: 0.12,
   critMultiplier: 1.5,
@@ -126,8 +127,7 @@ export const CONFIG = {
   maulaProjectileRadius: 0.18,
   maulaFireNoiseImpulse: 0.16,
   maulaImpactNoiseImpulse: 0.22,
-  holtzmanWarningTime: 0.22,
-  holtzmanExplosionDuration: 6.0,
+  holtzmanExplosionDuration: 11.0,
   lasgunImpactDamage: 34,
   lasgunFireDuration: 0.18,
   lasgunBeamDuration: 0.12,
@@ -158,7 +158,6 @@ export const CONFIG = {
   wormDevourCameraSharpness: 5.2,
 
   cameraDistance: 9,
-  crouchCameraDistance: 7,
   cameraHeight: 5,
   crouchCameraHeight: 3.9,
   cameraFollowSharpness: 12,
@@ -199,15 +198,13 @@ function getDefaultOverlayCopy(isMobile) {
   }
   return isMobile
     ? {
-        body: "",
-        hint: "",
-        controls: "Move: Left pad\nLook: Right side\nAttack: Attack button\nWeapons: 1–3\nHarvest: Hold E on spice\nDeposit: Tap E at the bank\nNoise attracts the giant worm\nWarning: lasgun + shield = huge explosion",
+        body: "Harvest spice and bring it back to the bank.",
+        hint: "Move: Left pad\nLook: Right side\nAttack: Attack button\nWeapons: 1–5 · 4 Rifle · 5 Rockets\nHarvest: Hold E on spice\nDeposit: Tap E at the bank\nNoise attracts the giant worm\nWarning: lasgun + shield risks atomic feedback",
         cta: "Tap to Play",
       }
     : {
-        body: "",
-        hint: "",
-        controls: "Move: WASD\nAttack: Click\nWeapons: 1–3\nThumper: Q · Shield: F\nJump: Space · Run: Shift\nClimb: jump onto rock · W/S up and down · Space leaps off\nHolster: H\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: shooting a shield with the lasgun causes a huge explosion.",
+        body: "Harvest glowing spice patches and bring the spice back to the bank.",
+        hint: "Move: WASD\nAttack: Click\nWeapons: 1–5 · 4 Rifle · 5 Rockets\nThumper: Q · Shield: F\nJump: Space · Run: Shift\nClimb: jump onto rock · W/S up and down · Space leaps off\nHolster: H\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: a lasgun hitting a shield can detonate at either end or both.",
         cta: "Click to Play",
       };
 }
@@ -215,6 +212,8 @@ function getDefaultOverlayCopy(isMobile) {
 export const IS_MOBILE = isProbablyMobile();
 export const DEFAULT_OVERLAY_COPY = getDefaultOverlayCopy(IS_MOBILE);
 export const PAGE_PARAMS = new URLSearchParams(window.location.search);
+export const OPERATION = PAGE_PARAMS.has("solo") && !PAGE_PARAMS.has("sandbox") && !PAGE_PARAMS.has("atlas")
+  && !PAGE_PARAMS.has("ref") && !PAGE_PARAMS.has("chart") && !PAGE_PARAMS.has("caladan") && !PAGE_PARAMS.has("port");
 
 export function randomRange(min, max, rand = Math.random) {
   return min + (rand() * (max - min));

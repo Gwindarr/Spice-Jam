@@ -3,16 +3,16 @@ import * as THREE from "three";
 import { CONFIG, PAGE_PARAMS } from "./config.js";
 import { pushKillFeedMessage, updatePlayerCount } from "./hud.js";
 import {
-  MAP_SEED, camera, climbing, flight, harvester, homeDepot, player, queryParams, raptorWeapons, sfx, spiceObjective, stormSystem, thumper,
+  MAP_SEED, camera, climbing, flight, harvester, homeDepot, patrol, player, scene, queryParams, raptorWeapons, sfx, spiceObjective, stormSystem, thumper,
 } from "./main.js";
+import { burnAway } from "./lasgun-death.js";
 import { refillMaulaToFull } from "./maula.js";
 import { isHolstered } from "./movement.js";
 import {
   addRemotePlayer, removeRemotePlayer, spawnRemoteDart, updateRemoteCombatFx, updateRemotePlayers,
 } from "./remote-players.js";
-import { tempProjectileCenter } from "./scratch.js";
 import { rememberServerSeed, stripSeedFromUrl } from "./seed.js";
-import { isShieldOperational, triggerHoltzmanDetonation } from "./shield.js";
+import { isShieldOperational, showReaction } from "./shield.js";
 import { respawnAtBase } from "./spawn.js";
 import {
   applyNetworkSpiceNodeState, cancelHarvest, droppedSpicePickups, removeDropById, setDropAmountById,
@@ -133,6 +133,8 @@ function applyDepositAccepted({ amount, spiceCarry, scores, health, bonus }) {
     state.playerHealth = health;
   }
   state.playerPoisonTimer = 0;
+  state.rifleAmmo = CONFIG.rifleCapacity;
+  state.rockets = state.launcher.capacity;
   const maulaRefillCount = refillMaulaToFull();
   state.depositToastTimer = 2.8;
   state.depositToastMessage = maulaRefillCount > 0
@@ -161,6 +163,7 @@ export function sendMoveUpdate() {
     signLevel: state.signLevel,
     harvestActive: Boolean(state.harvestNode),
     climbing: climbing.state.mode === "hands",
+    crouching: Boolean(player.userData.crouching),
     gliding: glider.active || undefined,
     holstered: isHolstered(),
     aimPitch: Math.asin(THREE.MathUtils.clamp(aimDir.y, -1, 1)),
@@ -249,6 +252,7 @@ function connectMultiplayer(serverUrl) {
   });
 
   socket.on("disconnect", (reason, details) => {
+    patrol.reset();
     if (flight.passenger) flight.forceExit();
     raptorWeapons.ordnance.reset();
     wormRide.riderId = null;
@@ -286,7 +290,7 @@ function connectMultiplayer(serverUrl) {
     window.location.search = params.toString();
   });
 
-  socket.on("welcome", ({ id, team, spawn, snapshot }) => {
+  socket.on("welcome", ({ id, team, spawn, snapshot, rockets, rocketCooldownMs }) => {
     console.log(`[MP] Joined as ${team}`);
     mp.team = team;
     mp.race = snapshot.race || null;
@@ -326,6 +330,8 @@ function connectMultiplayer(serverUrl) {
     state.spiceScore = snapshot.scores[team] ?? 0;
     applyNetworkWormState(snapshot.worm);
     flight.applyState(snapshot.raptors);
+    patrol.reset();
+    patrol.set(snapshot.patrol);
     raptorWeapons.ordnance.reset(snapshot.ordnance);
     const self = snapshot.players?.find((p) => p.id === id);
     if (self && Number.isFinite(Number(self.spiceCarry))) {
@@ -337,6 +343,9 @@ function connectMultiplayer(serverUrl) {
     }
     if (spawn && Number.isFinite(spawn.x) && Number.isFinite(spawn.z)) {
       respawnAtBase({ spawnX: spawn.x, spawnZ: spawn.z });
+      state.rifleAmmo = self?.rifleAmmo ?? CONFIG.rifleCapacity;
+      state.rockets = rockets ?? state.launcher.capacity;
+      state.nextRocketAt = performance.now() + (rocketCooldownMs ?? 0);
       state.maulaLoaded = (self?.darts ?? 4) > 0;
       state.maulaReserveAmmo = Math.max(0, (self?.darts ?? 4) - 1);
       mp.emit("equipWeapon", { weapon: state.equippedWeapon });
@@ -348,12 +357,14 @@ function connectMultiplayer(serverUrl) {
   });
 
   socket.on("raptorState", (list) => flight.applyState(list));
+  socket.on("patrolState", patrol.set);
   socket.on("raptorBoarded", ({ id, passenger }) => flight.boarded(id, passenger));
   socket.on("thopterDelivered", ({ amount, bonus }) => showCargoDelivery(amount, bonus));
   socket.on("raptorRejected", ({ reason }) => flight.rejected(reason));
   socket.on("thopterStores", flight.applyStores);
   socket.on("thopterLaunch", raptorWeapons.ordnance.launch);
   socket.on("thopterImpact", raptorWeapons.ordnance.impact);
+  socket.on("thopterImpulse", ({ id, impulse }) => flight.applyImpulse(id, impulse));
   socket.on("raptorFired", (shot) => raptorWeapons.remoteShot(shot));
   socket.on("raptorThumperDropped", (fall) => raptorWeapons.dropped(fall));
   socket.on("raptorThumperLanded", (landing) => raptorWeapons.landed(landing));
@@ -483,15 +494,12 @@ function connectMultiplayer(serverUrl) {
     broadcastWormRadio("Worm consumed the thumper.");
   });
 
-  socket.on("holtzmanDetonation", ({ x, y, z, from, fromCraft }) => {
-    if (from === socket.id && !fromCraft) return;
-    const px = Number(x);
-    const pz = Number(z);
-    if (!Number.isFinite(px) || !Number.isFinite(pz)) return;
-    const py = Number.isFinite(Number(y)) ? Number(y) : sampleGroundHeight(px, pz);
-    const pos = tempProjectileCenter.set(px, py, pz);
-    triggerHoltzmanDetonation(pos, { emitWormHotspot: false, emitNetwork: false });
+  socket.on("rifleAmmo", rounds => { state.rifleAmmo = rounds; });
+  socket.on("rocketAmmo", ({ rounds, cooldownMs }) => {
+    state.rockets = rounds;
+    state.nextRocketAt = performance.now() + cooldownMs;
   });
+  socket.on("holtzmanDetonation", result => showReaction(result, result.from === socket.id));
 
   socket.on("playerDamaged", ({ id, health, attackerId, attackType, damage, shieldPierced, shieldActive, shieldCharge }) => {
     if (id === socket.id) {
@@ -552,7 +560,7 @@ function connectMultiplayer(serverUrl) {
     }
   });
 
-  socket.on("playerKilled", ({ id, killerId }) => {
+  socket.on("playerKilled", ({ id, killerId, attackType }) => {
     if (id === socket.id) {
       if (killerId === "worm") {
         broadcastWormRadio("The worm has you.");
@@ -565,6 +573,8 @@ function connectMultiplayer(serverUrl) {
       state.shieldActive = false;
       state.playerPoisonTimer = 0;
       state.pvpDead = true;
+      state.pvpDeathKind = attackType;
+      if (attackType === "lasgun") burnAway(player, scene);
       state.pvpDeathTimer = 3.0;
       state.pvpDeathPose = 0;
       broadcastWormRadio("You were killed!");
@@ -573,6 +583,8 @@ function connectMultiplayer(serverUrl) {
       if (rp) {
         rp.hitFlash = 2.0;
         rp.dead = true;
+        rp.deathKind = attackType;
+        if (attackType === "lasgun") burnAway(rp.mesh, scene);
         rp.deathTimer = 0;
       }
       if (killerId === socket.id) {
@@ -622,6 +634,8 @@ function connectMultiplayer(serverUrl) {
       }
       rp.data.health = 100; rp.hitFlash = 0; rp.dead = false; rp.deathTimer = 0;
       rp.poisonTimer = 0;
+      rp.deathKind = null;
+      rp.mesh.visible = true;
       rp.mesh.rotation.x = 0; rp.laserDamage = 0;
     }
     if (id === socket.id) {
@@ -655,6 +669,8 @@ function connectMultiplayer(serverUrl) {
       state.wormCooldown = state.wormNetCooldown;
       state.wormShake = 0;
       state.pvpDead = false;
+      state.pvpDeathKind = null;
+      player.visible = true;
       state.pvpDeathTimer = 0;
       state.pvpDeathPose = 0;
       player.rotation.x = 0;

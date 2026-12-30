@@ -1,6 +1,7 @@
 // Things that take damage: training dummies, hit numbers and death visuals.
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
+import { burnAway } from "./lasgun-death.js";
 import { triggerKnifeImpact } from "./knife.js";
 import { camera, scene, sfx, shieldedDummies, trainingDummy } from "./main.js";
 import { getAllTrainingDummies } from "./maula.js";
@@ -173,6 +174,7 @@ export function createTrainingDummy(opts = {}) {
 //                    Damage itself is still applied every frame.
 export function hitTarget(target, intensity, damage = 0, opts = {}) {
   if (target.dead) return;
+  if (damage > 0) target.onHit?.();
   if (target.shieldActive && opts.bypassShield !== true) {
     target.shieldHitFlash = Math.max(target.shieldHitFlash ?? 0, Math.max(0.35, intensity));
     return;
@@ -185,7 +187,7 @@ export function hitTarget(target, intensity, damage = 0, opts = {}) {
       if (opts.continuous === true) {
         queueContinuousDamageNumber(target, damage, opts.headshot === true, opts.poison === true);
       } else {
-        triggerHitFeedback(target, damage, opts.headshot === true, opts.poison === true);
+        triggerHitFeedback(target, damage, opts.headshot === true, opts.poison === true, opts.backstab);
       }
     }
     if (target.health <= 0) killTarget(target, opts);
@@ -194,7 +196,7 @@ export function hitTarget(target, intensity, damage = 0, opts = {}) {
 
 // ── Hit feedback: crosshair pulse + floating damage number at hit world pos ──
 const tempHitProject = new THREE.Vector3();
-export function triggerDamageNumberAtPosition(pos, damage, headshot = false, poison = false) {
+export function triggerDamageNumberAtPosition(pos, damage, headshot = false, poison = false, backstab = false) {
   if (!pos) return;
   if (!poison) state.hitMarkerTimer = 0.18;
   const rounded = Math.round(damage);
@@ -205,8 +207,8 @@ export function triggerDamageNumberAtPosition(pos, damage, headshot = false, poi
   const sx = (tempHitProject.x * 0.5 + 0.5) * window.innerWidth;
   const sy = (-tempHitProject.y * 0.5 + 0.5) * window.innerHeight;
   const el = document.createElement("div");
-  el.className = "damage-number" + (headshot ? " crit" : poison ? " poison" : "");
-  el.textContent = String(rounded);
+  el.className = "damage-number" + (backstab ? " backstab" : headshot ? " crit" : poison ? " poison" : "");
+  el.textContent = backstab ? "Backstab · " + rounded : String(rounded);
   el.style.left = (sx + (Math.random() - 0.5) * 24) + "px";
   el.style.top = sy + "px";
   ui.damageNumbers.appendChild(el);
@@ -223,26 +225,8 @@ export function triggerRemoteShieldBlockFeedback(rp, impactPos = null) {
   }
 }
 
-function triggerHitFeedback(target, damage, headshot, poison = false) {
-  if (!poison) state.hitMarkerTimer = 0.18;
-  const rounded = Math.round(damage);
-  if (rounded < 1) return; // never show "0"
-
-  const pos = target.group ? target.group.position : target.position;
-  if (!pos) return;
-  tempHitProject.set(pos.x, pos.y + 3.2, pos.z);
-  tempHitProject.project(camera);
-  if (tempHitProject.z > 1 || tempHitProject.z < -1) return;
-  const sx = (tempHitProject.x * 0.5 + 0.5) * window.innerWidth;
-  const sy = (-tempHitProject.y * 0.5 + 0.5) * window.innerHeight;
-
-  const el = document.createElement("div");
-  el.className = "damage-number" + (headshot ? " crit" : poison ? " poison" : "");
-  el.textContent = String(rounded);
-  el.style.left = (sx + (Math.random() - 0.5) * 24) + "px";
-  el.style.top  = sy + "px";
-  ui.damageNumbers.appendChild(el);
-  setTimeout(() => el.remove(), 1000);
+function triggerHitFeedback(target, damage, headshot, poison, backstab) {
+  triggerDamageNumberAtPosition(target.group?.position ?? target.position, damage, headshot, poison, backstab);
 }
 
 // For continuous-damage weapons (lasgun beam, poison): damage already applied
@@ -353,7 +337,11 @@ export function resetDamageableTargetState(target, { showCargo = false } = {}) {
   }
 }
 
-export function updateAtomicDeathTarget(target, delta) {
+export function updateDisintegration(target, delta) {
+  if (target.deathKind === "lasgun") {
+    target.respawnTimer = Math.max(0, target.respawnTimer - delta);
+    return target.respawnTimer <= 0;
+  }
   const root = getDeathVisualRoot(target);
   if (!root) return true;
   target.deadFallTimer = Math.min(1, target.deadFallTimer + delta / 0.42);
@@ -380,7 +368,7 @@ export function updateAtomicDeathTarget(target, delta) {
 }
 
 function killTarget(target, opts = {}) {
-  const deathKind = opts.deathKind === "atomic" || opts.deathKind === "worm"
+  const deathKind = ["atomic", "worm", "lasgun"].includes(opts.deathKind)
     ? opts.deathKind
     : "fall";
   target.dead = true;
@@ -394,6 +382,7 @@ function killTarget(target, opts = {}) {
   const root = getDeathVisualRoot(target);
   if (root?.userData?.spiceCargoMesh) root.userData.spiceCargoMesh.visible = false;
   if (root?.userData?.spiceGlowMesh) root.userData.spiceGlowMesh.visible = false;
+  if (deathKind === "lasgun" && root) burnAway(root, scene);
   if (deathKind === "atomic") createAtomicDeathScorch(target);
   if (target.onKill) target.onKill({ deathKind });
 }
@@ -453,8 +442,8 @@ export function updateShieldedDummy(delta, sd) {
   }
 
   if (sd.dead) {
-    if (sd.deathKind === "atomic") {
-      if (updateAtomicDeathTarget(sd, delta)) respawnTrainingDummy(sd);
+    if (sd.deathKind === "atomic" || sd.deathKind === "lasgun") {
+      if (updateDisintegration(sd, delta)) respawnTrainingDummy(sd);
       return;
     }
     sd.deadFallTimer = Math.min(1, sd.deadFallTimer + delta / 0.55);
@@ -500,8 +489,8 @@ export function updateTrainingDummy(delta, dummy = trainingDummy, phaseOffset = 
   dummy.wobble = Math.max(0, dummy.wobble - (delta * 1.9));
 
   if (dummy.dead) {
-    if (dummy.deathKind === "atomic") {
-      if (updateAtomicDeathTarget(dummy, delta)) respawnTrainingDummy(dummy);
+    if (dummy.deathKind === "atomic" || dummy.deathKind === "lasgun") {
+      if (updateDisintegration(dummy, delta)) respawnTrainingDummy(dummy);
       return;
     }
     dummy.deadFallTimer = Math.min(1, dummy.deadFallTimer + delta / 0.55);

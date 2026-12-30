@@ -6,7 +6,7 @@ import { createArms, solveFigure } from "./arms.js";
 import { createHead } from "./head.js";
 import { contour } from "./figure-shape.js";
 import { createLegs, HIP_Y, SOLE, WAIST_Y } from "./legs.js";
-import { createLasgun, createMaulaPistol } from "./weapon-models.js";
+import { createLasgun, createMaulaPistol, createRifle, setLauncherModel } from "./weapon-models.js";
 
 const _clothWindLocal = new THREE.Vector2();
 const _clothColor = new THREE.Color();
@@ -357,6 +357,10 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
     const knifeRoot = createCrysknife();
     const maulaRoot = createMaulaPistol(CONFIG.shadowEnabled);
     const lasgunRoot = createLasgun(CONFIG.shadowEnabled);
+    const rifleRoot = createRifle(CONFIG.shadowEnabled);
+    const launcherRoot = new THREE.Group();
+    launcherRoot.visible = false;
+    rifleRoot.visible = false;
     maulaRoot.visible = false;
     lasgunRoot.visible = false;
     const armState = createArms({
@@ -366,7 +370,7 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
       plate: catchpocketMaterial,
       chest: upperBody,
       glove: new THREE.MeshStandardMaterial({ color: 0x5b4231, roughness: 0.85 }),
-      weapons: { knife: knifeRoot, maula: maulaRoot, lasgun: lasgunRoot },
+      weapons: { knife: knifeRoot, maula: maulaRoot, lasgun: lasgunRoot, rifle: rifleRoot, launcher: launcherRoot },
     });
     root.add(armState.rig);
     root.userData.armState = armState;
@@ -381,6 +385,8 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
     root.userData.maulaMuzzle = maulaRoot.userData.muzzle;
     root.userData.maulaMuzzleLight = maulaRoot.userData.muzzleLight;
     root.userData.lasgunRoot = lasgunRoot;
+    root.userData.rifleRoot = rifleRoot;
+    root.userData.launcherRoot = launcherRoot;
     root.userData.lasgunMuzzle = lasgunRoot.userData.muzzle;
     root.userData.shieldVisual = shieldVisual;
 
@@ -518,19 +524,34 @@ function updateClothDeform(mesh, localWindX, localWindZ, speedFactor, vy, time, 
   mesh.geometry.computeVertexNormals();
 }
 
+export function bodyCenter(figure, out) {
+  out.copy(figure.position).y += 2.56 - 0.8 * figure.userData.crouchAmount;
+  return out;
+}
+
+// A single stance curve controls the collision capsule, camera and joints.
+// Reversing direction mid-step keeps the current height and never overshoots.
+export function updateCrouch(figure, active, delta) {
+  const data = figure.userData;
+  data.crouching = active;
+  data.crouchPhase = THREE.MathUtils.clamp((data.crouchPhase ?? 0) + (active ? 1 : -1) * delta / 0.25, 0, 1);
+  data.crouchAmount = THREE.MathUtils.smoothstep(data.crouchPhase, 0, 1);
+}
+
 export function animateStride(figure, groundSpeed, grounded, delta, env = null) {
   const data = figure.userData;
   if (!data.legs) return;
+  const crouch = data.crouchAmount;
   const moving = grounded ? THREE.MathUtils.clamp(groundSpeed / 12, 0, 1.45) : 0.2;
   // Each half-cycle is a footfall. Match the planted boot's backwards
   // speed to travel and keep the trail continuous at running speed.
-  const stepLength = Math.min(4.7, 2.45 + 0.077 * groundSpeed);
+  const stepLength = THREE.MathUtils.lerp(Math.min(4.7, 2.45 + 0.077 * groundSpeed), 2.3, crouch);
   const cadence = Math.min(5.8, groundSpeed / stepLength);
   data.stride += delta * Math.PI * cadence;
   const reach = stepLength / Math.PI * Math.min(1, groundSpeed / 6);
   data.strideReach = THREE.MathUtils.damp(data.strideReach ?? 0, reach, 10, delta);
   data.strideAmount = THREE.MathUtils.damp(data.strideAmount ?? 0, moving, 10, delta);
-  const swing = Math.sin(data.stride) * 0.53 * data.strideAmount;
+  const swing = Math.sin(data.stride) * 0.53 * data.strideAmount * (1 - 0.5 * crouch);
   data.strideGrounded = grounded;
 
   if (grounded) {
@@ -550,15 +571,22 @@ export function animateStride(figure, groundSpeed, grounded, delta, env = null) 
   if (upper) {
     const breath = Math.sin(data.clothTime * 2.1) * 0.014 * (1 - Math.min(1, data.strideAmount * 0.7));
     const sprintLean = grounded ? THREE.MathUtils.clamp((groundSpeed - 4) / 26, 0, 0.155) : 0.08;
-    const stepBob = grounded ? -(0.042 + Math.cos(2 * data.stride) * 0.059) * data.strideAmount : 0;
+    const stepBob = grounded ? -(0.042 + Math.cos(2 * data.stride) * 0.059) * data.strideAmount * (1 - 0.65 * crouch) : 0;
+    // Sit back over the heels. The ankle targets stay on the ground and
+    // the existing two-bone leg solver folds the knees to take up the drop.
+    const drop = 1.14 * crouch, back = -0.48 * crouch;
+    const lean = 0.5 * crouch;
     const idle = 1 - Math.min(1, data.strideAmount * 2);
     const shift = idle * (0.045 + 0.022 * Math.sin(data.clothTime * 1.27));
-    data.pelvis.position.set(shift, HIP_Y - SOLE + stepBob, 0);
+    data.pelvis.position.set(shift, HIP_Y - SOLE + stepBob - drop, back);
     data.pelvis.rotation.z = shift * 0.55;
     data.pelvis.rotation.y = swing * 0.105;
-    upper.position.set(shift, WAIST_Y - SOLE + breath + stepBob, 0);
+    upper.position.set(shift, WAIST_Y - SOLE + breath + stepBob - drop, back);
     upper.rotation.z = -shift * 0.4;
-    upper.rotation.x = THREE.MathUtils.damp(upper.rotation.x, sprintLean, 9, delta);
+    data.motionLean = THREE.MathUtils.damp(data.motionLean ?? 0, sprintLean, 9, delta);
+    upper.rotation.x = lean + (1 - crouch) * data.motionLean;
+    // Move the weapon and hand targets with the shoulders, keeping aim independent of torso pitch.
+    data.armState.rig.position.set(0, -SOLE - drop - 1.4 * (1 - Math.cos(lean)), back + 1.4 * Math.sin(lean));
     data.strideTwist = THREE.MathUtils.damp(data.strideTwist ?? 0, -swing * 0.14, 10, delta);
   }
 
@@ -646,10 +674,19 @@ function buildStowed(figure) {
   lasgun.position.set(0.05, 0.8, -0.99); // outside the survival pack
   lasgun.rotation.set(-0.1, 0, 0.62);
 
-  const stowed = { knife, maula, lasgun };
+  const rifle = new THREE.Group();
+  const carbine = createRifle(true);
+  carbine.position.y = -1.4;
+  rifle.add(carbine);
+  rifle.position.copy(lasgun.position);
+  rifle.rotation.copy(lasgun.rotation);
+  const launcher = new THREE.Group();
+  launcher.rotation.copy(lasgun.rotation);
+  launcher.position.set(.34, .28, -1.25);
+  const stowed = { knife, maula, lasgun, rifle, launcher };
   for (const group of Object.values(stowed)) {
     group.visible = false;
-    const pivot = group === lasgun ? figure.userData.upperBody : figure.userData.pelvis;
+    const pivot = group === lasgun || group === rifle || group === launcher ? figure.userData.upperBody : figure.userData.pelvis;
     pivot.add(group);
   }
   return stowed;
@@ -657,13 +694,19 @@ function buildStowed(figure) {
 
 // Puts the equipped weapon away (or back in the hand). The page's weapon code shows the
 // hand models every frame, so while holstered they are hidden again on every call.
-export function applyHolster(figure, holstered, equipped) {
+export function applyHolster(figure, holstered, equipped, launcherKind) {
   const data = figure.userData;
   if (!data.knifeRoot) return;
   if (holstered) {
     data.knifeRoot.visible = false;
     data.maulaRoot.visible = false;
     data.lasgunRoot.visible = false;
+    data.rifleRoot.visible = false;
+    data.launcherRoot.visible = false;
+  }
+  if (equipped === "launcher") {
+    if (holstered && !data.stowed) data.stowed = buildStowed(figure);
+    setLauncherModel(holstered ? data.stowed.launcher : data.launcherRoot, launcherKind);
   }
   const key = `${holstered ? "stowed" : "drawn"}:${equipped}`;
   if (data.holsterKey === key) return;
@@ -673,7 +716,7 @@ export function applyHolster(figure, holstered, equipped) {
   }
   data.holsterKey = key;
   if (!data.stowed) data.stowed = buildStowed(figure);
-  const hand = { knife: data.knifeRoot, maula: data.maulaRoot, lasgun: data.lasgunRoot };
+  const hand = data.armState.weapons;
   for (const name of Object.keys(hand)) {
     hand[name].visible = !holstered && equipped === name;
     data.stowed[name].visible = holstered && equipped === name;

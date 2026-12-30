@@ -63,7 +63,7 @@ export function createRaptorWeapons() {
 
   // Mount the weapons on the hull so they bank and pitch with it.
   const mounts = new Map();
-  for (const craft of flight.crafts.filter((c) => c.armed)) {
+  for (const craft of flight.combatants.filter((c) => c.armed)) {
     const { body } = craft.model;
     // The Dragonfly's chin sits higher above the gun pivots.
     if (craft.modelType === "dragonfly" || craft.modelType === "dragonfly-solo") body.add(mesh(parts.bracket, steel, 0, -0.78, PIVOT.z - 0.09));
@@ -123,6 +123,9 @@ export function createRaptorWeapons() {
   // ── Gun sight: shows where the guns point when they cannot turn as far as the view ──
   const sight = document.createElement("div");
   sight.id = "raptorSight";
+  const warning = document.createElement("span");
+  warning.hidden = true;
+  sight.appendChild(warning);
   document.body.appendChild(sight);
 
   const ordnance = createOrdnance();
@@ -133,6 +136,7 @@ export function createRaptorWeapons() {
   const matrix = new THREE.Matrix4(), unit = new THREE.Vector3(1, 1, 1);
   const bombMark = { x: 0, z: 0, sand: false };
   let aimingDrop = null;
+  let beamHeld = false;
   let held = false, wait = 0, shotId = 0, hadThumper = true, lastCraft = null, soloDrops = 0;
 
   const pilotCraft = () => flight.gunner;
@@ -149,7 +153,9 @@ export function createRaptorWeapons() {
     camera.getWorldDirection(v1);
     const start = v2.copy(camera.position);
     const skip = camera.position.distanceTo(player.position); // nothing nearer than the craft itself
-    let distance = CONFIG.raptorGunRange + skip;
+    const spec = ThopterKit.weapons[craft.weapon];
+    const range = spec.range ?? (spec.gravity ? spec.velocity * spec.life : CONFIG.raptorGunRange);
+    let distance = range + skip;
     const rock = raycastWorldCollision(start, v1, distance);
     if (rock && rock.distance > skip) distance = rock.distance;
     for (let s = skip; s < distance; s += 5) {
@@ -157,7 +163,33 @@ export function createRaptorWeapons() {
     }
     target.copy(start).addScaledVector(v1, distance);
     const hull = flight.hitTest(start, target, 1.5);
-    if (hull && hull.distance > skip) target.copy(start).addScaledVector(v1, hull.distance);
+    let shielded = false;
+    if (hull && hull.distance > skip) {
+      distance = hull.distance;
+      shielded = hull.craft.shield.active;
+    }
+
+    // Zero at the depth under the crosshair. Aiming at the dune behind a
+    // person sends the low-mounted gun under them at close range.
+    function person(center, shield) {
+      const t = center.sub(start).dot(v1);
+      if (t < skip || t >= distance || center.lengthSq() - t * t > 2.2 ** 2) return;
+      distance = t;
+      shielded = shield;
+    }
+    for (const [, rp] of remotePlayers) {
+      if (rp.dead || rp.data.vehicle) continue;
+      v3.copy(rp.mesh.position).y += 2.6;
+      person(v3, rp.data.shieldActive);
+    }
+    if (!mp.connected) {
+      for (const dummy of [trainingDummy, ...shieldedDummies, ...npcs]) {
+        if (dummy && !dummy.dead) person(dummy.targetPivot.getWorldPosition(v3), dummy.shieldActive);
+      }
+    }
+    target.copy(start).addScaledVector(v1, distance);
+    warning.hidden = !shielded;
+    if (shielded) warning.textContent = craft.weapon === "lasgun" ? `SHIELD · ${ThopterKit.backfirePercent}% BACKFIRE` : "SHIELDED";
 
     muzzleOf(craft, 0, muzzle).lerp(muzzleOf(craft, 1, v3), 0.5);
     gunDir.subVectors(target, muzzle).normalize();
@@ -427,15 +459,18 @@ export function createRaptorWeapons() {
         gun.pivot.position.z = PIVOT.z - (gun.kick * 0.21);
       }
     }
-    if (craft !== lastCraft) { held = false; lastCraft = craft; hadThumper = craft?.thumper; }
+    if (craft !== lastCraft) { held = beamHeld = false; lastCraft = craft; hadThumper = craft?.thumper; }
 
     // Carry fractional frame time through a burst to keep the same cadence at low FPS.
     wait = wait > 0 ? wait - delta : 0;
     const armed = Boolean(craft) && craft.mode !== "landed";
+    if (!armed || !ready() || aimingDrop || craft.weapon !== "lasgun" || craft.shield.active ||
+        !craft.payload || !craft.fuel || performance.now() < state.lasgunLockUntil) beamHeld = false;
     if (craft) {
       craft.model.group.updateWorldMatrix(true, true);
       if (armed) aim(craft);
       else turnGuns(craft, gunDir.set(Math.sin(craft.yaw), 0, Math.cos(craft.yaw)));
+      if (beamHeld && !craft.cooldown) ordnance.fire(craft, gunDir);
       if (held && armed && !aimingDrop && ready() && craft.fuel && craft.ammo && !craft.jammed && wait <= 0) {
         wait += 1 / CONFIG.raptorGunRate;
         shoot(craft);
@@ -473,8 +508,10 @@ export function createRaptorWeapons() {
       const craft = pilotCraft();
       if (!craft || !ready() || aimingDrop) return;
       if (craft.mode !== "landed") aim(craft);
-      ordnance.fire(craft, gunDir);
+      const fired = ordnance.fire(craft, gunDir);
+      beamHeld = Boolean(fired && craft.weapon === "lasgun");
     },
+    releaseSecondary() { beamHeld = false; },
     pull() {
       if (flight.passenger) return false;
       const craft = pilotCraft();
@@ -493,7 +530,7 @@ export function createRaptorWeapons() {
     bombMark,
     // From the server
     remoteShot({ id, direction }) {
-      const craft = flight.crafts.find((c) => c.armed && c.occupant === id);
+      const craft = flight.combatants.find((c) => c.armed && c.occupant === id);
       if (!craft || craft.down || ![direction?.x, direction?.y, direction?.z].every(Number.isFinite)) return;
       v1.set(direction.x, direction.y, direction.z).normalize();
       craft.model.group.updateWorldMatrix(true, true);

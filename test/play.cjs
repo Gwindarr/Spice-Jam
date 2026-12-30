@@ -113,7 +113,7 @@ animate();
     }
 
     // ── Solo ──
-    const solo = await open('&solo');
+    const solo = await open('&solo&sandbox');
     // A passing worm is within mounting range while the player banks. Even a
     // tap entirely between frames must deposit once and never queue a ride.
     const bank = await solo.evaluate(() => __t.homeDepot().worldPos.toArray());
@@ -178,15 +178,59 @@ animate();
     await until(solo, 'holsters', s => s.stowed && !s.knifeInHand);
     await tap(solo, 'KeyH');
     await until(solo, 'draws', s => !s.stowed && s.knifeInHand);
-    for (const [key, weapon] of [['Digit2', 'maula'], ['Digit3', 'lasgun'], ['Digit1', 'knife']]) {
+
+    // A guard remembers seeing you even after turning away. Only breaking
+    // contact restores the opening, and a loud approach gives it away.
+    const guard = await solo.evaluate(() => {
+      const n = __t.guard = __t.npcs.find(n => !n.patrol && !n.shieldActive);
+      n.root.rotation.y = 0;
+      n.alertUntil = 0;
+      __t.state.noiseLevel = __t.state.noiseImpulse = 0;
+      return n.root.position.toArray();
+    });
+    await place(solo, guard[0], guard[2] + 4, 0);
+    const hint = text => solo.waitForFunction(text => document.querySelector('#hudStatus').textContent === text, text, { timeout: 3000 });
+    await hint('Enemy alert');
+    await solo.evaluate(() => { __t.guard.root.rotation.y = Math.PI; });
+    await solo.mouse.down(); await solo.mouse.up();
+    await solo.waitForFunction(() => __t.guard.health < 100);
+    assert.ok([62, 75].includes(await solo.evaluate(() => __t.guard.health)), 'circling cannot backstab');
+    await place(solo, -690, -690, 0);
+    await solo.evaluate(() => { __t.guard.health = 100; __t.guard.alertUntil = __t.state.elapsed + .1; });
+    await solo.waitForFunction(() => !__t.state.knifeCooldown && __t.state.elapsed > __t.guard.alertUntil);
+    await place(solo, guard[0], guard[2] + 4, 0);
+    await hint('Backstab · 3×');
+    await solo.evaluate(() => { __t.state.noiseImpulse = .5; });
+    await hint('Enemy alert');
+    await solo.evaluate(() => {
+      __t.state.noiseLevel = __t.state.noiseImpulse = __t.guard.alertUntil = 0;
+    });
+    await hint('Backstab · 3×');
+    await solo.mouse.down(); await solo.mouse.up();
+    await solo.waitForSelector('.damage-number.backstab');
+    assert.equal(await solo.evaluate(() => __t.guard.health), 25, 'exactly 75, no extra critical');
+    await hint('Enemy alert');
+    await place(solo, -690, -690, 0);
+
+    for (const [key, weapon] of [['Digit2', 'maula'], ['Digit3', 'lasgun'], ['Digit4', 'rifle'], ['Digit1', 'knife']]) {
       await tap(solo, key);
       await solo.mouse.down(); await solo.waitForTimeout(400); await solo.mouse.up();
       await until(solo, 'switches to ' + weapon, s => s.weapon === weapon);
     }
 
+    await tap(solo, 'Digit5');
+    await until(solo, 'launcher drawn', s => s.weapon === 'launcher');
+    assert.equal(await solo.evaluate(() => __t.player.userData.launcherRoot.userData.kind), 'lance');
+    await tap(solo, 'KeyH');
+    assert.ok(await solo.evaluate(() => __t.player.userData.stowed.launcher.visible));
+    await tap(solo, 'KeyH');
+    await solo.mouse.down(); await solo.mouse.up();
+    await solo.mouse.down(); await solo.mouse.up();
+    assert.equal(await solo.evaluate(() => __t.state.rockets), 3, 'one shot during the reload');
+
     // Hands stay on the weapon, and shots leave the barrel and land, from point-blank to far.
     const gaps = page => page.evaluate(() => {
-      const { THREE, player, lasgunBeam } = window.__t, arms = player.userData.armState, gun = arms.weapons.lasgun;
+      const { THREE, player, lasgunBeam } = window.__t, arms = player.userData.armState, gun = arms.weapons[arms.weapon];
       player.updateMatrixWorld(true);
       const at = (x, y) => gun.localToWorld(new THREE.Vector3(x, y, 0));
       const hand = side => arms.arms[side].hand.getWorldPosition(new THREE.Vector3());
@@ -197,7 +241,7 @@ animate();
         beamAngle: new THREE.Vector3(0, 1, 0).applyQuaternion(lasgunBeam.group.quaternion).angleTo(barrel) * 57.3 };
     });
     const dummy = () => solo.evaluate(() => { const d = window.__t.trainingDummy; return { x: d.group.position.x, z: d.group.position.z, health: d.health, dead: d.dead }; });
-    for (const [key, weapon] of [['Digit2', 'maula'], ['Digit3', 'lasgun'], ['Digit1', 'knife']]) {
+    for (const [key, weapon] of [['Digit2', 'maula'], ['Digit3', 'lasgun'], ['Digit4', 'rifle'], ['Digit1', 'knife']]) {
       await tap(solo, key);
       for (const range of weapon === 'knife' ? [2.5, 4.5] : [2.5, 4, 6, 25]) {
         const d = await dummy();
@@ -214,10 +258,10 @@ animate();
         }
         await solo.mouse.down();
         await solo.waitForTimeout(200);
-        if (weapon === 'lasgun') {
+        if (weapon === 'lasgun' || weapon === 'rifle') {
           const g = await gaps(solo);
-          assert.ok(g.right < 0.1 && g.left < 0.1, `hands on the lasgun at ${range}: ${JSON.stringify(g)}`);
-          if (range > 5) assert.ok(g.beamAngle < 3, 'the beam follows the barrel: ' + JSON.stringify(g));
+          assert.ok(g.right < 0.1 && g.left < 0.1, `hands on the ${weapon} at ${range}: ${JSON.stringify(g)}`);
+          if (weapon === 'lasgun' && range > 5) assert.ok(g.beamAngle < 3, 'the beam follows the barrel: ' + JSON.stringify(g));
         }
         await solo.mouse.up();
         await solo.waitForTimeout(700);
@@ -320,9 +364,11 @@ animate();
     await solo.mouse.down();
     await solo.waitForFunction(() => __t.raptorWeapons.dartCount > 0 && __t.flight.pilot.heat > 0);
     await solo.mouse.up();
-    await tap(solo, 'KeyF');
+    await tap(solo, 'KeyF', 620);
     const used = await supplies();
-    assert.ok(used.fuel < full.fuel && used.ammo < full.ammo && used.payload === full.payload - 1);
+    assert.ok(used.fuel < full.fuel && used.ammo < full.ammo && used.payload < full.payload - 1);
+    await solo.waitForTimeout(250);
+    assert.equal((await supplies()).payload, used.payload, 'releasing the trigger stops the mounted beam');
     await tap(solo, 'Digit1');
     assert.equal((await supplies()).weapon, 'lasgun', 'cannot change weapons in flight');
     assert.equal(await solo.evaluate(() => document.querySelector('#raptorSight').classList.contains('show')), true);
@@ -345,6 +391,27 @@ animate();
     assert.equal(await solo.evaluate(() => __t.flight.pilot.model.group.scale.x < __t.flight.crafts[1].model.group.scale.x), true);
     await tap(solo, 'Space', 1050);
     await until(solo, 'Solo clears the pad', s => s.up > 10);
+    // Hit the hovering Solo broadside. A full field saves the hull but transmits momentum.
+    await solo.keyboard.press('KeyX');
+    const shove = await solo.evaluate(async () => {
+      const { flight, raptorWeapons } = __t;
+      const c = flight.pilot, g = c.model.group.position;
+      const start = g.clone(), x = Math.cos(c.yaw), z = -Math.sin(c.yaw);
+      raptorWeapons.ordnance.launch({ kind: 'missile', id: 'incoming', source: 'enemy', owner: 'enemy',
+        age: 0, x: g.x - 24 * x, y: g.y, z: g.z - 24 * z, d: { x, y: 0, z } });
+      let roll = 0;
+      const end = performance.now() + 5000;
+      do {
+        await new Promise(requestAnimationFrame);
+        roll = Math.max(roll, Math.abs(c.model.body.rotation.z));
+      } while ((!c.shield.hits || c.kick) && performance.now() < end);
+      return { roll, hp: c.health, hits: c.shield.hits, bank: c.model.body.rotation.z,
+        side: (g.x - start.x) * x + (g.z - start.z) * z, up: g.y - start.y };
+    });
+    assert.equal(shove.hits, 1);
+    assert.equal(shove.hp, 108);
+    assert.ok(shove.roll > .3 && Math.abs(shove.bank) < .04, JSON.stringify(shove));
+    assert.ok(shove.side > 19 && shove.side < 26 && shove.up > 4, JSON.stringify(shove));
     await solo.keyboard.down('ShiftLeft');
     await until(solo, 'Solo outpaces the Raptor', s => s.mode === 'jet' && s.speed > 115);
     await solo.keyboard.up('ShiftLeft');
@@ -582,6 +649,29 @@ animate();
     }
     await solo.mouse.up();
     assert.ok((await read(solo)).hp > 0, 'shooting a parked craft does not hurt the shooter');
+    // Two distant endpoints are visible at once, with one delayed pressure hit.
+    const pressure = await solo.evaluate(async () => {
+      const { atomicFX, sfx, scene, player, camera } = await import('/client/main.js');
+      const reports = [];
+      sfx.holtzmanBlast.play = (strength, scale) => reports.push(scale);
+      const centre = camera.getWorldDirection(player.position.clone()).multiplyScalar(260).add(player.position);
+      const points = [-1, 1].map(side => ({
+        x: centre.x + 55 * side, y: centre.y, z: centre.z, scale: side > 0 ? 1.5 : 0.75,
+      }));
+      atomicFX.burst(points, player.position);
+      atomicFX.update(0.1);
+      const wave = scene.getObjectByName('Holtzman wave');
+      const cloud = scene.getObjectByName('Holtzman cloud');
+      const early = { fronts: wave.count, reports: reports.length };
+      await new Promise(requestAnimationFrame);
+      atomicFX.update(1);
+      atomicFX.update(2);
+      const smoke = cloud.visible && !wave.visible;
+      atomicFX.update(12);
+      const clear = !scene.children.some(c => c.name.startsWith('Holtzman ') && c.visible);
+      return { early, reports, smoke, clear };
+    });
+    assert.deepEqual(pressure, { early: { fronts: 2, reports: 0 }, reports: [1.5], smoke: true, clear: true });
     await solo.context().close();
 
     // ── Two connected players ──
@@ -607,6 +697,24 @@ animate();
       for (;;) { const s = await seen(); if (s && test(s)) return s; if (Date.now() > end) assert.fail(`${what}: ${JSON.stringify(s)}`); await b.waitForTimeout(100); }
     };
     await untilSeen('B sees A', s => s.visible);
+    const stance = (page, id) => page.evaluate(id => {
+      const t = window.__t, mesh = id ? t.remotePlayers.get(id).mesh : t.player;
+      const head = mesh.userData.headAnchor.getWorldPosition(new t.THREE.Vector3());
+      return { scale: mesh.scale.y, height: head.y - mesh.position.y,
+        feet: mesh.userData.legRig.legs.map(l => l.foot.position.toArray()) };
+    }, id);
+    const standing = await stance(a);
+    await a.keyboard.down('KeyC');
+    await b.waitForFunction(id => __t.remotePlayers.get(id).mesh.userData.crouchAmount === 1, idA);
+    for (const crouch of [await stance(a), await stance(b, idA)]) {
+      assert.equal(crouch.scale, 1);
+      assert.ok(standing.height - crouch.height > 1.2 && standing.height - crouch.height < 1.6);
+      for (const [i, foot] of crouch.feet.entries()) {
+        assert.ok(foot.every((v, j) => Math.abs(v - standing.feet[i][j]) < .02), 'boots stay planted');
+      }
+    }
+    await a.keyboard.up('KeyC');
+    await b.waitForFunction(id => !__t.remotePlayers.get(id).mesh.userData.crouchAmount, idA);
     await tap(a, 'KeyH');
     await untilSeen('B sees A holster', s => s.holstered && s.stowed && !s.inHand);
     await tap(a, 'KeyH');

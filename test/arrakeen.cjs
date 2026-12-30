@@ -71,7 +71,7 @@ const path = require('node:path');
       return [weapon, payload, (await import('/client/state.js')).state.spiceCarry];
     });
     const carry = (await kit())[2];
-    for (const [key, name, count] of [['Digit2', 'lasgun', 18], ['Digit3', 'mine', 5], ['Digit4', 'scout', 0], ['Digit1', 'missile', 6]]) {
+    for (const [key, name, count] of [['Digit2', 'lasgun', 54], ['Digit8', 'cannon', 20], ['Digit3', 'mine', 5], ['Digit4', 'scout', 0], ['Digit1', 'missile', 6]]) {
       await page.keyboard.press(key);
       assert.deepEqual(await kit(), [name, count, carry]);
     }
@@ -90,7 +90,7 @@ const path = require('node:path');
     await admin('Arrakeen field');
     await page.waitForSelector('#thopterRack:not([hidden])');
     await page.keyboard.press('Digit2');
-    assert.deepEqual(await kit(), ['lasgun', 18, carry]);
+    assert.deepEqual(await kit(), ['lasgun', 54, carry]);
     const option = name => page.locator('#thopterRack [data-kit="' + name + '"]');
     await page.keyboard.press('Digit6');
     await page.waitForFunction(() => document.querySelector('[data-kit="transport"]').getAttribute('aria-pressed') === 'true');
@@ -122,11 +122,12 @@ const path = require('node:path');
     await admin('Arrakeen field');
     await page.waitForSelector('#thopterRack.solo:not([hidden])');
     assert.equal(await page.locator('#hudCraft:visible').textContent(), 'Dragonfly Solo');
-    assert.equal(await page.locator('#thopterRack button:visible').count(), 4);
+    assert.equal(await page.locator('#thopterRack button:visible').count(), 5);
+    assert.match(await option('cannon').innerText(), /×10/);
     assert.match(await option('missile').innerText(), /×3/);
     await page.keyboard.press('Digit2');
     await page.keyboard.press('Digit6');
-    assert.deepEqual(await kit(), ['lasgun', 9, 0]);
+    assert.deepEqual(await kit(), ['lasgun', 27, 0]);
     await admin('Dragonfly');
     await admin('Arrakeen field');
     await page.waitForSelector('#thopterRack [data-kit="transport"]:visible');
@@ -139,6 +140,13 @@ const path = require('node:path');
     assert.match(await option('cargo').innerText(), /20 spice/i);
     await page.keyboard.press('Digit6');
     await page.waitForFunction(() => document.querySelector('#hudCargo').textContent === 'Seats 1/3');
+    await admin('Call patrol');
+    await page.waitForSelector('#patrolHud:not([hidden])');
+    assert.match(await page.locator('#patrolHud').textContent(), /Inbound · 2 scouts/);
+    assert.ok(await page.evaluate(() => cargoTest.flight.patrol.every(c => c.model.group.visible && !c.down)));
+    await admin('Clear patrol');
+    await page.waitForSelector('#patrolHud', { state: 'hidden' });
+    assert.ok(await page.evaluate(() => cargoTest.flight.patrol.every(c => !c.model.group.visible)));
     assert.deepEqual(errors, []);
     console.log('Arrakeen gate, Residency steps, wall stairs, house climb, landing field and take-off passed');
   } finally {

@@ -29,6 +29,11 @@
       <div id="hudScore" class="hud-tag">Bank 0</div>
     </div>
     <div class="compact-meter-stack">
+      <button id="vehicleShield" type="button" hidden>
+        <span id="fieldLabel"></span>
+        <span class="compact-track"><span id="fieldFill" class="noise-fill"></span></span>
+        <span id="fieldValue" class="compact-value"></span>
+      </button>
       <div class="compact-meter">
         <span id="healthLabel" class="compact-label">HP</span>
         <span class="compact-track"><span id="healthFill" class="noise-fill" style="background:#44cc44;width:100%;"></span></span>
@@ -94,8 +99,6 @@
   <div id="killFeed" aria-live="polite"></div>
   <div id="portalPrompt">Press E to Enter Portal</div>
 
-  <div id="resumeHint">PAUSED · CLICK ANYWHERE TO RESUME</div>
-  <div id="pauseControls"></div>
 
   <div id="overlay">
     <div class="panel">
@@ -103,7 +106,7 @@
       <p id="overlayLoading">Raising the desert…</p>
 	      <p id="overlayBody"></p>
 		      <p id="overlayHint"></p>
-      <div id="overlayCta" class="cta"></div>
+      <button id="overlayCta" type="button" class="cta"></button>
     </div>
   </div>
 
@@ -111,15 +114,13 @@
     (() => {
       const defaultOverlayCopy = {
         mobile: {
-          body: "",
-          hint: "",
-          controls: "Move: Left pad\nLook: Right side\nAttack: Attack button\nWeapons: 1–3\nHarvest: Hold E on spice\nDeposit: Tap E at the bank\nNoise attracts the giant worm\nWarning: lasgun + shield = huge explosion",
+          body: "Harvest spice and bring it back to the bank.",
+          hint: "Move: Left pad\nLook: Right side\nAttack: Attack button\nWeapons: 1–5 · 4 Rifle · 5 Rockets\nHarvest: Hold E on spice\nDeposit: Tap E at the bank\nNoise attracts the giant worm\nWarning: lasgun + shield risks atomic feedback",
           cta: "Tap to Play",
         },
         desktop: {
-          body: "",
-          hint: "",
-          controls: "Move: WASD\nAttack: Click\nWeapons: 1–3\nThumper: Q · Shield: F\nJump: Space · Run: Shift\nClimb: jump onto rock · W/S up and down · Space leaps off\nHolster: H\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: shooting a shield with the lasgun causes a huge explosion.",
+          body: "Harvest glowing spice patches and bring the spice back to the bank.",
+          hint: "Move: WASD\nAttack: Click\nWeapons: 1–5 · 4 Rifle · 5 Rockets\nThumper: Q · Shield: F\nJump: Space · Run: Shift\nClimb: jump onto rock · W/S up and down · Space leaps off\nHolster: H\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: a lasgun hitting a shield can detonate at either end or both.",
           cta: "Click to Play",
         },
       };
@@ -152,13 +153,14 @@
     </div>
   </div>
 
-  <div id="explosionFlash" style="position:fixed;inset:0;z-index:24;background:radial-gradient(circle,#ffffff,#ffe066 30%,#ff8800 65%,#cc2200 100%);pointer-events:none;opacity:0;transition:none;"></div>
+  <div id="explosionFlash" style="position:fixed;inset:0;z-index:24;background:#fff4d9;pointer-events:none;opacity:0;transition:none;"></div>
   <!-- Server -->
   <script src="seed.js"></script>
   <script src="client/atlas.js"></script>
   <script src="world.js"></script>
   <script src="tuning.js"></script>
   <script src="client/thopter-kit.js"></script>
+  <script src="client/patrol.js"></script>
   <script src="storm.js"></script>
   <script src="harvester.js"></script>
   <!-- Socket.io client — loaded before the module script so `io` is global -->

@@ -11,6 +11,9 @@
     "test:arrakeen": "node test/arrakeen.cjs",
     "test:atlas": "node test/atlas.cjs",
     "test:play": "node test/play.cjs",
+    "test:operation": "node test/operation.cjs",
+    "test:api": "node test/api.cjs",
+    "package:api": "node deploy/package-api.cjs",
     "test:traversal": "node test/rock-traversal.cjs",
     "test:lighter": "node test/lighter.cjs",
     "vendor:three": "node scripts/vendor-three.js"

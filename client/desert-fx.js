@@ -208,7 +208,7 @@ export function updateDesertFX(delta) {
   });
   updateRidePose(delta);
   applyClimbPose(player, climbing.state.mode === "hands", climbState.rate, delta);
-  applyHolster(player, isHolstered(), state.equippedWeapon);
+  applyHolster(player, isHolstered(), state.equippedWeapon, state.launcher.kind);
   solveFigure(player, glider);
   glider.enabled = getClimbStyle() === "hands";
   if (!glider.enabled && glider.active) foldGlider();

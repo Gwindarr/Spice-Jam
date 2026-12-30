@@ -4,6 +4,22 @@ const World = require('../world');
 const { Atlas } = World;
 const seed = 0xabcdef;
 
+test('12 km sector preserves the coordinates of legacy chart edits and exposes the new rim', () => {
+  assert.equal(World.CONFIG.worldSize, 12000);
+  assert.equal(Atlas.SIDE, 49);
+  const cells = Array(33 * 33).fill(0);
+  cells[20 * 33 + 4] = 2; // x -3000, z +1000
+  cells[16 * 33 + 16] = 3; // the race remains immutable
+  const migrated = Atlas.create(seed, cells.join(''));
+  assert.equal(migrated.cells[28 * Atlas.SIDE + 12], 2);
+  assert.equal(migrated.cells[24 * Atlas.SIDE + 24], 0);
+  assert.equal(migrated.cells[0], Atlas.create(seed).cells[0]);
+  Atlas.paint(migrated, 5500, -5500, 3);
+  const replay = Atlas.create(seed, migrated.cells.join(''));
+  assert.deepEqual(replay.cells, migrated.cells);
+  assert.ok(Atlas.isRock(Atlas.sample(replay, 5500, -5500)));
+});
+
 test('survey areas drive terrain scale, rock safety and relief', () => {
   const terrain = World.createTerrain(seed);
   const sample = (x, z) => Atlas.sample(terrain.atlas, x, z);
@@ -57,8 +73,8 @@ test('a painted wall reproduces the same cliffs when the chart is reopened', () 
 test('moving between sectors and evicting them never changes terrain, even at negative coordinates', () => {
   const a = World.createTerrain(seed), b = World.createTerrain(seed);
   const route = [];
-  for (let x = -3900; x < 4000; x += 125) {
-    for (let z = -3900; z < 4000; z += 125) route.push([x,z]);
+  for (let x = 100 - Atlas.SIZE / 2; x < Atlas.SIZE / 2; x += 125) {
+    for (let z = 100 - Atlas.SIZE / 2; z < Atlas.SIZE / 2; z += 125) route.push([x,z]);
   }
   const heights = route.map(([x,z]) => World.duneHeight(a, x, z));
   assert.equal(a.atlas.sectors.size, 192);
@@ -73,8 +89,8 @@ test('moving between sectors and evicting them never changes terrain, even at ne
 test('region transitions, including the original race boundary, have no height jump', () => {
   const terrain = World.createTerrain(seed);
   const h = (x,z) => World.duneHeight(terrain, x, z);
-  for (let x = -3750; x <= 3750; x += Atlas.STEP) {
-    for (let z = -4000; z <= 4000; z += 53) {
+  for (let x = -Atlas.SIZE / 2; x <= Atlas.SIZE / 2; x += Atlas.STEP) {
+    for (let z = -Atlas.SIZE / 2; z <= Atlas.SIZE / 2; z += 53) {
       assert.ok(Math.abs(h(x-0.001,z) - h(x+0.001,z)) < 0.025);
       assert.ok(Math.abs(h(z,x-0.001) - h(z,x+0.001)) < 0.025);
     }
@@ -107,6 +123,7 @@ test('outer fields spawn and replenish on open sand away from the race', () => {
     for (const node of nodes.slice(World.CONFIG.frontierStart, -1)) {
       for (const pos of [node, World.spicePosition(k, node.id, 1, node.type, nodes, terrain)]) {
         assert.ok(Math.max(Math.abs(pos.x), Math.abs(pos.z)) > Atlas.CORE / 2);
+        assert.equal(Math.max(Math.abs(pos.x), Math.abs(pos.z)) > 4000, node.id >= World.CONFIG.outerStart);
         assert.equal(World.isBedrock(terrain, pos.x, pos.z), false);
       }
     }
