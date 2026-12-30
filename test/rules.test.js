@@ -740,3 +740,50 @@ test('a Fremen can glide online: forward and down, never straight up, and falls 
   walker.team = 'fremen';
   assert.equal(step(walker, 1100, 7, 0, {}), false);
 });
+
+test('folding the wing low and fast does not leave the server behind', () => {
+  const ground = (x, z) => World.groundHeight(terrain, x, z);
+  // Cruise, a dive and a tail wind, folded at different heights.
+  for (const [speed, foldHeight] of [[35, 15], [55, 15], [55, 27], [59, 5], [45, 20]]) {
+    const p = player('fold' + speed + foldHeight, 200, 200);
+    p.team = 'fremen';
+    p.y = ground(p.x, p.z) + 80;
+    let now = 1000;
+    // The pilot's own screen keeps going whether or not the server agrees.
+    let x = p.x, y = p.y;
+    const send = (extra) => {
+      const ok = Rules.move(p, { x, y, z: p.z, rotY: 0, equipped: 'knife', ...extra }, terrain, now += 50);
+      if (ok) Object.assign(p, { x, y });
+      return ok;
+    };
+    const label = `${speed} m/s folded at ${foldHeight} m`;
+    while (y > ground(x + speed * 0.05, p.z) + foldHeight) {
+      x += speed * 0.05;
+      y -= speed > 40 ? 1.2 : 0.4;
+      assert.ok(send({ gliding: true }), label + ': gliding');
+    }
+    let vy = 0, vx = speed;
+    for (let i = 0; i < 80; i++) {
+      vy -= 30 * 0.05;
+      x += vx * 0.05;
+      y = Math.max(ground(x, p.z), y + vy * 0.05);
+      if (y === ground(x, p.z)) vx = Math.max(8, vx - 40 * 0.05); // slowing on the sand
+      assert.ok(send({}), `${label}: step ${i} after folding`);
+    }
+    for (let i = 0; i < 40; i++) {
+      x += 0.6;
+      y = ground(x, p.z);
+      assert.ok(send({}), label + ': walking afterwards');
+    }
+    assert.ok(Math.abs(p.x - x) < 0.01, label + ': the server is where the pilot is');
+    // Once on foot for a while, the wing's speed is gone.
+    now += 6000;
+    let fast = 0;
+    for (let i = 0; i < 40; i++) {
+      x = p.x + 4;
+      y = ground(x, p.z);
+      if (send({})) fast++;
+    }
+    assert.ok(fast < 20, label + ': no wing speed on foot, accepted ' + fast);
+  }
+});

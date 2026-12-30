@@ -13,7 +13,7 @@ const CEILING_OPEN = 28, CEILING_BELT = 95, CEILING_ROCK = 240, CLIMB_REACH = 90
 // Thopter speed includes headroom for sideways movement during a turn.
 const FOOT_SPEED = Tuning.playerSpeed * Tuning.playerRunMultiplier, RAPTOR_SPEED = 115, LIGHTER_SPEED = 175;
 // A Fremen cloth wing: cruise, dive and tail wind, and the most a ridge can lift it in a second.
-const GLIDE_SPEED = 80, GLIDE_CLIMB = 34;
+const GLIDE_SPEED = 80, GLIDE_CLIMB = 34, GLIDE_RUN_OUT = 5000;
 const RAPTOR_MODES = new Set(['landed', 'glide', 'hover', 'jet']);
 const nearRock = (terrain, at) => terrain.rockPatches.some(p => Math.hypot(at.x - p.x, at.z - p.z) < p.radius + CLIMB_REACH);
 // How far above the dunes a player on foot may be at this spot.
@@ -27,6 +27,7 @@ function reset(player, now = Date.now()) {
   player.cliffDescent = null;
   player.gliding = false;
   player.glideFall = null;
+  player.glideUntil = 0;
   player.raptorSupport = null;
   player.raptorDeparture = null;
   player.lastMoveAt = now;
@@ -159,7 +160,10 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0, crafts = [
   const dt = Math.max(0, (now - player.lastMoveAt) / 1000);
   const carry = support || elapsed < 0.8 ? Tuning.raptorFootGripSpeed : 0;
   const craft = player.vehicle === 'raptor' && crafts.find(c => c.occupant === player.id);
-  let limit = isLighter ? LIGHTER_SPEED : (flying ? RAPTOR_SPEED : gliding || glideFall ? GLIDE_SPEED : FOOT_SPEED + carry);
+  // The wing's speed outlasts the wing: a pilot who folds it low and fast is still moving at
+  // that speed through the drop and the landing run.
+  const winged = gliding || glideFall || now < (player.glideUntil || 0);
+  let limit = isLighter ? LIGHTER_SPEED : (flying ? RAPTOR_SPEED : winged ? GLIDE_SPEED : FOOT_SPEED + carry);
   if (craft?.armed) {
     // The server's own loadout determines the limit, including the faster Solo.
     limit = Kit.performance(craft).boost + 10;
@@ -181,6 +185,7 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0, crafts = [
   player.moveBudget -= travelled;
   player.cliffDescent = descent;
   player.gliding = gliding;
+  if (gliding) player.glideUntil = now + GLIDE_RUN_OUT;
   // The fall ends once they are back under the height anyone on foot may be at.
   player.glideFall = gliding || (glideFall && data.y > ground + footCeiling(player, data, terrain)) ? glideFall : null;
   player.raptorSupport = support;
