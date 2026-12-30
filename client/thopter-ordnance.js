@@ -2,7 +2,7 @@
 // Online the server owns the projectile, impact and damage. Only the trail is extrapolated.
 import * as THREE from "three";
 import { camera, craftFX, flight, player, scene, sfx, shieldedDummies } from "./main.js";
-import { raycastWorldCollision } from "./collision.js";
+import { clearPath, raycastWorldCollision } from "./collision.js";
 import { getAllTrainingDummies } from "./maula.js";
 import { isHolstered } from "./movement.js";
 import { sendMoveUpdate } from "./multiplayer.js";
@@ -18,20 +18,6 @@ const kit = ThopterKit;
 const forward = new THREE.Vector3(0, 0, 1);
 const v = new THREE.Vector3(), dir = new THREE.Vector3();
 const rock = (p, d, max) => raycastWorldCollision(v.copy(p), dir.copy(d), max)?.distance;
-
-const pathOrigin = new THREE.Vector3(), pathDir = new THREE.Vector3();
-function clearPath(from, to) {
-  pathOrigin.copy(from);
-  pathDir.subVectors(to, from);
-  const length = pathDir.length();
-  pathDir.normalize();
-  if (raycastWorldCollision(pathOrigin, pathDir, length, .2)) return false;
-  for (let d = 4; d < length; d += 5) {
-    const y = sampleGroundHeight(from.x + pathDir.x * d, from.z + pathDir.z * d);
-    if (y > from.y + pathDir.y * d) return false;
-  }
-  return true;
-}
 
 function targets() {
   const list = [];

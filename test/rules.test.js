@@ -180,6 +180,15 @@ test('combat rejects invented types, long-range knives, dead attackers, and cool
   assert.equal(Rules.hit(a,b,'knife',terrain,3000),0);
 });
 
+test('turning during a player knife fight never changes damage', () => {
+  const a = player(), b = player('b', BASE.x, BASE.z + 4);
+  for (const [i, yaw] of [0, Math.PI / 2, Math.PI, 0].entries()) {
+    b.rotY = yaw;
+    assert.equal(Rules.hit(a, b, 'knife', terrain, 2000 + i * 500), 25);
+  }
+  assert.equal(Rules.hit(a, b, 'backstab', terrain, 4000), 0);
+});
+
 test('maula hits require a fired dart, plausible travel, aim, ammo, and one use per projectile', () => {
   const a=player(),b=player('b',BASE.x,BASE.z+8);a.equipped='maula';
   assert.equal(Rules.hit(a,b,'maula',terrain,2000),0);

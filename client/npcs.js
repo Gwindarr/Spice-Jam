@@ -1,8 +1,9 @@
 // Computer-controlled desert walkers.
 import * as THREE from "three";
-import { intersectWorldCapsule } from "./collision.js";
+import { clearPath, intersectWorldCapsule } from "./collision.js";
 import { CONFIG } from "./config.js";
-import { camera, createPlayer, scene } from "./main.js";
+import { camera, createPlayer, player, scene } from "./main.js";
+import { bodyCenter } from "./player-model.js";
 import { tempCapsuleHit, tempPlayerCapsule } from "./scratch.js";
 import { spawnDroppedSpice } from "./spice.js";
 import { mp, state } from "./state.js";
@@ -139,6 +140,8 @@ export function createNpc(spawnX, spawnZ, opts = {}) {
     headHitRadius: 0.55,
     spawnPos, phaseOffset: Math.random() * Math.PI * 2,
     patrol,
+    alertUntil: 0,
+    onHit: () => alertNpc(npc),
     shieldActive: !!opts.hasShield,
     shieldSphere,
     shieldHitFlash: 0,
@@ -163,6 +166,7 @@ export function createNpc(spawnX, spawnZ, opts = {}) {
 }
 
 function applyNpcRespawn(npc, x, y, z) {
+  npc.alertUntil = 0;
   npc.root.position.set(x, y, z);
   npc.root.rotation.set(0, Math.random() * Math.PI * 2, 0);
   npc.spawnPos.set(x, y, z);
@@ -204,8 +208,7 @@ function updateNpcPatrol(npc) {
   const patrolTime = state.elapsed * npc.patrol.speed + npc.phaseOffset;
   let nextX = npc.patrol.origin.x;
   let nextZ = npc.patrol.origin.z;
-  let faceX = Math.cos(npc.root.rotation.y);
-  let faceZ = Math.sin(npc.root.rotation.y);
+  let faceX, faceZ;
 
   if (npc.patrol.type === "circle") {
     const angle = patrolTime;
@@ -231,8 +234,39 @@ function updateNpcPatrol(npc) {
   npc.root.position.y = nextY;
   npc.spawnPos.set(nextX, nextY, nextZ);
   if ((faceX * faceX) + (faceZ * faceZ) > 0.0001) {
-    npc.root.rotation.y = Math.atan2(faceZ, faceX);
+    npc.root.rotation.y = Math.atan2(faceX, faceZ);
   }
+}
+
+function alertNpc(npc) {
+  npc.alertUntil = state.elapsed + CONFIG.npcAlertSeconds;
+}
+
+// Characters face local +Z. Positive is in front, negative is behind.
+export function npcFacingPlayer(npc) {
+  const { position, rotation } = npc.root;
+  const x = player.position.x - position.x, z = player.position.z - position.z;
+  return (x * Math.sin(rotation.y) + z * Math.cos(rotation.y)) / Math.max(.001, Math.hypot(x, z));
+}
+
+const eyes = new THREE.Vector3(), torso = new THREE.Vector3();
+export function npcClearView(npc) {
+  eyes.copy(npc.root.position).y += npc.headDot.position.y;
+  return clearPath(eyes, bodyCenter(player, torso));
+}
+
+function updateAwareness(npc) {
+  if (npc.shieldHitFlash > 0) alertNpc(npc);
+  if (state.pvpDead || state.playerHealth <= 0) return;
+  const distance = npc.root.position.distanceTo(player.position);
+  if (distance > CONFIG.npcSightRange) return;
+  // Loud actions register immediately, footsteps use the existing smoothed noise.
+  const noise = Math.max(state.noiseImpulse, state.noiseLevel);
+  const heard = noise >= .15 && distance <= 4 + 32 * noise;
+  // A 120-degree view for first contact. Once engaged, keep track of a
+  // nearby opponent even if they circle behind, until they break contact.
+  const close = npc.alertUntil > state.elapsed && distance <= 10;
+  if (heard || ((close || npcFacingPlayer(npc) >= .5) && npcClearView(npc))) alertNpc(npc);
 }
 
 export function updateNpcs(delta) {
@@ -256,6 +290,7 @@ export function updateNpcs(delta) {
     }
 
     updateNpcPatrol(npc);
+    updateAwareness(npc);
 
     // Poison damage tick
     if (npc.poisonTimer > 0) {

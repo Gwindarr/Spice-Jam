@@ -159,7 +159,9 @@ test('a player cannot detonate their own shield, and leaving while in danger for
     b.s.emit('move',{...bpos,y:World.groundHeight(terrain,bpos.x,bpos.z),rotY:0,equipped:'knife'});
   }
   a.s.emit('move',{...apos,equipped:'knife',shieldActive:false});await delay(150);
-  const hit=event(b.s,'playerDamaged');a.s.emit('hitPlayer',{targetId:b.w.id,attackType:'knife'});
+  // Both face +Z. A rear hit stays at the PvP value even if the client claims a backstab.
+  const hit=event(b.s,'playerDamaged');
+  a.s.emit('hitPlayer',{targetId:b.w.id,attackType:'knife',backstab:true,damage:75});
   const confirmed = await hit;
   assert.equal(confirmed.health,75);
   assert.equal(confirmed.damage,25);

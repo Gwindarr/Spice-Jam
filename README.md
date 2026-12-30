@@ -379,6 +379,22 @@ low blast kicks up sand across the dunes. The boom and camera jolt arrive with
 the pressure wave, about a second later at 390 m. Damage is immediate. A
 double detonation plays one boom, from the stronger blast at your position.
 
+#### Crysknife ambushes
+
+Approach an unshielded ground patrol quietly from behind. Crouching helps.
+When the knife HUD reads **Backstab · 3×**, aim at the bot and strike. A hit
+within 45° of its back deals 75 damage. It cannot also roll a critical hit.
+An alert bot takes the normal 25 damage, with a 12% chance of 38.
+
+Each bot sees up to 36 m in a 120° forward cone. Rocks and terrain block
+its view. Noise can give you away from any direction, and taking a hit
+alerts the bot immediately. Once alerted, it keeps track of you within
+10 m in the open, even behind it. Break contact and stay quiet for 10 seconds
+to get another opening.
+
+This is local to the training bots. Against another player the server awards
+25 damage for a valid knife hit from any direction. Shields still block the blade.
+
 #### Fighting aircraft on foot
 
 Press **5** for your faction's shoulder launcher. Click to fire or hold the

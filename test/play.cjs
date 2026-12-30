@@ -178,6 +178,40 @@ animate();
     await until(solo, 'holsters', s => s.stowed && !s.knifeInHand);
     await tap(solo, 'KeyH');
     await until(solo, 'draws', s => !s.stowed && s.knifeInHand);
+
+    // A guard remembers seeing you even after turning away. Only breaking
+    // contact restores the opening, and a loud approach gives it away.
+    const guard = await solo.evaluate(() => {
+      const n = __t.guard = __t.npcs.find(n => !n.patrol && !n.shieldActive);
+      n.root.rotation.y = 0;
+      n.alertUntil = 0;
+      __t.state.noiseLevel = __t.state.noiseImpulse = 0;
+      return n.root.position.toArray();
+    });
+    await place(solo, guard[0], guard[2] + 4, 0);
+    const hint = text => solo.waitForFunction(text => document.querySelector('#hudStatus').textContent === text, text, { timeout: 3000 });
+    await hint('Enemy alert');
+    await solo.evaluate(() => { __t.guard.root.rotation.y = Math.PI; });
+    await solo.mouse.down(); await solo.mouse.up();
+    await solo.waitForFunction(() => __t.guard.health < 100);
+    assert.ok([62, 75].includes(await solo.evaluate(() => __t.guard.health)), 'circling cannot backstab');
+    await place(solo, -690, -690, 0);
+    await solo.evaluate(() => { __t.guard.health = 100; __t.guard.alertUntil = __t.state.elapsed + .1; });
+    await solo.waitForFunction(() => !__t.state.knifeCooldown && __t.state.elapsed > __t.guard.alertUntil);
+    await place(solo, guard[0], guard[2] + 4, 0);
+    await hint('Backstab · 3×');
+    await solo.evaluate(() => { __t.state.noiseImpulse = .5; });
+    await hint('Enemy alert');
+    await solo.evaluate(() => {
+      __t.state.noiseLevel = __t.state.noiseImpulse = __t.guard.alertUntil = 0;
+    });
+    await hint('Backstab · 3×');
+    await solo.mouse.down(); await solo.mouse.up();
+    await solo.waitForSelector('.damage-number.backstab');
+    assert.equal(await solo.evaluate(() => __t.guard.health), 25, 'exactly 75, no extra critical');
+    await hint('Enemy alert');
+    await place(solo, -690, -690, 0);
+
     for (const [key, weapon] of [['Digit2', 'maula'], ['Digit3', 'lasgun'], ['Digit4', 'rifle'], ['Digit1', 'knife']]) {
       await tap(solo, key);
       await solo.mouse.down(); await solo.waitForTimeout(400); await solo.mouse.up();

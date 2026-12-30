@@ -154,6 +154,21 @@ export function raycastWorldCollision(origin, direction, maxDistance, minDistanc
   return raycastCollider(worldCollisionMesh, origin, direction, maxDistance, minDistance);
 }
 
+// Static geometry and the terrain height field can both block a sight line.
+const pathOrigin = new THREE.Vector3(), pathDir = new THREE.Vector3();
+export function clearPath(from, to) {
+  pathOrigin.copy(from);
+  pathDir.subVectors(to, from);
+  const length = pathDir.length();
+  pathDir.normalize();
+  if (raycastWorldCollision(pathOrigin, pathDir, length, .2)) return false;
+  for (let d = 4; d < length; d += 5) {
+    const y = sampleGroundHeight(from.x + pathDir.x * d, from.z + pathDir.z * d);
+    if (y > from.y + pathDir.y * d) return false;
+  }
+  return true;
+}
+
 function raycastCollider(mesh, origin, direction, maxDistance, minDistance = 0) {
   if (!mesh?.geometry?.boundsTree || maxDistance <= minDistance) return null;
 

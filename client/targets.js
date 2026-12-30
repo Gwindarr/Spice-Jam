@@ -171,6 +171,7 @@ export function createTrainingDummy(opts = {}) {
 //                    Damage itself is still applied every frame.
 export function hitTarget(target, intensity, damage = 0, opts = {}) {
   if (target.dead) return;
+  if (damage > 0) target.onHit?.();
   if (target.shieldActive && opts.bypassShield !== true) {
     target.shieldHitFlash = Math.max(target.shieldHitFlash ?? 0, Math.max(0.35, intensity));
     return;
@@ -183,7 +184,7 @@ export function hitTarget(target, intensity, damage = 0, opts = {}) {
       if (opts.continuous === true) {
         queueContinuousDamageNumber(target, damage, opts.headshot === true, opts.poison === true);
       } else {
-        triggerHitFeedback(target, damage, opts.headshot === true, opts.poison === true);
+        triggerHitFeedback(target, damage, opts.headshot === true, opts.poison === true, opts.backstab);
       }
     }
     if (target.health <= 0) killTarget(target, opts);
@@ -192,7 +193,7 @@ export function hitTarget(target, intensity, damage = 0, opts = {}) {
 
 // ── Hit feedback: crosshair pulse + floating damage number at hit world pos ──
 const tempHitProject = new THREE.Vector3();
-export function triggerDamageNumberAtPosition(pos, damage, headshot = false, poison = false) {
+export function triggerDamageNumberAtPosition(pos, damage, headshot = false, poison = false, backstab = false) {
   if (!pos) return;
   if (!poison) state.hitMarkerTimer = 0.18;
   const rounded = Math.round(damage);
@@ -203,8 +204,8 @@ export function triggerDamageNumberAtPosition(pos, damage, headshot = false, poi
   const sx = (tempHitProject.x * 0.5 + 0.5) * window.innerWidth;
   const sy = (-tempHitProject.y * 0.5 + 0.5) * window.innerHeight;
   const el = document.createElement("div");
-  el.className = "damage-number" + (headshot ? " crit" : poison ? " poison" : "");
-  el.textContent = String(rounded);
+  el.className = "damage-number" + (backstab ? " backstab" : headshot ? " crit" : poison ? " poison" : "");
+  el.textContent = backstab ? "Backstab · " + rounded : String(rounded);
   el.style.left = (sx + (Math.random() - 0.5) * 24) + "px";
   el.style.top = sy + "px";
   ui.damageNumbers.appendChild(el);
@@ -221,26 +222,8 @@ export function triggerRemoteShieldBlockFeedback(rp, impactPos = null) {
   }
 }
 
-function triggerHitFeedback(target, damage, headshot, poison = false) {
-  if (!poison) state.hitMarkerTimer = 0.18;
-  const rounded = Math.round(damage);
-  if (rounded < 1) return; // never show "0"
-
-  const pos = target.group ? target.group.position : target.position;
-  if (!pos) return;
-  tempHitProject.set(pos.x, pos.y + 3.2, pos.z);
-  tempHitProject.project(camera);
-  if (tempHitProject.z > 1 || tempHitProject.z < -1) return;
-  const sx = (tempHitProject.x * 0.5 + 0.5) * window.innerWidth;
-  const sy = (-tempHitProject.y * 0.5 + 0.5) * window.innerHeight;
-
-  const el = document.createElement("div");
-  el.className = "damage-number" + (headshot ? " crit" : poison ? " poison" : "");
-  el.textContent = String(rounded);
-  el.style.left = (sx + (Math.random() - 0.5) * 24) + "px";
-  el.style.top  = sy + "px";
-  ui.damageNumbers.appendChild(el);
-  setTimeout(() => el.remove(), 1000);
+function triggerHitFeedback(target, damage, headshot, poison, backstab) {
+  triggerDamageNumberAtPosition(target.group?.position ?? target.position, damage, headshot, poison, backstab);
 }
 
 // For continuous-damage weapons (lasgun beam, poison): damage already applied

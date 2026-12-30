@@ -9,7 +9,7 @@ import {
 import { getAllTrainingDummies, tryProjectileAttack } from "./maula.js";
 import { sendMoveUpdate } from "./multiplayer.js";
 import { emitNoiseImpulse } from "./noise.js";
-import { npcs } from "./npcs.js";
+import { npcClearView, npcFacingPlayer, npcs } from "./npcs.js";
 import { tempKnifeDir, tempKnifeOffset, tempProjectileCenter, tempProjectileDelta } from "./scratch.js";
 import { cancelHarvest } from "./spice.js";
 import { glider, mp, remotePlayers, state } from "./state.js";
@@ -130,6 +130,32 @@ export function tryPrimaryAttack() {
   return tryKnifeAttack();
 }
 
+// Use the same reach, cover and facing checks for the hint and the actual
+// impact. Even at touching distance, a backstab must be aimed at the bot.
+function npcKnifeTarget() {
+  const dir = getKnifeStrikeDirection(tempKnifeDir);
+  for (const npc of npcs) {
+    if (npc.dead) continue;
+    const offset = tempKnifeOffset.subVectors(npc.root.position, player.position);
+    if (offset.lengthSq() > (CONFIG.knifeRange + npc.bodyHitRadius) ** 2) continue;
+    offset.y = 0;
+    const touching = offset.length() < CONFIG.playerCollisionRadius + npc.bodyHitRadius + .4;
+    const aimed = offset.normalize().dot(dir) >= Math.cos(THREE.MathUtils.degToRad(CONFIG.knifeArcDegrees * .5));
+    if ((!aimed && !touching) || !npcClearView(npc)) continue;
+    const alert = npc.alertUntil > state.elapsed;
+    const backstab = !alert && !npc.shieldActive && aimed && npcFacingPlayer(npc) <= -Math.SQRT1_2;
+    return { npc, alert, backstab };
+  }
+}
+
+export function npcKnifeHint() {
+  const target = npcKnifeTarget();
+  if (!target) return "";
+  if (target.npc.shieldActive) return "Enemy shielded";
+  if (target.alert) return "Enemy alert";
+  return target.backstab ? "Backstab · " + CONFIG.npcBackstabMultiplier + "×" : "";
+}
+
 function performKnifeHit() {
   let hit = false;
   const strikeDir = getKnifeStrikeDirection(tempKnifeDir);
@@ -170,23 +196,14 @@ function performKnifeHit() {
     }
   }
 
-  if (!hit) {
-    for (const npc of npcs) {
-      if (npc.dead) continue;
-      if (testKnifeHitTarget(npc.group.position, npc.bodyHitRadius)) {
-        tempProjectileCenter.set(npc.group.position.x, npc.group.position.y + 1.2, npc.group.position.z);
-        if (npc.shieldActive) {
-          npc.shieldHitFlash = Math.max(npc.shieldHitFlash ?? 0, 1.0);
-          triggerKnifeImpact(tempProjectileCenter, strikeDir);
-          hit = true;
-          break;
-        }
-        hitTarget(npc, 1, resolveImpactDamage(CONFIG.knifeDamage).damage);
-        triggerKnifeImpact(tempProjectileCenter, strikeDir);
-        hit = true;
-        break;
-      }
-    }
+  const target = !hit && npcKnifeTarget();
+  if (target) {
+    const { npc, backstab } = target;
+    tempProjectileCenter.copy(npc.root.position).y += 1.2;
+    const damage = backstab ? CONFIG.knifeDamage * CONFIG.npcBackstabMultiplier : resolveImpactDamage(CONFIG.knifeDamage).damage;
+    hitTarget(npc, 1, damage, { backstab });
+    triggerKnifeImpact(tempProjectileCenter, strikeDir);
+    hit = true;
   }
 
   // A blade rings against armor without cutting the hull.

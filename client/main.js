@@ -656,6 +656,7 @@ function animate() {
   sietchDoors.update(delta, keyState.KeyE && !state.paused && controls.isLocked && !flight.piloting);
   if (sietchDoors.prompt && !flight.piloting) flight.say(sietchDoors.prompt, 0.12);
   raptorWeapons.update(delta);
+  updateNpcs(delta);
   updateKnifeCombat(delta);
   updateMaulaCombat(delta);
   updateMaulaProjectiles(delta);
@@ -681,7 +682,6 @@ function animate() {
   portalSystem.update(delta);
   updatePlumeEvent(delta);
   updateDroppedSpice(delta);
-  updateNpcs(delta);
   updateLasgunDeaths(delta);
   tickMultiplayer(delta);
   updateCameraRig(delta);

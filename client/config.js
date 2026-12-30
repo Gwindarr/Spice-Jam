@@ -110,6 +110,9 @@ export const CONFIG = {
   dummyMaxHealth: 100,
   dummyRespawnDelay: 7.5,
   npcRespawnDelay: 7.5,
+  npcSightRange: 36,
+  npcAlertSeconds: 10,
+  npcBackstabMultiplier: 3,
 
   critChance: 0.12,
   critMultiplier: 1.5,

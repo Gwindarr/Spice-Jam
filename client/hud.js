@@ -3,8 +3,9 @@ import * as THREE from "three";
 import { CONFIG, IS_MOBILE } from "./config.js";
 import { camera, climbing, flight, homeDepot, player, raptorWeapons, spiceObjective, thumper, updateRaceHud } from "./main.js";
 import { canGlide } from "./glider.js";
+import { npcKnifeHint } from "./knife.js";
 import { MAX_RIDGE_LIFT } from "./ridge-lift.js";
-import { getClimbStyle } from "./movement.js";
+import { getClimbStyle, isHolstered } from "./movement.js";
 import { getSynchronizedWorldTimeSeconds } from "./multiplayer.js";
 import { getShieldHotspotStrength, isShieldOperational } from "./shield.js";
 import { formatCycleTime } from "./sky.js";
@@ -216,6 +217,8 @@ export function refreshHud() {
   ui.signFill.style.backgroundColor = `hsl(${signHue}, 88%, 48%)`;
   ui.wormFill.style.width = `${(wormMeter * 100).toFixed(1)}%`;
   ui.wormFill.style.backgroundColor = `hsl(${wormHue}, 92%, 52%)`;
+  const knifeHint = state.equippedWeapon === "knife" && !flight.piloting && !isHolstered()
+    && state.playerHealth > 0 && !state.pvpDead && npcKnifeHint();
   if (state.lasgunReport && performance.now() < state.lasgunLockUntil + 850) {
     ui.hudStatus.textContent = state.lasgunReport;
   } else if (craft) {
@@ -260,6 +263,8 @@ export function refreshHud() {
     ui.hudStatus.textContent = strikeDistance <= radius
       ? (maw ? "Inside the maw · run!" : "Worm strike · run!")
       : (maw ? "Watch for the retreat" : "Worm nearby · stay clear");
+  } else if (knifeHint) {
+    ui.hudStatus.textContent = knifeHint;
   } else if (canGlide(true)) {
     const jump = IS_MOBILE ? "Jump" : "Space";
     if (!player.userData.grounded) ui.hudStatus.textContent = "Tap " + jump + " to glide";
