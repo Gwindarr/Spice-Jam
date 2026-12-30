@@ -4,6 +4,7 @@ import { enableAudio } from "./audio.js";
 import { CONFIG, DEFAULT_OVERLAY_COPY, IS_MOBILE } from "./config.js";
 import { foldGlider, jumpFromWorm, openGlider } from "./glider.js";
 import { equipWeapon, tryPrimaryAttack } from "./knife.js";
+import { touchLook } from "./mobile-controls.js";
 import {
   CAMERA_BASE_FOV, camera, controls, blowingSand, dustFX, flight, mobileInput, player, portalSystem, postFX, raptorWeapons, renderer, sfx,
   spiceObjective,
@@ -65,15 +66,8 @@ function clearMobileMoveInput() {
 
 function applyMobileLookDelta(dx, dy) {
   if (!IS_MOBILE || !controls.isLocked || state.paused) return;
-  const yawSensitivity = 0.0042;
-  const pitchSensitivity = 0.0035;
-  mobileInput.lookYaw -= dx * yawSensitivity;
   const previousPitch = mobileInput.lookPitch;
-  mobileInput.lookPitch = THREE.MathUtils.clamp(
-    mobileInput.lookPitch - (dy * pitchSensitivity),
-    -1.18,
-    0.58
-  );
+  touchLook(mobileInput, dx, dy);
   camera.rotation.order = "YXZ";
   camera.rotation.y = mobileInput.lookYaw;
   // Apply touch as a delta, just like mouse look, to preserve the current

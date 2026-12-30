@@ -157,6 +157,7 @@ export const CONFIG = {
   wormDevourCameraOrbitSpeed: 0.78,
   wormDevourCameraSharpness: 5.2,
 
+  cameraFov: 70,
   cameraDistance: 9,
   crouchCameraDistance: 7,
   cameraHeight: 5,

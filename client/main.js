@@ -18,6 +18,7 @@ import { CONFIG, DAY_NIGHT_KEYS, IS_MOBILE, MOON_RENDER_LAYER, PAGE_PARAMS } fro
 import { updateDesertFX } from "./desert-fx.js";
 import { foldGlider } from "./glider.js";
 import { createFlight } from "./flight.js";
+import { flightInput } from "./flight-motion.js";
 import {
   createBlowingSand, createDustSystem, createFootprints, createPostFX, createSandMaterial, createWormBody,
   createWormMaterials, installAtmosphere,
@@ -86,7 +87,7 @@ const StaticCollisionGroup = new THREE.Group();
 StaticCollisionGroup.name = "StaticCollisionGroup";
 scene.add(StaticCollisionGroup);
 
-export const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 2600);
+export const camera = new THREE.PerspectiveCamera(CONFIG.cameraFov, window.innerWidth / window.innerHeight, 0.1, 2600);
 export const CAMERA_BASE_FOV = camera.fov;
 camera.rotation.order = "YXZ";
 camera.rotation.x = CONFIG.cameraPitchDown;
@@ -335,14 +336,8 @@ function updateFlight(delta) {
     return;
   }
   const key = (code) => (keyState[code] ? 1 : 0);
-  const result = flight.fly(delta, {
-    active: controls.isLocked && !state.paused,
-    forward: THREE.MathUtils.clamp(key("KeyW") - key("KeyS") + (IS_MOBILE ? mobileInput.moveY : 0), -1, 1),
-    turn: THREE.MathUtils.clamp(key("KeyA") - key("KeyD") - (IS_MOBILE ? mobileInput.moveX : 0), -1, 1),
-    climb: key("Space") - ((keyState.Control || keyState.ControlLeft || keyState.ControlRight || keyState.KeyC) ? 1 : 0),
-    brake: keyState.KeyS,
-    jet: Boolean(keyState.Shift || keyState.ShiftLeft || keyState.ShiftRight || (flight.pilot.armed && mobileInput.boost)),
-  });
+  const active = controls.isLocked && !state.paused;
+  const result = flight.fly(delta, flightInput(key, active, IS_MOBILE ? mobileInput : null, flight.pilot.armed));
   state.surfaceType = result.airborne ? "air" : getPlayerSurfaceType(player.position.y, 0);
   updateNoiseSystem(delta, { horizSpeed: 0, crouchActive: false, runActive: false });
   if (result.noise > 0) emitNoiseImpulse(result.noise);

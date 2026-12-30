@@ -1,3 +1,76 @@
+const stop = (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+};
+
+export function touchLook(look, dx, dy) {
+  look.lookYaw -= dx * 0.0042;
+  look.lookPitch = Math.max(-1.18, Math.min(0.58, look.lookPitch - dy * 0.0035));
+}
+
+export function createMoveStick(controls, thopter, onMove) {
+  const stickWrap = document.createElement("div");
+  stickWrap.className = "mc-stick-wrap";
+  const stickBase = document.createElement("div");
+  stickBase.className = "mc-stick-base";
+  const stickThumb = document.createElement("div");
+  stickThumb.className = "mc-stick-thumb";
+  const stickTag = document.createElement("div");
+  stickTag.className = "mc-tag";
+  stickTag.textContent = "Move";
+  stickWrap.append(stickTag, stickBase, stickThumb);
+
+  const joystick = {
+    pointerId: null,
+    radius: 52,
+    centerX: 85,
+    centerY: 85,
+  };
+  const releaseJoystick = () => {
+    joystick.pointerId = null;
+    stickThumb.style.left = "50%";
+    stickThumb.style.top = "50%";
+    onMove?.(0, 0);
+  };
+
+  const updateJoystick = (clientX, clientY) => {
+    const rect = stickWrap.getBoundingClientRect();
+    const localX = clientX - rect.left;
+    const localY = clientY - rect.top;
+    const dx = localX - joystick.centerX;
+    const dy = localY - joystick.centerY;
+    const dist = Math.hypot(dx, dy);
+    const clamped = dist > joystick.radius ? joystick.radius / dist : 1;
+    const px = dx * clamped;
+    const py = dy * clamped;
+    stickThumb.style.left = `${50 + (px / rect.width) * 100}%`;
+    stickThumb.style.top = `${50 + (py / rect.height) * 100}%`;
+    const moveX = px / joystick.radius;
+    const moveY = -(py / joystick.radius);
+    // Leave a full-speed cruise band before a deliberate push past the stick engages boost.
+    onMove?.(moveX, moveY, Boolean(thopter() && dy < -joystick.radius * 1.6 && moveY > 0.7));
+  };
+
+  stickWrap.addEventListener("pointerdown", (event) => {
+    if (!controls.isLocked || joystick.pointerId !== null) return;
+    stop(event);
+    joystick.pointerId = event.pointerId;
+    stickWrap.setPointerCapture?.(event.pointerId);
+    updateJoystick(event.clientX, event.clientY);
+  });
+
+  stickWrap.addEventListener("pointermove", (event) => {
+    if (event.pointerId !== joystick.pointerId) return;
+    stop(event);
+    updateJoystick(event.clientX, event.clientY);
+  });
+  const end = (event) => {
+    if (event.pointerId === joystick.pointerId) releaseJoystick();
+  };
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) stickWrap.addEventListener(type, end);
+  return { stickWrap, stickTag, releaseJoystick };
+}
+
 export function initMobileControls(options = {}) {
   const {
     controls,
@@ -198,17 +271,7 @@ export function initMobileControls(options = {}) {
   const lookZone = document.createElement("div");
   lookZone.className = "mc-look-zone";
 
-  const stickWrap = document.createElement("div");
-  stickWrap.className = "mc-stick-wrap";
-  const stickBase = document.createElement("div");
-  stickBase.className = "mc-stick-base";
-  const stickThumb = document.createElement("div");
-  stickThumb.className = "mc-stick-thumb";
-  const stickTag = document.createElement("div");
-  stickTag.className = "mc-tag";
-  stickTag.textContent = "Move";
-  stickWrap.append(stickTag, stickBase, stickThumb);
-
+  const { stickWrap, stickTag, releaseJoystick } = createMoveStick(controls, thopter, onMove);
   const buttons = document.createElement("div");
   buttons.className = "mc-buttons";
 
@@ -267,12 +330,6 @@ export function initMobileControls(options = {}) {
   root.append(lookZone, stickWrap, buttons, weaponLabel, weaponBar);
   document.body.appendChild(root);
 
-  const joystick = {
-    pointerId: null,
-    radius: 52,
-    centerX: 85,
-    centerY: 85,
-  };
   const look = {
     pointerId: null,
     lastX: 0,
@@ -320,40 +377,10 @@ export function initMobileControls(options = {}) {
     }
   }
 
-  const stop = (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-  };
-
   const setWeaponActive = (weapon) => {
     for (const btn of weaponButtons) {
       btn.classList.toggle("active", btn.dataset.weapon === weapon);
     }
-  };
-
-  const releaseJoystick = () => {
-    joystick.pointerId = null;
-    stickThumb.style.left = "50%";
-    stickThumb.style.top = "50%";
-    onMove?.(0, 0);
-  };
-
-  const updateJoystick = (clientX, clientY) => {
-    const rect = stickWrap.getBoundingClientRect();
-    const localX = clientX - rect.left;
-    const localY = clientY - rect.top;
-    const dx = localX - joystick.centerX;
-    const dy = localY - joystick.centerY;
-    const dist = Math.hypot(dx, dy);
-    const clamped = dist > joystick.radius ? joystick.radius / dist : 1;
-    const px = dx * clamped;
-    const py = dy * clamped;
-    stickThumb.style.left = `${50 + (px / rect.width) * 100}%`;
-    stickThumb.style.top = `${50 + (py / rect.height) * 100}%`;
-    const moveX = px / joystick.radius;
-    const moveY = -(py / joystick.radius);
-    // Leave a full-speed cruise band before a deliberate push past the stick engages boost.
-    onMove?.(moveX, moveY, Boolean(thopter() && dy < -joystick.radius * 1.6 && moveY > 0.7));
   };
 
   const releaseActions = () => {
@@ -379,14 +406,6 @@ export function initMobileControls(options = {}) {
     look.pointerId = null;
   };
 
-  stickWrap.addEventListener("pointerdown", (event) => {
-    if (!controls.isLocked || joystick.pointerId !== null) return;
-    stop(event);
-    joystick.pointerId = event.pointerId;
-    stickWrap.setPointerCapture?.(event.pointerId);
-    updateJoystick(event.clientX, event.clientY);
-  });
-
   lookZone.addEventListener("pointerdown", (event) => {
     if (!controls.isLocked || look.pointerId !== null) return;
     stop(event);
@@ -397,11 +416,6 @@ export function initMobileControls(options = {}) {
   });
 
   window.addEventListener("pointermove", (event) => {
-    if (event.pointerId === joystick.pointerId) {
-      stop(event);
-      updateJoystick(event.clientX, event.clientY);
-      return;
-    }
     if (event.pointerId === aimStickPointerId) {
       stop(event);
       const dx = event.clientX - aimStickLastX;
@@ -422,9 +436,6 @@ export function initMobileControls(options = {}) {
   }, { passive: false });
 
   window.addEventListener("pointerup", (event) => {
-    if (event.pointerId === joystick.pointerId) {
-      releaseJoystick();
-    }
     if (event.pointerId === look.pointerId) {
       look.pointerId = null;
     }
@@ -445,7 +456,6 @@ export function initMobileControls(options = {}) {
   });
 
   window.addEventListener("pointercancel", (event) => {
-    if (event.pointerId === joystick.pointerId) releaseJoystick();
     if (event.pointerId === look.pointerId) look.pointerId = null;
     if (event.pointerId === aimStickPointerId) {
       attackBtn.classList.remove("active");

@@ -268,7 +268,7 @@ export function createConvoy(scene, islands, shell, sfx, marker, mobile) {
       }
       if (run.time >= 4) return "";
       if (afloat) return mobile ? "Slide ▲ to steer · Drag Guns to aim" : "Hold W to match speed · A/D to steer";
-      return mobile ? "Drag to steer · Slide ▲ to strafe" : "Hold right mouse to aim without turning";
+      return mobile ? "Push past the ring to boost · Pull back to brake" : "Hold right mouse to aim without turning";
     },
     stop() {
       group.visible = false;

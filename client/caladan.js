@@ -2,6 +2,8 @@
 // departure point. A Guild passage brings the Lighter into the other hold.
 import * as THREE from "three";
 import { aircraft } from "./aircraft.js";
+import { flightInput } from "./flight-motion.js";
+import { createMoveStick, touchLook } from "./mobile-controls.js";
 import { createCaladanFlight } from "./caladan-flight.js";
 import { playFoldspaceChord } from "./space.js";
 import { raids } from "./caladan-patrol.js";
@@ -104,6 +106,11 @@ export function createCaladan({
   let drag = null;
   let throttle = null;
   let flightLook = null;
+  const stickAxes = { moveX: 0, moveY: 0, boost: false };
+  const stick = mobile && createMoveStick(controls, () => flight?.mode === "flight", (moveX, moveY, boost = false) => {
+    Object.assign(stickAxes, { moveX, moveY, boost });
+  });
+  if (stick) shell.append(stick.stickWrap);
   const visiting = () => active || transit >= 0;
   function releaseLook() {
     if (flightLook && flight.mode === "flight") camera.rotation.copy(flightLook);
@@ -112,6 +119,7 @@ export function createCaladan({
   }
   const clear = () => {
     releaseLook();
+    if (stick) stick.releaseJoystick();
     held.clear();
     drag = null;
     throttle = null;
@@ -212,7 +220,7 @@ export function createCaladan({
             ? "Slide ▲ to steer. Drag Guns to aim at the diamond."
             : "A/D steer. Aim at the diamond and fire in bursts."
           : mobile
-            ? "Drag to steer. Slide ▲ sideways to strafe."
+            ? "Drag to steer. Push the stick past the ring to boost."
             : "Mouse steers. A/D strafe. Hold right mouse to aim independently.")
     );
   }
@@ -296,7 +304,7 @@ export function createCaladan({
         if (!visiting()) return;
         event.stopPropagation();
         if (event.code === "Escape") return;
-        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.metaKey || event.altKey) return;
         event.preventDefault();
         if (type === "keyup") held.delete(event.code);
         else if (!event.repeat) {
@@ -316,7 +324,7 @@ export function createCaladan({
     else if (btn?.dataset.hold) {
       held.add(btn.dataset.hold);
       if (mobile && (flight.mode === "boat" || flight.mode === "flight")) {
-        if (["KeyW", "KeyS"].includes(btn.dataset.hold))
+        if (flight.mode === "boat" && ["KeyW", "KeyS"].includes(btn.dataset.hold))
           throttle = { id: event.pointerId, x: event.clientX, side: 0 };
         if (btn.dataset.hold === "KeyF") drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
       }
@@ -330,8 +338,15 @@ export function createCaladan({
       return;
     }
     if (drag?.id !== event.pointerId) return;
-    camera.rotation.y -= (event.clientX - drag.x) * 0.004;
-    camera.rotation.x = THREE.MathUtils.clamp(camera.rotation.x - (event.clientY - drag.y) * 0.004, -1.42, 1.42);
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    if (flight.mode === "flight") {
+      const look = { lookYaw: camera.rotation.y, lookPitch: camera.rotation.x };
+      touchLook(look, dx, dy);
+      camera.rotation.set(look.lookPitch, look.lookYaw, 0, "YXZ");
+    } else {
+      camera.rotation.y -= dx * 0.004;
+      camera.rotation.x = THREE.MathUtils.clamp(camera.rotation.x - dy * 0.004, -1.42, 1.42);
+    }
     drag.x = event.clientX;
     drag.y = event.clientY;
   });
@@ -399,19 +414,25 @@ export function createCaladan({
     shell.classList.toggle("running", running);
     if (running) entered = true;
     const key = (code) => Number(held.has(code));
+    const thopter = flight.mode === "flight";
     const input = running
       ? {
-          forward: key("KeyW") - key("KeyS"),
+          ...flightInput(key, true, thopter ? stickAxes : null),
           fire: held.has("MouseFire") || held.has("KeyF"),
-          side: throttle?.side ?? key("KeyD") - key("KeyA"),
+          rudder: throttle?.side,
           flightLook,
           look: !!drag || held.has("Look"),
           center: held.has("KeyQ"),
-          vertical: key("Space") - Math.max(key("KeyC"), key("ControlLeft")),
-          fast: held.has("ShiftLeft") || held.has("ShiftRight"),
         }
       : null;
     flight.draw(dt, camera, input);
+    if (stick) {
+      const piloting = running && flight.mode === "flight";
+      if (!piloting && !stick.stickWrap.hidden) stick.releaseJoystick();
+      stick.stickWrap.hidden = !piloting;
+      shell.classList.toggle("sea-pilot", piloting);
+      write(stick.stickTag, input?.jet ? "Boost" : "Fly");
+    }
     const afloat = flight.mode === "boat";
     const escort = flight.patrol?.kind === "convoy";
     if (!running) {
@@ -448,7 +469,7 @@ export function createCaladan({
           const role = dragonfly ? "Stable hover · Tight turns · Light hull" : "Glide to save fuel · Strong hull";
           write(
             caption,
-            spec.name + " · " + spec.boost + " m/s boost · " + role + (entered ? " · Switching restarts flight" : "")
+            spec.name + " · " + flight.boostSpeed + " m/s boost · " + role + (entered ? " · Switching restarts flight" : "")
           );
         }
       } else if (entered) write(start, "Resume");
@@ -512,7 +533,7 @@ export function createCaladan({
     }
     sight.hidden = fire.hidden = !aim;
     boarding.hidden = !flight.canBoardBoat;
-    boost.hidden = !afloat && flight.mode !== "flight";
+    boost.hidden = !afloat;
     for (const btn of vertical) btn.hidden = afloat;
     if (aim) {
       sight.style.setProperty("--heat", aim.heat * 360 + "deg");
@@ -535,8 +556,8 @@ export function createCaladan({
     const power = flight.gliding
       ? "Engines off"
       : tank === 0
-        ? "Reserve power"
-        : input?.fast && (input.forward || input.side)
+        ? "Tank empty"
+        : input?.jet && !input.brake
           ? "Boost"
           : "";
     const refuel =
@@ -570,7 +591,7 @@ export function createCaladan({
       (afloat
         ? "W/S  Throttle    ·    A/D  Turn    ·    Q  Centre"
         : flight.mode === "flight"
-          ? "Mouse  Steer  ·  W/S  Fly  ·  A/D  Strafe  ·  Space/C  Height  ·  Hold RMB  Aim"
+          ? "Mouse  Steer  ·  W  Fly  ·  S  Brake  ·  A/D  Strafe  ·  Space/C  Height  ·  Hold RMB  Aim"
           : "WASD  Move    ·    Space / C  Up / down") +
       "    ·    Shift  Boost    ·    " +
       (aim ? "Click / F  Guns    ·    " : "");

@@ -336,12 +336,14 @@ async function checkCaladan() {
     await page.click("[data-start]");
     await atSea();
     await page.keyboard.press("g");
+    // Same as an Arrakis pad launch. Shift alone engages the jets.
     await page.keyboard.down("Shift");
-    await page.keyboard.down("w");
-    await gauge(/DRAGONFLY.*78 m\/s/);
-    assert.equal(await fuel.textContent(), "");
-    await page.keyboard.up("w");
+    await gauge(/DRAGONFLY.*88 m\/s/);
+    assert.match(await fuel.textContent(), /FUEL .*Boost/);
     await page.keyboard.up("Shift");
+    await page.keyboard.down("s");
+    await gauge(/DRAGONFLY.* 0 m\/s/);
+    await page.keyboard.up("s");
     await page.waitForFunction(() => document.querySelector("[data-wind]").textContent.includes("Hover locked"));
     await gauge(/DRAGONFLY.* 0 m\/s/);
     await page.goto(base + "/?solo&caladan&storm&seed=abcdef");
@@ -486,7 +488,7 @@ async function checkCaladan() {
     // Starting from rest, D alone must move the aircraft without turning it.
     await gauge(/RAPTOR.* 0 m\/s/);
     await page.keyboard.down("d");
-    await gauge(/RAPTOR.*48 m\/s/);
+    await gauge(/RAPTOR.*23 m\/s/);
     await page.keyboard.up("d");
     assert.deepEqual(await view(), levelView);
     // E leaves a pursuit in place. It must not refill the tank or reset altitude.
@@ -500,7 +502,7 @@ async function checkCaladan() {
     await page.click("[data-start]");
     await page.waitForSelector("#caladan.running .convoy");
     await page.keyboard.down("w");
-    await gauge(/DRAGONFLY.*42 m\/s.*41 m alt/);
+    await gauge(/DRAGONFLY.*49 m\/s.*41 m alt/);
     await page.evaluate(async () => {
       const { camera } = await import("/client/main.js");
       camera.rotation.y += 0.4;
@@ -629,21 +631,18 @@ async function checkCaladan() {
     await touch.goto(base + "/?solo&caladan&harbour&seed=abcdef");
     await touch.tap("[data-patrol]");
     await touch.waitForSelector("#caladan.running .patrol");
-    // A distant raider must not engage boost for a pilot holding only ▲.
+    // Reuse the Arrakis stick. The outer ring is cruise, past it is boost.
     const gestures = await touch.context().newCDPSession(touch);
-    const buttonPoint = async (key, id) => {
-      const button = touch.locator('[data-hold="' + key + '"]');
-      await button.waitFor();
-      const { x, y, width, height } = await button.boundingBox();
-      return { id, x: x + width / 2, y: y + height / 2 };
-    };
-    const forward = await buttonPoint("KeyW", 1);
-    const boost = await buttonPoint("ShiftLeft", 2);
-    await gestures.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [forward] });
-    await touch.waitForFunction(() => document.querySelector("[data-gauge]").textContent.includes("48 m/s"));
+    const stick = touch.locator("#caladan .mc-stick-wrap");
+    await stick.waitFor();
+    const { x, y, width, height } = await stick.boundingBox();
+    const point = (dy) => ({ id: 1, x: x + width / 2, y: y + height / 2 + dy });
+    await gestures.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point(-60)] });
+    await touch.waitForFunction(() => document.querySelector("[data-gauge]").textContent.includes("52 m/s"));
     assert.doesNotMatch(await touch.locator("[data-fuel]").textContent(), /Boost/);
-    await gestures.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [forward, boost] });
-    await touch.waitForFunction(() => document.querySelector("[data-gauge]").textContent.includes("95 m/s"));
+    await gestures.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [point(-100)] });
+    await touch.waitForFunction(() => /9[67] m\/s/.test(document.querySelector("[data-gauge]").textContent));
+    assert.match(await touch.locator("[data-fuel]").textContent(), /Boost/);
     await gestures.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await gestures.detach();
     await touch.tap('[data-action="KeyX"]');

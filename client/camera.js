@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { raptorObstruction, raycastWorldCollision } from "./collision.js";
 import { CONFIG } from "./config.js";
+import { chaseView } from "./flight-camera.js";
 import { CAMERA_BASE_FOV, camera, climbing, craftFX, flight, player, wormBody } from "./main.js";
 import { tempForward, tempRight, tempUp } from "./scratch.js";
 import { glider, state, worm, wormRide } from "./state.js";
@@ -205,15 +206,15 @@ export function updateCameraRig(delta) {
   const crouchAmount = player.userData.crouchAmount;
   // Pull back and up while riding so the whole worm is in view.
   wormRide.cam = THREE.MathUtils.damp(wormRide.cam, wormRide.active ? 1 : 0, 2.5, delta);
-  const cameraHeight = THREE.MathUtils.lerp(CONFIG.cameraHeight, CONFIG.crouchCameraHeight, crouchAmount) + (wormRide.cam * 18) + (flight.cam * 4);
-  const cameraDistance = THREE.MathUtils.lerp(CONFIG.cameraDistance, CONFIG.crouchCameraDistance, crouchAmount) + (wormRide.cam * 60) + (flight.cam * (flight.isLighter ? 42 : 30));
+  const cameraHeight = THREE.MathUtils.lerp(CONFIG.cameraHeight, CONFIG.crouchCameraHeight, crouchAmount) + (wormRide.cam * 18) + (flight.cam * chaseView.lift);
+  const cameraDistance = THREE.MathUtils.lerp(CONFIG.cameraDistance, CONFIG.crouchCameraDistance, crouchAmount) + (wormRide.cam * 60) + (flight.cam * (flight.isLighter ? 42 : chaseView.distance));
   // Orbit around the body when looking up or down. Vertical smoothing
   // affects the far end only, never the origin of the visibility check.
   const feetY = player.position.y;
   cameraLookY = THREE.MathUtils.damp(cameraLookY ?? feetY, feetY, 16, delta);
   cameraLookY = THREE.MathUtils.clamp(cameraLookY, feetY - 0.5, feetY + 0.5);
   tempCameraLook.copy(player.position);
-  const pivotHeight = 2.9 * player.scale.y + wormRide.cam * 18 + flight.cam * 4;
+  const pivotHeight = chaseView.pivot * player.scale.y + wormRide.cam * 18 + flight.cam * chaseView.lift;
   tempCameraLook.y += THREE.MathUtils.lerp(pivotHeight, 6.5, glideBlend);
   const rise = cameraHeight - pivotHeight;
   const neutral = Math.atan2(rise, cameraDistance);
@@ -225,8 +226,7 @@ export function updateCameraRig(delta) {
   // In a craft the camera swings with the view, so the craft always sits below the crosshair
   // and never hides what its guns are pointing at.
   // In space, where the ship points wherever the pilot looks, it follows straight behind.
-  const flightOrbit = THREE.MathUtils.lerp(THREE.MathUtils.clamp(0.24 - camera.rotation.x, -0.3, 1.35),
-    THREE.MathUtils.clamp(0.17 - camera.rotation.x, -1.2, 1.5), flight.space);
+  const flightOrbit = chaseView.orbit(camera.rotation.x, flight.space);
   const orbit = THREE.MathUtils.lerp(THREE.MathUtils.lerp(footOrbit, flightOrbit, flight.cam), 0.11 - glidePitch, glideBlend);
   const distance = THREE.MathUtils.lerp(Math.hypot(cameraDistance, rise), radius, glideBlend);
   tempCameraBoom.copy(tempForward).multiplyScalar(-distance * Math.cos(orbit) * (1 - cameraFall));
@@ -293,7 +293,7 @@ export function updateCameraRig(delta) {
   }
 
   // Widen the chase view as the thopter accelerates beyond cruise.
-  const baseFov = CAMERA_BASE_FOV + (flight.pilot?.armed ? 7 * THREE.MathUtils.smoothstep(flight.speed, 55, 106) : 0);
+  const baseFov = flight.pilot?.armed ? chaseView.fov(flight.speed) : CAMERA_BASE_FOV;
   if (state.lasgunFovPunchTimer > 0) {
     const progress = state.lasgunFovPunchTimer / CONFIG.lasgunFovPunchDuration;
     const bump = Math.pow(progress, 1.5) * CONFIG.lasgunFovPunchAmount;

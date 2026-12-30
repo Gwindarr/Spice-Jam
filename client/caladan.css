@@ -263,6 +263,13 @@ body.caladan-active > #caladan {
   .sea-touch div:nth-child(2) {
     order: 3;
   }
+  .sea-pilot .sea-touch > div:first-child {
+    display: none;
+  }
+  .sea-pilot .sea-touch > div:last-child {
+    margin: 0 auto;
+    padding-left: 64px;
+  }
   .sea-touch div:last-child {
     grid-template-columns: 1fr 1fr;
   }
@@ -271,6 +278,44 @@ body.caladan-active > #caladan {
     font-size: 10px;
     min-width: 44px;
     letter-spacing: 0.03em;
+  }
+}
+
+/* Keep the flight stick clear of the mission actions on phones. */
+@media (pointer: coarse) and (max-width: 760px) {
+  .sea-pilot .sea-touch {
+    left: 192px;
+  }
+  .sea-pilot .sea-touch > div:last-child {
+    padding-left: 0;
+  }
+}
+@media (pointer: coarse) and (max-width: 520px) {
+  .sea-pilot .sea-touch {
+    bottom: 12px;
+    left: 3%;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .sea-pilot .sea-touch > div:nth-child(2) {
+    order: 0;
+  }
+  .sea-pilot .sea-touch > div:last-child {
+    width: 100%;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  #caladan.sea-pilot .sea-touch > div:last-child button {
+    min-height: 44px;
+    padding: 6px 2px;
+  }
+  .sea-pilot .mc-stick-wrap {
+    bottom: 68px;
+  }
+  .sea-pilot .sea-hint:not(:empty) {
+    top: max(26%, 210px);
+    bottom: auto;
+    width: 92%;
+    white-space: normal;
   }
 }
 

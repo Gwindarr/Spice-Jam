@@ -123,16 +123,17 @@ in Caladan orbit. The desert simulation waits for you during the visit.
 
 Pick the Raptor or [Dragonfly](http://127.0.0.1:3001/?solo&caladan&dragonfly)
 before launch. You can switch from the pause screen to restart with the other
-thopter. The Raptor boosts to 95 m/s with a 150-point hull. Its wings lift and
-lower the body as it hovers. The four-wing Dragonfly boosts to 78 m/s with a
-110-point hull. It turns more tightly, climbs faster, brakes harder and holds
-position when you release the controls.
+thopter. Both use the Arrakis controls, chase camera and flight performance
+for a standard pad launch. With a full tank the Raptor boosts to about 96 m/s and the Dragonfly
+to 88 m/s. The Raptor has a 150-point hull. The Dragonfly turns more tightly,
+climbs faster and has a lighter 110-point hull on Caladan.
 
 In free flight, pursuit and convoy escort, steer with the mouse and hold **W**
-to fly where you look. **A/D** strafe, **S** reverses, **Shift** boosts and
-**Space/C** change height. Hold the **right mouse button** to aim without
-changing course. Release it to return to your original view. On touch, drag
-to steer, slide **▲** sideways to strafe and hold **Boost** for extra speed.
+to fly where you look. **A/D** strafe, **Shift** boosts even from a hover and
+**Space/C** change height. **S** brakes. Hold it past a stop to descend.
+On Caladan, hold the **right mouse button** to aim without changing course.
+Release it to return to your original view. On touch, drag to steer, push the
+flight stick past the ring to boost, and pull back to brake and land.
 
 Hard impacts damage the hull. A head-on collision at full boost can destroy
 the craft and return you to Court Shoals after 2.5 seconds. Engine smoke
@@ -148,10 +149,9 @@ your departure spot on Arrakis. On touchscreens drag to steer and use the button
 
 In the Raptor, **G** cuts the engines in any weather. Build speed first, then
 glide without burning fuel. Pitch down to gain speed, or trade speed for a
-short climb. **G** restores power, as does touching down. Boost burns fuel
-faster than cruise. An empty tank leaves reserve power for a slow flight home.
-Land at the spaceport to refuel. Diving and recalling the Raptor keeps the
-same fuel level.
+short climb. **G** restores power, as does touching down. Both thopters burn
+fuel faster under boost and descend when the tank runs dry. Land at the
+spaceport to refuel. Diving and recalling a thopter keeps the same fuel level.
 
 Caladan starts under low cloud with light rain and mist along the cliffs.
 Look for the amber beacons around the landing pad and the lit castle windows
@@ -237,7 +237,7 @@ mission where you are.
 
 Reopened lanes bring supply ships back to free roam. Follow the **Supply ship**
 marker, slow below 12 m/s within 78 m and press **E** to repair your hull and
-refuel a Raptor. To start there again, choose that **Target** in the launch
+refuel either thopter. To start there again, choose that **Target** in the launch
 menu and select **Launch at** the region. Route unlocks and best interception
 times stay in this browser. They apply only to Caladan.
 
