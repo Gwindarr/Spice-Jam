@@ -10,6 +10,7 @@ import {
 } from "./main.js";
 import { emitNoiseImpulse } from "./noise.js";
 import { npcs } from "./npcs.js";
+import { bodyCenter } from "./player-model.js";
 import {
   tempForward, tempKnifeDir, tempKnifeOffset, tempLasgunAimPoint, tempMaulaOrigin,
   tempProjectileCenter, tempProjectileDelta, tempSupportNormal, tempUp,
@@ -168,7 +169,7 @@ export function tryMaulaAttack() {
     checkNpcAim(dummy.targetPivot, CONFIG.trainingDummyHitRadius);
   }
     for (const [, rp] of remotePlayers) {
-      tempProjectileCenter.set(rp.mesh.position.x, rp.mesh.position.y + 2.56, rp.mesh.position.z);
+      bodyCenter(rp.mesh, tempProjectileCenter);
       const tB = tempKnifeOffset.subVectors(tempProjectileCenter, camera.position).dot(tempForward);
       if (tB >= 0.5 && tB < aimDist) {
         tempKnifeDir.copy(camera.position).addScaledVector(tempForward, tB);
@@ -176,7 +177,7 @@ export function tryMaulaAttack() {
           aimDist = tB; tempLasgunAimPoint.copy(tempKnifeDir);
         }
       }
-      tempProjectileCenter.set(rp.mesh.position.x, rp.mesh.position.y + 4.66, rp.mesh.position.z);
+      rp.mesh.userData.headAnchor.getWorldPosition(tempProjectileCenter);
       const tH = tempKnifeOffset.subVectors(tempProjectileCenter, camera.position).dot(tempForward);
       if (tH >= 0.5 && tH < aimDist) {
         tempKnifeDir.copy(camera.position).addScaledVector(tempForward, tH);
@@ -308,10 +309,10 @@ export function updateMaulaProjectiles(delta) {
       hit = true;
     }
 
-    // Remote players first (body y+2.56 r=1.4, head y+4.66 r=0.55 — NPC hitbox + ground lift)
+    // Remote players first, with the head following the animated stance.
     if (!hit) {
       for (const [, rp] of remotePlayers) {
-        tempProjectileCenter.set(rp.mesh.position.x, rp.mesh.position.y + 2.56, rp.mesh.position.z);
+        bodyCenter(rp.mesh, tempProjectileCenter);
         if (segmentHitsSphere(tempProjectileStart, tempProjectileEnd, tempProjectileCenter, 1.4 + CONFIG.maulaProjectileRadius)) {
           if (rp.data.shieldActive) {
             triggerRemoteShieldBlockFeedback(rp, tempProjectileCenter);
@@ -324,7 +325,7 @@ export function updateMaulaProjectiles(delta) {
           hit = true;
           break;
         }
-        tempProjectileCenter.set(rp.mesh.position.x, rp.mesh.position.y + 4.66, rp.mesh.position.z);
+        rp.mesh.userData.headAnchor.getWorldPosition(tempProjectileCenter);
         if (segmentHitsSphere(tempProjectileStart, tempProjectileEnd, tempProjectileCenter, 0.55 + CONFIG.maulaProjectileRadius)) {
           if (rp.data.shieldActive) {
             triggerRemoteShieldBlockFeedback(rp, tempProjectileCenter);

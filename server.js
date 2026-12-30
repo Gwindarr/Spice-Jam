@@ -386,6 +386,7 @@ function movedPayload(player) {
     spiceCarry: getPlayerSpiceCarry(player),
     equipped: player.equipped,
     climbing: Boolean(player.climbing),
+    crouching: Boolean(player.crouching && !player.vehicle),
     holstered: Boolean(player.holstered),
     aimPitch: player.aimPitch || 0,
     aimYaw: player.aimYaw ?? player.rotY,
@@ -859,6 +860,7 @@ function dropPlayerCarriedSpice(player) {
 
 function clearPlayerTransientState(player, { clearCarry = true } = {}) {
   if (!player) return;
+  player.crouching = false;
   player.poisonTimer = 0;
   player.poisonAttackerId = null;
   player.shieldActive = false;
@@ -1760,6 +1762,7 @@ io.on("connection", (socket) => {
     p.shieldActive = Rules.shield(p, Boolean(data.shieldActive) && !p.vehicle);
     p.harvestActive = Boolean(p.harvest);
     p.climbing = Boolean(data.climbing);
+    p.crouching = data.crouching === true && !p.climbing && !p.vehicle && worm.riderId !== p.id;
     p.holstered = Boolean(data.holstered);
     // For drawing the arms on other screens only; hits are judged from position and facing.
     p.aimPitch = Rules.finite(data.aimPitch) ? clamp(data.aimPitch, -1.6, 1.6) : 0;

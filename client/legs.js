@@ -71,11 +71,11 @@ function groundStep(leg, data) {
   const phase = data.stride, walk = data.strideAmount ?? 0;
   const idle = Math.max(0, 1 - walk * 2);
   const swing = Math.max(0, leg.side * Math.cos(phase));
-  const lift = swing * walk;
+  const lift = swing * walk * (1 - 0.55 * data.crouchAmount);
   const travel = leg.side * Math.sin(phase);
   const z = travel * (data.strideReach ?? 0) + leg.side * 0.21 * idle;
   const toeOff = THREE.MathUtils.smoothstep(-travel, 0.28, 0.96);
-  const pitch = Math.min(1, walk) * (0.65 * toeOff + 0.58 * swing);
+  const pitch = Math.min(1, walk) * (0.65 * toeOff + 0.58 * swing) * (1 - 0.5 * data.crouchAmount);
   // Advancing leg bends at the knee. Limit extension without stretching either bone.
   const ankleHeight = HEEL * Math.cos(pitch) + 0.38 * Math.sin(pitch);
   const dy = hip.y - (SOLE + ankleHeight + lift * 0.4);
@@ -83,7 +83,7 @@ function groundStep(leg, data) {
   const length = Math.min(THIGH + SHIN - 0.005, Math.hypot(dy, dz));
   const angle = Math.atan2(dz, dy);
   const bend = Math.acos((THIGH ** 2 + length ** 2 - SHIN ** 2) / (2 * THIGH * length));
-  knee.set((hip.x + leg.side * 0.346) / 2, hip.y - THIGH * Math.cos(angle + bend), hip.z + THIGH * Math.sin(angle + bend));
+  knee.set((hip.x + leg.side * 0.346) / 2 + leg.side * 0.12 * data.crouchAmount, hip.y - THIGH * Math.cos(angle + bend), hip.z + THIGH * Math.sin(angle + bend));
   ankle.set(leg.side * 0.3, hip.y - length * Math.cos(angle), hip.z + length * Math.sin(angle));
   leg.foot.rotation.set(pitch, leg.side * idle * 0.14, 0, "YXZ");
 }
@@ -96,7 +96,7 @@ export function solveLegs(data) {
     hip.set(leg.side * 0.253, 0, 0).applyQuaternion(data.pelvis.quaternion);
     hip.add(data.pelvis.position);
     hip.y += SOLE;
-    if (data.strideGrounded !== false && !climb && !ride) {
+    if ((data.strideGrounded !== false || data.crouchAmount > 0) && !climb && !ride) {
       groundStep(leg, data);
     } else {
       // In the air, on a wall or riding, the pose drives the thigh directly.

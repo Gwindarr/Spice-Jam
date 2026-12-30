@@ -173,16 +173,18 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0, crafts = [
 // Terrain occlusion and a small allowance for interpolation/muzzle offsets.
 function visible(terrain, a, b) {
   const length = distance(a, b);
+  const start = a.y + (a.crouching ? 2 : 3.3);
+  const dy = b.y + (b.crouching ? 2 : 3.3) - start;
   if (terrain.city) {
-    const span = Math.hypot(length, b.y - a.y);
-    if (span > 0 && City.hit(terrain.city, { x: a.x, y: a.y + 3.3, z: a.z },
-      { x: (b.x - a.x) / span, y: (b.y - a.y) / span, z: (b.z - a.z) / span }, span) !== null) return false;
+    const span = Math.hypot(length, dy);
+    if (span > 0 && City.hit(terrain.city, { x: a.x, y: start, z: a.z },
+      { x: (b.x - a.x) / span, y: dy / span, z: (b.z - a.z) / span }, span) !== null) return false;
   }
   const steps = Math.ceil(length / 3);
   for (let i = 1; i < steps; i++) {
     const t = i / steps;
     const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
-    const y = a.y + 3.3 + (b.y - a.y) * t;
+    const y = start + dy * t;
     if (World.groundHeight(terrain, x, z) > y + 1) return false;
   }
   return true;
@@ -209,7 +211,7 @@ function fireDart(player, data, now = Date.now()) {
   if (magnitude < .99 || magnitude > 1.01) return false;
   player.darts--;
   player.lastDartAt = now;
-  player.shot = { x: player.x, y: player.y, z: player.z, direction: data.direction, at: now };
+  player.shot = { x: player.x, y: player.y, z: player.z, crouching: player.crouching, direction: data.direction, at: now };
   return true;
 }
 
@@ -220,7 +222,7 @@ function hit(player, target, type, terrain, now = Date.now()) {
     const shot = player.shot;
     if (!shot || now - shot.at > 2000) return 0;
     const dx = target.x - shot.x, dz = target.z - shot.z;
-    const dy = target.y + 2.56 - (shot.y + 3.3);
+    const dy = target.y + (target.crouching ? 1.76 : 2.56) - (shot.y + (shot.crouching ? 2 : 3.3));
     const along = dx * shot.direction.x + dy * shot.direction.y + dz * shot.direction.z;
     const flight = Math.max(0, along / Tuning.maulaProjectileSpeed);
     const miss = Math.hypot(dx - along * shot.direction.x,

@@ -109,9 +109,8 @@ export function updateShieldVisual(delta) {
   const pulse = 0.5 + (0.5 * Math.sin(state.elapsed * CONFIG.shieldPulseSpeed));
   const baseScale = 1 + (state.shieldAlpha * 0.015) + (pulse * 0.012);
   const flashScale = 1 + (state.shieldFlash * 0.18);
-  const invPlayerScaleY = 1 / Math.max(0.001, player.scale.y);
-  shield.group.position.y = THREE.MathUtils.lerp(2.78, 2.5, player.userData.crouchAmount);
-  shield.group.scale.set(baseScale, baseScale * invPlayerScaleY, baseScale);
+  shield.group.position.y = THREE.MathUtils.lerp(2.78, 1.9, player.userData.crouchAmount);
+  shield.group.scale.setScalar(baseScale);
 
   shield.core.material.opacity = 0.015 + (state.shieldAlpha * 0.12) + (pulse * 0.03);
   shield.halo.material.opacity = 0.01 + (state.shieldAlpha * 0.09) + (state.shieldFlash * 0.12);

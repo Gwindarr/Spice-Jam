@@ -35,7 +35,7 @@ import { initMultiplayer, sendMoveUpdate, tickMultiplayer } from "./multiplayer.
 import { emitNoiseImpulse, updateNoiseHotspots, updateNoiseSystem } from "./noise.js";
 import { updateLasgunDeaths } from "./lasgun-death.js";
 import { createNpc, npcs, updateNpcs } from "./npcs.js";
-import { createPlayerModels } from "./player-model.js";
+import { createPlayerModels, updateCrouch } from "./player-model.js";
 import { createPortalSystem } from "./portal.js";
 import { createRaceHud } from "./race-hud.js";
 import { createSandstoneMaterial } from "./scenery.js";
@@ -633,6 +633,7 @@ function animate() {
   updateWormUiTimers(delta);
   updateShieldSystem(delta);
   flight.syncRemoteCrafts();
+  if (flight.piloting || wormRide.active) updateCrouch(player, false, delta);
   if (flight.piloting) updateFlight(delta);
   else if (glider.active || glider.wormLeap || !updateWormRide(delta)) updateMovement(delta);
   flight.update(delta, { interact: state.flightInteractQueued && !state.paused && controls.isLocked });

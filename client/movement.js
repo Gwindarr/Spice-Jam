@@ -11,6 +11,7 @@ import {
 } from "./collision.js";
 import { CONFIG, IS_MOBILE, randomRange } from "./config.js";
 import { audioState, camera, climbing, controls, flight, mobileInput, offlineTeam, player, sietchDoors, spaceSystem, terrain } from "./main.js";
+import { updateCrouch } from "./player-model.js";
 import { emitNoiseImpulse, updateNoiseSystem } from "./noise.js";
 import { tempForward, tempRight, tempUp } from "./scratch.js";
 import { glider, keyState, mp, state, wormRide } from "./state.js";
@@ -41,13 +42,8 @@ export function updateMovement(delta) {
   const mobileRunActive = IS_MOBILE && mobileInput.magnitude > 0.82;
   const runActive = !glider.active && (shiftActive || mobileRunActive) && !crouchActive;
 
-  const crouchAlpha = 1 - Math.exp(-CONFIG.crouchTransitionSpeed * delta);
-  player.userData.crouchAmount = THREE.MathUtils.lerp(
-    player.userData.crouchAmount, crouchActive && player.userData.cliff !== "grip" ? 1 : 0, crouchAlpha
-  );
-  player.scale.y = THREE.MathUtils.lerp(1, CONFIG.crouchScale, player.userData.crouchAmount);
-
   const wasGrounded = player.userData.grounded;
+  updateCrouch(player, Boolean(crouchActive && wasGrounded && climbing.state.mode === "none" && player.userData.cliff !== "grip"), delta);
 
   // Tick coyote timer down
   if (wasGrounded) {

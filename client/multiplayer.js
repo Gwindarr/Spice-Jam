@@ -162,6 +162,7 @@ export function sendMoveUpdate() {
     signLevel: state.signLevel,
     harvestActive: Boolean(state.harvestNode),
     climbing: climbing.state.mode === "hands",
+    crouching: Boolean(player.userData.crouching),
     holstered: isHolstered(),
     aimPitch: Math.asin(THREE.MathUtils.clamp(aimDir.y, -1, 1)),
     aimYaw: Math.atan2(aimDir.x, aimDir.z),

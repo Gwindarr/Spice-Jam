@@ -37,8 +37,6 @@ export const CONFIG = {
   playerCoyoteTime: 0.12,
   playerJumpBuffer: 0.14,
   playerStandHeight: 0,
-  crouchScale: 0.68,
-  crouchTransitionSpeed: 14,
   sfxMasterVolume: 0.72,
   footstepMinSpeed: 1.45,
   footstepWalkInterval: 0.42,
@@ -156,7 +154,6 @@ export const CONFIG = {
   wormDevourCameraSharpness: 5.2,
 
   cameraDistance: 9,
-  crouchCameraDistance: 7,
   cameraHeight: 5,
   crouchCameraHeight: 3.9,
   cameraFollowSharpness: 12,

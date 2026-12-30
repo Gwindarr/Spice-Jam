@@ -12,6 +12,7 @@ import { isHolstered } from "./movement.js";
 import { sendMoveUpdate } from "./multiplayer.js";
 import { emitNoiseImpulse } from "./noise.js";
 import { npcs } from "./npcs.js";
+import { bodyCenter } from "./player-model.js";
 import {
   tempForward, tempKnifeDir, tempKnifeOffset, tempLasgunAimPoint, tempMaulaOrigin,
   tempProjectileCenter, tempProjectileDelta, tempSupportNormal, tempUp,
@@ -309,7 +310,7 @@ export function updateLasgunBeam(delta) {
   }
     for (const [, rp] of remotePlayers) {
       if (rp.dead || rp.data.vehicle) continue;
-      tempProjectileCenter.set(rp.mesh.position.x, rp.mesh.position.y + 2.56, rp.mesh.position.z);
+      bodyCenter(rp.mesh, tempProjectileCenter);
       const tB = tempKnifeOffset.subVectors(tempProjectileCenter, camera.position).dot(tempForward);
       if (tB >= 0.5 && tB < lasgunAimDist) {
         tempKnifeDir.copy(camera.position).addScaledVector(tempForward, tB);
@@ -317,7 +318,7 @@ export function updateLasgunBeam(delta) {
           lasgunAimDist = tB; aimPoint.copy(tempProjectileCenter);
         }
       }
-      tempProjectileCenter.set(rp.mesh.position.x, rp.mesh.position.y + 4.66, rp.mesh.position.z);
+      rp.mesh.userData.headAnchor.getWorldPosition(tempProjectileCenter);
       const tH = tempKnifeOffset.subVectors(tempProjectileCenter, camera.position).dot(tempForward);
       if (tH >= 0.5 && tH < lasgunAimDist) {
         tempKnifeDir.copy(camera.position).addScaledVector(tempForward, tH);
@@ -405,28 +406,28 @@ export function updateLasgunBeam(delta) {
     }
   }
 
-  // Remote players (body y+2.56 r=1.4, head y+4.66 r=0.55)
+  // Remote players, with the head following the animated stance.
   for (const [, rp] of remotePlayers) {
     if (rp.dead || rp.data.vehicle) continue;
     if (rp.data.shieldActive) {
-      tempProjectileCenter.set(rp.mesh.position.x, rp.mesh.position.y + 2.56, rp.mesh.position.z);
+      bodyCenter(rp.mesh, tempProjectileCenter);
       if (segmentHitsSphere(origin, tempLasgunEnd, tempProjectileCenter, 1.4 + 0.25)) {
         const d = origin.distanceTo(tempProjectileCenter);
         if (d < bestDistance) { bestDistance = d; bestType = "shielded_remote"; bestHeadshot = false; bestShieldedRemote = rp; }
       }
-      tempProjectileCenter.set(rp.mesh.position.x, rp.mesh.position.y + 4.66, rp.mesh.position.z);
+      rp.mesh.userData.headAnchor.getWorldPosition(tempProjectileCenter);
       if (segmentHitsSphere(origin, tempLasgunEnd, tempProjectileCenter, 0.55 + 0.25)) {
         const d = origin.distanceTo(tempProjectileCenter);
         if (d < bestDistance) { bestDistance = d; bestType = "shielded_remote"; bestHeadshot = true; bestShieldedRemote = rp; }
       }
       continue;
     }
-    tempProjectileCenter.set(rp.mesh.position.x, rp.mesh.position.y + 2.56, rp.mesh.position.z);
+    bodyCenter(rp.mesh, tempProjectileCenter);
     if (segmentHitsSphere(origin, tempLasgunEnd, tempProjectileCenter, 1.4 + 0.9)) {
       const d = origin.distanceTo(tempProjectileCenter);
       if (d < bestDistance) { bestDistance = d; bestType = "remote"; bestHeadshot = false; bestRemoteId = rp.data.id; }
     }
-    tempProjectileCenter.set(rp.mesh.position.x, rp.mesh.position.y + 4.66, rp.mesh.position.z);
+    rp.mesh.userData.headAnchor.getWorldPosition(tempProjectileCenter);
     if (segmentHitsSphere(origin, tempLasgunEnd, tempProjectileCenter, 0.55 + 0.7)) {
       const d = origin.distanceTo(tempProjectileCenter);
       if (d < bestDistance) { bestDistance = d; bestType = "remote"; bestHeadshot = true; bestRemoteId = rp.data.id; }

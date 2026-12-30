@@ -606,6 +606,24 @@ animate();
       for (;;) { const s = await seen(); if (s && test(s)) return s; if (Date.now() > end) assert.fail(`${what}: ${JSON.stringify(s)}`); await b.waitForTimeout(100); }
     };
     await untilSeen('B sees A', s => s.visible);
+    const stance = (page, id) => page.evaluate(id => {
+      const t = window.__t, mesh = id ? t.remotePlayers.get(id).mesh : t.player;
+      const head = mesh.userData.headAnchor.getWorldPosition(new t.THREE.Vector3());
+      return { scale: mesh.scale.y, height: head.y - mesh.position.y,
+        feet: mesh.userData.legRig.legs.map(l => l.foot.position.toArray()) };
+    }, id);
+    const standing = await stance(a);
+    await a.keyboard.down('KeyC');
+    await b.waitForFunction(id => __t.remotePlayers.get(id).mesh.userData.crouchAmount === 1, idA);
+    for (const crouch of [await stance(a), await stance(b, idA)]) {
+      assert.equal(crouch.scale, 1);
+      assert.ok(standing.height - crouch.height > 1.2 && standing.height - crouch.height < 1.6);
+      for (const [i, foot] of crouch.feet.entries()) {
+        assert.ok(foot.every((v, j) => Math.abs(v - standing.feet[i][j]) < .02), 'boots stay planted');
+      }
+    }
+    await a.keyboard.up('KeyC');
+    await b.waitForFunction(id => !__t.remotePlayers.get(id).mesh.userData.crouchAmount, idA);
     await tap(a, 'KeyH');
     await untilSeen('B sees A holster', s => s.holstered && s.stowed && !s.inHand);
     await tap(a, 'KeyH');

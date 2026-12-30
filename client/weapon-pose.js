@@ -46,8 +46,7 @@ export function aimAndGetMuzzle(muzzle, target, out) {
   arms.aim.copy(target);
   solveFigure(player);
   muzzle.getWorldPosition(out);
-  chest.copy(player.position);
-  chest.y += 3.4 * player.scale.y;
+  player.userData.upperBody.localToWorld(chest.set(0, 0.75, 0));
   span.subVectors(out, chest);
   const length = span.length();
   span.divideScalar(length);

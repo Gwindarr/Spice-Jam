@@ -294,10 +294,10 @@ export function solveFigure(figure, glider) {
       .add(chest.position).sub(state.rig.position);
   }
   poseHead(data.head, state);
-  const swing = Math.sin(data.stride ?? 0) * 0.7 * (data.strideAmount ?? 0);
+  const swing = Math.sin(data.stride ?? 0) * 0.7 * (data.strideAmount ?? 0) * (1 - 0.55 * data.crouchAmount);
   const hang = (side, out) => {
     const shoulder = side === 1 ? state.arms.left.shoulder : state.arms.right.shoulder;
-    return out.set(0.79 * side, shoulder.y - 1.785 + 0.46 * swing * swing, shoulder.z + 0.155 - side * swing);
+    return out.set(0.79 * side, shoulder.y - 1.785 + 0.46 * swing * swing + 0.46 * data.crouchAmount, shoulder.z + 0.155 + 0.55 * data.crouchAmount - side * swing);
   };
 
   hang(1, leftHand);
