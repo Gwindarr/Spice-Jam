@@ -122,6 +122,7 @@ export const state = {
   holtzmanDeathTimer: -1,
   holtzmanRespawnPoint: new THREE.Vector3(),
   pvpDead: false,
+  lostWithCraft: false, // the pilot went with a destroyed aircraft: there is no body to show
   pvpDeathTimer: 0,
   pvpDeathPose: 0,
   pvpDeathKind: null,

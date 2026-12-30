@@ -327,6 +327,7 @@ export const flight = createFlight({
       craftFX.explode(position);
       sfx.craftBlast.play({ volumeMultiplier: Math.min(1, 240 / (60 + camera.position.distanceTo(position))) });
     }
+    if (wasOurs) state.lostWithCraft = true;
     if (wasOurs && !mp.connected) { // solo: the pilot goes down with the craft
       state.playerHealth = 0;
       state.holtzmanDeathTimer = 2.0;

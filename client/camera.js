@@ -183,9 +183,14 @@ function clearCameraBoom(origin, boom) {
   return clear / length;
 }
 
+// A pilot killed with their aircraft leaves nothing standing in the air where it was.
+function pilotLost() {
+  return state.lostWithCraft && (state.holtzmanDeathTimer > 0 || state.pvpDead || state.playerHealth <= 0);
+}
+
 export function updateCameraRig(delta) {
   if (state.wormPhase === "devour" || state.wormPhase === "recover") {
-    if (!flight.piloting) player.visible = !(state.pvpDead && state.pvpDeathKind === "lasgun");
+    if (!flight.piloting) player.visible = !(state.pvpDead && state.pvpDeathKind === "lasgun") && !pilotLost();
     cameraPitchAssist = cameraDrop = cameraFall = 0;
     updateDevourCamera(delta);
     return;
@@ -264,7 +269,7 @@ export function updateCameraRig(delta) {
   camera.position.copy(tempCameraLook).addScaledVector(tempCameraBoom, cameraBoom);
   // With the rock immediately behind us, keep the cloak out of the lens.
   const viewDistance = camera.position.distanceTo(tempCameraLook);
-  if (!flight.piloting) player.visible = !(state.pvpDead && state.pvpDeathKind === "lasgun") &&
+  if (!flight.piloting) player.visible = !(state.pvpDead && state.pvpDeathKind === "lasgun") && !pilotLost() &&
     (glider.active || viewDistance > (player.visible ? 1.65 : 2.05));
 
   const camGroundY = sampleGroundHeight(camera.position.x, camera.position.z, camera.position.y);
