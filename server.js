@@ -2,20 +2,16 @@ const { createServer } = require("http");
 const { Server } = require("socket.io");
 const World = require("./world");
 const Rules = require("./game-rules");
+const Race = require("./race");
 const staticFiles = require("./static-files");
 
 const PORT = process.env.PORT || 3001;
 const HOST = process.env.HOST || "127.0.0.1";
 const SPICE_RESPAWN_SECONDS = 32;
-const SPICE_NODE_COUNT = World.CONFIG.spiceNodeCount;
 const SPICE_SMALL_YIELD_MIN = 6;
 const SPICE_SMALL_YIELD_MAX = 9;
 const SPICE_PLUME_YIELD_MIN = 16;
 const SPICE_PLUME_YIELD_MAX = 20;
-const SPICE_INITIAL_PLUME_CHANCE = 1;
-const SPICE_PLUME_SPAWN_INTERVAL = 60;   // seconds between plume spawn checks
-const SPICE_PLUME_SPAWN_CHANCE = 0.35;   // probability per check
-const SPICE_PLUME_COOLDOWN = 35;         // seconds after a plume is depleted
 const SPICE_DECAY_SECONDS = 45;          // seconds after first harvest before node auto-depletes
 const SPICE_MAX_CARRY = 10;
 const SPICE_TUTORIAL_NODE_ID = 0;
@@ -98,8 +94,6 @@ function rollTutorialSpiceYield(cycle = 0) {
   return Math.floor(randomRange(SPICE_TUTORIAL_YIELD_MIN, SPICE_TUTORIAL_YIELD_MAX + 1, rand));
 }
 
-const hasInitialSpicePlume = mulberry32((MAP_SEED ^ 0x1f4e2c73) >>> 0)() < SPICE_INITIAL_PLUME_CHANCE;
-
 const WORM_CFG = {
   noisePressureSpawnThreshold: 0.68,
   noisePressureRise: 0.38,
@@ -154,28 +148,20 @@ const socketSessionTokens = new Map(); // socketId -> playerToken
 
 // Spice nodes: server owns active state, remaining yield, type, and respawn timers.
 // The server owns patch positions and clients render the coordinates in snapshots.
-const spiceNodes = Array.from({ length: SPICE_NODE_COUNT }, (_, i) => {
-  const tutorial = i === SPICE_TUTORIAL_NODE_ID || i === 1; // one starter patch per base
-  const type = tutorial
-    ? "small"
-    : (hasInitialSpicePlume && i === (SPICE_NODE_COUNT - 1) ? "plume" : "small");
-  const totalYield = tutorial ? rollTutorialSpiceYield(0) : rollSpiceYield(type, i, 0);
-  return {
-    ...initialNodes[i],
-    id: i,
-    tutorial,
-    active: true,
-    respawnTimer: 0,
-    decayTimer: -1,
-    type,
-    totalYield,
-    remaining: totalYield,
-    respawnCount: 0,
-  };
-});
+function freshNodes() {
+  return initialNodes.map(node => {
+    const tutorial = node.id === SPICE_TUTORIAL_NODE_ID || node.id === 1;
+    const reserved = node.type === "plume";
+    const totalYield = tutorial ? rollTutorialSpiceYield(0) : rollSpiceYield(node.type, node.id, 0);
+    return {
+      ...node, tutorial, reserved, active: !reserved, totalYield, remaining: totalYield,
+      respawnTimer: 0, decayTimer: -1, respawnCount: 0,
+    };
+  });
+}
 
-let spicePlumeCooldown = 0;
-let spicePlumeSpawnTimer = 0;
+let spiceNodes = freshNodes();
+let race = null;
 
 const spiceDrops = new Map(); // dropId → { x, z, amount, timer }
 let nextDropId = 1;
@@ -217,7 +203,7 @@ function getWorldTimeSeconds() {
 }
 
 function surfaceAt(x, z) {
-  return terrain.rockPatches.some(patch => Math.hypot(x - patch.x, z - patch.z) <= patch.radius + 6) ? "rock" : "sand";
+  return terrain.rockPatches.some(patch => Math.hypot(x - patch.x, z - patch.z) <= patch.radius) ? "rock" : "sand";
 }
 
 function sanitizePlayerName(raw) {
@@ -257,10 +243,13 @@ function pickPlayerSpawnPoint(excludeId = null, team = "fremen") {
   const attempts = 24;
 
   for (let i = 0; i < attempts; i += 1) {
-    const angle = Math.random() * Math.PI * 2;
-    const dist = Math.sqrt(Math.random()) * PLAYER_SPAWN_RADIUS;
+    // Face the starter from the open side of the plateau. Leave clearance
+    // around the bank for the spawning player's camera and returning couriers.
+    const angle = i === 0 ? 0 : (Math.random() - 0.5) * Math.PI;
+    const dist = i === 0 ? 14 : Math.sqrt(Math.random()) * PLAYER_SPAWN_RADIUS;
     const x = clampToPlayableBounds(base.x + (Math.cos(angle) * dist));
     const z = clampToPlayableBounds(base.z + (Math.sin(angle) * dist));
+    if (Math.hypot(x - base.x, z - base.z - SPICE_DEPOT_OFFSET_Z) < 10) continue;
 
     let nearestSq = Infinity;
     for (const p of others) {
@@ -284,6 +273,7 @@ function getWorldSnapshot() {
   return {
     players: [...players.values()].map(publicPlayer),
     spiceNodes,
+    race,
     spiceDrops: [...spiceDrops.values()],
     scores,
     seed: MAP_SEED,
@@ -346,6 +336,7 @@ function getPlayerSpiceCarry(player) {
 function setPlayerSpiceCarry(player, amount) {
   if (!player) return 0;
   player.spiceCarry = clamp(Math.floor(Number(amount) || 0), 0, SPICE_MAX_CARRY);
+  if (!player.spiceCarry) player.plumeCarry = 0;
   return player.spiceCarry;
 }
 
@@ -726,29 +717,32 @@ function anchorWormAtStrikeTarget() {
   worm.velocity.z = 0;
 }
 
+function respawnPlayer(targetId, newRound = false) {
+  const target = players.get(targetId);
+  if (!target) return;
+  const spawn = pickPlayerSpawnPoint(targetId, target.team);
+  target.health = 100;
+  target.x = spawn.x;
+  target.z = spawn.z;
+  target.y = World.groundHeight(terrain, spawn.x, spawn.z);
+  target.surfaceType = surfaceAt(spawn.x, spawn.z);
+  Rules.reset(target);
+  if (!newRound) target.darts = 1;
+  clearPlayerTransientState(target);
+  grantSpawnProtection(target);
+  emitPlayerCarry(target);
+  io.emit("playerRespawned", {
+    id: targetId, darts: target.darts, spawn, newRound,
+    protectedUntil: target.spawnProtectedUntil,
+    spiceCarry: getPlayerSpiceCarry(target),
+    worldTime: getWorldTimeSeconds(),
+  });
+}
+
 function schedulePlayerRespawn(targetId, delayMs = 3000) {
+  const round = race;
   setTimeout(() => {
-    const target = players.get(targetId);
-    if (!target) return;
-	    const spawn = pickPlayerSpawnPoint(targetId, target.team);
-	    target.health = 100;
-	    target.x = spawn.x;
-	    target.z = spawn.z;
-	    target.y = World.groundHeight(terrain, spawn.x, spawn.z);
-	    target.surfaceType = surfaceAt(spawn.x, spawn.z);
-    Rules.reset(target);
-    target.darts = 1;
-	    clearPlayerTransientState(target, { clearCarry: true });
-	    grantSpawnProtection(target);
-	    emitPlayerCarry(target);
-	    io.emit("playerRespawned", {
-	      id: targetId,
-	      darts: target.darts,
-	      spawn,
-	      protectedUntil: target.spawnProtectedUntil,
-	      spiceCarry: getPlayerSpiceCarry(target),
-	      worldTime: getWorldTimeSeconds(),
-	    });
+    if (round === race) respawnPlayer(targetId);
   }, delayMs);
 }
 
@@ -780,18 +774,18 @@ function consumePlayerThumper(player) {
   return true;
 }
 
-function spawnSpiceDrop(x, z, amount) {
+function spawnSpiceDrop(x, z, amount, plumeCarry) {
   amount = clamp(Math.floor(Number(amount) || 0), 0, SPICE_MAX_CARRY);
   if (amount <= 0) return;
   const id = nextDropId++;
-  spiceDrops.set(id, { id, x, z, amount, timer: SPICE_DROP_LIFETIME });
+  spiceDrops.set(id, { id, x, z, amount, plumeCarry, timer: SPICE_DROP_LIFETIME });
   io.emit("spiceDrop", { id, x, z, amount });
 }
 
 function dropPlayerCarriedSpice(player) {
   const amount = getPlayerSpiceCarry(player);
   if (amount <= 0) return false;
-  spawnSpiceDrop(player.x, player.z, amount);
+  spawnSpiceDrop(player.x, player.z, amount, player.plumeCarry);
   return true;
 }
 
@@ -809,7 +803,7 @@ function clearPlayerTransientState(player, { clearCarry = true } = {}) {
   player.vz = 0;
   player.moveTime = 0;
   if (clearCarry) {
-    player.spiceCarry = 0;
+    setPlayerSpiceCarry(player, 0);
   }
 }
 
@@ -1126,10 +1120,53 @@ function tickWorm(dt) {
 
 // ── Server tick: respawn spice nodes ─────────────────────────────────────────
 
+function restartRace(now) {
+  if (worm.riderId) endWormRide("spent");
+  Object.assign(worm, { state: "off_map", phase: "idle", noisePressure: 0, timer: 0, cooldown: 0 });
+  setWormTargetHotspot(null);
+  wormTrail.length = noiseHotspots.length = 0;
+  for (const id of spiceDrops.keys()) io.emit("spiceDropExpired", id);
+  spiceDrops.clear();
+  for (const session of playerSessions.values()) session.saved = null;
+  scores.fremen = scores.harkonnen = 0;
+  spiceNodes = freshNodes();
+  race = players.size ? Race.start(now, race.number + 1) : null;
+  io.emit("scoreUpdate", scores);
+  io.emit("spiceSync", spiceNodes);
+  for (const p of players.values()) {
+    p.thumperActive = false;
+    p.lastDamagedAt = 0;
+    respawnPlayer(p.id, true);
+  }
+}
+
+function tickRace() {
+  if (!race) return;
+  const now = getWorldTimeSeconds();
+  const change = Race.advance(race, now, scores);
+  if (!change) return;
+  if (change === "restart") {
+    restartRace(now);
+  } else if (change === "open") {
+    const node = spiceNodes.find(n => n.reserved);
+    node.respawnCount = race.wave;
+    node.totalYield = rollSpiceYield("plume", node.id, race.wave);
+    node.remaining = node.totalYield;
+    node.active = true;
+    node.decayTimer = -1;
+    pushNoiseHotspot("spice_blow", node.x, node.z, 0.82, { radius: 230, ttl: 12, signLevel: 0.76 });
+    io.emit("spiceNodeSync", node);
+  } else {
+    for (const p of players.values()) p.harvest = null;
+  }
+  io.emit("raceSync", race);
+}
+
 const TICK_MS = 1000;
 setInterval(() => {
   let changed = false;
   for (const node of spiceNodes) {
+    if (node.reserved) continue;
     if (!node.active) {
       node.respawnTimer -= TICK_MS / 1000;
       if (node.respawnTimer <= 0) {
@@ -1152,35 +1189,8 @@ setInterval(() => {
         node.active = false;
         node.decayTimer = -1;
         node.respawnTimer = SPICE_RESPAWN_SECONDS;
-        if (node.type === "plume") {
-          spicePlumeCooldown = SPICE_PLUME_COOLDOWN;
-        }
         io.emit("nodeHarvested", node.id);
         changed = true;
-      }
-    }
-  }
-
-  // Plume spawn check (mirrors single-player logic on server)
-  if (spicePlumeCooldown > 0) spicePlumeCooldown -= TICK_MS / 1000;
-  spicePlumeSpawnTimer += TICK_MS / 1000;
-  if (spicePlumeSpawnTimer >= SPICE_PLUME_SPAWN_INTERVAL) {
-    spicePlumeSpawnTimer -= SPICE_PLUME_SPAWN_INTERVAL;
-    const hasActivePlume = spiceNodes.some(n => n.type === "plume" && n.active);
-    if (!hasActivePlume && spicePlumeCooldown <= 0) {
-      if (Math.random() < SPICE_PLUME_SPAWN_CHANCE) {
-        const slot = spiceNodes.find(n => !n.active);
-        if (slot) {
-          slot.type = "plume";
-          slot.respawnCount += 1;
-          slot.totalYield = rollSpiceYield("plume", slot.id, slot.respawnCount);
-          slot.remaining = slot.totalYield;
-          Object.assign(slot, World.spicePosition(MAP_SEED, slot.id, slot.respawnCount, slot.type, spiceNodes, terrain));
-          slot.active = true;
-          slot.respawnTimer = 0;
-          pushNoiseHotspot("spice_blow", slot.x, slot.z, 0.82, { radius: 230, ttl: 12, signLevel: 0.76 });
-          changed = true;
-        }
       }
     }
   }
@@ -1190,7 +1200,7 @@ setInterval(() => {
   const sessionCutoff = Date.now() - SESSION_EXPIRY_MS;
   for (const [token, session] of playerSessions) {
     if (session.saved && Date.now() >= session.saved.until) {
-      spawnSpiceDrop(session.saved.x, session.saved.z, session.saved.spiceCarry);
+      spawnSpiceDrop(session.saved.x, session.saved.z, session.saved.spiceCarry, session.saved.plumeCarry);
       session.saved = null;
     }
     if (!session.socketId && session.lastSeen < sessionCutoff) playerSessions.delete(token);
@@ -1210,6 +1220,7 @@ setInterval(() => {
   for (const p of players.values()) {
     if (p.thumperActive && Date.now() >= p.thumperUntil) { p.thumperActive = false; p.thumperSignal = 0; }
   }
+  tickRace();
   tickWorm(WORM_TICK_MS / 1000);
   io.emit("wormSync", {
     position: { x: worm.position.x, z: worm.position.z },
@@ -1240,7 +1251,7 @@ setInterval(() => {
     if (isSpawnProtected(p)) continue;
     const dmg = POISON_DPS * dt;
     p.health = Math.max(0, p.health - dmg);
-    io.emit("playerDamaged", { id: p.id, health: p.health, attackerId: p.poisonAttackerId });
+    io.emit("playerDamaged", { id: p.id, health: p.health, attackerId: p.poisonAttackerId, attackType: "poison" });
 	    if (p.health <= 0) {
 			      dropPlayerCarriedSpice(p);
 	      clearPlayerTransientState(p, { clearCarry: true });
@@ -1302,6 +1313,7 @@ io.on("connection", (socket) => {
     x: spawn.x, y: World.groundHeight(terrain, spawn.x, spawn.z), z: spawn.z,
     rotY: 0,
     spiceCarry: saved ? saved.spiceCarry : 0,
+    plumeCarry: saved?.plumeCarry || 0,
     health: saved ? saved.health : 100,
     equipped: "knife",
     surfaceType: surfaceAt(spawn.x, spawn.z),
@@ -1322,6 +1334,7 @@ io.on("connection", (socket) => {
   };
   Rules.reset(player);
   if (saved) player.darts = saved.darts;
+  if (!race) race = Race.start(getWorldTimeSeconds());
   players.set(socket.id, player);
   // Drop malformed and excessive events before any handler dereferences input.
   const objectEvents = new Set(["move", "wormSteer", "noiseHotspot", "holtzmanDetonation", "harvestNode", "beginHarvest", "hitPlayer", "weaponFired", "equipWeapon"]);
@@ -1351,10 +1364,17 @@ io.on("connection", (socket) => {
     if (player.health > 0 && Rules.WEAPONS.has(weapon)) player.equipped = weapon;
   });
   socket.on("weaponFired", (data) => {
+    if (data.weapon === "knife") {
+      if (!Rules.fireKnife(player, data)) return;
+      socket.broadcast.emit("knifeSwung", { id: socket.id, rotY: player.rotY });
+      return;
+    }
     if (!Rules.fireDart(player, data)) return;
     socket.broadcast.emit("dartFired", { id: socket.id, x: player.x, y: player.y, z: player.z, direction: { x: player.shot.direction.x, y: player.shot.direction.y, z: player.shot.direction.z } });
   });
   socket.on("beginHarvest", ({ id }) => {
+    tickRace();
+    if (race.phase !== "run") return;
     const node = Number.isInteger(id) ? spiceNodes[id] : null;
     if (player.health <= 0 || !node?.active || Rules.distance(player, node) > 9) return;
     if (player.harvest?.id === id) return;
@@ -1380,10 +1400,10 @@ io.on("connection", (socket) => {
   socket.broadcast.emit("playerJoined", publicPlayer(player));
 
   function isShieldBlockedAttack(attackType) {
-    return attackType === "knife" || attackType === "maula";
+    return attackType === "maula";
   }
 
-  function applyPlayerDamage(targetId, damage, attackerId = socket.id, attackType = "generic") {
+  function applyPlayerDamage(targetId, damage, attackerId = socket.id, attackType = "generic", extra = null) {
     const target = players.get(targetId);
     if (!target || target.health <= 0) return false;
     if (isSpawnProtected(target)) return false;
@@ -1391,10 +1411,17 @@ io.on("connection", (socket) => {
       socket.emit("shieldBlocked", { targetId, attackType });
       return false;
     }
-    const clampedDamage = Math.max(0, Math.min(Number(damage) || 0, 100));
+    const clampedDamage = Math.max(0, Math.min(Number(damage) || 0, target.health));
     target.health = Math.max(0, target.health - clampedDamage);
     target.lastDamagedAt = Date.now();
-    io.emit("playerDamaged", { id: targetId, health: target.health, attackerId });
+    io.emit("playerDamaged", {
+      id: targetId,
+      health: target.health,
+      attackerId,
+      attackType,
+      damage: clampedDamage,
+      ...(extra || {}),
+    });
 	    if (target.health <= 0) {
 			      dropPlayerCarriedSpice(target);
 	      clearPlayerTransientState(target, { clearCarry: true });
@@ -1571,13 +1598,14 @@ io.on("connection", (socket) => {
 
 	  // ── Spice harvested ──
 	  socket.on("harvestNode", (data) => {
+      tickRace();
 	    const p = players.get(socket.id);
 	    if (!p || p.health <= 0) return;
 	    const nodeId = data.id;
 	    const node = Number.isInteger(nodeId) ? spiceNodes[nodeId] : null;
 	    const harvest = p.harvest;
     p.harvest = null;
-    if (!node || !node.active || !harvest || harvest.id !== nodeId || Date.now() - harvest.at < 4350
+    if (race.phase !== "run" || !node || !node.active || !harvest || harvest.id !== nodeId || Date.now() - harvest.at < 4350
         || Rules.distance(p, node) > 9 || Rules.distance(p, harvest) > 1.2) {
       if (node) socket.emit("spiceNodeSync", node);
 	      emitPlayerCarry(p, socket);
@@ -1597,15 +1625,13 @@ io.on("connection", (socket) => {
 	    }
 
 	    setPlayerSpiceCarry(p, carry + takenAmount);
+      if (node.reserved) p.plumeCarry += takenAmount;
 	    node.remaining = Math.max(0, node.remaining - takenAmount);
 
 	    if (node.remaining <= 0) {
 	      node.active = false;
       node.decayTimer = -1;
       node.respawnTimer = SPICE_RESPAWN_SECONDS;
-      if (node.type === "plume") {
-        spicePlumeCooldown = SPICE_PLUME_COOLDOWN;
-      }
       io.emit("nodeHarvested", nodeId);
     } else {
       node.active = true;
@@ -1621,12 +1647,13 @@ io.on("connection", (socket) => {
 
 	  // ── Spice deposited ──
 	  socket.on("spiceDeposited", () => {
+      tickRace();
 	    const p = players.get(socket.id);
 	    if (!p || p.health <= 0) return;
-	    if (!isPlayerNearSpiceDepot(p)) {
+	    if (race.phase === "results" || !isPlayerNearSpiceDepot(p)) {
 	      emitPlayerCarry(p, socket);
 	      socket.emit("spiceDepositRejected", {
-	        reason: "not_at_depot",
+	        reason: race.phase === "results" ? "round_over" : "not_at_depot",
 	        spiceCarry: getPlayerSpiceCarry(p),
 	      });
 	      return;
@@ -1640,7 +1667,8 @@ io.on("connection", (socket) => {
 	      });
 	      return;
 	    }
-	    scores[p.team] += depositedAmount;
+	    const bonus = Race.deposit(race, scores, p);
+      io.emit("raceSync", race);
 	    setPlayerSpiceCarry(p, 0);
 	    p.health = 100;
     p.poisonTimer = 0;
@@ -1650,6 +1678,7 @@ io.on("connection", (socket) => {
 	    emitPlayerCarry(p);
 	    socket.emit("spiceDepositAccepted", {
 	      amount: depositedAmount,
+        bonus,
 	      spiceCarry: getPlayerSpiceCarry(p),
 	      scores,
 	      health: p.health,
@@ -1659,6 +1688,8 @@ io.on("connection", (socket) => {
 
   // ── Spice drop pickup ──
   socket.on("pickupSpiceDrop", (dropId) => {
+      tickRace();
+      if (race.phase !== "run") return;
 	    const p = players.get(socket.id);
 	    if (!p || p.health <= 0) return;
 	    const drop = spiceDrops.get(dropId);
@@ -1666,7 +1697,10 @@ io.on("connection", (socket) => {
 	    const take = Math.min(drop.amount, SPICE_MAX_CARRY - getPlayerSpiceCarry(p));
 	    if (take <= 0) return;
 	    setPlayerSpiceCarry(p, getPlayerSpiceCarry(p) + take);
-	    drop.amount -= take;
+	    const plumeTaken = Math.min(take, drop.plumeCarry);
+      p.plumeCarry += plumeTaken;
+      drop.plumeCarry -= plumeTaken;
+      drop.amount -= take;
 	    if (drop.amount <= 0) {
 	      spiceDrops.delete(dropId);
 	    }
@@ -1685,13 +1719,21 @@ io.on("connection", (socket) => {
   function handleHit({ targetId, attackType }) {
     const attacker = players.get(socket.id);
     const target = players.get(targetId);
+    const wasShielded = Boolean(target?.shieldActive);
     const damage = Rules.hit(attacker, target, attackType, terrain);
     if (!damage) return;
     if (attackType === "lasgun" && target.shieldActive) {
       socket.emit("shieldBlocked", { targetId, attackType });
       return;
     }
-    if (!applyPlayerDamage(targetId, damage, socket.id, attackType)) return;
+    const shieldPierced = attackType === "knife" && wasShielded;
+    const extra = shieldPierced
+      ? { shieldPierced: true, shieldActive: Boolean(target.shieldActive), shieldCharge: target.shieldCharge }
+      : null;
+    if (!applyPlayerDamage(targetId, damage, socket.id, attackType, extra)) return;
+    if (shieldPierced && !target.shieldActive && target.health > 0) {
+      io.emit("playerMoved", movedPayload(target));
+    }
     if (attackType === "maula" && target.health > 0 && !target.shieldActive) {
       target.poisonTimer = POISON_DURATION;
       target.poisonAttackerId = socket.id;
@@ -1720,6 +1762,7 @@ io.on("connection", (socket) => {
           z: leftPlayer.z,
           health: leftPlayer.health,
           spiceCarry: getPlayerSpiceCarry(leftPlayer),
+          plumeCarry: leftPlayer.plumeCarry,
           darts: leftPlayer.darts,
           until: Date.now() + SESSION_RESTORE_MS,
         } : null;

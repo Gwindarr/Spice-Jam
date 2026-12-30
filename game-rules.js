@@ -1,5 +1,6 @@
 const World = require('./world');
 const WEAPONS = new Set(['knife', 'maula', 'lasgun']);
+const KNIFE_DAMAGE = 25, KNIFE_SHIELDED_DAMAGE = 15, KNIFE_SHIELD_DRAIN = 0.35;
 const WORLD_EDGE = (World.CONFIG.worldSize * 0.5) - 10;
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const finite = value => typeof value === 'number' && Number.isFinite(value);
@@ -13,6 +14,7 @@ function reset(player, now = Date.now()) {
   player.lastMoveAt = now;
   player.harvest = null;
   player.lastKnifeAt = -Infinity;
+  player.lastKnifeSwingAt = -Infinity;
   player.lastDartAt = -Infinity;
   player.lastLaserAt = now;
   player.laserCharge = 1;
@@ -95,6 +97,16 @@ function visible(terrain, a, b) {
   return true;
 }
 
+function fireKnife(player, data, now = Date.now()) {
+  if (!player || player.health <= 0 || player.equipped !== 'knife'
+      || now - (player.lastKnifeSwingAt ?? -Infinity) < 400) return false;
+  if (record(data) && finite(data.rotY) && Math.abs(data.rotY) <= Math.PI * 4) {
+    player.rotY = data.rotY;
+  }
+  player.lastKnifeSwingAt = now;
+  return true;
+}
+
 function fireDart(player, data, now = Date.now()) {
   if (player.health <= 0 || player.equipped !== 'maula' || !record(data.direction)
       || !['x', 'y', 'z'].every(k => finite(data.direction[k]))
@@ -129,7 +141,14 @@ function hit(player, target, type, terrain, now = Date.now()) {
     if (range > 7 || Math.abs(player.y - target.y) > 6 || facing < range * Math.cos(50 * Math.PI / 180)
         || now - player.lastKnifeAt < 460) return 0;
     player.lastKnifeAt = now;
-    return 25;
+    if (target.shieldActive && finite(target.shieldUpdatedAt)) shield(target, true, now);
+    if (target.shieldActive) {
+      const charge = finite(target.shieldCharge) ? target.shieldCharge : 1;
+      target.shieldCharge = Math.max(0, charge - KNIFE_SHIELD_DRAIN);
+      target.shieldActive = target.shieldCharge > 0;
+      return KNIFE_SHIELDED_DAMAGE;
+    }
+    return KNIFE_DAMAGE;
   }
   if (range > 505 || (range > 10 && facing < range * Math.cos(20 * Math.PI / 180))) return 0;
   const elapsed = Math.min(.1, Math.max(0, (now - player.lastLaserAt) / 1000));
@@ -141,4 +160,8 @@ function hit(player, target, type, terrain, now = Date.now()) {
   return 90 * duration; // keep in step with lasgunDPS on the page
 }
 
-module.exports = { record, finite, WEAPONS, distance, reset, move, visible, fireDart, hit, shield, noiseFloor };
+module.exports = {
+  record, finite, WEAPONS,
+  KNIFE_DAMAGE, KNIFE_SHIELDED_DAMAGE, KNIFE_SHIELD_DRAIN,
+  distance, reset, move, visible, fireKnife, fireDart, hit, shield, noiseFloor,
+};

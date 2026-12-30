@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Spice Jam</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23250f06'/%3E%3Cpath fill='%23ffcf69' d='M16 3 25 17 16 29 7 17Z'/%3E%3Cpath fill='%23c56617' d='M16 3 25 17 16 29Z'/%3E%3C/svg%3E">
   <style>
     :root {
       color-scheme: dark;
@@ -224,6 +225,57 @@
       color: #dec7a0;
     }
 
+    #raceHud {
+      position: fixed;
+      pointer-events: none;
+      z-index: 12;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      text-align: center;
+      padding: 8px 24px 10px;
+      min-width: 220px;
+      background: linear-gradient(90deg, transparent, #271503de 14% 86%, transparent);
+      color: #fff1cb;
+      font-size: 14px;
+      line-height: 1.42;
+      font-variant-numeric: tabular-nums;
+    }
+    #raceTitle {
+      font-weight: 800;
+      text-transform: uppercase;
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      color: #ffcf69;
+    }
+    #raceHud.final #raceTitle { color: #ffac89; }
+    #raceNeedle:not([hidden]) {
+      display: inline-block;
+      clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%);
+      background: #ffda80;
+      margin-right: 6px;
+      width: 11px;
+      height: 14px;
+      vertical-align: -2px;
+    }
+    #raceDetail { font-size: 12px; color: #ebd8b8; }
+    #raceHud:not([hidden]) ~ #killFeed { top: 96px; }
+    @media (max-width: 640px) {
+      #raceHud {
+        top: 54px;
+        right: 10px;
+        left: auto;
+        transform: none;
+        padding: 7px 4px;
+        border-radius: 10px;
+        background: #241303df;
+        width: calc(100vw - 238px);
+        min-width: 0;
+        font-size: 12px;
+      }
+      #raceDetail, #raceTitle { font-size: 10px; letter-spacing: 0.02em; }
+      #raceHud:not([hidden]) ~ #killFeed { top: 160px; }
+    }
     .deposit-toast {
       position: fixed;
       bottom: 88px;
@@ -710,6 +762,11 @@
   </style>
 </head>
 <body class="spice-booting">
+  <div id="raceHud" hidden>
+    <div id="raceTitle"></div>
+    <span id="raceNeedle" hidden></span><strong id="raceRoute"></strong>
+    <div id="raceDetail"></div>
+  </div>
   <div id="playerHud" class="hud-panel">
     <div class="player-strip">
       <div id="hudWeapon" class="hud-tag">Knife</div>
@@ -870,6 +927,8 @@
     } from "./fx.js";
     import { createSandstoneMaterial, buildRockField } from "./scenery.js";
     import { createClimbing } from "./climbing.js";
+    import { createRaceHud } from "./race-hud.js";
+    import { createSandStep } from "./sand-steps.js";
     import { createPlayerModels, animateStride } from "./player-model.js";
     import {
       MeshBVH,
@@ -925,10 +984,7 @@
       footstepWalkInterval: 0.42,
       footstepRunInterval: 0.28,
       footstepCrouchInterval: 0.58,
-      footstepSandVolumeMultiplier: 0.56,
       footstepSandCadenceMultiplier: 1.2,
-      footstepSandPitchMin: 0.86,
-      footstepSandPitchMax: 0.95,
 
       slopeSpeedAngleMax: 38,   // degrees — full speed penalty at this slope
       slopeSpeedMin: 0.55,      // min speed multiplier on steepest climbable slope
@@ -995,14 +1051,18 @@
       thumperDeployReach: 13,
 
 	      knifeRange: 5.2,
+	      knifeMaxVerticalOffset: 5.5,
 	      knifeArcDegrees: 74,
-	      knifeDuration: 0.34,
-	      knifeHitStart: 0.12,
-	      knifeHitEnd: 0.24,
+	      knifeCloseArcDegrees: 96,
+	      knifeDuration: 0.38,
+	      knifeHitStart: 0.14,
+	      knifeHitEnd: 0.28,
 	      knifeCooldown: 0.48,
 	      knifeSwingNoiseImpulse: 0.08,
 	      knifeHitNoiseImpulse: 0.16,
 	      knifeDamage: 25,
+	      knifeShieldedDamage: 15,
+	      knifeShieldDrain: 0.35,
 	      knifeThumperHitRadius: 1.8,
 	      trainingDummyHitRadius: 1.35,
 	      trainingDummyHeadRadius: 0.26,
@@ -1081,6 +1141,7 @@
       wormStrikeWindow: 0.65,
       wormCooldownDuration: 14,
       wormKillRadius: 28,
+      wormMawRadius: 15,
       wormWarningRadius: 42,
       wormLeadDistance: 18,
       wormTargetTrackStrength: 5.6,
@@ -1539,6 +1600,8 @@
 	    // TODO: rename these — tempKnife* vars are reused across knife/maula/lasgun as generic temp vectors
 	    const tempKnifeDir = new THREE.Vector3();
 	    const tempKnifeOffset = new THREE.Vector3();
+	    const tempKnifeRayOrigin = new THREE.Vector3();
+	    const tempKnifeAimCenter = new THREE.Vector3();
 	    const tempMaulaOrigin = new THREE.Vector3();
 	    const tempMaulaVelocity = new THREE.Vector3();
 	    const tempProjectileStart = new THREE.Vector3();
@@ -1596,6 +1659,7 @@
     // initial plume events may query connection state during world setup.
     const mp = {
       connected: false,
+      race: null,
       team: null,
 	      socket: null,
 	      playerName: "",
@@ -1707,6 +1771,7 @@
     // Must be initialized before createSpiceObjective so the initial plume event can fire
     var plumeEventState = { active: false, elapsed: 0, burstRing: null, dustPuffs: [], coreNode: null };
     const spiceObjective = createSpiceObjective();
+    const updateRaceHud = createRaceHud(scene);
     // One bank per team base (rock patches 0 and 1). Offline play uses the first.
     const spiceDepots = { fremen: createSpiceDepot(ROCK_PATCHES[0]), harkonnen: createSpiceDepot(ROCK_PATCHES[1]) };
     const spiceDepot = spiceDepots.fremen;
@@ -1729,14 +1794,14 @@
 
     function createMesaWeaponSign() {
       const sign = createHintLabel(["WEAPONS", "1 KNIFE   2 DARTS   3 LASGUN"], "#ffe2a8", 7.2, 2.1);
-      sign.position.set(CONFIG.playerStart.x + 24, sampleGroundHeight(CONFIG.playerStart.x + 24, CONFIG.playerStart.z + 10) + 6.2, CONFIG.playerStart.z + 10);
+      sign.position.set(CONFIG.playerStart.x - 24, sampleGroundHeight(CONFIG.playerStart.x - 24, CONFIG.playerStart.z + 10) + 6.2, CONFIG.playerStart.z + 10);
       scene.add(sign);
       return sign;
     }
 
     function createHoltzmanWarningSign() {
       const sign = createHintLabel(["LASGUN + SHIELD", "= BOOM"], "#ffd0a0", 6.8, 2.0);
-      sign.position.set(CONFIG.playerStart.x + 14, sampleGroundHeight(CONFIG.playerStart.x + 14, CONFIG.playerStart.z - 14) + 5.7, CONFIG.playerStart.z - 14);
+      sign.position.set(CONFIG.playerStart.x - 24, sampleGroundHeight(CONFIG.playerStart.x - 24, CONFIG.playerStart.z - 6) + 5.7, CONFIG.playerStart.z - 6);
       scene.add(sign);
       return sign;
     }
@@ -2566,39 +2631,57 @@
       return out;
     }
 
-	    function testKnifeHitTarget(targetPosition, targetRadius = 0) {
-	      const strikeDir = getKnifeStrikeDirection(tempKnifeDir);
-      // Measure from player center (not a forward-offset origin) so a touching
-      // target can never overshoot into the negative-direction zone.
-      tempKnifeOffset.set(
-        targetPosition.x - player.position.x, 0,
-        targetPosition.z - player.position.z
-      );
-      const distance = tempKnifeOffset.length();
-      if (distance > CONFIG.knifeRange + targetRadius) return false;
+	    function evaluateKnifeTarget(basePosition, aimCenter, targetRadius = 0, strikeDir = getKnifeStrikeDirection(tempKnifeDir)) {
+	      if (Math.abs(basePosition.y - player.position.y) > CONFIG.knifeMaxVerticalOffset) {
+	        return null;
+	      }
+	      // Measure from player center (not a forward-offset origin) so a touching
+	      // target can never overshoot into the negative-direction zone.
+	      tempKnifeOffset.set(
+	        basePosition.x - player.position.x, 0,
+	        basePosition.z - player.position.z
+	      );
+	      const distance = tempKnifeOffset.length();
+	      if (distance > CONFIG.knifeRange + targetRadius) return null;
 
-      // Hug-distance auto-hit — if you're touching the target collider, the
-      // knife always lands regardless of facing. No more "swung at empty air"
-      // when standing right next to an enemy.
-      const hugDist = CONFIG.playerCollisionRadius + targetRadius + 0.4;
-      if (distance < hugDist) return true;
+	      const hugDist = CONFIG.playerCollisionRadius + targetRadius + 0.4;
+	      let dot = 1;
+	      if (distance > 0.35) {
+	        tempKnifeOffset.divideScalar(distance);
+	        dot = tempKnifeOffset.dot(strikeDir);
+	        // Widen the close-in cone smoothly up to 96° (within the server's 100° limit)
+	        // so adjacent melee targets feel generous without producing rear ghost hits.
+	        const closeBlend = 1 - THREE.MathUtils.smoothstep(distance, hugDist * 0.85, hugDist + 0.6);
+	        const halfArcDeg = THREE.MathUtils.lerp(
+	          CONFIG.knifeArcDegrees * 0.5,
+	          CONFIG.knifeCloseArcDegrees * 0.5,
+	          closeBlend
+	        );
+	        if (dot < Math.cos(THREE.MathUtils.degToRad(halfArcDeg))) return null;
+	      }
 
-      tempKnifeOffset.divideScalar(distance);
-	      const arcThreshold = Math.cos(THREE.MathUtils.degToRad(CONFIG.knifeArcDegrees * 0.5));
-	      if (tempKnifeOffset.dot(strikeDir) < arcThreshold) return false;
-
-	      // Line-of-sight — ray from player eye to target centre.
-	      // Stop just short of the target surface so it doesn't self-block.
-	      // Hug-distance hits already returned true above; no wall fits there.
-	      tempKnifeOffset.subVectors(targetPosition, camera.position);
+	      // Line-of-sight from the player's own chest/shoulders (never the 9m-back
+	      // third-person camera boom, which can have rock pillars behind the player).
+	      const chestHeight = 2.8 * player.scale.y;
+	      tempKnifeRayOrigin.set(player.position.x, player.position.y + chestHeight, player.position.z);
+	      tempKnifeOffset.subVectors(aimCenter, tempKnifeRayOrigin);
 	      const losDist = tempKnifeOffset.length();
-	      if (losDist > 0.001) {
+	      const rayStop = losDist - Math.max(0.2, targetRadius * 0.85);
+	      if (losDist > 0.001 && rayStop > 0.15) {
 	        tempKnifeOffset.divideScalar(losDist);
-	        if (raycastWorldCollision(camera.position, tempKnifeOffset, losDist - targetRadius, 0.15)) {
-	          return false;
+	        if (raycastWorldCollision(tempKnifeRayOrigin, tempKnifeOffset, rayStop, 0.1)) {
+	          return null;
 	        }
 	      }
-	      return true;
+	      return {
+	        distance,
+	        dot,
+	        score: distance - (dot * 1.6),
+	      };
+	    }
+
+	    function testKnifeHitTarget(targetPosition, targetRadius = 0) {
+	      return evaluateKnifeTarget(targetPosition, targetPosition, targetRadius) !== null;
 	    }
 
 	    function resolveImpactDamage(baseDamage, { headshot = false } = {}) {
@@ -2638,9 +2721,14 @@
 	      const knifeRoot = player.userData.knifeRoot;
 	      const maulaRoot = player.userData.maulaRoot;
 	      const lasgunRoot = player.userData.lasgunRoot;
+	      const leftArmPivot = player.userData.leftArmPivot;
 	      if (knifeRoot) knifeRoot.visible = weapon === "knife";
 	      if (maulaRoot) maulaRoot.visible = weapon === "maula";
 	      if (lasgunRoot) lasgunRoot.visible = weapon === "lasgun";
+	      if (leftArmPivot && weapon !== "knife") {
+	        leftArmPivot.rotation.y = -0.1;
+	        leftArmPivot.rotation.z = -0.28;
+	      }
 	      if (weapon === "knife") {
 	        sfx.knifeDraw.play({ volumeMultiplier: 0.9 });
 	      }
@@ -2680,90 +2768,124 @@
       state.maulaFireTimer = 0;
     }
 
+	    function applyLocalShieldedKnifeHit(target, impactPos, strikeDir) {
+	      const result = resolveImpactDamage(CONFIG.knifeShieldedDamage);
+	      target.shieldHitFlash = Math.max(target.shieldHitFlash ?? 0, 1.0);
+	      target.shieldLastHitAt = state.elapsed;
+	      const nextCharge = Math.max(0, (target.shieldCharge ?? 1) - CONFIG.knifeShieldDrain);
+	      target.shieldCharge = nextCharge;
+	      if (nextCharge <= 0.001) {
+	        target.shieldCharge = 0;
+	        target.shieldActive = false;
+	        if (target.shieldSphere) target.shieldSphere.visible = false;
+	        sfx.shieldToggle.play({ volumeMultiplier: 0.95, playbackRate: 0.8 });
+	        broadcastWormRadio("Crysknife collapsed the Holtzman shield!");
+	      } else {
+	        sfx.shieldToggle.play({ volumeMultiplier: 0.72, playbackRate: 1.34 });
+	      }
+	      hitTarget(target, result.isCritical ? 1.15 : 0.9, result.damage, {
+	        bypassShield: true,
+	        headshot: result.isCritical,
+	      });
+	      triggerKnifeImpact(impactPos, strikeDir, { shieldPierced: true });
+	    }
+
 	    function performKnifeHit() {
-	      let hit = false;
 	      const strikeDir = getKnifeStrikeDirection(tempKnifeDir);
-
-	      if (
-	        thumper.active &&
-	        testKnifeHitTarget(thumper.group.position, CONFIG.knifeThumperHitRadius)
-	      ) {
-	        setThumperActive(false);
-	        broadcastWormRadio("Crysknife severed the thumper.");
-	        triggerKnifeImpact(thumper.group.position, strikeDir);
-	        hit = true;
-	      }
-
-      if (!hit) {
-        for (const dummy of getAllTrainingDummies()) {
-          if (!dummy || dummy.dead) continue;
-          if (testKnifeHitTarget(dummy.group.position, CONFIG.trainingDummyHitRadius)) {
-            hitTarget(dummy, 1, resolveImpactDamage(CONFIG.knifeDamage).damage);
-            dummy.targetPivot.getWorldPosition(tempProjectileCenter);
-            triggerKnifeImpact(tempProjectileCenter, strikeDir);
-            hit = true;
-            break;
-          }
-        }
-      }
-
-      if (!hit) {
-        for (const sd of shieldedDummies) {
-          if (!sd || sd.dead) continue;
-          if (testKnifeHitTarget(sd.group.position, CONFIG.trainingDummyHitRadius)) {
-            sd.targetPivot.getWorldPosition(tempProjectileCenter);
-            sd.shieldHitFlash = Math.max(sd.shieldHitFlash ?? 0, 1.0);
-            triggerKnifeImpact(tempProjectileCenter, strikeDir);
-            hit = true;
-            break;
-          }
-        }
-      }
-
-      if (!hit) {
-        for (const npc of npcs) {
-          if (npc.dead) continue;
-          if (testKnifeHitTarget(npc.group.position, npc.bodyHitRadius)) {
-            tempProjectileCenter.set(npc.group.position.x, npc.group.position.y + 1.2, npc.group.position.z);
-            if (npc.shieldActive) {
-              npc.shieldHitFlash = Math.max(npc.shieldHitFlash ?? 0, 1.0);
-              triggerKnifeImpact(tempProjectileCenter, strikeDir);
-              hit = true;
-              break;
-            }
-            hitTarget(npc, 1, resolveImpactDamage(CONFIG.knifeDamage).damage);
-            triggerKnifeImpact(tempProjectileCenter, strikeDir);
-            hit = true;
-            break;
-          }
-        }
-      }
-
-	      if (!hit) {
-	        for (const [, rp] of remotePlayers) {
-	          tempProjectileCenter.set(rp.mesh.position.x, rp.mesh.position.y + 2.06, rp.mesh.position.z);
-	          if (testKnifeHitTarget(tempProjectileCenter, 1.4)) {
-	            if (rp.data.shieldActive) {
-	              triggerRemoteShieldBlockFeedback(rp, tempProjectileCenter);
-	              hit = true;
-	              break;
-	            }
-	            const knifeResult = resolveImpactDamage(CONFIG.knifeDamage);
-            player.rotation.y = Math.atan2(strikeDir.x, strikeDir.z);
-            sendMoveUpdate();
-            mp.emit("hitPlayer", { targetId: rp.data.id, damage: knifeResult.damage, attackType: "knife" });
-	            rp.hitFlash = 1.0;
-	            triggerDamageNumberAtPosition(tempProjectileCenter, knifeResult.damage, knifeResult.isCritical);
-	            triggerKnifeImpact(tempProjectileCenter, strikeDir);
-	            hit = true;
-	            break;
-	          }
+	      let best = null;
+	      const consider = (tier, kind, target, basePos, aimCenter, radius) => {
+	        const match = evaluateKnifeTarget(basePos, aimCenter, radius, strikeDir);
+	        if (!match) return;
+	        if (!best || tier < best.tier || (tier === best.tier && match.score < best.score)) {
+	          best = {
+	            tier,
+	            kind,
+	            target,
+	            distance: match.distance,
+	            score: match.score,
+	            impactPos: aimCenter.clone(),
+	          };
 	        }
+	      };
+
+	      // Tier 0: remote players (sorted by aim alignment and distance; friendly fire unchanged).
+	      for (const [, rp] of remotePlayers) {
+	        if (rp.dead || (typeof rp.data.health === "number" && rp.data.health <= 0)) continue;
+	        tempKnifeAimCenter.set(rp.mesh.position.x, rp.mesh.position.y + 2.3, rp.mesh.position.z);
+	        consider(0, "remote", rp, rp.mesh.position, tempKnifeAimCenter, 1.4);
 	      }
 
-	      if (hit) {
+	      // Tier 2: local NPCs.
+	      for (const npc of npcs) {
+	        if (!npc || npc.dead) continue;
+	        tempKnifeAimCenter.set(npc.group.position.x, npc.group.position.y + 2.1, npc.group.position.z);
+	        consider(2, "npc", npc, npc.group.position, tempKnifeAimCenter, npc.bodyHitRadius);
+	      }
+
+	      // Tier 3: unshielded and shielded training dummies.
+	      for (const dummy of getAllTrainingDummies()) {
+	        if (!dummy || dummy.dead) continue;
+	        dummy.targetPivot.getWorldPosition(tempKnifeAimCenter);
+	        consider(3, "dummy", dummy, dummy.group.position, tempKnifeAimCenter, CONFIG.trainingDummyHitRadius);
+	      }
+	      for (const sd of shieldedDummies) {
+	        if (!sd || sd.dead) continue;
+	        sd.targetPivot.getWorldPosition(tempKnifeAimCenter);
+	        consider(3, "dummy", sd, sd.group.position, tempKnifeAimCenter, CONFIG.trainingDummyHitRadius);
+	      }
+
+	      // Tier 4: own deployed thumper.
+	      if (thumper.active) {
+	        tempKnifeAimCenter.set(
+	          thumper.group.position.x,
+	          thumper.group.position.y + 1.4,
+	          thumper.group.position.z
+	        );
+	        consider(4, "thumper", thumper, thumper.group.position, tempKnifeAimCenter, CONFIG.knifeThumperHitRadius);
+	      }
+
+	      const hit = Boolean(best);
+	      if (best) {
+	        if (best.kind === "remote") {
+	          const rp = best.target;
+	          if (best.distance > 0.01 && best.distance <= 0.35) {
+	            player.rotation.y = Math.atan2(
+	              rp.mesh.position.x - player.position.x,
+	              rp.mesh.position.z - player.position.z
+	            );
+	          } else {
+	            player.rotation.y = Math.atan2(strikeDir.x, strikeDir.z);
+	          }
+	          sendMoveUpdate();
+	          mp.emit("hitPlayer", { targetId: rp.data.id, attackType: "knife" });
+	          if (rp.data.shieldActive) {
+	            rp.hitFlash = Math.max(rp.hitFlash || 0, 0.55);
+	            rp._shieldBlockFlash = Math.max(rp._shieldBlockFlash || 0, 1.0);
+	            sfx.shieldToggle.play({ volumeMultiplier: 0.78, playbackRate: 1.32 });
+	            triggerKnifeImpact(best.impactPos, strikeDir, { shieldPierced: true });
+	          } else {
+	            triggerKnifeImpact(best.impactPos, strikeDir);
+	          }
+	        } else if (best.kind === "npc" || best.kind === "dummy") {
+	          const target = best.target;
+	          if (target.shieldActive) {
+	            applyLocalShieldedKnifeHit(target, best.impactPos, strikeDir);
+	          } else {
+	            const result = resolveImpactDamage(CONFIG.knifeDamage);
+	            hitTarget(target, result.isCritical ? 1.25 : 1, result.damage, {
+	              headshot: result.isCritical,
+	            });
+	            triggerKnifeImpact(best.impactPos, strikeDir);
+	          }
+	        } else if (best.kind === "thumper") {
+	          setThumperActive(false);
+	          broadcastWormRadio("Crysknife severed the thumper.");
+	          triggerKnifeImpact(best.impactPos, strikeDir);
+	        }
+
 	        sfx.hitSoft.play({ volumeMultiplier: 0.96, playbackRate: randomRange(0.94, 1.04) });
 	      }
+
 	      emitNoiseImpulse(hit ? CONFIG.knifeHitNoiseImpulse : CONFIG.knifeSwingNoiseImpulse);
 	      state.knifeHasHit = true;
 	    }
@@ -2772,6 +2894,7 @@
       if (
         state.paused ||
         !controls.isLocked ||
+        wormRide.active ||
         state.wormPhase === "devour" ||
         state.wormPhase === "recover" ||
         state.holtzmanDeathTimer > 0 ||
@@ -2787,6 +2910,8 @@
       state.knifeTimer = CONFIG.knifeDuration;
       state.knifeCooldown = CONFIG.knifeCooldown;
 	      state.knifeHasHit = false;
+	      triggerKnifeSlash(player);
+	      mp.emit("weaponFired", { weapon: "knife", rotY: player.rotation.y });
 	      sfx.knifeSwing.play({ volumeMultiplier: 0.92 });
 	      return true;
 	    }
@@ -2972,6 +3097,50 @@
 	      return true;
 	    }
 
+	    const makeEulerQuat = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, "XYZ"));
+	    const KNIFE_SWING_KEYS = [
+	      { t: 0.00, arm: makeEulerQuat(0.24, 0.12, 0.58), kr: makeEulerQuat(-0.04, -0.10, 0.12) },
+	      { t: 0.10, arm: makeEulerQuat(-0.28, -0.18, 0.16), kr: makeEulerQuat(0.458, -1.199, -0.905) },
+	      { t: 0.22, arm: makeEulerQuat(-0.96, 0.34, 1.05), kr: makeEulerQuat(1.573, -1.490, -0.509) },
+	      { t: 0.42, arm: makeEulerQuat(-0.68, 0.62, 1.38), kr: makeEulerQuat(0.317, -1.149, -2.015) },
+	      { t: 1.00, arm: makeEulerQuat(0.24, 0.12, 0.58), kr: makeEulerQuat(-0.04, -0.10, 0.12) },
+	    ];
+
+	    function applyKnifeFigurePose(figure, attackAlpha, allowOffArmGuard = true) {
+	      const ud = figure.userData;
+	      const armPivot = ud.rightArmPivot;
+	      const knifeRoot = ud.knifeRoot;
+	      if (!armPivot || !knifeRoot) return;
+
+	      if (attackAlpha > 0) {
+	        const t = THREE.MathUtils.clamp(attackAlpha, 0, 1);
+	        let idx = 1;
+	        while (idx < KNIFE_SWING_KEYS.length - 1 && t > KNIFE_SWING_KEYS[idx].t) idx += 1;
+	        const from = KNIFE_SWING_KEYS[idx - 1];
+	        const to = KNIFE_SWING_KEYS[idx];
+	        const blend = THREE.MathUtils.smoothstep(t, from.t, to.t);
+	        armPivot.quaternion.slerpQuaternions(from.arm, to.arm, blend);
+	        knifeRoot.quaternion.slerpQuaternions(from.kr, to.kr, blend);
+
+	        if (allowOffArmGuard && ud.leftArmPivot) {
+	          const guard = THREE.MathUtils.smoothstep(t, 0, 0.22) * (1 - THREE.MathUtils.smoothstep(t, 0.36, 0.9));
+	          ud.leftArmPivot.rotation.y = THREE.MathUtils.lerp(-0.1, -0.34, guard);
+	          ud.leftArmPivot.rotation.z = THREE.MathUtils.lerp(-0.28, -0.52, guard);
+	        }
+	        return;
+	      }
+
+	      const stride = ud.stride || 0;
+	      const strideAmt = ud.strideAmount || 0;
+	      const armBob = Math.sin(stride) * 0.16 * strideAmt;
+	      armPivot.rotation.set(0.24 - armBob, 0.12, 0.58 - (Math.abs(armBob) * 0.18));
+	      knifeRoot.rotation.set(-0.04 + (armBob * 0.22), -0.10, 0.12);
+	      if (allowOffArmGuard && ud.leftArmPivot) {
+	        ud.leftArmPivot.rotation.y = -0.1;
+	        ud.leftArmPivot.rotation.z = -0.28;
+	      }
+	    }
+
 	    function updateKnifeCombat(delta) {
 	      if (state.knifeCooldown > 0) {
 	        state.knifeCooldown = Math.max(0, state.knifeCooldown - delta);
@@ -2983,44 +3152,20 @@
 	      knifeRoot.visible = state.equippedWeapon === "knife";
 	      if (state.equippedWeapon !== "knife") return;
 
-	      const idleRotX = 0.24;
-	      const idleRotY = 0.12;
-	      const idleRotZ = 0.58;
 	      let attackAlpha = 0;
-
-      if (state.knifeTimer > 0) {
-        attackAlpha = 1 - (state.knifeTimer / CONFIG.knifeDuration);
-        if (
-          !state.knifeHasHit &&
-          attackAlpha >= CONFIG.knifeHitStart &&
-          attackAlpha <= CONFIG.knifeHitEnd
-        ) {
-          performKnifeHit();
-        }
-
-        state.knifeTimer = Math.max(0, state.knifeTimer - delta);
-        if (state.knifeTimer === 0) {
-          state.knifeHasHit = false;
-        }
-      }
-
-      let swingAmount = 0;
-      if (attackAlpha > 0) {
-        if (attackAlpha < 0.32) {
-          swingAmount = attackAlpha / 0.32;
-        } else {
-          swingAmount = 1 - ((attackAlpha - 0.32) / 0.68);
-        }
-        swingAmount = THREE.MathUtils.clamp(swingAmount, 0, 1);
+	      if (state.knifeTimer > 0) {
+	        const nextTimer = Math.max(0, state.knifeTimer - delta);
+	        attackAlpha = 1 - (nextTimer / CONFIG.knifeDuration);
+	        if (!state.knifeHasHit && attackAlpha >= CONFIG.knifeHitStart) {
+	          performKnifeHit();
+	        }
+	        state.knifeTimer = nextTimer;
+	        if (state.knifeTimer === 0) {
+	          state.knifeHasHit = false;
+	        }
 	      }
 
-	      armPivot.rotation.x = THREE.MathUtils.lerp(idleRotX, -0.08, swingAmount);
-	      armPivot.rotation.y = THREE.MathUtils.lerp(idleRotY, -0.22, swingAmount);
-	      armPivot.rotation.z = THREE.MathUtils.lerp(idleRotZ, 0.1, swingAmount);
-
-	      knifeRoot.rotation.x = THREE.MathUtils.lerp(-0.04, 0.52, swingAmount);
-	      knifeRoot.rotation.y = THREE.MathUtils.lerp(-0.1, -0.2, swingAmount);
-	      knifeRoot.rotation.z = THREE.MathUtils.lerp(0.12, -0.42, swingAmount);
+	      applyKnifeFigurePose(player, attackAlpha, !wormRide.active);
 	    }
 
 	    function hitMaulaProjectileTarget(target, result, headshot = false) {
@@ -3166,9 +3311,7 @@
 	                hit = true;
 	                break;
 	              }
-	              mp.emit("hitPlayer", { targetId: rp.data.id, damage: CONFIG.maulaImpactDamage, attackType: "maula" });
-	              rp.hitFlash = 1.0;
-	              triggerDamageNumberAtPosition(tempProjectileCenter, CONFIG.maulaImpactDamage);
+	              mp.emit("hitPlayer", { targetId: rp.data.id, attackType: "maula" });
 	              sfx.hitSoft.play({ volumeMultiplier: 0.86, playbackRate: 0.92 });
 	              emitNoiseImpulse(CONFIG.maulaImpactNoiseImpulse);
 	              hit = true;
@@ -3181,10 +3324,7 @@
 	                hit = true;
 	                break;
 	              }
-	              const result = resolveImpactDamage(CONFIG.maulaImpactDamage, { headshot: true });
-	              mp.emit("hitPlayer", { targetId: rp.data.id, damage: result.damage, attackType: "maula" });
-	              rp.hitFlash = 1.0;
-	              triggerDamageNumberAtPosition(tempProjectileCenter, result.damage, true);
+	              mp.emit("hitPlayer", { targetId: rp.data.id, attackType: "maula" });
 	              sfx.hitSoft.play({ volumeMultiplier: 1.05, playbackRate: 0.92 });
 	              emitNoiseImpulse(CONFIG.maulaImpactNoiseImpulse);
 	              hit = true;
@@ -3558,14 +3698,14 @@
 
 	    function createKnifeHitFX() {
 	      const geo = new THREE.SphereGeometry(0.07, 4, 3);
-	      const particles = Array.from({ length: 24 }, () => {
+	      const particles = Array.from({ length: 28 }, () => {
 	        const mat = new THREE.MeshBasicMaterial({
 	          color: 0xb84428, transparent: true, opacity: 0, depthWrite: false,
 	        });
-	        const mesh = new THREE.Mesh(geo, mat.clone());
+	        const mesh = new THREE.Mesh(geo, mat);
 	        mesh.visible = false;
 	        scene.add(mesh);
-	        return { mesh, mat: mesh.material, velocity: new THREE.Vector3(), timer: 0, duration: 0 };
+	        return { mesh, mat, velocity: new THREE.Vector3(), timer: 0, duration: 0, gravity: 14 };
 	      });
 	      const flashGeo = new THREE.SphereGeometry(0.18, 6, 4);
 	      const flashes = Array.from({ length: 6 }, () => {
@@ -3578,30 +3718,104 @@
 	        scene.add(mesh);
 	        return { mesh, mat, timer: 0 };
 	      });
-	      return { particles, flashes, _pi: 0, _fi: 0 };
+	      // Tapered razor-crescent ribbon built along +Z (forward) from right (-X) to left (+X).
+	      const slashSegs = 22;
+	      const slashPositions = [];
+	      const slashColors = [];
+	      const slashIndices = [];
+	      const outerColor = new THREE.Color(0xfff4dc);
+	      const innerColor = new THREE.Color(0xb89358);
+	      const tmpCol = new THREE.Color();
+	      for (let i = 0; i <= slashSegs; i += 1) {
+	        const u = i / slashSegs;
+	        const theta = THREE.MathUtils.lerp(-0.56, 0.56, u);
+	        const taper = Math.pow(Math.sin(u * Math.PI), 0.72);
+	        const rOuter = 2.02;
+	        const rInner = rOuter - (0.30 * taper);
+	        const yTilt = (Math.cos(theta * 1.4) * 0.08) - (theta * 0.24);
+	        const sinT = Math.sin(theta);
+	        const cosT = Math.cos(theta);
+	        slashPositions.push(
+	          sinT * rInner, yTilt - (0.09 * taper), cosT * rInner,
+	          sinT * rOuter, yTilt + (0.09 * taper), cosT * rOuter
+	        );
+	        tmpCol.copy(innerColor).multiplyScalar(0.35 * taper);
+	        slashColors.push(tmpCol.r, tmpCol.g, tmpCol.b);
+	        tmpCol.copy(outerColor).multiplyScalar(0.95 * taper);
+	        slashColors.push(tmpCol.r, tmpCol.g, tmpCol.b);
+	        if (i < slashSegs) {
+	          const a = i * 2;
+	          slashIndices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+	        }
+	      }
+	      const slashGeo = new THREE.BufferGeometry();
+	      slashGeo.setAttribute("position", new THREE.Float32BufferAttribute(slashPositions, 3));
+	      slashGeo.setAttribute("color", new THREE.Float32BufferAttribute(slashColors, 3));
+	      slashGeo.setIndex(slashIndices);
+	      const slashes = Array.from({ length: 6 }, () => {
+	        const mat = new THREE.MeshBasicMaterial({
+	          vertexColors: true,
+	          transparent: true,
+	          opacity: 0,
+	          side: THREE.DoubleSide,
+	          depthWrite: false,
+	          blending: THREE.AdditiveBlending,
+	        });
+	        const mesh = new THREE.Mesh(slashGeo, mat);
+	        mesh.visible = false;
+	        mesh.renderOrder = 7;
+	        scene.add(mesh);
+	        return { mesh, mat, timer: 0, duration: 0.18, figure: null, yaw: 0 };
+	      });
+	      return { particles, flashes, slashes, _pi: 0, _fi: 0, _si: 0 };
 	    }
 
-	    function triggerKnifeImpact(pos, strikeDir) {
+	    function triggerKnifeSlash(figure) {
+	      if (!figure) return;
 	      const fx = knifeHitFX;
-	      for (let i = 0; i < 7; i += 1) {
+	      const sl = fx.slashes[fx._si % fx.slashes.length];
+	      fx._si++;
+	      sl.figure = figure;
+	      sl.yaw = figure.rotation.y;
+	      sl.duration = 0.18;
+	      sl.timer = sl.duration;
+	      sl.mesh.position.set(
+	        figure.position.x + Math.sin(sl.yaw) * 0.55,
+	        figure.position.y + (3.25 * figure.scale.y),
+	        figure.position.z + Math.cos(sl.yaw) * 0.55
+	      );
+	      sl.mesh.rotation.set(0, sl.yaw - 0.28, 0, "YXZ");
+	      sl.mesh.scale.setScalar(0.92);
+	      sl.mat.opacity = 0.0;
+	      sl.mesh.visible = true;
+	    }
+
+	    function triggerKnifeImpact(pos, strikeDir, { shieldPierced = false } = {}) {
+	      const fx = knifeHitFX;
+	      const count = shieldPierced ? 10 : 7;
+	      for (let i = 0; i < count; i += 1) {
 	        const p = fx.particles[fx._pi % fx.particles.length];
 	        fx._pi++;
+	        const isShieldSpark = shieldPierced && i < 6;
+	        p.mat.color.setHex(isShieldSpark ? 0x6ee7ff : 0xb84428);
+	        p.gravity = isShieldSpark ? 4 : 14;
 	        p.mesh.position.copy(pos);
 	        p.velocity.set(
-	          strikeDir.x + (Math.random() - 0.5) * 2.0,
+	          strikeDir.x + (Math.random() - 0.5) * (isShieldSpark ? 2.8 : 2.0),
 	          (Math.random() - 0.5) * 2.0 + 0.4,
-	          strikeDir.z + (Math.random() - 0.5) * 2.0
-	        ).normalize().multiplyScalar(randomRange(3.0, 8.0));
-	        p.duration = randomRange(0.12, 0.26);
+	          strikeDir.z + (Math.random() - 0.5) * (isShieldSpark ? 2.8 : 2.0)
+	        ).normalize().multiplyScalar(randomRange(isShieldSpark ? 4.5 : 3.0, isShieldSpark ? 10.5 : 8.0));
+	        p.duration = randomRange(0.13, 0.28);
 	        p.timer = p.duration;
 	        p.mesh.visible = true;
 	      }
 	      const fl = fx.flashes[fx._fi % fx.flashes.length];
 	      fx._fi++;
+	      fl.mat.color.setHex(shieldPierced ? 0x66ddff : 0xff6633);
 	      fl.mesh.position.copy(pos);
-	      fl.mesh.scale.setScalar(0.4);
-	      fl.mat.opacity = 0.85;
-	      fl.timer = 0.09;
+	      fl.mesh.scale.setScalar(shieldPierced ? 0.55 : 0.4);
+	      fl.mat.opacity = shieldPierced ? 0.92 : 0.85;
+	      fl.timer = 0.1;
 	      fl.mesh.visible = true;
 	    }
 
@@ -3611,7 +3825,7 @@
 	        if (!p.mesh.visible) continue;
 	        p.timer -= delta;
 	        if (p.timer <= 0) { p.mesh.visible = false; continue; }
-	        p.velocity.y -= 14 * delta;
+	        p.velocity.y -= p.gravity * delta;
 	        p.mesh.position.addScaledVector(p.velocity, delta);
 	        const fade = p.timer / p.duration;
 	        p.mat.opacity = fade * 0.88;
@@ -3621,8 +3835,29 @@
 	        if (!fl.mesh.visible) continue;
 	        fl.timer -= delta;
 	        if (fl.timer <= 0) { fl.mesh.visible = false; continue; }
-	        fl.mesh.scale.setScalar(0.4 + (1 - fl.timer / 0.09) * 1.0);
-	        fl.mat.opacity = 0.85 * (fl.timer / 0.09);
+	        fl.mesh.scale.setScalar(0.4 + (1 - fl.timer / 0.1) * 1.1);
+	        fl.mat.opacity = 0.88 * (fl.timer / 0.1);
+	      }
+	      for (const sl of fx.slashes) {
+	        if (!sl.mesh.visible) continue;
+	        sl.timer -= delta;
+	        if (sl.timer <= 0) {
+	          sl.mesh.visible = false;
+	          sl.figure = null;
+	          continue;
+	        }
+	        const prog = 1 - (sl.timer / sl.duration);
+	        if (sl.figure) {
+	          sl.yaw = sl.figure.rotation.y;
+	          sl.mesh.position.set(
+	            sl.figure.position.x + Math.sin(sl.yaw) * 0.58,
+	            sl.figure.position.y + (3.25 * sl.figure.scale.y),
+	            sl.figure.position.z + Math.cos(sl.yaw) * 0.58
+	          );
+	        }
+	        sl.mesh.rotation.set(0.16, sl.yaw + THREE.MathUtils.lerp(-0.32, 0.36, prog), -0.34, "YXZ");
+	        sl.mesh.scale.setScalar(0.94 + prog * 0.18);
+	        sl.mat.opacity = Math.sin(prog * Math.PI) * 0.46;
 	      }
 	    }
 
@@ -3933,24 +4168,14 @@
 	        const ni = parseInt(bestType.slice(4));
 	        hitTarget(npcs[ni], 0.4, CONFIG.lasgunDPS * delta, { continuous: true });
 	      } else if (bestType === "remote" && bestRemoteId) {
-          const dmg = CONFIG.lasgunDPS * delta;
           // Server damage is time-based, so ~20 Hz loses nothing and stays under its rate limit.
           const nowMs = performance.now();
           if (nowMs - mp.lastLasgunHitAt >= 50) {
             mp.lastLasgunHitAt = nowMs;
             sendMoveUpdate();
-            mp.emit("hitPlayer", { targetId: bestRemoteId, damage: dmg, attackType: "lasgun" });
+            mp.emit("hitPlayer", { targetId: bestRemoteId, attackType: "lasgun" });
           }
-          const rp = remotePlayers.get(bestRemoteId);
-          if (rp) {
-            rp.hitFlash = Math.max(rp.hitFlash || 0, 0.55);
-            rp._lasgunDmgAccum = (rp._lasgunDmgAccum || 0) + dmg;
-            if (rp._lasgunDmgAccum >= 10) {
-              triggerDamageNumberAtPosition(rp.mesh.position, rp._lasgunDmgAccum);
-              rp._lasgunDmgAccum = 0;
-            }
-          }
-	      } else if (bestType === "shielded" && bestShieldedDummy) {
+      } else if (bestType === "shielded" && bestShieldedDummy) {
 		        if (state.holtzmanFuse === 0) sfx.holtzmanFuse.start();
 		        state.holtzmanFuse += delta;
 		        // Immediate strobe — any contact starts the warning
@@ -4665,12 +4890,10 @@
 
 	    function createSfxBank() {
 	      return {
-	        sandStep: createAudioEffect([
-	          "assets/audio/kenney/footsteps/footstep00.ogg",
-	          "assets/audio/kenney/footsteps/footstep01.ogg",
-	          "assets/audio/kenney/footsteps/footstep02.ogg",
-	          "assets/audio/kenney/footsteps/footstep03.ogg",
-	        ], { volume: 0.28, poolSize: 2, playbackRateMin: 0.9, playbackRateMax: 0.98 }),
+	        sandStep: createSandStep({
+	          volume: 0.2 * CONFIG.sfxMasterVolume,
+	          isEnabled: () => audioState.enabled,
+	        }),
 	        rockStep: createAudioEffect([
 	          "assets/audio/kenney/weapons/footstep_concrete_000.ogg",
 	          "assets/audio/kenney/weapons/footstep_concrete_001.ogg",
@@ -4707,21 +4930,7 @@
 
 	    function playSurfaceFootstep(surfaceType, volumeMultiplier = 1, playbackRate = 1) {
 	      const effect = surfaceType === "rock" ? sfx.rockStep : sfx.sandStep;
-	      if (surfaceType === "rock") {
-	        effect.play({ volumeMultiplier, playbackRate });
-	        return;
-	      }
-
-	      const shapedVolume = volumeMultiplier * CONFIG.footstepSandVolumeMultiplier;
-	      const shapedPlayback = THREE.MathUtils.clamp(
-	        playbackRate * randomRange(CONFIG.footstepSandPitchMin, CONFIG.footstepSandPitchMax),
-	        0.6,
-	        1.1
-	      );
-	      effect.play({
-	        volumeMultiplier: shapedVolume,
-	        playbackRate: shapedPlayback,
-	      });
+	      effect.play({ volumeMultiplier, playbackRate });
 	    }
 
     function updateFootstepAudio(delta, horizSpeed, crouchActive, runActive) {
@@ -4959,9 +5168,7 @@
         setSpiceNodeActive(local, false, nextRespawnTimer);
       }
 
-      // Fire plume event when a node becomes an active plume that wasn't active before
-      // (skip the initial plume — handled by fireInitialPlumeEvent on first pointer lock)
-      if (mp.connected && serverNode.active && nextType === "plume" && !wasActive) {
+      if (mp.connected && serverNode.active && nextType === "plume" && (!wasActive || nextRespawnCount > prevRespawnCount)) {
         triggerSpicePlumeEvent(local);
       }
     }
@@ -5147,7 +5354,8 @@
         }
       }
 
-      const canHarvest = Boolean(nearbyHarvestNode) && state.spiceCarry < CONFIG.spiceMaxCarry;
+      const canHarvest = Boolean(nearbyHarvestNode) && state.spiceCarry < CONFIG.spiceMaxCarry
+        && (!mp.connected || !mp.race || mp.race.phase === "run");
 
       const harvestHeld = keyState.KeyE && !wormRide.canMount && !wormRide.active && !state.paused && controls.isLocked && state.wormPhase === "idle";
       if (state.harvestNode) {
@@ -5881,6 +6089,8 @@
           sky += uSunColor * (scatter + corona + disc) * day;
 
           gl_FragColor = vec4(sky, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }
       `;
 
@@ -6649,6 +6859,9 @@
 	        respawnDelay: CONFIG.dummyRespawnDelay,
 	        colliderRadius: 0.72,
 	        colliderHeight: 5.5,
+	        hasShield: !!opts.hasShield,
+	        shieldCharge: opts.hasShield ? 1 : 0,
+	        shieldLastHitAt: -Infinity,
 	        shieldActive: !!opts.hasShield,
 	        shieldSphere,
 	        shieldHitFlash: 0,
@@ -6827,6 +7040,11 @@
 	      target.wobble = 0;
 	      target.poisonTimer = 0;
 	      target.shieldHitFlash = 0;
+	      if (target.hasShield) {
+	        target.shieldCharge = 1;
+	        target.shieldLastHitAt = -Infinity;
+	        target.shieldActive = true;
+	      }
 	      target._dpsAccum = undefined;
 	      target._dpsLastEmit = undefined;
 	      target._poisonAccum = undefined;
@@ -6930,6 +7148,13 @@
 	      sd.hitFlash = Math.max(0, sd.hitFlash - (delta * 2.8));
 	      sd.wobble = Math.max(0, sd.wobble - (delta * 1.9));
 	      sd.shieldHitFlash = Math.max(0, sd.shieldHitFlash - (delta * 3.0));
+	      if (!sd.dead && sd.hasShield && sd.shieldCharge < 1 && state.elapsed - (sd.shieldLastHitAt ?? -Infinity) >= 4.5) {
+	        sd.shieldCharge = Math.min(1, sd.shieldCharge + delta * CONFIG.shieldRechargeRate * 2.2);
+	        if (!sd.shieldActive && sd.shieldCharge >= 0.35) {
+	          sd.shieldActive = true;
+	          if (sd.shieldSphere) sd.shieldSphere.visible = true;
+	        }
+	      }
 
 		      if (sd.dead) {
 	        if (sd.deathKind === "atomic") {
@@ -7469,7 +7694,7 @@
       }
 
       sfx.spiceBlow.play({ volumeMultiplier: 1.4 });
-      emitNoiseHotspot("spice_blow", node.group.position, 0.82, {
+      if (!mp.connected) emitNoiseHotspot("spice_blow", node.group.position, 0.82, {
         radius: 230,
         ttl: 12,
         signLevel: 0.76,
@@ -7649,9 +7874,10 @@
 	          zoneMat.opacity = nearDepot
 	            ? 0.28 + pulse * 0.12
 	            : (carrying ? 0.12 + pulse * 0.08 : 0.08);
-	          bankLabel.material.opacity = nearDepot
-	            ? 1
-	            : (carrying ? 0.92 : 0.78);
+          const viewDistance = camera.position.distanceTo(this.worldPos);
+          const labelScale = Math.min(1, viewDistance * camera.aspect * 0.068);
+          bankLabel.scale.set(8.8 * labelScale, 2.8 * labelScale, 1);
+          bankLabel.material.opacity = (carrying ? 0.96 : 0.78) * THREE.MathUtils.smoothstep(viewDistance, 6, 13);
 	          zoneRing.rotation.z += delta * 0.12;
 	        },
 	      };
@@ -8752,7 +8978,8 @@
       const wormPhase = mp.connected ? getDisplayedWormPhase() : state.wormPhase;
       const travelling = wormPhase === "idle"
         && (wormState === "inbound" || wormState === "hunting" || wormState === "retreat" || wormState === "ridden");
-      const cuts = wormBody.update(delta, worm.position, worm.velocity, travelling);
+      const cuts = wormBody.update(delta, worm.position, worm.velocity, travelling,
+        wormRide.canMount || wormRide.chase > 0);
       const wormSpeed = Math.hypot(worm.velocity.x, worm.velocity.z);
       for (const cut of cuts) {
         if (Math.random() > delta * (6 + (wormSpeed * 0.22))) continue;
@@ -9419,7 +9646,7 @@
         }
         killTargetsInRadius(state.wormTarget, CONFIG.wormKillRadius, "worm");
       } else if (breachElapsed > CONFIG.wormStrikeDelay + CONFIG.wormStrikeWindow && state.surfaceType === "sand"
-          && Math.hypot(player.position.x - state.wormTarget.x, player.position.z - state.wormTarget.z) <= 15) {
+          && Math.hypot(player.position.x - state.wormTarget.x, player.position.z - state.wormTarget.z) <= CONFIG.wormMawRadius) {
         // The mouth itself stays deadly for the whole breach.
         beginDevour();
         return;
@@ -9526,7 +9753,7 @@
         drop.mat.emissiveIntensity = 0.7 + Math.sin(state.elapsed * 3.5) * 0.4;
 
         // Pickup — if player has bag space
-	        if (state.spiceCarry < CONFIG.spiceMaxCarry && drop.timer > 0) {
+	        if (state.spiceCarry < CONFIG.spiceMaxCarry && drop.timer > 0 && (!mp.connected || !mp.race || mp.race.phase === "run")) {
 	          const dx = player.position.x - drop.mesh.position.x;
 	          const dz = player.position.z - drop.mesh.position.z;
 	          if (dx * dx + dz * dz <= DROPPED_SPICE_PICKUP_RADIUS_SQ) {
@@ -9689,6 +9916,9 @@
         headHitRadius: 0.55,
         spawnPos, phaseOffset: Math.random() * Math.PI * 2,
         patrol,
+        hasShield: !!opts.hasShield,
+        shieldCharge: opts.hasShield ? 1 : 0,
+        shieldLastHitAt: -Infinity,
         shieldActive: !!opts.hasShield,
         shieldSphere,
         shieldHitFlash: 0,
@@ -9834,6 +10064,12 @@
         if (npc.cargoMat) npc.cargoMat.emissiveIntensity = 0.5 + pulse * 0.6;
         if (npc.glowMat)  npc.glowMat.opacity = 0.07 + pulse * 0.12;
 
+        if (npc.hasShield && npc.shieldCharge < 1 && state.elapsed - (npc.shieldLastHitAt ?? -Infinity) >= 5.0) {
+          npc.shieldCharge = Math.min(1, npc.shieldCharge + delta * CONFIG.shieldRechargeRate * 1.6);
+          if (!npc.shieldActive && npc.shieldCharge >= 0.35) {
+            npc.shieldActive = true;
+          }
+        }
         if (npc.shieldSphere) {
           const hitGlow = npc.shieldHitFlash || 0;
           npc.shieldSphere.visible = npc.shieldActive;
@@ -9876,7 +10112,7 @@
       const dx = starter.x - spawnX, dz = starter.z - spawnZ;
       const pitch = Math.atan2(starter.group.position.y - player.position.y - 3, Math.hypot(dx, dz));
       player.rotation.y = Math.atan2(dx, dz);
-      camera.rotation.set(THREE.MathUtils.clamp(pitch - 0.08, -0.55, 0.14), Math.atan2(-dx, -dz), 0, "YXZ");
+      camera.rotation.set(THREE.MathUtils.clamp(pitch, -0.25, 0.06), Math.atan2(-dx, -dz), 0, "YXZ");
       syncMobileLookFromCamera();
       updateCameraRig(1);
       if (applyMaulaLoadout) {
@@ -10085,11 +10321,12 @@
         ui.overlay.classList.add("hidden");
         ui.resumeHint.classList.remove("visible");
         // Fire deferred initial plume event on first entry
-        spiceObjective.fireInitialPlumeEvent();
+        if (!mp.connected) spiceObjective.fireInitialPlumeEvent();
       });
 
       controls.addEventListener("unlock", () => {
         if (!mp.connected) state.paused = true;
+        ui.resumeHint.textContent = (mp.connected ? "MATCH LIVE" : "PAUSED") + (IS_MOBILE ? " · TAP TO RESUME" : " · CLICK TO RESUME");
         clearMovementInput();
         ui.resumeHint.classList.add("visible");
       });
@@ -10718,6 +10955,18 @@
       return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
     }
 
+    function ridingTowardRock() {
+      const dx = worm.velocity.x, dz = worm.velocity.z;
+      const speedSq = dx * dx + dz * dz;
+      if (speedSq < 1) return false;
+      // Closest approach along the next 1.5 seconds of the current heading.
+      return ROCK_PATCHES.some(p => {
+        const x = p.x - worm.position.x, z = p.z - worm.position.z;
+        const t = THREE.MathUtils.clamp((x * dx + z * dz) / speedSq, 0, 1.5);
+        return (x - dx * t) ** 2 + (z - dz * t) ** 2 <= p.radius ** 2;
+      });
+    }
+
     function refreshHud() {
       // Tick hit marker — set to 0.18 by triggerHitFeedback, decays each frame
       if (state.hitMarkerTimer > 0) {
@@ -10751,6 +11000,11 @@
 	      const harvestProgress = state.harvestNode
 	        ? Math.round(THREE.MathUtils.clamp(state.harvestTimer / CONFIG.spiceHarvestDuration, 0, 1) * 100)
 	        : 0;
+      updateRaceHud({
+        race: mp.connected && mp.race, team: mp.team, player, camera, state,
+        nodes: spiceObjective.nodes, depot: homeDepot(), now: getSynchronizedWorldTimeSeconds(),
+        riding: wormRide.active, progress: harvestProgress,
+      });
 	      const maulaReloadProgress = Math.round(
 	        (1 - (state.maulaReloadTimer / CONFIG.maulaReloadDuration)) * 100
 	      );
@@ -10834,7 +11088,10 @@
       ui.wormFill.style.width = `${(wormMeter * 100).toFixed(1)}%`;
       ui.wormFill.style.backgroundColor = `hsl(${wormHue}, 92%, 52%)`;
 	      if (wormRide.active) {
-	        ui.hudStatus.textContent = `Riding · ${Math.ceil(wormRide.left)}s · look to steer · ${IS_MOBILE ? "Leap" : "Space"} to leap off`;
+        const leap = IS_MOBILE ? "Tap Leap" : "Space to leap";
+        ui.hudStatus.textContent = ridingTowardRock()
+          ? `Rock ahead · turn or leap! · ${leap}`
+          : `${Math.ceil(wormRide.left)}s · Look to steer · ${leap}`;
 	      } else if (wormRide.canMount) {
 	        ui.hudStatus.textContent = "Press E to ride the worm";
 	      } else if (wormRide.chase > 0) {
@@ -10842,7 +11099,12 @@
 	      } else if (wormRide.noteTimer > 0) {
 	        ui.hudStatus.textContent = wormRide.note;
 	      } else if (["warning", "breach", "devour"].includes(wormPhase) && strikeDistance <= CONFIG.wormWarningRadius && state.surfaceType === "sand") {
-        ui.hudStatus.textContent = strikeDistance <= CONFIG.wormKillRadius ? "Worm strike · run!" : "Worm nearby · stay clear";
+        const maw = wormPhase === "breach" && CONFIG.wormBreachDuration - getDisplayedWormTimer()
+          > CONFIG.wormStrikeDelay + CONFIG.wormStrikeWindow;
+        const radius = maw ? CONFIG.wormMawRadius : CONFIG.wormKillRadius;
+        ui.hudStatus.textContent = strikeDistance <= radius
+          ? (maw ? "Inside the maw · run!" : "Worm strike · run!")
+          : (maw ? "Watch for the retreat" : "Worm nearby · stay clear");
       } else if (state.spawnProtectionTimer > 0) {
         ui.hudStatus.textContent = `Spawn shield ${state.spawnProtectionTimer.toFixed(1)}s`;
       } else if (state.harvestNode) {
@@ -11139,7 +11401,7 @@
 	      }
 	    }
 
-    function applyDepositAccepted({ amount, spiceCarry, scores, health }) {
+    function applyDepositAccepted({ amount, spiceCarry, scores, health, bonus }) {
       const depositedAmount = Math.max(0, Math.floor(Number(amount) || 0));
 	      if (Number.isFinite(Number(spiceCarry))) {
 	        state.spiceCarry = THREE.MathUtils.clamp(Math.floor(Number(spiceCarry) || 0), 0, CONFIG.spiceMaxCarry);
@@ -11159,6 +11421,7 @@
         ? `Spice deposited  ✦  Bank: ${state.spiceScore}  ✦  Darts refilled`
         : `Spice deposited  ✦  Bank: ${state.spiceScore}`;
       if (depositedAmount > 0) {
+        if (bonus) state.depositToastMessage = `Banked ${depositedAmount} spice  ✦  First plume +${bonus}`;
         ui.depositToast.classList.remove("show");
         homeDepot().triggerDeposit();
       }
@@ -11175,7 +11438,7 @@
       mesh.position.set(data.x, data.y, data.z);
       mesh.rotation.y = data.rotY ?? 0;
       scene.add(mesh);
-      remotePlayers.set(data.id, { mesh, data: { ...data }, hitFlash: 0, poisonTimer: 0 });
+      remotePlayers.set(data.id, { mesh, data: { ...data }, hitFlash: 0, poisonTimer: 0, knifeTimer: 0 });
       updateRemotePlayerState(remotePlayers.get(data.id));
       updatePlayerCount();
     }
@@ -11331,13 +11594,40 @@
           }
         }
         // Smooth interpolation toward last known position
+        const prevRpX = rp.mesh.position.x;
+        const prevRpZ = rp.mesh.position.z;
         rp.mesh.position.lerp(
           tempWormTarget.set(rp.data.x, rp.data.y, rp.data.z), 1 - Math.exp(-18 * delta)
         );
+        const rpGroundSpeed = delta > 0.0001
+          ? Math.hypot(rp.mesh.position.x - prevRpX, rp.mesh.position.z - prevRpZ) / delta
+          : 0;
+        const isRemoteWormRider = wormRide.riderId === rp.data.id;
+        if (!isRemoteWormRider) {
+          animateStride(rp.mesh, rpGroundSpeed, true, delta);
+        }
         const targetRotY = rp.data.rotY ?? 0;
         const diff = ((targetRotY - rp.mesh.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
         rp.mesh.rotation.y += diff * (1 - Math.exp(-14 * delta));
         updateRemotePlayerState(rp);
+        if (rp.knifeTimer > 0) {
+          rp.knifeTimer = Math.max(0, rp.knifeTimer - delta);
+        }
+        if (rp.data.equipped === "knife") {
+          const rpAttackAlpha = rp.knifeTimer > 0 ? 1 - (rp.knifeTimer / CONFIG.knifeDuration) : 0;
+          applyKnifeFigurePose(rp.mesh, rpAttackAlpha, !isRemoteWormRider);
+        } else if (rp.mesh.userData.rightArmPivot) {
+          const rpArm = rp.mesh.userData.rightArmPivot;
+          if (rp.data.equipped === "maula") {
+            rpArm.rotation.set(0.14, -0.04, 0.26);
+          } else if (rp.data.equipped === "lasgun") {
+            rpArm.rotation.set(0.12, -0.02, 0.24);
+          }
+          if (!isRemoteWormRider && rp.mesh.userData.leftArmPivot) {
+            rp.mesh.userData.leftArmPivot.rotation.y = -0.1;
+            rp.mesh.userData.leftArmPivot.rotation.z = -0.28;
+          }
+        }
         // Poison visual (damage is server-authoritative)
         if (rp.poisonTimer > 0) {
           rp.poisonTimer = Math.max(0, rp.poisonTimer - delta);
@@ -11602,6 +11892,7 @@
       socket.on("welcome", ({ id, team, spawn, snapshot }) => {
         console.log(`[MP] Joined as ${team}`);
         mp.team = team;
+        mp.race = snapshot.race || null;
         // If server has a canonical seed and ours differs, reload with correct seed
         if (snapshot.seed && snapshot.seed !== MAP_SEED) {
           rememberServerSeed(snapshot.seed);
@@ -11668,6 +11959,23 @@
 
       socket.on("dartFired", spawnRemoteDart);
 
+      socket.on("knifeSwung", ({ id, rotY }) => {
+        const rp = remotePlayers.get(id);
+        if (!rp || rp.dead) return;
+        rp.data.equipped = "knife";
+        if (Number.isFinite(rotY)) {
+          rp.data.rotY = rotY;
+          rp.mesh.rotation.y = rotY;
+        }
+        rp.knifeTimer = CONFIG.knifeDuration;
+        updateRemotePlayerState(rp);
+        triggerKnifeSlash(rp.mesh);
+        const dist = player.position.distanceTo(rp.mesh.position);
+        if (dist < 30) {
+          sfx.knifeSwing.play({ volumeMultiplier: 0.85 * (1 - (dist / 30)) });
+        }
+      });
+
       socket.on("playerMoved", (data) => {
         const rp = remotePlayers.get(data.id);
         if (rp) {
@@ -11685,6 +11993,11 @@
 
       socket.on("spiceNodeSync", (node) => {
         applyNetworkSpiceNodeState(node);
+      });
+
+      socket.on("raceSync", race => {
+        mp.race = race;
+        if (race?.phase !== "run") cancelHarvest(false);
       });
 
       socket.on("spiceSync", (nodes) => {
@@ -11776,10 +12089,26 @@
         triggerHoltzmanDetonation(pos, { emitWormHotspot: false, emitNetwork: false });
       });
 
-      socket.on("playerDamaged", ({ id, health, attackerId }) => {
+      socket.on("playerDamaged", ({ id, health, attackerId, attackType, damage, shieldPierced, shieldActive, shieldCharge }) => {
         if (id === socket.id) {
           const prevHealth = state.playerHealth;
           state.playerHealth = health;
+          if (shieldPierced) {
+            state.shieldFlash = 1;
+            if (Number.isFinite(Number(shieldCharge))) {
+              state.shieldCharge = Math.max(0, Math.min(state.shieldCharge, Number(shieldCharge)));
+            } else {
+              state.shieldCharge = Math.max(0, state.shieldCharge - CONFIG.knifeShieldDrain);
+            }
+            if (shieldActive === false || state.shieldCharge <= 0.001) {
+              state.shieldCharge = 0;
+              state.shieldActive = false;
+              broadcastWormRadio("Crysknife collapsed your shield!");
+              sfx.shieldToggle.play({ volumeMultiplier: 0.95, playbackRate: 0.8 });
+            } else {
+              sfx.shieldToggle.play({ volumeMultiplier: 0.78, playbackRate: 1.32 });
+            }
+          }
           const tookDamage = prevHealth - health;
           if (tookDamage > 0) {
             const poisonTickLikely = state.playerPoisonTimer > 0
@@ -11798,10 +12127,21 @@
             const dealtDamage = Math.max(0, prevHealth - health);
             rp.data.health = health;
             rp.hitFlash = 1.0;
-            if (attackerId === socket.id && dealtDamage >= 1) {
-              const poisonTick = rp.poisonTimer > 0 && dealtDamage <= Math.max(8, CONFIG.maulaPoisonDamagePerSecond * 2.0);
-              if (poisonTick) {
-                triggerDamageNumberAtPosition(rp.mesh.position, dealtDamage, false, true);
+            if (shieldPierced) {
+              rp._shieldBlockFlash = Math.max(rp._shieldBlockFlash || 0, 1.0);
+              if (typeof shieldActive === "boolean") rp.data.shieldActive = shieldActive;
+            }
+            // Keep local impact effects immediate. Only count damage accepted by the server.
+            const confirmed = damage ?? dealtDamage;
+            if (attackerId === socket.id && confirmed > 0) {
+              if (attackType === "lasgun") {
+                rp.laserDamage = (rp.laserDamage || 0) + confirmed;
+                if (rp.laserDamage >= 10 || health <= 0) {
+                  triggerDamageNumberAtPosition(rp.mesh.position, rp.laserDamage);
+                  rp.laserDamage = 0;
+                }
+              } else {
+                triggerDamageNumberAtPosition(rp.mesh.position, confirmed, false, attackType === "poison");
               }
             }
           }
@@ -11861,7 +12201,7 @@
         else sfx.shieldToggle.play({ volumeMultiplier: 1.05, playbackRate: 1.28 });
       });
 
-	      socket.on("playerRespawned", ({ id, spawn, protectedUntil, spiceCarry, worldTime, darts }) => {
+	      socket.on("playerRespawned", ({ newRound, id, spawn, protectedUntil, spiceCarry, worldTime, darts }) => {
 	        const rp = remotePlayers.get(id);
 	        if (rp) {
           if (spawn && Number.isFinite(spawn.x) && Number.isFinite(spawn.z)) {
@@ -11877,7 +12217,7 @@
             rp.data.spiceCarry = THREE.MathUtils.clamp(Math.floor(Number(spiceCarry) || 0), 0, CONFIG.spiceMaxCarry);
           }
 	          rp.data.health = 100; rp.hitFlash = 0; rp.dead = false; rp.deathTimer = 0;
-          rp.mesh.rotation.x = 0; rp._lastEmissive = 0; rp._lasgunDmgAccum = 0;
+          rp.mesh.rotation.x = 0; rp._lastEmissive = 0; rp.laserDamage = 0;
           rp.mesh.traverse((obj) => {
             if (obj.isMesh && obj.material && obj.material.emissive) {
               obj.material.emissive.setRGB(0, 0, 0); obj.material.emissiveIntensity = 0;
@@ -11897,6 +12237,14 @@
           const wasWormDeath = isLocalWormDeathPhase();
           if (wasWormDeath) {
             state.wormRecoveryTimer = CONFIG.wormDevourMessageDuration;
+          }
+          if (newRound) {
+            setThumperActive(false);
+            climbing.reset();
+            state.signLevel = state.noiseLevel = 0;
+            state.shieldCharge = state.lasgunCharge = 1;
+            state.depositToastTimer = 0;
+            ui.depositToast.classList.remove("show");
           }
           cancelHarvest();
           state.shieldActive = false;

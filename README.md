@@ -23,6 +23,20 @@ The server serves both the static game files and the local Socket.IO multiplayer
 
 The default bind address is `127.0.0.1`. For LAN testing, explicitly set `HOST=0.0.0.0`.
 
+## Spice race
+
+The first connection starts a five-minute team race. Follow the arrow to spice, hold
+E to harvest, then follow it home and press E at your bank. The richest field sits
+between the two bases. Both teams get its bearing after 30 seconds. It erupts at
+1:15 elapsed and refills at 3:00. The first team to bank any spice from that field
+earns five extra points. Dropped and recovered plume spice still counts.
+
+When time runs out, harvesting and pickups close. Couriers have 20 seconds to
+deliver what they already carry. The higher bank total wins. After ten seconds of
+results, everyone returns to base for the next race. Offline play has no round timer.
+The server runs the clock and scoring in `race.js`. The compass and distant plume
+live in `race-hud.js`.
+
 ## Map
 
 The desert is 4,000 units across. Its size, the two team bases, and the number of spice
@@ -33,7 +47,8 @@ terrain in tiles around the camera, so the map can grow without a longer load.
 ## Worm riding
 
 When the worm leaves a breach it moves off slowly for a few seconds. Run to within 34
-units and press E to climb on. Look where you want to go to steer; Space leaps off.
+units and press E to climb on. Look where you want to steer. Press Space or tap
+Leap to jump off. Watch for the rock warning when approaching a bank.
 A ride lasts up to 50 seconds, the worm will not cross rock, and it dives when the ride
 ends. One rider at a time. The server owns the ride (`wormMount`, `wormSteer`,
 `wormDismount`); offline play runs the same rules in the page.
@@ -42,20 +57,28 @@ ends. One rider at a time. The server owns the ride (`wormMount`, `wormSteer`,
 
 Sand ripples, dust, the worm model and the final colour pass live in `fx.js`. They are
 rendering only and read game state without changing it. Desktop browsers render through
-a glow and grading pass; add `?post=0` to the URL to turn that pass off. Phones skip it.
+a glow and grading pass when half-float targets are available. Add `?post=0` to the
+URL to turn that pass off. Phones skip it.
+
+The game uses WebGL 2 with Three.js r188 and three-mesh-bvh 0.10.1. Both are pinned
+as development dependencies. The client loads the checked-in files under `vendor/`
+so production can still use `npm ci --omit=dev`. After changing either dependency,
+run `npm run vendor:three` and include the generated modules and licenses in the release.
 
 ## Checks
 
 ```bash
 npm ci
+npm run vendor:three -- --check
 npm test
 npx playwright install chromium
 npm run test:browser
 ```
 
-The browser check starts a disposable local server and verifies harvesting, banking,
-movement after reconnection, and mobile startup. On macOS it uses installed Google
-Chrome; elsewhere it uses Playwright Chromium. Set `CHROME_PATH` to override the browser
+The browser check starts a disposable local server and uses keyboard movement to
+reach the starter field, harvest and return to the bank. It also checks rendering,
+movement after reconnection and mobile startup. On macOS it uses installed Google
+Chrome. Elsewhere it uses Playwright Chromium. Set `CHROME_PATH` to override the browser
 executable. Set `REVIEW_OUTPUT` to save screenshots and a JSON result.
 
 ## Multiplayer rules

@@ -339,23 +339,24 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
     };
 
     const bladeMaterial = new THREE.MeshStandardMaterial({
-      color: 0xf3ead4,
+      color: 0xf6eedb,
       emissive: 0x6b572f,
-      emissiveIntensity: 0.15,
-      roughness: 0.3,
-      metalness: 0.06,
+      emissiveIntensity: 0.16,
+      roughness: 0.22,
+      metalness: 0.08,
       flatShading: true,
     });
     const ridgeMaterial = new THREE.MeshStandardMaterial({
-      color: 0xe4d7ba,
+      color: 0xdfd0b0,
       emissive: 0x5a4521,
       emissiveIntensity: 0.14,
-      roughness: 0.24,
+      roughness: 0.28,
       metalness: 0.1,
       flatShading: true,
     });
-    const gripMaterial = new THREE.MeshLambertMaterial({ color: 0x3d281b, flatShading: true });
-    const trimMaterial = new THREE.MeshLambertMaterial({ color: 0x8e7655, flatShading: true });
+    const gripMaterial = new THREE.MeshLambertMaterial({ color: 0x4a2f1d, flatShading: true });
+    const trimMaterial = new THREE.MeshLambertMaterial({ color: 0x9e845f, flatShading: true });
+    const gloveMaterial = new THREE.MeshStandardMaterial({ color: 0x353b41, roughness: 0.85, flatShading: true });
 
     // Built along +Y with the grip centred on the origin, so the hand closes
     // around the handle and the blade continues straight out of the fist.
@@ -395,8 +396,8 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
     const pommel = setShadow(new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), trimMaterial));
     pommel.position.y = -0.31;
     knife.add(pommel);
-    // A fist around the grip, so the knife reads as held rather than floating.
-    const fist = setShadow(new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), gripMaterial));
+    // A gloved fist around the grip, contrasting with the leather handle.
+    const fist = setShadow(new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), gloveMaterial));
     fist.scale.set(1, 0.85, 1.1);
     knife.add(fist);
 

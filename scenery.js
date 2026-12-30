@@ -220,6 +220,13 @@ export function buildRockField({
       tiltZ: randomRange(-0.03, 0.03, patchRng),
     };
 
+    if (patchIndex < 2) {
+      // A tall tilted slab would form a second cliff at the top of the bank ramp.
+      // Keep the walkable cap just above the shared terrain and inside its flat area.
+      mesaInst.sx = mesaInst.sz = patch.plateauRadius * 0.92;
+      mesaInst.tiltX = mesaInst.tiltZ = 0;
+      mesaInst.y = topY + 0.12 - mesaHeight * 0.5;
+    }
     addRockInstance(mesaInst, {
       baseMesa: patchIndex < 2,
       shape: "slab",

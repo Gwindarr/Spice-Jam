@@ -11,7 +11,7 @@ License:
 
 Suggested first-pass uses:
 - `footsteps/footstep00.ogg` to `footsteps/footstep03.ogg`
-  - soft sand footsteps
+  - no longer used; sand footsteps are generated in `sand-steps.js`
 - `weapons/footstep_concrete_000.ogg` to `weapons/footstep_concrete_002.ogg`
   - rock footsteps
 - `weapons/drawKnife1.ogg`

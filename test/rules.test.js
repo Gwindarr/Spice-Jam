@@ -72,6 +72,24 @@ test('combat rejects invented types, long-range knives, dead attackers, and cool
   assert.equal(Rules.hit(a,b,'knife',terrain,3000),0);
 });
 
+test('knife partially penetrates shields, drains shield charge until collapse, and rate-limits swing events', () => {
+  const a = player(), b = player('b', BASE.x, BASE.z + 4);
+  assert.equal(Rules.shield(b, true, 2000), true);
+  assert.equal(Rules.hit(a, b, 'knife', terrain, 2000), 15);
+  assert.equal(b.shieldActive, true);
+  assert.ok(b.shieldCharge < 0.7);
+  assert.equal(Rules.hit(a, b, 'knife', terrain, 2500), 15);
+  assert.equal(b.shieldActive, true);
+  assert.equal(Rules.hit(a, b, 'knife', terrain, 3000), 15);
+  assert.equal(b.shieldCharge, 0);
+  assert.equal(b.shieldActive, false, 'third stab collapses the shield');
+  assert.equal(Rules.hit(a, b, 'knife', terrain, 3500), 25, 'unshielded follow-up deals full damage');
+
+  assert.equal(Rules.fireKnife(a, { weapon: 'knife', rotY: 1.2 }, 4000), true);
+  assert.equal(a.rotY, 1.2);
+  assert.equal(Rules.fireKnife(a, { weapon: 'knife', rotY: 0.4 }, 4100), false);
+});
+
 test('maula hits require a fired dart, plausible travel, aim, ammo, and one use per projectile', () => {
   const a=player(),b=player('b',BASE.x,BASE.z+8);a.equipped='maula';
   assert.equal(Rules.hit(a,b,'maula',terrain,2000),0);
