@@ -133,6 +133,13 @@ export function createFlight(deps) {
   let notice = "";
   let noticeTime = 0;
   let crashWait = 0;       // seconds before another crash can count
+  const groundN = new THREE.Vector3();
+  // Which way the ground faces under a point. Rock tops and decks count as level.
+  function groundNormal(x, z, floor) {
+    if (Math.abs(floor - groundAt(x, z)) > 0.5) return groundN.set(0, 1, 0);
+    const e = 2;
+    return groundN.set(groundAt(x - e, z) - groundAt(x + e, z), 2 * e, groundAt(x, z - e) - groundAt(x, z + e)).normalize();
+  }
   let lastStrikeAt = 0;
   const api = {
     crafts, combatants, patrol, pads, solids: crafts.slice(), nearestFree,
@@ -352,7 +359,10 @@ export function createFlight(deps) {
     // A stationary craft has no previous direction of travel. Check before
     // accelerating so a long first frame cannot introduce sideways drift.
     const fromRest = speed < 3;
-    speed = THREE.MathUtils.damp(speed, targetSpeed, response * responseScale, delta);
+    // On fire there is no powered lift: speed carried out of a dive is kept for a while.
+    const fire = !lighter && ThopterKit.onFire(craft);
+    const coasting = fire && !landed && !back && speed > targetSpeed;
+    speed = THREE.MathUtils.damp(speed, targetSpeed, coasting ? GameTuning.raptorFireDrag : response * responseScale, delta);
     if (!lighter && !targetSpeed && speed < 0.4) speed = 0;
     track = lighter || landed || fromRest || speed < 3 ? craft.yaw
       : track + wrap(craft.yaw - track) * (1 - Math.exp(-(agile ? 16 : 12) * delta));
@@ -363,12 +373,14 @@ export function createFlight(deps) {
     brakeTime = back && !landed && !jet ? brakeTime + delta : 0;
     let climb = empty ? -1 : active ? input.climb : 0;
     if (!lighter && !climb && brakeTime > 0.85 && speed < 3) climb = -1;
+    if (fire && climb > 0) climb = 0; // the lift keys do nothing for a burning craft
     craft.climbInput = climb;
     craft.power = jet ? 1 : forward ? 0.45 : 0;
     let floor = floorAt(pos.x, pos.y, pos.z);
     let altitude = pos.y - floor;
     if (landed) {
-      if (active && !empty && (input.climb > 0 || forward || jet)) {
+      if (fire && active && (input.climb > 0 || forward || jet) && noticeTime <= 0) say("On fire · It will not fly · Get out", 2);
+      if (active && !empty && !fire && (input.climb > 0 || forward || jet)) {
         craft.mode = "hover";
         vy = lighter ? 18 : 15;
       } else {
@@ -395,9 +407,17 @@ export function createFlight(deps) {
       const targetVy = empty ? -10 : climb > 0 ? (agile ? 34 : climbSpd) * responseScale : climb < 0 ? -(agile ? 27 : sinkSpd)
         : nose !== 0 ? speed * Math.sin(nose)
         : !lighter || space > 0 || (altitude < 6 && speed < 3) ? 0 : -0.6;
-      vy = THREE.MathUtils.damp(vy, targetVy, agile ? 9.5 : (lighter ? 2.8 : 8), delta);
+      let glideVy = targetVy;
+      if (fire && !empty) {
+        // Forward speed is the only lift left. Diving buys speed; pulling up spends it.
+        speed = Math.max(0, speed - Math.sin(nose) * GameTuning.raptorFireDiveGain * delta);
+        const lift = THREE.MathUtils.clamp(speed / GameTuning.raptorFireLiftSpeed, 0, 1);
+        const sink = THREE.MathUtils.lerp(GameTuning.raptorFireStallSink, GameTuning.raptorFireGlideSink, lift);
+        glideVy = climb < 0 ? targetVy : speed * Math.sin(nose) - sink;
+      }
+      vy = THREE.MathUtils.damp(vy, glideVy, agile ? 9.5 : (lighter ? 2.8 : 8), delta);
       // A little lift while cruising low, so the craft rides over dune crests.
-      if (climb === 0 && nose >= 0 && speed > 6 && altitude < 8) vy = Math.max(vy, 1.5);
+      if (!fire && climb === 0 && nose >= 0 && speed > 6 && altitude < 8) vy = Math.max(vy, 1.5);
     }
     // Atmospheric re-entry glow when diving back into Arrakis atmosphere
     craft.reentry = (lighter && vy < -16 && pos.y > 460 && pos.y < 1060)
@@ -522,7 +542,29 @@ export function createFlight(deps) {
         vertical = Math.min(vertical, 0);
       }
       if (pos.y <= floor + 0.05) {
-        pos.y = floor;
+        // The ground is as hard as rock: count how fast the craft was closing on its surface.
+        if (!lighter) {
+          const normal = groundNormal(pos.x, pos.z, floor);
+          const closing = Math.max(0, -velocity.dot(normal));
+          if (crashWait <= 0 && crashDamage(closing) > 0) {
+            crashWait = 0.6;
+            speed *= 0.5;
+            if (online()) emit("raptorCrash", { speed: closing });
+            else damageLocal(craft, crashDamage(closing));
+          }
+          // A cliff face stops the craft. It is not carried up the wall.
+          if (normal.y < GameTuning.raptorCliffSlope) {
+            const flat = Math.hypot(normal.x, normal.z) || 1;
+            const into = (velocity.x * normal.x + velocity.z * normal.z) / flat * delta;
+            if (into < 0) {
+              pos.x -= normal.x / flat * into;
+              pos.z -= normal.z / flat * into;
+              speed = Math.min(speed, 6);
+              floor = floorAt(pos.x, pos.y, pos.z);
+            }
+          }
+        }
+        pos.y = Math.max(pos.y, floor);
         if (kick) kick.vy = Math.max(kick.vy, 0);
         if (vertical <= .5 * delta && climb <= 0) {
           vertical = 0;
@@ -533,7 +575,8 @@ export function createFlight(deps) {
             strafe = 0;
             speed = 0;
           } else {
-            speed = THREE.MathUtils.damp(speed, 0, 2.2, delta); // touching down fast: skid to a stop
+            // Touching down fast: skid to a stop. A burning craft digs in, whatever the throttle says.
+            speed = THREE.MathUtils.damp(speed, 0, fire ? 6 : 2.2, delta);
           }
         }
       }

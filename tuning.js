@@ -129,6 +129,13 @@
     raptorFireDamage: 0.01,       // share of full hull lost each second: about 30 seconds from the first flames
     raptorFireSpeed: 0.55,        // share of top speed a burning craft keeps
     raptorFireResponse: 0.45,     // share of turning, acceleration and climb it keeps
+    // A burning craft has no powered lift. It stays up on forward speed alone.
+    raptorFireLiftSpeed: 40,      // forward speed at which it glides best
+    raptorFireStallSink: 16,      // how fast it falls with no forward speed
+    raptorFireGlideSink: 2.5,     // how fast it still sinks at its best glide
+    raptorFireDiveGain: 30,       // speed gained each second in a vertical dive, lost in a climb
+    raptorFireDrag: 0.35,         // how quickly speed above what the engines give bleeds away
+    raptorCliffSlope: 0.55,       // ground steeper than this (upward share of its normal) stops a craft like rock
     raptorRespawnSeconds: 30,     // a destroyed craft is back on its pad after this long
     missileImpulse: 54000,       // effective N·s on a direct hit, scales with splash damage
     missileRecovery: 2.6,        // per second, speed halves in ~0.27 seconds
