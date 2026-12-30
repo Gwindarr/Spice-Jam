@@ -16,6 +16,7 @@ import { samplePlayerGroundHeight, updateTerrainTiles } from "./terrain.js";
 // Single respawn point for ALL deaths — same place as game start
 export function respawnAtBase(opts = {}) {
   foldGlider();
+  state.lostWithCraft = false;
   const applyMaulaLoadout = opts.applyMaulaLoadout === true;
   const team = mp.team ?? offlineTeam;
   const home = operation?.start() ?? GameWorld.CONFIG.bases[team] ?? CONFIG.playerStart;

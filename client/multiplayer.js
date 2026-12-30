@@ -669,6 +669,7 @@ function connectMultiplayer(serverUrl) {
       state.wormCooldown = state.wormNetCooldown;
       state.wormShake = 0;
       state.pvpDead = false;
+      state.lostWithCraft = false;
       state.pvpDeathKind = null;
       player.visible = true;
       state.pvpDeathTimer = 0;
