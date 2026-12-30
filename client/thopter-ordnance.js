@@ -289,7 +289,8 @@ export function createOrdnance() {
     if (mesh) {
       if (handheld) {
         mesh.name = spec.name ?? "Rifle round";
-        mesh.scale.setScalar(p.kind === "hammer" ? .79 : .55);
+        // Big enough to follow by eye from the shoulder to the target.
+        mesh.scale.setScalar(p.kind === "hammer" ? 2.2 : p.kind === "lance" ? 1.6 : .55);
         if (p.kind === "lance") mesh.getObjectByName("Exhaust").material = cyan;
         if (p.kind === "hammer") mesh.getObjectByName("Nose").material = red;
       }
@@ -349,8 +350,16 @@ export function createOrdnance() {
       craftFX.impact(point, dir.copy(p.d).normalize().negate(), Boolean(data.hit));
       if (data.hit) sfx.armorHit.play({ volumeMultiplier: Math.min(.85, 130 / (40 + camera.position.distanceTo(point))) });
     } else {
-      craftFX.burst(point);
-      sfx.rocketBurst.play({ volumeMultiplier: Math.min(1, 190 / (35 + camera.position.distanceTo(point))) });
+      const range = camera.position.distanceTo(point);
+      const hull = data.hit && flight.combatants.some(c => c.id === data.hit);
+      if (hull) {
+        craftFX.rocketHit(point);
+        sfx.craftBlast.play({ volumeMultiplier: Math.min(.8, 170 / (40 + range)), playbackRate: 1.25 });
+        sfx.armorHit.play({ volumeMultiplier: Math.min(1, 160 / (40 + range)), playbackRate: .7 });
+      } else {
+        craftFX.burst(point);
+        sfx.rocketBurst.play({ volumeMultiplier: Math.min(1, 190 / (35 + range)) });
+      }
     }
   }
 
@@ -413,7 +422,9 @@ export function createOrdnance() {
         // Space exhaust puffs by distance so fast rounds leave a continuous trail.
         item.trail -= kit.projectiles[p.kind].velocity * dt;
         while (item.trail <= 0) {
-          craftFX.exhaust(v.copy(mesh.position).addScaledVector(p.d, item.trail));
+          v.copy(mesh.position).addScaledVector(p.d, item.trail);
+          if (p.kind === "lance" || p.kind === "hammer") craftFX.rocketTrail(v);
+          else craftFX.exhaust(v);
           item.trail += 3;
         }
       }

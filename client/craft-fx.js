@@ -250,6 +250,11 @@ export function createCraftFX({ scene, camera, dustFX, noise, groundAt }) {
     exhaust(point) {
       puff(point, 3.5, 0.68, 0.06, 0.48, 1);
     },
+    // A shoulder rocket leaves a hot core and a smoke line that hangs long enough to follow by eye.
+    rocketTrail(point) {
+      puff(point, 4.5, 0.3, 1.6, 1, 0);
+      puff(point, 7, 1.7, 0.05, 0.62, 1.5);
+    },
     burst(point) {
       flash(point, 1700);
       shock(0.46 * (1 - smoothstep(camera.position.distanceTo(point), 18, 195)));
@@ -257,6 +262,18 @@ export function createCraftFX({ scene, camera, dustFX, noise, groundAt }) {
       puff(point, 21, 0.63, 1.1, 0.95, 6);
       puff(point, 23, 1.7, 0.02, 0.76, 6, 0.12);
       spray(point, 36, 68);
+    },
+    // A rocket going off against a hull: a fireball, torn plating and smoke that hangs on.
+    rocketHit(point) {
+      flash(point, 3200);
+      shock(0.7 * (1 - smoothstep(camera.position.distanceTo(point), 18, 230)));
+      puff(point, 34, 0.26, 2.4, 1, 4);
+      for (let i = 0; i < 5; i++) {
+        vent.set(rand(-6, 6), rand(0, 5), rand(-6, 6)).add(point);
+        puff(vent, rand(17, 26), rand(0.7, 1.3), rand(0.9, 1.4), 1, rand(6, 11), i * 0.03);
+        puff(vent, rand(20, 30), rand(2.6, 4.2), 0, 0.9, rand(5, 9), 0.1 + i * 0.03);
+      }
+      spray(point, 46, 78);
     },
     muzzle(point, local, size = 1) {
       if (local) recoil = 1;

@@ -119,7 +119,7 @@
   const choices = Object.keys(weapons);
   // Hand weapons never appear in the aircraft outfitter. Keep the ratings
   // together here so the server and solo play resolve the same projectile.
-  const rifle = { interval: 0.36, hull: 8, shield: 12, foot: 45, radius: 0, life: 1.5, velocity: 380, gravity: 12 };
+  const rifle = { interval: 0.24, hull: 8, shield: 12, foot: 45, radius: 0, life: 1.5, velocity: 380, gravity: 12 };
   const lance = { kind: "lance", name: "Fremen Lance", rocket: true, capacity: 4, interval: 1.35,
     hull: 72, foot: 76, radius: 10, life: 2.25, velocity: 270 };
   const hammer = { kind: "hammer", name: "Harkonnen Hammer", rocket: true, capacity: 3, interval: 2.2,

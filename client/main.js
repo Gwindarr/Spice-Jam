@@ -42,6 +42,7 @@ import { emitNoiseHotspot, emitNoiseImpulse, updateNoiseHotspots, updateNoiseSys
 import { updateLasgunDeaths } from "./lasgun-death.js";
 import { createNpc, npcs, updateNpcs } from "./npcs.js";
 import { soloWreckBlast } from "./blast.js";
+import { updateTrigger, watchTrigger } from "./trigger.js";
 import { createPlayerModels, updateCrouch } from "./player-model.js";
 import { CALADAN, caladan as planetCaladan, caladanFooting, onCaladan } from "./planets.js";
 import { createPortalSystem } from "./portal.js";
@@ -148,6 +149,7 @@ function renderFrame() {
 export const controls = IS_MOBILE
   ? createMobileControlsShim()
   : new PointerLockControls(camera, document.body);
+if (!IS_MOBILE) watchTrigger(document);
 // Registered after the controls, but in the capture phase, so it sees each reading first.
 export const lookGlitches = [];
 if (!IS_MOBILE) guardLook(document, (size) => {
@@ -810,6 +812,7 @@ function animate() {
   raptorWeapons.update(delta);
   updateNpcs(delta);
   updateKnifeCombat(delta);
+  updateTrigger();
   updateMaulaCombat(delta);
   updateMaulaProjectiles(delta);
   updatePlayerArms(delta);
