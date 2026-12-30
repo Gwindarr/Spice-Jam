@@ -120,7 +120,32 @@
     wormRideSlow: 0.45,         // S: share of ride speed
     wormRideFast: 1.25,         // W
     wormRideSpur: 1.6,          // Shift
-    wormRideDuration: 50,
+    // Worm energy, counted in seconds of travel at cruise. A ride ends when it runs out.
+    wormEnergyFull: 90,         // what a worm has when it is mounted
+    wormEnergyMax: 150,         // the most it can hold after feeding
+    wormEnergySpurDrain: 2,     // Shift burns energy this many times as fast
+    wormEnergySmall: 20,        // gained from eating a small spice patch
+    wormEnergyPlume: 45,        // gained from eating a plume
+    wormEatRadius: 34,          // head to patch centre: the patch is eaten and gone
+    wormTireSeconds: 12,        // with less than this left the worm slows
+    wormTireSlow: 0.5,          // share of its speed just before it dives
+    // Several worms (the server's WORMS setting). Each wild worm keeps to its own range.
+    wormSizeMin: 0.85,          // smallest and largest worm, as a share of the standard worm;
+    wormSizeMax: 1.2,           // the first worm is always exactly 1
+    wormTurnSizePower: 1.5,     // turn rate = size ^ -this: a small worm turns tighter than a big one
+    wormKeepApart: 150,         // a wild worm breaks off when another worm's body is this close
+    wormAvoidDistance: 260,     // a ridden worm starts to shy from a head-on meeting at this range
+    wormHeadonVeer: 0.5,        // radians it has turned aside by the last moment; the driver can steer against it
+    wormParallelAngle: 35,      // headings within this many degrees count as running alongside
+    wormParallelReach: 120,     // and bodies within this gap: tolerated, nothing happens
+    wormHeadonAngle: 140,       // headings at least this far apart with the heads meeting: a head-on
+    wormGlanceStun: 1.5,        // seconds without steering after a glancing touch
+    wormHeadonStun: 4,          // seconds without steering after a head-on
+    wormHeadonRecoil: 45,       // units each worm is thrown back by a head-on
+    wormHeadonSpeedKeep: 0.2,   // share of its speed a worm keeps after a head-on
+    wormHeadonEnergyLoss: 20,   // seconds of energy a ridden worm loses in a head-on
+    wormContactSizePower: 2,    // (other size / own size) ^ this scales the four above: the smaller worm suffers more
+    wormJoltCooldown: 2.5,      // seconds before the same two worms can jolt each other again
     // Raptor Scout
     raptorMaxElevation: 450,    // world height, with room to clear the Shield Wall from the lowlands
     raptorHealth: 150,            // standard hull health, light airframes override it

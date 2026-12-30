@@ -72,7 +72,7 @@ import { createThumper, updateThumper } from "./thumper.js";
 import { createRaptorWeapons } from "./raptor-weapons.js";
 import { updatePlayerArms } from "./weapon-pose.js";
 import { createWormHazard, updateWormBreach } from "./worm-breach.js";
-import { updateWormRide } from "./worm-ride.js";
+import { createRideReins, updateWormRide } from "./worm-ride.js";
 import { updateWormActor, updateWormHiss, updateWormUiTimers } from "./worm.js";
 
 if (location.protocol === "file:") {
@@ -380,26 +380,7 @@ function updateFlight(delta) {
   updateNoiseSystem(delta, { horizSpeed: 0, crouchActive: false, runActive: false });
   if (result.noise > 0) emitNoiseImpulse(result.noise);
 }
-// Reins: two ropes from the rider's hand to hooks set in the worm ahead of them.
-export const rideReins = (() => {
-  const ropeMaterial = new THREE.MeshStandardMaterial({ color: 0x3a2c1e, roughness: 0.95 });
-  const hookMaterial = new THREE.MeshStandardMaterial({ color: 0x8d8674, roughness: 0.45, metalness: 0.7 });
-  const ropeGeometry = new THREE.CylinderGeometry(0.07, 0.07, 1, 6);
-  const hookGeometry = new THREE.ConeGeometry(0.22, 0.9, 6);
-  const ropes = [];
-  const hooks = [];
-  for (let i = 0; i < 2; i += 1) {
-    const rope = new THREE.Mesh(ropeGeometry, ropeMaterial);
-    const hook = new THREE.Mesh(hookGeometry, hookMaterial);
-    rope.visible = false;
-    hook.visible = false;
-    rope.frustumCulled = false;
-    scene.add(rope, hook);
-    ropes.push(rope);
-    hooks.push(hook);
-  }
-  return { ropes, hooks, hand: new THREE.Vector3(), anchor: new THREE.Vector3(), span: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), figure: null, pose: 0 };
-})();
+export const rideReins = createRideReins();
 export const footprints = createFootprints(scene, { capacity: IS_MOBILE ? 120 : 240, life: 22 });
 export const blowingSand = createBlowingSand(scene, {
   sheetCount: IS_MOBILE ? 36 : 72,

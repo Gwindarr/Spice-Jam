@@ -86,6 +86,7 @@ export const state = {
   wormNetTimer: 0,
   wormNetCooldown: 0,
   wormNetVisualsEnabled: true,
+  wormDevourId: 0, // which worm has this player, while one does
   wormRecoveryTimer: 0,
   spawnProtectionTimer: 0,
   wormRadioTimer: 0,
@@ -186,7 +187,7 @@ export const mp = {
   socket: null,
   playerName: "",
   connecting: false,
-  lastWormStrikeId: 0,
+  lastWormStrikeIds: {}, // by worm id
   scores: null,
   lastLasgunHitAt: 0,
   serverFull: false,
@@ -204,4 +205,4 @@ export const glider = {
   wormLeap: false, hold: -1, touchDive: false, brake: 0, dive: 0, ridgeLift: 0,
 };
 
-export const wormRide = { active: false, left: 0, steerTimer: 0, canMount: false, mountBuffer: 0, retryIn: 0, leapQueued: false, seated: 0, seat: 0, cam: 0, riderId: null, note: "", noteTimer: 0 };
+export const wormRide = { active: false, wormId: 0, left: 0, steerTimer: 0, canMount: false, mountBuffer: 0, retryIn: 0, leapQueued: false, seated: 0, seat: 0, cam: 0, riderId: null, note: "", noteTimer: 0 };

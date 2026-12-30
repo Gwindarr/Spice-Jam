@@ -454,14 +454,22 @@ function createRockPatches() {
   }
   // Turn the head along an arc. Blending opposite velocity vectors would
   // stop the worm and send its head straight back through its own body.
-  function stepWormRide(worm, yaw, throttle, dt, tuning) {
+  // Worm energy is counted in seconds of travel at cruise. Spurring burns it faster, an eaten
+  // spice patch adds to it, and a worm that is nearly spent slows down before it dives.
+  const wormEnergyDrain = (throttle, tuning) => throttle === 2 ? tuning.wormEnergySpurDrain : 1;
+  const wormTire = (energy, tuning) => energy >= tuning.wormTireSeconds ? 1
+    : tuning.wormTireSlow + (1 - tuning.wormTireSlow) * Math.max(0, energy) / tuning.wormTireSeconds;
+  const wormFeed = (energy, type, tuning) => Math.min(tuning.wormEnergyMax,
+    energy + (type === 'plume' ? tuning.wormEnergyPlume : tuning.wormEnergySmall));
+  // turn: how tightly this worm turns compared with the standard one (smaller worms turn tighter).
+  function stepWormRide(worm, yaw, throttle, dt, tuning, energy = Infinity, turn = 1) {
     const { position, velocity } = worm;
     const speed = Math.hypot(velocity.x, velocity.z);
     const response = 1 - Math.exp(-1.5 * dt);
-    const nextSpeed = speed + (wormRideSpeed(throttle, tuning) - speed) * response;
+    const nextSpeed = speed + (wormRideSpeed(throttle, tuning) * wormTire(energy, tuning) - speed) * response;
     const currentYaw = speed > 0.5 ? Math.atan2(-velocity.x, -velocity.z) : yaw;
     const angle = Math.atan2(Math.sin(yaw - currentYaw), Math.cos(yaw - currentYaw));
-    const maxTurn = Math.min(1.5, nextSpeed / (1.3 * tuning.wormBodyRadius)) * dt;
+    const maxTurn = Math.min(1.5, nextSpeed / (1.3 * tuning.wormBodyRadius)) * dt * turn;
     const heading = currentYaw + Math.max(-maxTurn, Math.min(maxTurn, angle * response));
     velocity.x = -Math.sin(heading) * nextSpeed;
     velocity.z = -Math.cos(heading) * nextSpeed;
@@ -475,5 +483,5 @@ function createRockPatches() {
     if (lead > maxLead) { lx *= maxLead / lead; lz *= maxLead / lead; }
     return { x: target.x + lx, z: target.z + lz };
   }
-  return {Atlas, CONFIG, isBedrock, isOnBasePlatform, wormAttackStyle, wormLeadPoint, wormRideSpeed, stepWormRide, RAPTOR_PADS, aircraftPads, craftWeapons, HEIGHLINER, heighlinerDeckHeight, heighlinerFloor, isOnHeighlinerDeck, isInsideHeighliner, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
+  return {Atlas, CONFIG, isBedrock, isOnBasePlatform, wormAttackStyle, wormLeadPoint, wormRideSpeed, stepWormRide, wormEnergyDrain, wormTire, wormFeed, RAPTOR_PADS, aircraftPads, craftWeapons, HEIGHLINER, heighlinerDeckHeight, heighlinerFloor, isOnHeighlinerDeck, isInsideHeighliner, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
 });

@@ -14,10 +14,10 @@ const event = (s, name) => new Promise((resolve, reject) => {
   const timer=setTimeout(()=>reject(new Error(`Timed out waiting for ${name}`)),5000);
   s.once(name, data=>{clearTimeout(timer);resolve(data);});
 });
-async function fixture(t, clock = false) {
+async function fixture(t, clock = false, env = {}) {
   const args = clock ? ['--require', './test/advance-clock.cjs', 'server.js'] : ['server.js'];
   const child=spawn(process.execPath,args, {
-    cwd:path.resolve(__dirname,'..'),env:{...process.env,PORT:'0',MAP_SEED:'11259375'},
+    cwd:path.resolve(__dirname,'..'),env:{...process.env,PORT:'0',MAP_SEED:'11259375',...env},
     stdio: clock ? ['ignore','pipe','pipe','ipc'] : 'pipe',
   });
   const sockets=[];let logs=''; child.stderr.on('data',d=>{logs+=d;});
@@ -338,10 +338,11 @@ test('each team spawns at its own base and can only bank there', {timeout:15000}
   assert.ok(Math.hypot(A.x-B.x,A.z-B.z)>1500,'bases are far apart');
 });
 
-test('a player can mount the worm as it leaves a breach, steer it, and leap off', {timeout:50000}, async t=>{
+test('a player can mount the worm as it leaves a breach, steer it, feed it spice, and leap off', {timeout:90000}, async t=>{
   const f=await fixture(t),a=await f.connect();let pos={...a.w.spawn};
   const node=a.w.snapshot.spiceNodes[0];let worm=null;const rides=[];
   a.s.on('wormSync',w=>{worm=w;});a.s.on('wormRide',r=>rides.push(r));
+  const ate=[],gone=[];a.s.on('wormAte',e=>ate.push(e));a.s.on('nodeHarvested',id=>gone.push(id));
   const step=async(destination,extra={})=>{
     await delay(100);const d=Math.hypot(pos.x-destination.x,pos.z-destination.z);if(d<.05)return;const s=Math.min(2.3,d);
     pos={x:pos.x+(destination.x-pos.x)*s/d,z:pos.z+(destination.z-pos.z)*s/d};
@@ -373,6 +374,24 @@ test('a player can mount the worm as it leaves a breach, steer it, and leap off'
   await delay(2500);
   assert.equal(worm.state,'ridden');assert.equal(worm.riderId,a.w.id);
   assert.ok(worm.position.x-from.x>60,'worm travelled the way it was steered');
+  // The ride runs on energy, not a fixed clock. Steer over a spice patch: the worm eats it and gains more.
+  // (It may already have eaten the patch it surfaced beside.)
+  assert.ok(worm.rideLeft>Tuning.wormEnergyFull-15&&worm.rideLeft<=Tuning.wormEnergyMax,'a mounted worm starts near full energy: '+worm.rideLeft);
+  const fed=ate.length;
+  const clear=n=>{for(let i=6;i<=40;i++){const x=worm.position.x+(n.x-worm.position.x)*i/40,z=worm.position.z+(n.z-worm.position.z)*i/40;
+    if(World.isBedrock(terrain,x,z)||terrain.rockPatches.some(p=>Math.hypot(x-p.x,z-p.z)<p.radius+40))return false;}return true;};
+  const away=n=>Math.hypot(n.x-worm.position.x,n.z-worm.position.z);
+  const meal=a.w.snapshot.spiceNodes.filter(n=>n.active&&!gone.includes(n.id)&&away(n)>120&&clear(n)).sort((p,q)=>away(p)-away(q))[0];
+  assert.ok(meal,'a patch the worm can reach over open sand');
+  const before=worm.rideLeft;deadline=Date.now()+30000;
+  while(ate.length===fed&&worm.state==='ridden'&&Date.now()<deadline){
+    a.s.emit('wormSteer',{yaw:Math.atan2(-(meal.x-worm.position.x),-(meal.z-worm.position.z))});await delay(100);
+  }
+  assert.equal(worm.state,'ridden','still riding');assert.ok(ate.length>fed,'the worm ate a patch');const bite=ate[fed];
+  assert.equal(bite.riderId,a.w.id);assert.ok([Tuning.wormEnergySmall,Tuning.wormEnergyPlume].includes(Math.round(bite.gain)),'energy gained: '+bite.gain);
+  assert.ok(gone.includes(bite.nodeId),'the eaten patch is gone');await delay(250);
+  assert.ok(worm.rideLeft>before-away(meal)/40,'eating gave the ride more time than it cost to get there');
+  a.s.emit('wormSteer',{yaw:-Math.PI/2});
   a.s.emit('move',{x:base.x,y:0,z:base.z,rotY:0,equipped:'knife'});await delay(150);
   const observer=await f.connect();const seen=observer.w.snapshot.players.find(p=>p.id===a.w.id);
   assert.ok(Math.hypot(seen.x-worm.position.x,seen.z-worm.position.z)<require('../tuning').wormSeatMax+30,'rider is carried on the body, own moves ignored');
@@ -550,3 +569,42 @@ test('a pilot shoots someone on foot through the server, shields stop the darts,
   const pulse=setInterval(()=>{a.s.emit('move',{x:pos.x,z:pos.z,y:y(pos.x,pos.z)+110,rotY:0,equipped:'knife',vehicleMode:'glide',thumperActive:true});a.s.emit('noiseHotspot',{kind:'thumper',x:at.x,z:at.z,strength:1});},500);
   await worm;clearInterval(pulse);
 });
+
+test('four worms each keep a range of their own, and a thumper brings only the worm whose range it is in', {timeout:70000}, async t=>{
+  const WormRules=require('../worm-rules');
+  const f=await fixture(t,false,{WORMS:'4'}),a=await f.connect(),b=await f.connect();
+  assert.equal(a.w.snapshot.worms.length,4,'the welcome lists every worm');assert.equal(a.w.snapshot.worm.wormId,0);
+  let all=null;const up=new Set(),first=[];
+  a.s.on('wormsSync',w=>{all=w;for(const x of w)if(x.state!=='off_map')up.add(x.id);});a.s.on('wormSync',w=>first.push(w));
+  await delay(500);
+  const ranges=WormRules.ranges(4,World.CONFIG.raceSize,World.CONFIG.worldSize);
+  assert.deepEqual(all.map(w=>w.id),[0,1,2,3]);assert.deepEqual(all.map(w=>w.range),ranges);
+  assert.equal(new Set(all.map(w=>JSON.stringify(w.range))).size,4,'four different ranges');
+  assert.equal(all[0].size,1);for(const w of all)assert.ok(w.size>=Tuning.wormSizeMin&&w.size<=Tuning.wormSizeMax);
+  assert.ok(new Set(all.map(w=>w.size)).size>1,'worms differ in size');assert.deepEqual([...up],[],'all resting');
+  // The second player is on the far base. They walk out onto the sand of that range and plant a thumper.
+  const far=b.w.team==='harkonnen'?b:a,base=World.CONFIG.bases.harkonnen;assert.equal(far.w.team,'harkonnen');
+  const owner=WormRules.rangeAt(ranges,base.x,base.z);assert.equal(owner,3);
+  const sand=(x,z)=>!World.isBedrock(terrain,x,z)&&!terrain.rockPatches.some(p=>Math.hypot(x-p.x,z-p.z)<=p.radius);
+  let reach=0;while(!sand(base.x+reach*Math.SQRT1_2,base.z+reach*Math.SQRT1_2))reach+=5;reach+=35;
+  const spot={x:base.x+reach*Math.SQRT1_2,z:base.z+reach*Math.SQRT1_2};assert.equal(WormRules.rangeAt(ranges,spot.x,spot.z),owner);
+  let pos={...far.w.spawn};
+  const travel=async(destination,thumperActive)=>{
+    while(Math.hypot(pos.x-destination.x,pos.z-destination.z)>.1){
+      await delay(100);const d=Math.hypot(pos.x-destination.x,pos.z-destination.z),step=Math.min(2.3,d);
+      pos={x:pos.x+(destination.x-pos.x)*step/d,z:pos.z+(destination.z-pos.z)*step/d};
+      far.s.emit('move',{...pos,y:World.groundHeight(terrain,pos.x,pos.z),rotY:0,equipped:'knife',thumperActive});
+    }
+  };
+  await travel(spot,false);await delay(150);
+  far.s.emit('noiseHotspot',{kind:'thumper',x:spot.x,z:spot.z,strength:1});
+  await travel({x:spot.x-20*Math.SQRT1_2,z:spot.z-20*Math.SQRT1_2},true);
+  const deadline=Date.now()+25000;
+  while(!up.has(owner)&&Date.now()<deadline){await delay(100);far.s.emit('move',{...pos,y:World.groundHeight(terrain,pos.x,pos.z),rotY:0,equipped:'knife',thumperActive:true});}
+  assert.ok(up.has(owner),'the worm of that range came');
+  const came=all[owner];assert.ok(WormRules.rangeAt(ranges,came.position.x,came.position.z)===owner,'and came up inside its own range');
+  await delay(5000);
+  assert.deepEqual([...up],[owner],'no other worm stirred');
+  assert.ok(first.length>20&&first.every(w=>w.wormId===0&&w.state==='off_map'),'the single-worm message still describes the first worm, which stayed down');
+});
+

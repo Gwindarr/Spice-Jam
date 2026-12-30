@@ -15,6 +15,7 @@
     "test:operation": "node test/operation.cjs",
     "test:api": "node test/api.cjs",
     "package:api": "node deploy/package-api.cjs",
+    "test:worms": "node test/worms.cjs",
     "test:traversal": "node test/rock-traversal.cjs",
     "test:lighter": "node test/lighter.cjs",
     "vendor:three": "node scripts/vendor-three.js"
