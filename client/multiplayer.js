@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { CONFIG, PAGE_PARAMS } from "./config.js";
 import { pushKillFeedMessage, updatePlayerCount } from "./hud.js";
 import {
-  MAP_SEED, camera, climbing, flight, homeDepot, player, queryParams, raptorWeapons, sfx, spiceObjective, stormSystem, thumper,
+  MAP_SEED, camera, climbing, flight, harvester, homeDepot, player, queryParams, raptorWeapons, sfx, spiceObjective, stormSystem, thumper,
 } from "./main.js";
 import { refillMaulaToFull } from "./maula.js";
 import { isHolstered } from "./movement.js";
@@ -291,6 +291,7 @@ function connectMultiplayer(serverUrl) {
     mp.team = team;
     mp.race = snapshot.race || null;
     stormSystem.set(snapshot.storm);
+    harvester.set(snapshot.harvester);
     // If server has a canonical seed and ours differs, reload with correct seed
     if (snapshot.seed && snapshot.seed !== MAP_SEED) {
       rememberServerSeed(snapshot.seed);
@@ -396,6 +397,7 @@ function connectMultiplayer(serverUrl) {
   });
 
   socket.on("storm", next => stormSystem.set(next));
+  socket.on("harvester", view => harvester.set(view));
   socket.on("raceSync", race => {
     mp.race = race;
     if (race?.phase !== "run") cancelHarvest(false);

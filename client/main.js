@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { createAdminPanel } from "./admin.js";
 import { createStormSystem } from "./storm.js";
+import { createHarvester } from "./harvester.js";
 import { insideFloor } from "./sietch-site.js";
 import { buildArrakeen } from "./arrakeen-view.js";
 import { createSfxBank } from "./audio.js";
@@ -31,7 +32,7 @@ import {
 import { createMaulaDustFX, updateMaulaCombat, updateMaulaDustFX, updateMaulaProjectiles } from "./maula.js";
 import { updateMovement } from "./movement.js";
 import { initMultiplayer, sendMoveUpdate, tickMultiplayer } from "./multiplayer.js";
-import { emitNoiseImpulse, updateNoiseHotspots, updateNoiseSystem } from "./noise.js";
+import { emitNoiseHotspot, emitNoiseImpulse, updateNoiseHotspots, updateNoiseSystem } from "./noise.js";
 import { createNpc, npcs, updateNpcs } from "./npcs.js";
 import { createPlayerModels } from "./player-model.js";
 import { createPortalSystem } from "./portal.js";
@@ -53,12 +54,12 @@ import { createSpaceSystem } from "./space.js";
 import { placePlayerOnGround } from "./spawn.js";
 import {
   cancelHarvest, createSpiceDepot, createSpiceObjective, updateDroppedSpice, updatePlumeEvent,
-  updateSpiceObjective, loadSoloCargo, spillSoloCargo,
+  updateSpiceObjective, loadSoloCargo, setSpiceNodeActive, spillSoloCargo,
 } from "./spice.js";
 import { glider, keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";
 import { createTrainingDummy, updateShieldedDummy, updateTrainingDummy } from "./targets.js";
 import {
-  createTerrain, invalidateTerrainTiles, isTerrainVisibleAt, sampleGroundHeight, samplePlayerGroundHeight, setTerrainVisible, updateTerrainTiles,
+  createTerrain, getSurfaceType, invalidateTerrainTiles, isTerrainVisibleAt, sampleGroundHeight, samplePlayerGroundHeight, setTerrainVisible, updateTerrainTiles,
 } from "./terrain.js";
 import { createThumper, updateThumper } from "./thumper.js";
 import { createRaptorWeapons } from "./raptor-weapons.js";
@@ -416,6 +417,16 @@ export const stormSystem = createStormSystem({
   spaceFactor: () => spaceSystem.spaceFactor,
   adminKey: queryParams.get("stormkey"),
 });
+// The Sandcomb harvester: run by the server in a match, and by the same rules here in solo play.
+export const harvester = createHarvester({
+  scene,
+  groundHeight: (x, z) => sampleGroundHeight(x, z),
+  surfaceType: (x, z) => getSurfaceType(x, z),
+  nodes: () => spiceObjective?.nodes || [],
+  clearNode: node => { if (node) setSpiceNodeActive(node, false); },
+  emitNoise: (at, strength) => emitNoiseHotspot("harvester", at, strength, { ttl: 2, signLevel: strength, radius: 420 }),
+  connected: () => mp.connected,
+});
 export const thumper = createThumper();
 export const raptorWeapons = createRaptorWeapons();
 export const spiceObjective = createSpiceObjective();
@@ -508,6 +519,22 @@ const adminPanel = createAdminPanel({
   monuments: rockMonuments,
   setDayTime: (value) => { state.adminDayTime = value; },
   storm: stormSystem,
+  harvester: {
+    describe: () => harvester.describe(),
+    bring: () => {
+      const yaw = camera.rotation.y;
+      return harvester.bring(player.position.x - Math.sin(yaw) * 70, player.position.z - Math.cos(yaw) * 70, yaw + Math.PI / 2);
+    },
+    goTo: () => {
+      if (harvester.shown.phase === "lost" || mp.connected) return;
+      const x = harvester.shown.x + 50, z = harvester.shown.z;
+      foldGlider();
+      player.position.set(x, samplePlayerGroundHeight(x, z) + CONFIG.playerStandHeight, z);
+      player.userData.velocity.set(0, 0, 0);
+      camera.rotation.y = Math.PI / 2;
+      climbing.reset();
+    },
+  },
   allWeapons: () => raptorWeapons.ordnance.allWeapons,
   toggleWeapons: () => raptorWeapons.ordnance.toggleWeapons(),
   boardThopter: id => {
@@ -636,6 +663,7 @@ function animate() {
     interact: keyState.KeyE && !state.paused && controls.isLocked,
     locked: controls.isLocked,
   });
+  harvester.update(state.paused ? 0 : delta);
   stormSystem.update(delta); // after the sky and space have set this frame's fog and light
   arrakeen?.update(sun.intensity);
   updateWormUiTimers(delta);

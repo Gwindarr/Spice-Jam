@@ -277,6 +277,26 @@ The AGL meter shows height above the ground. The wing folds away on
 touchdown and frees both hands. Stowed, it is a slim folded frame worn flat on the back,
 and only someone who can glide wears one.
 
+## Sandcomb harvester (prototype)
+
+One harvester, the Sandcomb, works the spice fields in every match and in solo play.
+The server runs it online, so everyone sees the same machine in the same place.
+
+- It rolls at 5 m/s to the nearest live field it can reach over sand, rakes it for
+  22 seconds and clears it. Spice blows and the starter fields by each base are left alone.
+- Six fields fill its hoppers (the sight glasses on the hoppers show the level). Full
+  hoppers wait 40 seconds and are then emptied. That stands in for a lift that does not exist yet.
+- You can walk up the stern ramp and stand anywhere on it. It carries you, and the deck
+  counts as off the sand.
+- Rolling is noisy and raking is very noisy, so it draws the worm when players are within
+  about 420 m. A worm that surfaces under it takes it; another arrives at its start point
+  45 seconds later. Solo play does not have the worm taking it yet.
+- The admin panel shows what it is doing. In solo play you can go to it or bring it to you.
+- `HARVESTER_AT="x,z,heading"` on the server starts it at a chosen spot, for tests.
+
+The rules are in `harvester.js` (shared), the model in `assets/sandcomb.js`, and the
+on-screen side in `client/harvester.js`.
+
 ## Storm
 
 A storm never starts by itself. In solo play the Admin panel has **Call storm**, **Jump to peak** and **Clear**. Online, start the server with `STORM_ADMIN_KEY=<secret>` and open the page with `?stormkey=<secret>` to get the same three buttons (press Esc to free the mouse first); without that setting there are no storms online.

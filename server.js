@@ -5,6 +5,7 @@ const Rules = require("./game-rules");
 const Tuning = require("./tuning");
 const Race = require("./race");
 const Storm = require("./storm");
+const Harvester = require("./harvester");
 const crypto = require("node:crypto");
 const staticFiles = require("./static-files");
 const { createVehicles } = require("./vehicles");
@@ -299,6 +300,7 @@ function getWorldSnapshot() {
       worldTime: getWorldTimeSeconds(),
     },
     storm: stormState(),
+    harvester: harvester ? Harvester.view(harvester) : null,
   };
 }
 
@@ -1145,6 +1147,12 @@ function tickWorm(dt) {
       const killRadius = strikeActive ? WORM_CFG.killRadius : WORM_CFG.mawRadius;
       const killR2 = killRadius * killRadius;
       vehicles.wormStrike(worm.target, killRadius, (x, z) => surfaceAt(x, z) === "sand");
+      // A worm that comes up under the harvester takes it whole.
+      if (strikeActive && harvester && harvester.phase !== "lost"
+          && Harvester.aboard(harvester, worm.target.x, worm.target.z, killRadius * 0.5)) {
+        Harvester.lose(harvester);
+        io.emit("harvesterLost", { x: harvester.x, z: harvester.z });
+      }
       for (const p of players.values()) {
         if (strikeActive && p.thumperActive && dist2(p.thumperX ?? p.x, p.thumperZ ?? p.z, worm.target.x, worm.target.z) <= killR2) {
           consumePlayerThumper(p);
@@ -1298,11 +1306,45 @@ setInterval(() => {
   }
 }, TICK_MS);
 
+// ── The Sandcomb harvester ───────────────────────────────────────────────────
+// One machine works the spice fields for everyone to see, ride on and fight over.
+let harvester = null;
+let harvesterNoiseAt = 0;
+
+function tickHarvester(dt) {
+  if (!harvester) {
+    // HARVESTER_AT="x,z,heading" starts it somewhere chosen, for tests.
+    const at = String(process.env.HARVESTER_AT || "").split(",").map(Number);
+    harvester = at.length === 3 && at.every(Number.isFinite)
+      ? Harvester.create(at[0], at[1], at[2]) : Harvester.start(spiceNodes, surfaceAt);
+  }
+  const { cleared, noise } = Harvester.step(harvester, dt, spiceNodes, surfaceAt);
+  if (cleared !== null) {
+    const node = spiceNodes.find(n => n.id === cleared);
+    if (node) {
+      node.active = false;
+      node.remaining = 0;
+      node.decayTimer = -1;
+      node.respawnTimer = SPICE_RESPAWN_SECONDS;
+      io.emit("nodeHarvested", node.id);
+      io.emit("spiceNodeSync", node);
+    }
+  }
+  // Drums and comb are loud. The worm only hears it when someone is near enough to matter.
+  harvesterNoiseAt -= dt;
+  if (noise > 0 && harvesterNoiseAt <= 0) {
+    harvesterNoiseAt = 1;
+    pushNoiseHotspot("harvester", harvester.x, harvester.z, noise, { ttl: 1.6, signLevel: noise, radius: 420 });
+  }
+  io.emit("harvester", Harvester.view(harvester));
+}
+
 setInterval(() => {
   for (const p of players.values()) {
     if (p.thumperActive && Date.now() >= p.thumperUntil) { p.thumperActive = false; p.thumperSignal = 0; }
   }
   tickRace();
+  tickHarvester(WORM_TICK_MS / 1000);
   tickWorm(WORM_TICK_MS / 1000);
   io.emit("wormSync", {
     position: { x: worm.position.x, z: worm.position.z },
@@ -1707,7 +1749,10 @@ io.on("connection", (socket) => {
     // The client can send one last walking position while the boarding
     // acknowledgement is in flight. It must never move the hull to the pilot.
     if (p.vehicle && !Rules.RAPTOR_MODES.has(data?.vehicleMode)) return;
-    const pullSpeed = ["warning", "breach"].includes(worm.phase) && Rules.distance(p, worm.target) < WORM_CFG.pullRadius ? 22 : 0;
+    // Someone on the harvester's deck is carried along with it.
+    const riding = harvester && Number.isFinite(data?.x) && Harvester.aboard(harvester, data.x, data.z, 6);
+    const pullSpeed = (["warning", "breach"].includes(worm.phase) && Rules.distance(p, worm.target) < WORM_CFG.pullRadius ? 22 : 0)
+      + (riding ? Harvester.SPEED + 2 : 0);
     if (!Rules.move(p, data, terrain, Date.now(), pullSpeed, vehicles.crafts)) {
       if (!p.lastCorrectionAt || Date.now() - p.lastCorrectionAt > 200) {
         p.lastCorrectionAt = Date.now();
@@ -1733,7 +1778,9 @@ io.on("connection", (socket) => {
 	    p.rotY = data.rotY;
 	    p.equipped = data.equipped;
     // A glider overhead is out of the sand, as someone in a craft is.
-    p.surfaceType = vehicles.onMove(p, data) || p.gliding ? "air" : p.raptorSupport ? "rock" : surfaceAt(x, z);
+    // The harvester's deck is off the sand, like standing on a craft.
+    const onDeck = riding && data.y > World.groundHeight(terrain, x, z) + 4;
+    p.surfaceType = vehicles.onMove(p, data) || p.gliding ? "air" : p.raptorSupport || onDeck ? "rock" : surfaceAt(x, z);
     // The pilot's movement is sufficient to render everyone in the cabin.
     // Passengers send no moves, but still need the same fuel snapshots as the pilot.
     if (p.vehicle === "raptor" && nowSec >= (p.syncFuelAt || 0)) {
