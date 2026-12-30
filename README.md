@@ -64,7 +64,7 @@ that URL to revisit the geography. **Restore original** followed by **Apply &
 explore** restores the default chart. Closing without applying discards edits.
 The chart does not save player progress. Online play ignores custom charts.
 
-The 8 × 8 km sector is an original layout inspired by Frank Herbert’s
+The 12 × 12 km sector is an original layout inspired by Frank Herbert’s
 [cartographic notes in Dune](https://cdn4.libris.ro/userdocspdf/1356/Dune%20-%20Frank%20Herbert.pdf#page=4).
 We compressed the distances and kept the original 4 × 4 km race in the centre.
 
@@ -90,9 +90,11 @@ looks down as you cross a crest so you can see the drop.
 
 The new terrain types affect gameplay. For this prototype, exposed rock and
 the salt crust use the existing solid-ground rules for noise, thumpers and worm
-rides. Eight extra spice fields favour open sand outside the basin.
+rides. Eight spice fields lie outside the basin in the original 8 km sector.
+Another twelve fill the new 2 km border. Old chart links keep their painted
+terrain in the centre and generate the surrounding desert automatically.
 
-The 33 × 33 control points in `client/atlas.js` sit 250 m apart. The terrain
+The 49 × 49 control points in `client/atlas.js` sit 250 m apart. The terrain
 sampler blends neighbouring rules at world coordinates. A bounded cache holds
 seeded outcrop descriptions. The client builds and releases meshes around the
 camera through `client/terrain.js`, while the server uses the same functions

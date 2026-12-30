@@ -11,8 +11,9 @@
     // Each team spawns and banks at its own base, about 2,000 units apart.
     bases: { fremen: { x: -700, z: -700 }, harkonnen: { x: 700, z: 700 } },
     playerStart: { x: -700, z: -700 },
-    spiceNodeCount: 32,
+    spiceNodeCount: 44,
     frontierStart: 23,
+    outerStart: 31,
     landmarkCount: 8,
     outpostCount: 34,
     // The field coordinates are relative to Arrakeen's centre.
@@ -401,10 +402,13 @@ function createRockPatches() {
     for (let i=0;i<10000;i++) {
       // A custom solo chart can paint over every outer sand field.
       const outer = frontier && i < 500;
-      const edge = (outer ? CONFIG.worldSize : CONFIG.raceSize) * 0.5 - 70;
+      // Keep the original eight frontier fields in the 8 km sector. The
+      // extra twelve populate the new 2 km border at the same density.
+      const rim = id >= CONFIG.outerStart;
+      const edge = (outer ? (rim ? CONFIG.worldSize : 8000) : CONFIG.raceSize) * 0.5 - 70;
       const x=randomRange(-edge,edge,rng),z=randomRange(-edge,edge,rng);
       if (outer) {
-        if (Math.max(Math.abs(x), Math.abs(z)) < CONFIG.raceSize / 2 + 100) continue;
+        if (Math.max(Math.abs(x), Math.abs(z)) < (rim ? 4000 : CONFIG.raceSize / 2) + 100) continue;
         const s = Atlas.sample(terrain.atlas, x, z, region);
         if (s.erg + s.bled < 0.94 || s.stone > 0.01 || cityWeight(terrain, x, z) > 0) continue;
       }

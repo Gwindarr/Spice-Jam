@@ -5,8 +5,9 @@
   else root.GameAtlas = factory();
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
-  const SIZE = 8000, CORE = 4000, STEP = 250;
+  const SIZE = 12000, CORE = 4000, STEP = 250;
   const HALF = SIZE / 2, SIDE = SIZE / STEP + 1;
+  const OLD_SIDE = 8000 / STEP + 1;
   const REGIONS = [
     { name: "Inner basin", color: "#d7a55e" },
     { name: "Great Bled", color: "#cd8d56" },
@@ -28,12 +29,18 @@
 
   function create(seed, saved = "") {
     const cells = new Uint8Array(SIDE * SIDE);
-    const valid = saved.length === cells.length && /^[0-4]+$/.test(saved);
+    // Both chart formats use 250 m spacing. Centre the old 8 km chart so
+    // painted sites keep their world coordinates and generate the new rim.
+    const width = saved.length === OLD_SIDE ** 2 ? OLD_SIDE : SIDE;
+    const margin = (SIDE - width) / 2;
+    const valid = saved.length === width ** 2 && /^[0-4]+$/.test(saved);
     for (let j = 0; j < SIDE; j++) {
       for (let i = 0; i < SIDE; i++) {
         const k = j * SIDE + i;
         const region = district(i * STEP - HALF, j * STEP - HALF);
-        cells[k] = region && valid && saved[k] !== "0" ? Number(saved[k]) : region;
+        const painted = valid && i >= margin && i < SIDE - margin && j >= margin && j < SIDE - margin
+          ? Number(saved[(j - margin) * width + i - margin]) : 0;
+        cells[k] = region === 0 ? 0 : painted || region;
       }
     }
     return { cells, seed, phase: (seed >>> 0) % 8192, sectors: new Map() };
