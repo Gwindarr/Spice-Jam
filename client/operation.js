@@ -58,6 +58,7 @@ export function createOperation({ scene, camera, player, flight, patrol, ordnanc
     patrol.reset();
     ambush.reset();
     for (const t of targets) {
+      t.friendlyObjective = imperial() ? t === crawler : t !== crawler;
       t.health = t.frame.hp;
       t.down = false;
       t.wreck.visible = false;
@@ -73,7 +74,6 @@ export function createOperation({ scene, camera, player, flight, patrol, ordnanc
   reset();
   const ended = () => phase === "lost" || phase === "won";
   const hostiles = () => imperial() ? [east,west] : [crawler];
-  const defended = () => imperial() ? [crawler] : [west,east];
   function end(won, summary) {
     if (ended()) return;
     phase = won ? "won" : "lost";
@@ -96,7 +96,7 @@ export function createOperation({ scene, camera, player, flight, patrol, ordnanc
     if (!state.hasPlayed || state.paused) return;
     ambush.update(dt);
     if (ended()) return;
-    const lost = defended().find(t => t.down);
+    const lost = targets.find(t => t.friendlyObjective && t.down);
     if (lost) {
       end(false, lost.label + " destroyed");
       return;

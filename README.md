@@ -42,7 +42,8 @@ At West Watch, two shielded Harkonnen scouts can turn on your aircraft.
 At the harvester, watch for moving sand to the south and Fremen gliders
 coming off the northern cliffs. Flying within 16 metres of a hidden fighter
 flushes them out. A glint on a raised launcher gives you 2.5 seconds to
-interrupt the shot. Four direct hits destroy the harvester.
+interrupt the shot. Four direct hits destroy the harvester. Missiles ignore
+friendly objectives when locking on. Direct fire and explosions can still damage them.
 
 Eliminate the attackers or hold for 75 seconds. East Well is beyond the
 Shield Wall. An outpost goes dark when its generators fall.

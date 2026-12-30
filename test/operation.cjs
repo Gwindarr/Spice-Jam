@@ -80,6 +80,13 @@ const { chromium } = require('playwright');
         const { player, camera, operation, patrol, flight } = game;
         const [west, east, harvester] = operation.targets;
         const guard = game.offlineTeam === 'fremen' ? west : harvester;
+        for (const hull of operation.targets) {
+          const { x, y, z } = hull.model.group.position;
+          const target = { id: hull.id, x, y, z, hull };
+          const lock = ThopterKit.lock({x, y, z:z + 100}, {x:0, y:0, z:-1}, [target], 'pilot');
+          const hostile = game.offlineTeam === 'fremen' ? hull === harvester : hull !== harvester;
+          if (!!lock !== hostile) throw Error('Incorrect missile lock on ' + hull.label);
+        }
         window.approach = () => {
           const x = guard.x, z = guard.z + 26;
           ground.updateTerrainTiles(x, z, Infinity);
@@ -118,7 +125,6 @@ const { chromium } = require('playwright');
         const landed = wings.every(f => !f.wing.active && f.npc.root.position.distanceTo(f.post) < .01);
         return {phase, aircraft: aircraft.length, sand: sands.length, wings: wings.length,
           cliffs, concealed, gliding, aiming, landed, before: guard.frame.hp, after: guard.health};
-
       });
       console.log(faction, raid);
       assert.equal(raid.phase, 'defend');

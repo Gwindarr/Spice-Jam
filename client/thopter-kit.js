@@ -199,7 +199,9 @@
   function lock(origin, d, targets, source, cone = 0.987) {
     let best = null, score = cone;
     for (const t of targets) {
-      if (!t.hull || t.id === source) continue;
+      // Never guide a player's rocket into the installation they are
+      // protecting. Physical impacts and splash still use the full list.
+      if (!t.hull || t.hull.friendlyObjective || t.id === source) continue;
       const r = distance(t, origin);
       if (r < 1 || r > 510) continue;
       const dot = ((t.x - origin.x) * d.x + (t.y - origin.y) * d.y + (t.z - origin.z) * d.z) / r;
