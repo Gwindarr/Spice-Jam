@@ -3,7 +3,7 @@ const Tuning = require('./tuning');
 const Kit = require('./client/thopter-kit');
 const City = require('./city-collision');
 const WEAPONS = new Set(['knife', 'maula', 'lasgun', 'rifle', 'launcher']);
-const WORLD_EDGE = (World.CONFIG.worldSize * 0.5) - 10;
+const WORLD_EDGE = World.CONFIG.walkLimit;
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);

@@ -27,6 +27,18 @@ test('map generation gives distinct, reachable sand patches across seeds', () =>
   }
 });
 
+test('walkers cross the old map edge and stay inside the new 12 km square', () => {
+  for (const axis of ['x', 'z']) for (const sign of [-1, 1]) {
+    const at = d => axis === 'x' ? player('walker', d * sign, 0) : player('walker', 0, d * sign);
+    for (const d of [4001, 5500, 5990]) {
+      const p = at(d);
+      assert.ok(Rules.move(p, { ...p }, terrain, 1100));
+    }
+    const p = at(5990);
+    assert.equal(Rules.move(p, { ...p, [axis]: 5991 * sign }, terrain, 1100), false);
+  }
+});
+
 test('height limit allows climbing rock formations and lift belts but not flying over open sand', () => {
   const patch = terrain.rockPatches[2];
   const at = (team, x, z, up) => {

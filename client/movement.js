@@ -230,7 +230,7 @@ function finishMovement(delta, wasGrounded, lowering, runActive, crouchActive) {
   stepStart.copy(player.position);
   player.position.addScaledVector(velocity, delta);
 
-  const halfWorld = (CONFIG.worldSize * 0.5) - 8;
+  const halfWorld = GameWorld.CONFIG.walkLimit;
   player.position.x = THREE.MathUtils.clamp(player.position.x, -halfWorld, halfWorld);
   player.position.z = THREE.MathUtils.clamp(player.position.z, -halfWorld, halfWorld);
 

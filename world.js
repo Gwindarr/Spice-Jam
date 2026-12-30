@@ -7,6 +7,7 @@
   // One place for the map's size and layout; the server and the page both read it.
   const CONFIG = {
     worldSize: Atlas.SIZE,
+    walkLimit: Atlas.SIZE / 2 - 10,
     raceSize: Atlas.CORE,
     // Each team spawns and banks at its own base, about 2,000 units apart.
     bases: { fremen: { x: -700, z: -700 }, harkonnen: { x: 700, z: 700 } },
