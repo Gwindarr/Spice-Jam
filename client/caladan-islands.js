@@ -7,6 +7,7 @@ import { wetGround } from "./caladan-wet.js";
 import { addShoreMist } from "./caladan-spray.js";
 import { buildCoasts } from "./caladan-routes.js";
 import { buildOuterCoast, sailingRadius, shelteredRadius } from "./caladan-coast.js";
+import { buildHideout, buildHideoutCoast } from "./caladan-hideout.js";
 import { mulberry32 } from "./seed.js";
 
 const { sin, cos, hypot, PI } = Math;
@@ -118,6 +119,7 @@ export function buildIslands(scene, mobile) {
   }
   buildCoasts(island, mulberry32(0x5a11));
   buildOuterCoast(island);
+  buildHideoutCoast(island);
 
   // The water depth map, projectiles and flight probes sample this often.
   // Index the complete irregular shoreline, including the submerged shelf.
@@ -321,6 +323,7 @@ export function buildIslands(scene, mobile) {
   batch(new THREE.ConeGeometry(1, 1, 6).translate(0, 0.5, 0), conifers);
   batch(new THREE.DodecahedronGeometry(1), boulders);
   const harbour = buildHarbour(scene, keep, batch);
+  const cove = buildHideout(scene, batch);
   batch(new THREE.CylinderGeometry(0.8, 1, 1, 10), columns, submerged);
   batch(new THREE.CylinderGeometry(1, 1, 1, 12), carved, submerged);
   batch(new THREE.BoxGeometry(), steps, submerged);
@@ -458,7 +461,7 @@ export function buildIslands(scene, mobile) {
     if (Math.abs(z - archZ) < 20 && Math.abs(x) < 65 && y > archRange(x) - 3) {
       height = Math.max(height, 90 * Math.sqrt(1 - (x / 65) ** 2));
     }
-    return Math.max(height, harbour.ground(x, z, y));
+    return Math.max(height, harbour.ground(x, z, y), cove.ground(x, z));
   }
   function roof(x, z) {
     if (Math.abs(z - archZ) > 21 || Math.abs(x) > 56) return Infinity;
@@ -471,5 +474,5 @@ export function buildIslands(scene, mobile) {
         Math.abs(x - box.x) < box.w + 0.4 && Math.abs(y - box.y) < box.h + 0.4 && Math.abs(z - box.z) < box.d + 0.4
     );
   }
-  return { land, ground, roof, inRuins, update, keep, falls, harbour, coast };
+  return { land, ground, roof, inRuins, update, keep, falls, harbour, cove, coast };
 }
