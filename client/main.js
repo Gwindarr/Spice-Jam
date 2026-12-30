@@ -41,6 +41,7 @@ import { initMultiplayer, sendMoveUpdate, tickMultiplayer } from "./multiplayer.
 import { emitNoiseHotspot, emitNoiseImpulse, updateNoiseHotspots, updateNoiseSystem } from "./noise.js";
 import { updateLasgunDeaths } from "./lasgun-death.js";
 import { createNpc, npcs, updateNpcs } from "./npcs.js";
+import { soloWreckBlast } from "./blast.js";
 import { createPlayerModels, updateCrouch } from "./player-model.js";
 import { CALADAN, caladan as planetCaladan, caladanFooting, onCaladan } from "./planets.js";
 import { createPortalSystem } from "./portal.js";
@@ -344,6 +345,7 @@ export const flight = createFlight({
       craftFX.explode(position);
       sfx.craftBlast.play({ volumeMultiplier: Math.min(1, 240 / (60 + camera.position.distanceTo(position))) });
     }
+    soloWreckBlast(position, craft, cause);
     if (wasOurs) state.lostWithCraft = true;
     if (wasOurs && !mp.connected) { // solo: the pilot goes down with the craft
       state.playerHealth = 0;

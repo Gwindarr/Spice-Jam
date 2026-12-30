@@ -13,6 +13,7 @@ import { exposedPlayer, raiderHit } from "./raider.js";
 import { triggerHoltzmanDetonation } from "./shield.js";
 import { mp, remotePlayers, state } from "./state.js";
 import { hitTarget } from "./targets.js";
+import { blastPlayer, wearBotShield } from "./blast.js";
 import { sampleGroundHeight } from "./terrain.js";
 import { CONFIG } from "./config.js";
 
@@ -39,6 +40,12 @@ function targets() {
 }
 
 function damage(p, hit, list) {
+  // Solo: the player's own rocket catches them too if they stand in its blast.
+  const spec = kit.projectiles[p.kind];
+  if (!mp.connected && spec.radius && p.owner === "local" && !list.some(t => t.player) && clearPath(p, player.position)) {
+    const share = Math.max(0, 1 - Math.hypot(p.x - player.position.x, p.y - (player.position.y + 2.6), p.z - player.position.z) / spec.radius);
+    blastPlayer(Math.round(spec.foot * share), p.kind);
+  }
   for (const t of list) {
     const amount = kit.damage(p, hit, t);
     if (!amount || (t !== hit && kit.projectiles[p.kind].rocket && !clearPath(p, t))) continue;
@@ -47,9 +54,11 @@ function damage(p, hit, list) {
     } else if (t.hull) {
       flight.strike(t.hull, p.kind, amount);
       if (kit.projectiles[p.kind].rocket && !t.hull.stationary && !t.hull.down) flight.applyImpulse(t.id, kit.missileImpulse(p, hit, t, amount));
-    } else if (shieldedDummies.includes(t.dummy) || t.dummy.shieldActive) {
-      t.dummy.shieldHitFlash = 1;
-      if (p.kind === "lasgun") triggerHoltzmanDetonation(t.dummy.group.position);
+    } else if (t.dummy.shieldActive) {
+      if (p.kind === "lasgun") { t.dummy.shieldHitFlash = 1; triggerHoltzmanDetonation(t.dummy.group.position); continue; }
+      // Rounds wear the shield down until it drops; a rocket breaks it and part of the blast gets through.
+      const through = wearBotShield(t.dummy, p.kind, amount);
+      if (through) hitTarget(t.dummy, 1, through, { deathKind: p.kind });
     } else hitTarget(t.dummy, 1, amount, { deathKind: p.kind });
   }
 }

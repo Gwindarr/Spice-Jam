@@ -288,7 +288,8 @@ test('a mine arms behind its owner, triggers on another craft and is cleared on 
   assert.equal(target.health, Tuning.raptorHealth);
   w.tick(0.2);
   assert.equal(target.health, Tuning.raptorHealth - Kit.weapons.mine.hull);
-  assert.equal(craft.health, Tuning.raptorHealth);
+  // The owner is still hovering beside it, so is caught in the blast, though less than the craft that set it off.
+  assert.ok(craft.health < Tuning.raptorHealth && craft.health > target.health, 'owner hull ' + craft.health);
   assert.ok(w.special(pilot, ahead, 3000));
   w.reset();
   assert.deepEqual(w.snapshot(), []);
@@ -648,4 +649,29 @@ test('a craft on fire flies poorly and burns down, sparing a pilot who has got o
   const full = sound.health;
   v.stepFire(60);
   assert.equal(sound.health, full);
+});
+
+test('a wreck hurts what stands beside it, a rocket catches its own firer, and rounds wear a personal shield down', () => {
+  assert.deepEqual(Kit.wreckBlast(0), { foot: Tuning.wreckBlastFoot, hull: Tuning.wreckBlastHull });
+  assert.deepEqual(Kit.wreckBlast(Tuning.wreckBlastInner), Kit.wreckBlast(0));
+  const mid = Kit.wreckBlast((Tuning.wreckBlastInner + Tuning.wreckBlastRadius) / 2);
+  assert.ok(mid.foot > 0 && mid.foot < Tuning.wreckBlastFoot);
+  assert.deepEqual(Kit.wreckBlast(Tuning.wreckBlastRadius), { foot: 0, hull: 0 });
+  assert.equal(Kit.wreckBlasts('missile'), true);
+  assert.equal(Kit.wreckBlasts('fire'), true);
+  assert.equal(Kit.wreckBlasts('atomic_holtzman'), false);
+  // The firer is never struck by the round itself, but stands in the blast like anyone else.
+  const firer = { id: 'me', x: 0, y: 0, z: 0 };
+  const rocket = { kind: 'lance', owner: 'me', x: 3, y: 0, z: 0 };
+  assert.equal(Kit.damage(rocket, firer, firer), 0);
+  assert.ok(Kit.damage(rocket, null, firer) > 40);
+  assert.equal(Kit.damage({ ...rocket, x: 50 }, null, firer), 0);
+  assert.equal(Kit.damage({ kind: 'rifle', owner: 'me', x: 0, y: 0, z: 0 }, null, firer), 0);
+  // Three rifle rounds drop a full shield and none of them hurts; a rocket breaks it at once.
+  let charge = 1, hits = 0, wear;
+  do { wear = Kit.shieldWear('rifle', charge, 45); charge = wear.charge; hits++; assert.equal(wear.damage, 0); } while (!wear.broken);
+  assert.equal(hits, 3);
+  const blast = Kit.shieldWear('hammer', 1, 92);
+  assert.equal(blast.broken, true);
+  assert.equal(blast.damage, Math.round(92 * Tuning.shieldWearSpill));
 });

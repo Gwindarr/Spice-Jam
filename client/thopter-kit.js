@@ -87,6 +87,20 @@
     }
     return damage;
   }
+  // What a craft blowing up does at this distance: { foot, hull }.
+  function wreckBlast(distance) {
+    const inner = Tuning.wreckBlastInner, outer = Tuning.wreckBlastRadius;
+    const share = Math.max(0, Math.min(1, (outer - distance) / (outer - inner)));
+    return { foot: Math.round(Tuning.wreckBlastFoot * share), hull: Math.round(Tuning.wreckBlastHull * share) };
+  }
+  const WRECK_QUIET = ['atomic_holtzman', 'worm']; // these ends have their own effects
+  const wreckBlasts = cause => !WRECK_QUIET.includes(cause);
+  // A projectile meets a raised personal shield: how much of the shield it takes, and what gets through.
+  function shieldWear(kind, charge, amount) {
+    const rocket = Boolean(projectiles[kind]?.radius);
+    const left = Math.max(0, charge - (rocket ? 1 : Tuning.shieldWearRound));
+    return { charge: left, broken: left <= 0.001, damage: rocket ? Math.round(amount * Tuning.shieldWearSpill) : 0 };
+  }
   function blastDamage(distance) {
     const inner = Tuning.holtzmanExplosionLethalRadius, outer = Tuning.holtzmanExplosionDamageRadius;
     return distance < inner ? 999 : Tuning.holtzmanExplosionDamage * Math.max(0, (outer - distance) / (outer - inner));
@@ -379,15 +393,16 @@
     return q;
   }
 
+  // Whoever fired it is never struck by the round itself, but stands in its blast like anyone else.
   function damage(p, direct, target) {
-    if (target.id === p.source || target.id === p.owner) return 0;
     const kit = projectiles[p.kind], full = target.hull ? kit.hull : kit.foot;
+    if ((target.id === p.source || target.id === p.owner) && (target === direct || !kit.radius)) return 0;
     if (target === direct) return full;
     if (!kit.radius) return 0;
     return Math.round(full * Math.max(0, 1 - distance(p, target) / kit.radius));
   }
 
-  return { newShield, shieldReady, toggleShield, stepShield, shieldHit, reaction, backfirePercent, reactionDamage, blastDamage,
+  return { newShield, shieldReady, toggleShield, stepShield, shieldHit, reaction, backfirePercent, reactionDamage, blastDamage, wreckBlast, wreckBlasts, shieldWear,
     frames, capacity, needsBay, weapons, choices, rifle, launcher, footShot, projectiles, supplies, service, padAt, field, atField, performance, burn, lock, launch, trace, guide, advance, damage,
     missileImpulse, addKick, stepKick, onFire, fireDamage,
     bays, hold, load, refitBlocked, thumperKg, canFitThumper };

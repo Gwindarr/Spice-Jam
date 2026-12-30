@@ -785,8 +785,28 @@ const vehicles = createVehicles({
   onDestroyed(event) {
     killRaptorPilot(event);
     for (const pilotId of event.passengerIds) killRaptorPilot({ ...event, pilotId });
+    wreckBlast(event);
   },
 });
+
+// A craft that blows up hurts people on foot and other craft beside it.
+function wreckBlast({ craft, attackerId, cause }) {
+  if (!Kit.wreckBlasts(cause)) return;
+  const at = { x: craft.x, y: craft.y ?? World.groundHeight(terrain, craft.x, craft.z), z: craft.z };
+  const reach = Tuning.wreckBlastRadius;
+  for (const p of players.values()) {
+    if (p.vehicle || p.health <= 0) continue;
+    const foot = Kit.wreckBlast(Math.hypot(p.x - at.x, p.y - at.y, p.z - at.z)).foot;
+    if (foot) applyPlayerDamage(p.id, foot, attackerId || p.id, "explosion");
+  }
+  for (const other of vehicles.combatants) {
+    if (other === craft || other.down) continue;
+    const y = other.y ?? World.groundHeight(terrain, other.x, other.z);
+    if (Math.abs(other.x - at.x) > reach || Math.abs(other.z - at.z) > reach) continue;
+    const hull = Kit.wreckBlast(Math.hypot(other.x - at.x, y - at.y, other.z - at.z)).hull;
+    if (hull) vehicles.damage(other, hull, attackerId, "explosion");
+  }
+}
 
 // The craft's guns and thumper (raptor-weapons.js).
 const raptorWeapons = createRaptorWeapons({
