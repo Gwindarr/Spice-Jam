@@ -399,7 +399,6 @@ test('a player can mount the worm as it leaves a breach, steer it, feed it spice
   const end=rides.at(-1);assert.equal(end.riderId,null);assert.equal(end.lastRiderId,a.w.id);assert.equal(end.reason,'jump');
   // The worm swims on after a leap, and the rider is left on its back, not set down beside it.
   assert.equal(worm.state,'retreat');
-  const Tuning=require('../tuning');
   assert.ok(Math.hypot(end.x-worm.position.x,end.z-worm.position.z)<Tuning.wormSeatMax+40,'left where they were riding');
   assert.ok(Math.abs(end.y-(World.groundHeight(terrain,end.x,end.z)+Tuning.wormRiderHeight))<0.01,'at the height of its back');
   assert.ok(Math.hypot(end.vx,end.vz)>20,'and told how fast the worm was going');
