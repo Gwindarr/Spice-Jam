@@ -2,6 +2,7 @@
 // other modules. Startup order matters here: the map is drawn from one shared random sequence.
 import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
+import { guardLook } from "./look-guard.js";
 import { createAdminPanel } from "./admin.js";
 import { createStormSystem } from "./storm.js";
 import { createHarvester } from "./harvester.js";
@@ -146,6 +147,13 @@ function renderFrame() {
 export const controls = IS_MOBILE
   ? createMobileControlsShim()
   : new PointerLockControls(camera, document.body);
+// Registered after the controls, but in the capture phase, so it sees each reading first.
+export const lookGlitches = [];
+if (!IS_MOBILE) guardLook(document, (size) => {
+  lookGlitches.push({ at: Math.round(performance.now()), size });
+  if (lookGlitches.length > 50) lookGlitches.shift();
+  if (TEST_SITE) console.info("Ignored a false mouse reading of " + size + " px");
+});
 camera.layers.enable(MOON_RENDER_LAYER);
 scene.add(camera);
 
