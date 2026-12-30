@@ -1,7 +1,7 @@
 // The worm's behaviour: hunting, warning, devouring, and following the server's worm online.
 import * as THREE from "three";
 import { CONFIG, randomRange } from "./config.js";
-import { breachStyle, player, rng, sfx, wormHazard } from "./main.js";
+import { breachStyle, camera, player, rng, sfx, wormHazard } from "./main.js";
 import { emitNoiseImpulse, sampleStrongestNoiseHotspot } from "./noise.js";
 import { tempClusterCenter, tempWormTarget } from "./scratch.js";
 import { isShieldOperational } from "./shield.js";
@@ -83,6 +83,27 @@ export function getDisplayedWormTimer() {
 export function getDisplayedWormState() {
   if (!mp.connected) return worm.state;
   return state.wormNetState;
+}
+
+// Call every frame. `silent` is for a frozen offline world, or being on another planet.
+export function updateWormHiss(silent = false) {
+  const wormState = getDisplayedWormState();
+  const phase = getDisplayedWormPhase();
+  let strength = 0;
+  if (!silent && phase === "warning") strength = 0.7; // circling just below the marker
+  else if (!silent && phase === "idle") {
+    if (wormRide.active) strength = 0.45; // softer, since a ride lasts up to 50 seconds
+    else if (["inbound", "hunting", "retreat", "ridden"].includes(wormState)) strength = 1;
+  }
+  const source = phase === "warning" ? state.wormTarget : worm.position;
+  const right = camera.matrixWorld.elements; // the first column is the camera's right-hand side
+  sfx.wormHiss.update({
+    strength,
+    dx: source.x - player.position.x,
+    dz: source.z - player.position.z,
+    rightX: right[0],
+    rightZ: right[2],
+  });
 }
 
 export function setWormTargetHotspot(target) {

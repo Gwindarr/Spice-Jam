@@ -39,13 +39,20 @@ function emitNetworkThumperHotspot(strength = CONFIG.thumperPulseStrength) {
   });
 }
 
+// 1 beside the thumper, easing down to 0 at the edge of its hearing range.
+function thumperLoudness() {
+  const near = CONFIG.thumperFullVolumeRadius;
+  const distance = player.position.distanceTo(thumper.group.position);
+  const fade = (distance - near) / (CONFIG.thumperHearingRadius - near);
+  return (1 - THREE.MathUtils.clamp(fade, 0, 1)) ** 2;
+}
+
 function triggerThumperPulse(resetAge = true) {
   if (resetAge) thumper.pulseAge = 0;
   thumper.signal = 1;
   thumper.flash = 1;
   sfx.thumperPulse.play({
-    volumeMultiplier: resetAge ? 1 : 0.82,
-    playbackRate: resetAge ? 0.78 : 0.72,
+    volumeMultiplier: (resetAge ? 1 : 0.9) * thumperLoudness(),
   });
   emitNetworkThumperHotspot(CONFIG.thumperPulseStrength);
 }

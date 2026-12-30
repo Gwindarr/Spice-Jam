@@ -42,10 +42,7 @@ export const CONFIG = {
   footstepWalkInterval: 0.42,
   footstepRunInterval: 0.28,
   footstepCrouchInterval: 0.58,
-  footstepSandVolumeMultiplier: 0.56,
   footstepSandCadenceMultiplier: 1.2,
-  footstepSandPitchMin: 0.86,
-  footstepSandPitchMax: 0.95,
 
   slopeSpeedAngleMax: 38,   // degrees — full speed penalty at this slope
   slopeSpeedMin: 0.55,      // min speed multiplier on steepest climbable slope
@@ -89,6 +86,8 @@ export const CONFIG = {
 
   thumperDuration: 24,
   thumperPulseInterval: 0.9,
+  thumperFullVolumeRadius: 10,
+  thumperHearingRadius: 260, // matches how far a thumper draws the worm
   thumperAmbientStrength: 0.52,
   thumperPulseStrength: 1,
   thumperSignalDecayRate: 1.3,

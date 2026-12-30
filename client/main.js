@@ -72,7 +72,7 @@ import { createRaptorWeapons } from "./raptor-weapons.js";
 import { updatePlayerArms } from "./weapon-pose.js";
 import { createWormHazard, updateWormBreach } from "./worm-breach.js";
 import { updateWormRide } from "./worm-ride.js";
-import { updateWormActor, updateWormUiTimers } from "./worm.js";
+import { updateWormActor, updateWormHiss, updateWormUiTimers } from "./worm.js";
 
 if (location.protocol === "file:") {
   console.warn("Run npm start and open http://localhost:3001 to play.");
@@ -693,10 +693,14 @@ function animate() {
   frameTimer.update();
   if (atlasDialog?.open) return;
   const delta = Math.min(frameTimer.getDelta(), 0.05);
-  if (caladan?.update(delta)) return;
+  if (caladan?.update(delta)) {
+    updateWormHiss(true);
+    return;
+  }
   // Offline pause (Esc/alt-tab after starting) freezes the world; the shared online world never pauses.
   if (state.paused && state.hasPlayed && !mp.connected) {
     updateCameraRig(delta);
+    updateWormHiss(true);
     refreshHud();
     renderFrame();
     return;
@@ -758,6 +762,7 @@ function animate() {
   updateLasgunDeaths(delta);
   tickMultiplayer(delta);
   updateCameraRig(delta);
+  updateWormHiss();
   patrol.draw();
   refreshHud();
   refreshDeathFeedback();
