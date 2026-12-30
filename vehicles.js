@@ -241,6 +241,18 @@ function createVehicles({ terrain, broadcast, patrol = [], getPlayer = () => nul
     }
   }
 
+  // A craft on fire loses hull until it is destroyed. A pilot who lands and gets out lives.
+  function stepFire(dt) {
+    for (const c of crafts) {
+      const amount = Kit.fireDamage(c, dt);
+      if (!amount) continue;
+      const shown = Math.round(c.health);
+      c.health = Math.max(0, c.health - amount);
+      if (c.health <= 0) destroy(c, c.lastHitBy ?? c.occupant, 'fire');
+      else if (Math.round(c.health) !== shown) announce();
+    }
+  }
+
   const center = c => ({ x: c.x, y: heightOf(c) + Tuning.raptorHullHeight * c.frame.size / 2, z: c.z });
   function react(shield, attackerId) {
     const pilot = getPlayer(attackerId);
@@ -266,6 +278,7 @@ function createVehicles({ terrain, broadcast, patrol = [], getPlayer = () => nul
       return true;
     }
     craft.health = Math.max(0, craft.health - hit.damage);
+    if (hit.damage && attackerId) craft.lastHitBy = attackerId;
     if (craft.patrol) {
       craft.down = craft.health === 0;
       if (craft.down) {
@@ -288,6 +301,7 @@ function createVehicles({ terrain, broadcast, patrol = [], getPlayer = () => nul
     craft.passengers = [];
     spill(craft);
     const down = craft.down = { cause };
+    craft.lastHitBy = null;
     craft.shield.active = false;
     Object.assign(craft, { occupant: null, mode: 'landed', health: 0, y: heightOf(craft) });
     announce();
@@ -310,7 +324,7 @@ function createVehicles({ terrain, broadcast, patrol = [], getPlayer = () => nul
     }
   }
 
-  return { crafts, combatants, state, stores, announce, board, exit, release, reset, onMove, refit, craftOf, passengerCraft, toggleShield, stepShields, react, strike, damage, destroy, wormStrike };
+  return { crafts, combatants, state, stores, announce, board, exit, release, reset, onMove, refit, craftOf, passengerCraft, toggleShield, stepShields, stepFire, react, strike, damage, destroy, wormStrike };
 }
 
 module.exports = { createVehicles, BOARD_RANGE };

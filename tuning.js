@@ -124,6 +124,11 @@
     // Raptor Scout
     raptorMaxElevation: 450,    // world height, with room to clear the Shield Wall from the lowlands
     raptorHealth: 150,            // standard hull health, light airframes override it
+    // A badly damaged craft burns: it flies poorly and loses hull until it is destroyed.
+    raptorFireBelow: 0.3,         // share of full hull below which the craft is on fire
+    raptorFireDamage: 0.01,       // share of full hull lost each second: about 30 seconds from the first flames
+    raptorFireSpeed: 0.55,        // share of top speed a burning craft keeps
+    raptorFireResponse: 0.45,     // share of turning, acceleration and climb it keeps
     raptorRespawnSeconds: 30,     // a destroyed craft is back on its pad after this long
     missileImpulse: 54000,       // effective N·s on a direct hit, scales with splash damage
     missileRecovery: 2.6,        // per second, speed halves in ~0.27 seconds

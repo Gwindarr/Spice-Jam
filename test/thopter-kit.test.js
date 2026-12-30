@@ -614,3 +614,38 @@ test('server chooses the faction launcher and enforces ammo, origin, and reload 
     assert.equal(Kit.choices.includes(kind), false);
   }
 });
+
+test('a craft on fire flies poorly and burns down, sparing a pilot who has got out', () => {
+  let destroyed = null;
+  const { v, craft, pilot } = setup('dragonfly', { onDestroyed: event => { destroyed = event; } });
+  const clean = Kit.performance(craft);
+  craft.health = craft.frame.hp * Tuning.raptorFireBelow;
+  assert.equal(Kit.onFire(craft), false, 'not yet at the threshold');
+  assert.equal(Kit.fireDamage(craft, 1), 0);
+  craft.health -= 1;
+  assert.equal(Kit.onFire(craft), true);
+  const hurt = Kit.performance(craft);
+  assert.ok(Math.abs(hurt.cruise / clean.cruise - Tuning.raptorFireSpeed) < 1e-9);
+  assert.ok(Math.abs(hurt.boost / clean.boost - Tuning.raptorFireSpeed) < 1e-9);
+  assert.ok(Math.abs(hurt.response / clean.response - Tuning.raptorFireResponse) < 1e-9);
+  // A raised shield does not put the fire out.
+  craft.shield.active = true;
+  const before = craft.health;
+  v.stepFire(1);
+  assert.ok(Math.abs(before - craft.health - Tuning.raptorFireDamage * craft.frame.hp) < 1e-9);
+  // The pilot is aboard when it burns through: they go with it.
+  for (let i = 0; i < 40 && !craft.down; i++) v.stepFire(1);
+  assert.equal(craft.down.cause, 'fire');
+  assert.equal(destroyed.pilotId, pilot.id);
+  // A burning craft with nobody aboard is destroyed and takes no one with it.
+  const other = v.crafts.find(c => c !== craft && !c.down);
+  other.health = 1;
+  v.stepFire(1);
+  assert.equal(other.down.cause, 'fire');
+  assert.equal(destroyed.pilotId, null);
+  // An undamaged craft never catches fire by itself.
+  const sound = v.crafts.find(c => !c.down);
+  const full = sound.health;
+  v.stepFire(60);
+  assert.equal(sound.health, full);
+});
