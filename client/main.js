@@ -547,7 +547,7 @@ const adminPanel = createAdminPanel({
   available: () => !mp.connected,
   testSite: TEST_SITE,
   activities: [["Multiplayer", ""], ["Solo", "solo"], ["Fremen mission", "solo&mission&team=fremen"],
-    ["Harkonnen mission", "solo&mission&team=harkonnen"]],
+    ["Harkonnen mission", "solo&mission&team=harkonnen"], ["Caladan", "solo&caladan"]],
   team: () => (offlineTeam === "harkonnen" ? "harkonnen" : "fremen"),
   setTeam: (team) => {
     if (offlineTeam !== team) {
