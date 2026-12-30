@@ -60,7 +60,7 @@
         Object.assign(c, { x, z, y: Math.max(p.y + 18, ground(x, z) + 62) + i * 14,
           yaw: wrap(yaw + Math.PI), bank: 0, pitch: 0, speed: 60, mode: "glide", side,
           entryYaw: wrap(yaw + Math.PI - side * (i ? 0.65 : 0.37)), entryHeight: p.y + (i ? 65 : 10),
-          shield: { ...Kit.newShield(), active: true }, lastHits: 0, raiseShield: false, lowerAt: warning + (i ? 3.5 : 1),
+          shield: { ...Kit.newShield(), active: true }, lastHits: 0, kick: null, raiseShield: false, lowerAt: warning + (i ? 3.5 : 1),
           evadeUntil: 0, readyAt: 0, lastHealth: frame.hp,
           down: false, health: frame.hp, ammo: frame.rounds, burst: 0, breakUntil: 0 });
       });
@@ -115,12 +115,13 @@
       c.speed += clamp(speed - c.speed, -24 * dt, 20 * dt);
       c.mode = c.speed > 74 ? "jet" : "glide";
       const dx = Math.sin(c.yaw), dz = Math.cos(c.yaw);
-      c.x = clamp(c.x + c.speed * dx * dt, -limit, limit);
-      c.z = clamp(c.z + c.speed * dz * dt, -limit, limit);
+      const kick = Kit.stepKick(c, dt);
+      c.x = clamp(c.x + c.speed * dx * dt + (kick?.dx ?? 0), -limit, limit);
+      c.z = clamp(c.z + c.speed * dz * dt + (kick?.dz ?? 0), -limit, limit);
       const floor = ground(c.x, c.z) + 34;
       const ahead = ground(c.x + dx * 85, c.z + dz * 85) + 48;
       const climb = clamp(Math.max(height, floor, ahead) - c.y, -22, 26);
-      c.y = Math.max(floor, c.y + climb * dt);
+      c.y = Math.max(floor, c.y + climb * dt + (kick?.dy ?? 0));
       c.pitch += (Math.atan2(climb, c.speed) - c.pitch) * (1 - Math.exp(-3 * dt));
     }
 
@@ -222,7 +223,8 @@
     function snapshot() {
       if (phase === "idle") return null;
       return { serial, phase, target: target?.id, ships: wing.map(c => ({
-        x: c.x, y: c.y, z: c.z, yaw: c.yaw, bank: c.bank, pitch: c.pitch, mode: c.mode,
+        x: c.x, y: c.y, z: c.z, yaw: c.yaw, mode: c.mode,
+        bank: c.bank + (c.kick?.bank ?? 0), pitch: c.pitch + (c.kick?.pitch ?? 0),
         shield: { ...c.shield }, health: c.health, down: c.down, speed: c.speed,
       })) };
     }

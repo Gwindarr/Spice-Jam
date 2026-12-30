@@ -39,8 +39,10 @@ function damage(p, hit, list) {
   for (const t of list) {
     const amount = kit.damage(p, hit, t);
     if (!amount) continue;
-    if (t.hull) flight.strike(t.hull, p.kind, amount);
-    else if (shieldedDummies.includes(t.dummy) || t.dummy.shieldActive) {
+    if (t.hull) {
+      flight.strike(t.hull, p.kind, amount);
+      if (p.kind === "missile" && !t.hull.down) flight.applyImpulse(t.id, kit.missileImpulse(p, hit, t, amount));
+    } else if (shieldedDummies.includes(t.dummy) || t.dummy.shieldActive) {
       t.dummy.shieldHitFlash = 1;
       if (p.kind === "lasgun") triggerHoltzmanDetonation(t.dummy.group.position);
     } else hitTarget(t.dummy, 1, amount, { deathKind: p.kind });

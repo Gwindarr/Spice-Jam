@@ -176,8 +176,15 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map()
     for (const t of list) {
       const amount = Kit.damage(p, hit, t);
       if (!amount || (t !== hit && !Rules.visible(terrain, p, t))) continue;
-      if (t.hull) vehicles.damage(t.hull, amount, p.owner, p.kind);
-      else if (p.kind === 'lasgun' && t.player.shieldActive) detonate(t.player, p.owner);
+      if (t.hull) {
+        vehicles.damage(t.hull, amount, p.owner, p.kind);
+        if (p.kind === 'missile' && !t.hull.down) {
+          const impulse = Kit.missileImpulse(p, hit, t, amount);
+          if (t.hull.patrol || t.hull.mode !== 'landed') Kit.addKick(t.hull, impulse);
+          // Scouts transmit their actual attitude and position in patrol snapshots.
+          if (!t.hull.patrol) broadcast('thopterImpulse', { id: t.id, impulse });
+        }
+      } else if (p.kind === 'lasgun' && t.player.shieldActive) detonate(t.player, p.owner);
       else hurt(t.id, amount, p.owner, p.kind);
     }
   }

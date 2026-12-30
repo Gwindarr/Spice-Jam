@@ -19,7 +19,7 @@ function createVehicles({ terrain, broadcast, patrol = [], getPlayer = () => nul
   const crafts = World.aircraftPads(terrain).map(pad => ({ pad, id: pad.id, occupant: null, mode: 'landed',
     frame: Kit.frames[pad.model], ...World.craftWeapons(pad.model) }));
   const toPad = craft => Object.assign(craft, { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, mode: 'landed',
-    ...Kit.supplies(craft.pad.model), shield: Kit.newShield(), nextSpecial: 0, nextDartAt: 0, fuelAt: null,
+    ...Kit.supplies(craft.pad.model), shield: Kit.newShield(), kick: null, nextSpecial: 0, nextDartAt: 0, fuelAt: null,
     health: craft.frame.hp, down: null, thumper: false, heat: 0, jammed: false, shots: [] });
   crafts.forEach(toPad);
   // The interceptors can be shot, but have no seats, pads or respawn timers.
@@ -122,6 +122,7 @@ function createVehicles({ terrain, broadcast, patrol = [], getPlayer = () => nul
     const craft = craftOf(player);
     if (!craft) return false;
     while (craft.passengers?.length) disembark(craft, craft.passengers.at(-1));
+    craft.kick = null;
     if (craft.shield.active) Kit.toggleShield(craft.shield);
     craft.occupant = null;
     craft.bags = 0;
@@ -183,6 +184,7 @@ function createVehicles({ terrain, broadcast, patrol = [], getPlayer = () => nul
     player.vehicleMode = craft.mode;
     player.flying = craft.mode !== 'landed';
     for (const p of craft.passengers || []) carry(craft, p);
+    if (!player.flying) craft.kick = null;
     if (!player.flying && craft.armed) refit(player);
     // Two craft that touch while either is flying destroy each other.
     for (const other of crafts) {

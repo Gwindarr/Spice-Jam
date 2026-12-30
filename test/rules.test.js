@@ -697,3 +697,27 @@ function airborne(model = 'raptor') {
   v.onMove(pilot, { vehicleMode: 'glide' });
   return { v, w, pilot, craft: v.craftOf(pilot), ground };
 }
+
+test('only server-confirmed missile travel in the impact direction augments boost', () => {
+  const Kit = require('../client/thopter-kit');
+  const { createVehicles } = require('../vehicles');
+  function atSpeed(direction, time) {
+    const v = createVehicles({ terrain, broadcast() {} });
+    const pad = World.RAPTOR_PADS.find(p => p.model === 'dragonfly-solo');
+    const p = player('pilot', pad.x, pad.z);
+    v.board(p, pad.id);
+    const craft = v.craftOf(p);
+    craft.mode = 'jet';
+    if (direction) Kit.addKick(craft, direction);
+    if (time) Kit.stepKick(craft, time);
+    p.moveBudget = 0;
+    return Rules.move(p, { x: p.x + 16, z: p.z, y: p.y + 40, rotY: Math.PI / 2,
+      equipped: 'knife', vehicleMode: 'jet', kick: { vx: 200 } }, terrain, 1100, 0, v.crafts);
+  }
+  const hit = { x: 60, y: 12, z: 0 };
+  assert.equal(atSpeed(hit), true);
+  assert.equal(atSpeed({ ...hit, x: -60 }), false);
+  assert.equal(atSpeed({ ...hit, x: 0, z: 60 }), false);
+  assert.equal(atSpeed(hit, 2), false);
+  assert.equal(atSpeed(null), false);
+});

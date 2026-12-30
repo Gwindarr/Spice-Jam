@@ -39,7 +39,7 @@ export function createPatrolView({ camera, player, flight, weapons, ground, team
       const incoming = data?.ships[i];
       if (!incoming) { c.down = true; return; }
       if (incoming.down && !c.down && !fresh) flight.patrolDestroyed(c);
-      if (fresh || c.down) Object.assign(c, incoming);
+      if (fresh || c.down) Object.assign(c, incoming, { kick: null });
       c.shield = incoming.shield;
       c.health = incoming.health;
       c.mode = incoming.mode;
@@ -69,7 +69,8 @@ export function createPatrolView({ camera, player, flight, weapons, ground, team
       g.position.set(c.x, c.y + c.skidOffset, c.z);
       g.rotation.y = c.yaw;
       updateVehicleShield(c, dt);
-      c.model.update(dt, { mode: c.mode, bank: c.bank, pitch: c.pitch, altitude: 30 });
+      c.model.update(dt, { mode: c.mode, altitude: 30,
+        bank: c.bank + (c.kick?.bank ?? 0), pitch: c.pitch + (c.kick?.pitch ?? 0) });
     });
   }
 

@@ -144,7 +144,7 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0, crafts = [
   }
   const dt = Math.max(0, (now - player.lastMoveAt) / 1000);
   const carry = support || elapsed < 0.8 ? Tuning.raptorFootGripSpeed : 0;
-  const craft = player.vehicle === 'raptor' && crafts.find(c => c.occupant === player.id);
+  const craft = flying && crafts.find(c => c.occupant === player.id);
   let limit = isLighter ? LIGHTER_SPEED : (flying ? RAPTOR_SPEED : FOOT_SPEED + carry);
   if (craft?.armed) {
     // The server's own loadout determines the limit, including the faster Solo.
@@ -160,7 +160,14 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0, crafts = [
   }
   const speed = limit + pullSpeed;
   const available = Math.min(3 + speed * 0.35, player.moveBudget + dt * speed);
-  const travelled = distance(player, data);
+  // Only a server-confirmed missile can extend the flight budget. Discount
+  // at most the displacement along this hit, without granting sideways speed.
+  const kick = craft?.kick && Kit.stepKick(craft, dt);
+  let travelled = distance(player, data);
+  if (kick && travelled > 0) {
+    const projection = ((data.x - player.x) * kick.dx + (data.z - player.z) * kick.dz) / travelled;
+    travelled -= Math.max(0, Math.min(travelled, projection));
+  }
   player.lastMoveAt = now;
   player.moveBudget = available;
   if (travelled > available) return false;

@@ -474,3 +474,55 @@ test('server verifies rifle ammo, weapon, origin, direction, cooldown and shield
   assert.equal(target.health, target.frame.hp - Kit.rifle.hull);
   assert.ok(!w.fireRifle(walker, ahead, 2000));
 });
+
+test('a missile moves a shielded aircraft once and pushes nearby ships radially', () => {
+  const { w, v, pilot, target, craft, events, fly } = setup('raptor');
+  fly();
+  target.mode = 'hover';
+  Kit.toggleShield(target.shield);
+  const neighbor = v.crafts.find(c => c !== craft && c !== target && c.pad.model === target.pad.model);
+  Object.assign(neighbor, { mode: 'hover', x: target.x + 12, y: target.y, z: target.z - 10 });
+  assert.ok(w.special(pilot, ahead, 1000));
+  for (let i = 0; i < 40; i++) w.tick(1 / 30);
+  assert.equal(target.health, target.frame.hp);
+  assert.equal(target.shield.hits, 1);
+  const impulses = events.filter(([name]) => name === 'thopterImpulse').map(([, data]) => data);
+  assert.equal(impulses.length, 2);
+  const direct = impulses.find(k => k.id === target.id).impulse;
+  const splash = impulses.find(k => k.id === neighbor.id).impulse;
+  assert.ok(direct.z > 20 && direct.y > 0);
+  assert.ok(splash.x > 0 && splash.x < direct.z * .55);
+  assert.equal(target.kick.vz, direct.z);
+  assert.equal(craft.kick, null);
+  v.reset([pilot]);
+  assert.equal(target.kick, null);
+});
+
+test('missile displacement scales with loaded mass, is frame independent and settles on the skids', () => {
+  function hit(model, fps, load = {}) {
+    const c = { armed: model !== 'lighter', pad: { model }, frame: Kit.frames[model], yaw: 0,
+      mode: 'hover', ...Kit.supplies(model), ...load };
+    const target = { hull: c, x: 0, y: 0, z: 0 };
+    const p = { x: -5, y: 0, z: 0, d: { x: 1, y: 0, z: 0 } };
+    Kit.addKick(c, Kit.missileImpulse(p, target, target, Kit.weapons.missile.hull));
+    let displacement = 0, bank = 0, rebound = 0;
+    for (let i = 0; i < 3 * fps; i++) {
+      const q = Kit.stepKick(c, 1 / fps);
+      if (!q) break;
+      displacement += q.dx;
+      bank = Math.min(bank, q.bank);
+      rebound = Math.max(rebound, q.bank);
+    }
+    assert.equal(c.kick, null);
+    assert.ok(bank < 0 && rebound > 0);
+    return displacement;
+  }
+  const solo = hit('dragonfly-solo', 30);
+  assert.ok(solo > 20 && solo < 25);
+  assert.ok(Math.abs(solo - hit('dragonfly-solo', 144)) < 1e-6);
+  const medium = hit('dragonfly', 60);
+  const heavy = hit('raptor', 60, { weapon: 'cargo', cargo: 30, payload: 0 });
+  assert.ok(solo > medium && medium > heavy && heavy > hit('lighter', 60));
+  assert.ok(heavy < hit('raptor', 60, { weapon: 'cargo', cargo: 0, payload: 0 }));
+  assert.equal(hit('dragonfly', 60, { mode: 'landed' }), 0);
+});

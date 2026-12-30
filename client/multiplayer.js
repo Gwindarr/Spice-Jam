@@ -359,6 +359,7 @@ function connectMultiplayer(serverUrl) {
   socket.on("thopterStores", flight.applyStores);
   socket.on("thopterLaunch", raptorWeapons.ordnance.launch);
   socket.on("thopterImpact", raptorWeapons.ordnance.impact);
+  socket.on("thopterImpulse", ({ id, impulse }) => flight.applyImpulse(id, impulse));
   socket.on("raptorFired", (shot) => raptorWeapons.remoteShot(shot));
   socket.on("raptorThumperDropped", (fall) => raptorWeapons.dropped(fall));
   socket.on("raptorThumperLanded", (landing) => raptorWeapons.landed(landing));

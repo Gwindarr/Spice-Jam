@@ -347,6 +347,27 @@ animate();
     assert.equal(await solo.evaluate(() => __t.flight.pilot.model.group.scale.x < __t.flight.crafts[1].model.group.scale.x), true);
     await tap(solo, 'Space', 1050);
     await until(solo, 'Solo clears the pad', s => s.up > 10);
+    // Hit the hovering Solo broadside. A full field saves the hull but transmits momentum.
+    await solo.keyboard.press('KeyX');
+    const shove = await solo.evaluate(async () => {
+      const { flight, raptorWeapons } = __t;
+      const c = flight.pilot, g = c.model.group.position;
+      const start = g.clone(), x = Math.cos(c.yaw), z = -Math.sin(c.yaw);
+      raptorWeapons.ordnance.launch({ kind: 'missile', id: 'incoming', source: 'enemy', owner: 'enemy',
+        age: 0, x: g.x - 24 * x, y: g.y, z: g.z - 24 * z, d: { x, y: 0, z } });
+      let roll = 0;
+      const end = performance.now() + 5000;
+      do {
+        await new Promise(requestAnimationFrame);
+        roll = Math.max(roll, Math.abs(c.model.body.rotation.z));
+      } while ((!c.shield.hits || c.kick) && performance.now() < end);
+      return { roll, hp: c.health, hits: c.shield.hits, bank: c.model.body.rotation.z,
+        side: (g.x - start.x) * x + (g.z - start.z) * z, up: g.y - start.y };
+    });
+    assert.equal(shove.hits, 1);
+    assert.equal(shove.hp, 108);
+    assert.ok(shove.roll > .3 && Math.abs(shove.bank) < .04, JSON.stringify(shove));
+    assert.ok(shove.side > 19 && shove.side < 26 && shove.up > 4, JSON.stringify(shove));
     await solo.keyboard.down('ShiftLeft');
     await until(solo, 'Solo outpaces the Raptor', s => s.mode === 'jet' && s.speed > 115);
     await solo.keyboard.up('ShiftLeft');

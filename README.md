@@ -346,6 +346,12 @@ off and drops when the pilot exits. Each craft has its own charge.
 - A full charge lasts 12 seconds without hits and absorbs up to 100 damage.
   A missile costs 84 charge and a patrol burst costs 24. Excess damage reaches
   the hull. Crashes, collisions and worms bypass the field.
+- A rocket can knock you off course even if the shield absorbs all the damage.
+  For a hovering aircraft, a direct broadside hit pushes a Solo about 23 m, a
+  midsize Dragonfly about 14 m and a loaded Raptor about 10 m. The stabilizers
+  settle the roll and drift over two seconds. You can steer against it immediately.
+  Nearby blasts push away from the explosion, with less force farther out.
+  Parked aircraft rock on their skids and stay in place.
 - Lower the field to recharge. Charging starts after 0.6 seconds, or 2.5 seconds
   after depletion. A full recharge takes 16 seconds. You need 25% to raise it.
 - Lower your aircraft's field before firing a mounted lasgun.

@@ -71,6 +71,7 @@ export function createFlight(deps) {
   const heading = new THREE.Vector3();
   const side = new THREE.Vector3();
   const probe = new THREE.Vector3();
+  const sweep = new THREE.Vector3();
   const velocity = player.userData.velocity;
 
   function makeCraft(pad) {
@@ -144,7 +145,9 @@ export function createFlight(deps) {
     get passenger() { return passenger; },
     get gunner() { return pilot?.armed && !passenger ? pilot : null; },
     get mode() { return pilot ? pilot.mode : null; },
-    get speed() { return Math.hypot(speed, strafe); },
+    get speed() {
+      return pilot?.kick && !passenger ? Math.hypot(velocity.x, velocity.z) : Math.hypot(speed, strafe);
+    },
     get workshop() { return Boolean(api.gunner && pilot.mode === "landed" && ThopterKit.atField(player.position)); },
     get onPad() { return api.workshop || Boolean(pilot?.armed && pilot.mode === "landed" && ThopterKit.padAt(player.position, pads, online() ? deps.team() : null)); },
   };
@@ -201,6 +204,7 @@ export function createFlight(deps) {
     }
     craft.bank = 0;
     craft.pitch = 0;
+    if (!riding) craft.kick = null;
     brakeTime = 0;
     speed = 0;
     vy = 0;
@@ -257,6 +261,7 @@ export function createFlight(deps) {
       if (craft.shield.active) ThopterKit.toggleShield(craft.shield);
       craft.bags = 0;
       craft.occupant = null;
+      craft.kick = null;
       craft.mode = "landed";
       seat(craft);
     }
@@ -282,6 +287,14 @@ export function createFlight(deps) {
     } else {
       leaveSeat({ home: pilot.fuel === 0 });
     }
+  }
+
+  // Cancel only the component of blast velocity driving the hull into a wall.
+  function stopKickAtWall(kick, direction) {
+    if (!kick) return;
+    const intoWall = Math.max(0, direction.x * kick.vx + direction.z * kick.vz);
+    kick.vx -= direction.x * intoWall;
+    kick.vz -= direction.z * intoWall;
   }
 
   // One step of flight. Returns what the page needs for surface, noise and networking.
@@ -397,11 +410,20 @@ export function createFlight(deps) {
     const along = speed * Math.cos(nose);
     let step = along * delta;
     let lateral = strafe * delta;
+    const kick = ThopterKit.stepKick(craft, delta);
+    let vertical = vy * delta;
     if (!lighter) {
       step *= Math.cos(track - craft.yaw);
       lateral += along * Math.sin(track - craft.yaw) * delta;
     }
     if (craft.mode !== "landed") {
+      // Project blast travel into the same swept hull tests as pilot input.
+      // A turn changes the aircraft's axes, never the direction of the shove.
+      if (kick) {
+        step += heading.x * kick.dx + heading.z * kick.dz;
+        lateral += side.x * kick.dx + side.z * kick.dz;
+        vertical += kick.dy;
+      }
       const size = craft.frame.size;
       const half = FLIGHT.hullHalfWidth * size;
       const reach = FLIGHT.noseReach * size;
@@ -414,7 +436,10 @@ export function createFlight(deps) {
             probe.copy(side).multiplyScalar(flank);
             const hit = raycast(origin, probe, half + Math.max(0, flank * lateral));
             if (!hit) continue;
-            if (flank * lateral > 0) lateral = flank * Math.max(0, hit.distance - half);
+            if (flank * lateral > 0) {
+              lateral = flank * Math.max(0, hit.distance - half);
+              stopKickAtWall(kick, probe);
+            }
             if (hit.distance >= half) continue;
             const depth = (half - hit.distance) * -flank;
             if (Math.abs(depth) > Math.abs(shove)) shove = depth;
@@ -425,7 +450,9 @@ export function createFlight(deps) {
         pos.addScaledVector(side, THREE.MathUtils.clamp(shove, -45 * delta, 45 * delta));
         speed = THREE.MathUtils.damp(speed, Math.min(speed, cruiseSpd * 0.5), 4, delta);
       }
-      if (step > 0) {
+      if (step !== 0) {
+        const sign = Math.sign(step);
+        sweep.copy(heading).multiplyScalar(sign);
         let clear = Infinity;
         let closing = 0;
         let flankHit = false;
@@ -433,12 +460,13 @@ export function createFlight(deps) {
           for (const up of [2.5, 4, 6.5]) {
             origin.copy(pos).addScaledVector(side, across);
             origin.y += up * size;
-            const hit = raycast(origin, heading, reach + step);
+            const hit = raycast(origin, sweep, reach + Math.abs(step));
             if (hit && hit.distance < clear) {
               clear = hit.distance;
               flankHit = across !== 0;
               // Closing speed: a glancing touch counts for less than a head-on one.
-              closing = speed * Math.min(1, Math.max(0, -heading.dot(normalOf(hit, probe))) + 0.15);
+              const closingSpeed = kick ? Math.abs(step) / Math.max(delta, 1e-4) : speed;
+              closing = closingSpeed * Math.min(1, Math.max(0, -sweep.dot(normalOf(hit, probe))) + 0.15);
             }
           }
         }
@@ -449,7 +477,7 @@ export function createFlight(deps) {
             const blockedAhead = [2.5, 4, 6.5].some(up => {
               origin.copy(pos);
               origin.y += up * size;
-              return raycast(origin, heading, clear + 2 * FLIGHT.hullHalfLength * size);
+              return raycast(origin, sweep, clear + 2 * FLIGHT.hullHalfLength * size);
             });
             if (!blockedAhead) closing *= 0.65;
           }
@@ -458,8 +486,9 @@ export function createFlight(deps) {
             if (online()) emit("raptorCrash", { speed: closing });
             else damageLocal(craft, crashDamage(closing));
           }
-          step = Math.max(0, Math.min(step, clear - reach));
-          speed = lighter ? THREE.MathUtils.damp(speed, 0, 6, delta) : Math.min(speed, step / Math.max(1e-4, delta));
+          step = sign * Math.max(0, Math.min(Math.abs(step), clear - reach));
+          if (sign > 0) speed = lighter ? THREE.MathUtils.damp(speed, 0, 6, delta) : Math.min(speed, step / Math.max(1e-4, delta));
+          stopKickAtWall(kick, sweep);
         }
       }
     }
@@ -468,12 +497,18 @@ export function createFlight(deps) {
 
     if (craft.mode !== "landed") {
       // Rock overhead (flying under an arch) stops the climb.
-      if (vy > 0) {
+      if (vertical > 0) {
         origin.set(pos.x, pos.y + 1, pos.z);
-        if (raycast(origin, UP, 8 * craft.frame.size + vy * delta)) vy = 0;
+        if (raycast(origin, UP, 8 * craft.frame.size + vertical)) {
+          vertical = 0;
+          vy = Math.min(vy, 0);
+          if (kick) kick.vy = Math.min(kick.vy, 0);
+        }
       }
-      pos.y += vy * delta;
-      velocity.set(heading.x * speed, vy, heading.z * speed);
+      pos.y += vertical;
+      velocity.copy(heading).multiplyScalar(step).addScaledVector(side, lateral);
+      velocity.y = vertical;
+      velocity.divideScalar(Math.max(delta, 1e-4));
       pushOut(delta, velocity);
 
       floor = floorAt(pos.x, pos.y, pos.z);
@@ -483,13 +518,18 @@ export function createFlight(deps) {
       if (pos.y > ceiling) {
         pos.y = ceiling;
         vy = Math.min(vy, 0);
+        if (kick) kick.vy = Math.min(kick.vy, 0);
+        vertical = Math.min(vertical, 0);
       }
       if (pos.y <= floor + 0.05) {
         pos.y = floor;
-        if (vy <= 0.5 && climb <= 0) {
+        if (kick) kick.vy = Math.max(kick.vy, 0);
+        if (vertical <= .5 * delta && climb <= 0) {
+          vertical = 0;
           vy = 0;
           if (Math.hypot(speed, strafe) < 12) {
             craft.mode = "landed";
+            if (kick) kick.vx = kick.vy = kick.vz = 0;
             strafe = 0;
             speed = 0;
           } else {
@@ -498,11 +538,11 @@ export function createFlight(deps) {
         }
       }
       altitude = Math.max(0, pos.y - floor);
-      if (craft.mode !== "landed") craft.mode = jet ? "jet" : (api.speed < 8 ? "hover" : "glide");
+      if (craft.mode !== "landed") craft.mode = jet ? "jet" : (Math.hypot(speed, strafe) < 8 ? "hover" : "glide");
     }
 
     const inv = craft.mode !== "landed" && delta > 0 ? 1 / delta : 0;
-    velocity.set((heading.x * step + side.x * lateral) * inv, craft.mode === "landed" ? 0 : vy, (heading.z * step + side.z * lateral) * inv);
+    velocity.set((heading.x * step + side.x * lateral) * inv, vertical * inv, (heading.z * step + side.z * lateral) * inv);
     player.userData.grounded = craft.mode === "landed";
     player.rotation.y = craft.yaw;
     const flying = craft.mode !== "landed";
@@ -607,6 +647,8 @@ export function createFlight(deps) {
         setDown(craft, false);
       }
       if (craft.down) continue;
+      // Remote positions already include the pilot's displacement. Animate the roll once here.
+      if (craft !== pilot || passenger) ThopterKit.stepKick(craft, delta);
       ThopterKit.stepShield(craft.shield, delta);
       if (craft === pilot && craft.fieldOn !== craft.shield.active) {
         deps.onShield?.(craft.shield.active);
@@ -628,8 +670,8 @@ export function createFlight(deps) {
       const floor = craft.occupant ? floorAt(g.x, g.y, g.z) : g.y - craft.skidOffset;
       craft.model.update(delta, {
         mode: craft.mode,
-        bank: craft === pilot ? craft.bank : 0,
-        pitch: craft === pilot ? craft.pitch : 0,
+        bank: (craft === pilot ? craft.bank : 0) + (craft.kick?.bank ?? 0),
+        pitch: (craft === pilot ? craft.pitch : 0) + (craft.kick?.pitch ?? 0),
         climb: craft === pilot ? craft.climbInput : 0,
         power: craft === pilot ? craft.power : undefined, // others: judged from their mode
         reentry: craft === pilot ? craft.reentry : 0,
@@ -704,6 +746,7 @@ export function createFlight(deps) {
       onDestroyed?.(craft.model.group.position, craft, ours);
     }
     craft.down = down;
+    craft.kick = null;
     craft.downFor = down ? GameTuning.raptorRespawnSeconds : 0;
     craft.model.group.visible = !down;
     if (!down) seat(craft);
@@ -800,6 +843,10 @@ export function createFlight(deps) {
     update,
     applyState,
     applyStores,
+    applyImpulse(id, impulse) {
+      const c = combatants.find(c => c.id === id);
+      if (c && !c.down) ThopterKit.addKick(c, impulse);
+    },
     toggleShield() {
       if (!pilot || passenger) return;
       const s = pilot.shield;
@@ -832,6 +879,7 @@ export function createFlight(deps) {
         Math.hypot(c.x - x - dx, c.z - z - dz) >= 32));
       if (!free) return say("Arrakeen landing field is full");
       speed = strafe = vy = nose = noticeTime = 0;
+      pilot.kick = null;
       track = pilot.yaw;
       Object.assign(pilot, { x: x + free[0], y, z: z + free[1], mode: "landed", pitch: 0, bank: 0 });
       player.position.copy(pilot);

@@ -173,3 +173,23 @@ test('patrol arrives shielded even on foot, evades blocked hits, and staggers it
   p.start(pilot);
   assert.deepEqual(scout.shield, { ...Kit.newShield(), active: true });
 });
+
+test('a patrol hit moves the scout and tilts its network snapshot, then recovers', () => {
+  const { p, pilot, advance } = encounter();
+  p.start(pilot);
+  const scout = p.wing[0];
+  const before = scout.x;
+  Kit.addKick(scout, { x: 60, y: 16, z: 0 });
+  advance(.1);
+  assert.ok(scout.x > before + 2);
+  const packet = p.snapshot().ships[0];
+  assert.equal(packet.x, scout.x);
+  assert.ok(Math.abs(packet.bank - scout.bank) > .6);
+  advance(2);
+  assert.equal(scout.kick, null);
+  assert.equal(p.snapshot().ships[0].bank, scout.bank);
+  Kit.addKick(scout, { x: 50, y: 8, z: 0 });
+  p.clear();
+  p.start(pilot);
+  assert.equal(scout.kick, null);
+});

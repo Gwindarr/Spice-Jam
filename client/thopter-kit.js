@@ -12,7 +12,7 @@
       cruise: 52, boost: 94, agility: 1, rounds: 192, weapon: "lasgun" },
     "dragonfly-solo": { label: "Dragonfly Solo", size: 0.8, hp: 108, bays: 0, kg: 850, fuelKg: 55,
       cruise: 66, boost: 118, agility: 1.16, rounds: 128, weapon: "scout" },
-    lighter: { label: "Guild Lighter", size: 1, hp: Tuning.raptorHealth, bays: 0 },
+    lighter: { label: "Guild Lighter", size: 1, hp: Tuning.raptorHealth, bays: 0, kg: 4200 },
   };
   // The capacitor is separate from hull HP. A full field can stop one
   // missile. Only the part of a hit that exceeds the charge reaches the hull.
@@ -289,6 +289,62 @@
     return p.age >= kit.life ? { expired: true } : null;
   }
 
+  // A direct hit transfers mostly forward momentum. Splash radiates away
+  // from the blast. Use the hit before the shield absorbs any damage.
+  function missileImpulse(p, direct, target, amount) {
+    const c = target.hull;
+    const kg = c.armed && !c.patrol ? performance(c).kg : c.frame.kg;
+    const r = Math.max(.01, distance(target, p));
+    const forward = target === direct ? .72 : 0;
+    const radial = (1 - forward) / r;
+    const x = p.d.x * forward + (target.x - p.x) * radial;
+    const y = p.d.y * forward + (target.y - p.y) * radial;
+    const z = p.d.z * forward + (target.z - p.z) * radial;
+    // A level impact also kicks the aircraft up out of its flight path.
+    const lift = y + .27 * Math.hypot(x, z);
+    const scale = (Tuning.missileImpulse / kg) * (amount / weapons.missile.hull)
+      / Math.max(.01, Math.hypot(x, lift, z));
+    return { x: x * scale, y: lift * scale, z: z * scale };
+  }
+
+  function addKick(c, impulse) {
+    const landed = c.mode === "landed";
+    const x = impulse.x + (c.kick?.vx || 0);
+    const y = impulse.y + (c.kick?.vy || 0);
+    const z = impulse.z + (c.kick?.vz || 0);
+    const k = Math.min(1, 80 / Math.max(1, Math.hypot(x, y, z)));
+    const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw);
+    const tilt = landed ? .007 : .031;
+    c.kick = {
+      vx: landed ? 0 : x * k, vy: landed ? 0 : y * k, vz: landed ? 0 : z * k,
+      roll: -(x * cos - z * sin) * k * tilt,
+      tip: -(x * sin + z * cos + y * .4) * k * tilt * .72,
+      age: 0, bank: 0, pitch: 0,
+    };
+  }
+
+  // Integrate the extra world-space velocity separately from steering. The
+  // stabilizers oppose it exponentially and rock past level on recovery.
+  function stepKick(c, dt) {
+    const q = c.kick;
+    if (!q) return;
+    const time = Math.min(dt, 2 - q.age);
+    const decay = Math.exp(-Tuning.missileRecovery * time);
+    const travel = (1 - decay) / Tuning.missileRecovery;
+    q.dx = q.vx * travel;
+    q.dy = q.vy * travel;
+    q.dz = q.vz * travel;
+    q.vx *= decay;
+    q.vy *= decay;
+    q.vz *= decay;
+    q.age += time;
+    const rock = Math.exp(-3 * q.age) * Math.cos(7 * q.age);
+    q.bank = q.roll * rock;
+    q.pitch = q.tip * rock;
+    if (q.age >= 2) c.kick = null;
+    return q;
+  }
+
   function damage(p, direct, target) {
     if (target.id === p.source || target.id === p.owner) return 0;
     const kit = projectiles[p.kind], full = target.hull ? kit.hull : kit.foot;
@@ -299,5 +355,6 @@
 
   return { newShield, shieldReady, toggleShield, stepShield, shieldHit, reaction, backfirePercent, reactionDamage, blastDamage,
     frames, capacity, needsBay, weapons, choices, rifle, rifleShot, projectiles, supplies, service, padAt, field, atField, performance, burn, lock, launch, trace, guide, advance, damage,
+    missileImpulse, addKick, stepKick,
     bays, hold, load, refitBlocked, thumperKg, canFitThumper };
 });
