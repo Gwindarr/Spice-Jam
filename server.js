@@ -122,7 +122,11 @@ function freshNodes() {
 }
 
 let spiceNodes = freshNodes();
-let race = null;
+let race = null; // stays null unless the server is run with SPICE_RACE=1
+const RACE_ENABLED = process.env.SPICE_RACE === "1";
+// Without a race the rich plume erupts on this clock, which starts when someone joins an empty server.
+const PLUME_FIRST = 75, PLUME_EVERY = 165;
+let plumeAt = null, plumeWave = 0;
 
 const spiceDrops = new Map(); // dropId → { x, z, amount, timer }
 let nextDropId = 1;
@@ -542,6 +546,38 @@ function restartRace(now) {
   }
 }
 
+function openPlume(wave) {
+  const node = spiceNodes.find(n => n.reserved);
+  node.respawnCount = wave;
+  node.totalYield = rollSpiceYield("plume", node.id, wave);
+  node.remaining = node.totalYield;
+  node.active = true;
+  node.decayTimer = -1;
+  pushNoiseHotspot("spice_blow", node.x, node.z, 0.82, { radius: 230, ttl: 12, signLevel: 0.76 });
+  io.emit("spiceNodeSync", node);
+}
+
+function tickPlume() {
+  if (race) return;
+  if (!players.size) { plumeAt = null; return; }
+  const now = getWorldTimeSeconds();
+  plumeAt ??= now + PLUME_FIRST;
+  if (now < plumeAt) return;
+  plumeAt = now + PLUME_EVERY;
+  openPlume(plumeWave += 1);
+}
+
+// Banks a player's spice for their team. Returns the race's plume bonus, if a race is on.
+function bankSpice(carrier) {
+  if (race) {
+    const bonus = Race.deposit(race, scores, carrier);
+    io.emit("raceSync", race);
+    return bonus;
+  }
+  scores[carrier.team] += carrier.spiceCarry;
+  return 0;
+}
+
 function tickRace() {
   if (!race) return;
   const now = getWorldTimeSeconds();
@@ -550,14 +586,7 @@ function tickRace() {
   if (change === "restart") {
     restartRace(now);
   } else if (change === "open") {
-    const node = spiceNodes.find(n => n.reserved);
-    node.respawnCount = race.wave;
-    node.totalYield = rollSpiceYield("plume", node.id, race.wave);
-    node.remaining = node.totalYield;
-    node.active = true;
-    node.decayTimer = -1;
-    pushNoiseHotspot("spice_blow", node.x, node.z, 0.82, { radius: 230, ttl: 12, signLevel: 0.76 });
-    io.emit("spiceNodeSync", node);
+    openPlume(race.wave);
   } else {
     for (const p of players.values()) p.harvest = null;
   }
@@ -656,6 +685,7 @@ setInterval(() => {
     if (p.thumperActive && Date.now() >= p.thumperUntil) { p.thumperActive = false; p.thumperSignal = 0; }
   }
   tickRace();
+  tickPlume();
   tickHarvester(WORM_TICK_MS / 1000);
   worms.tick(WORM_TICK_MS / 1000);
   io.emit("wormSync", worms.first()); // the first worm, as pages have always been told
@@ -770,9 +800,8 @@ const vehicles = createVehicles({
   onLoaded: emitPlayerCarry,
   onSpill: spawnSpiceDrop,
   onDelivery(player, amount, plume) {
-    if (!race || race.phase === "results" || getWorldTimeSeconds() >= race.endsAt) return false;
-    const bonus = Race.deposit(race, scores, { name: player.name, team: player.team, spiceCarry: amount, plumeCarry: plume });
-    io.emit("raceSync", race);
+    if (race && (race.phase === "results" || getWorldTimeSeconds() >= race.endsAt)) return false;
+    const bonus = bankSpice({ name: player.name, team: player.team, spiceCarry: amount, plumeCarry: plume });
     io.emit("scoreUpdate", scores);
     io.to(player.id).emit("thopterDelivered", { amount, bonus });
     return true;
@@ -798,7 +827,7 @@ setInterval(() => {
   vehicles.stepShields(1 / 30);
   vehicles.stepFire(1 / 30);
   raptorWeapons.tick(1 / 30);
-  if (!players.size || !race || race.phase === "results") {
+  if (!players.size || race?.phase === "results") {
     if (patrol.phase !== "idle") io.emit("patrolState", null);
     patrol.clear();
     return;
@@ -970,7 +999,7 @@ io.on("connection", (socket) => {
     player.rockets = saved.rockets;
     player.nextRocketAt = saved.nextRocketAt;
   }
-  if (!race) race = Race.start(getWorldTimeSeconds());
+  if (RACE_ENABLED && !race) race = Race.start(getWorldTimeSeconds());
   players.set(socket.id, player);
   // Drop malformed and excessive events before any handler dereferences input.
   const objectEvents = new Set(["stormControl", "move", "wormSteer", "noiseHotspot", "harvestNode", "beginHarvest", "hitPlayer", "weaponFired", "rifleFire", "rocketFire", "equipWeapon", "boardRaptor", "hitRaptor", "raptorCrash", "raptorFire", "raptorHit", "thopterFit", "thopterFire", "raptorThumper", "fallDamage"]);
@@ -1028,7 +1057,7 @@ io.on("connection", (socket) => {
   });
   socket.on("beginHarvest", ({ id }) => {
     tickRace();
-    if (race.phase !== "run") return;
+    if (race && race.phase !== "run") return;
     const node = Number.isInteger(id) ? spiceNodes[id] : null;
     if (player.health <= 0 || player.vehicle || !node?.active || Rules.distance(player, node) > 9) return;
     if (player.harvest?.id === id) return;
@@ -1203,7 +1232,7 @@ io.on("connection", (socket) => {
 	    const node = Number.isInteger(nodeId) ? spiceNodes[nodeId] : null;
 	    const harvest = p.harvest;
     p.harvest = null;
-    if (race.phase !== "run" || !node || !node.active || !harvest || harvest.id !== nodeId || Date.now() - harvest.at < 4350
+    if ((race && race.phase !== "run") || !node || !node.active || !harvest || harvest.id !== nodeId || Date.now() - harvest.at < 4350
         || Rules.distance(p, node) > 9 || Rules.distance(p, harvest) > 1.2) {
       if (node) socket.emit("spiceNodeSync", node);
 	      emitPlayerCarry(p, socket);
@@ -1248,10 +1277,10 @@ io.on("connection", (socket) => {
       tickRace();
 	    const p = players.get(socket.id);
 	    if (!p || p.health <= 0) return;
-	    if (p.vehicle || race.phase === "results" || !isPlayerNearSpiceDepot(p)) {
+	    if (p.vehicle || race?.phase === "results" || !isPlayerNearSpiceDepot(p)) {
 	      emitPlayerCarry(p, socket);
 	      socket.emit("spiceDepositRejected", {
-	        reason: race.phase === "results" ? "round_over" : "not_at_depot",
+	        reason: race?.phase === "results" ? "round_over" : "not_at_depot",
 	        spiceCarry: getPlayerSpiceCarry(p),
 	      });
 	      return;
@@ -1265,8 +1294,7 @@ io.on("connection", (socket) => {
 	      });
 	      return;
 	    }
-	    const bonus = Race.deposit(race, scores, p);
-      io.emit("raceSync", race);
+	    const bonus = bankSpice(p);
 	    setPlayerSpiceCarry(p, 0);
 	    p.health = 100;
     p.poisonTimer = 0;
@@ -1289,7 +1317,7 @@ io.on("connection", (socket) => {
   // ── Spice drop pickup ──
   socket.on("pickupSpiceDrop", (dropId) => {
       tickRace();
-      if (race.phase !== "run") return;
+      if (race && race.phase !== "run") return;
 	    const p = players.get(socket.id);
 	    if (!p || p.health <= 0 || p.vehicle) return;
 	    const drop = spiceDrops.get(dropId);

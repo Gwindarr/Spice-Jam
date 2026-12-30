@@ -14,10 +14,11 @@ const event = (s, name) => new Promise((resolve, reject) => {
   const timer=setTimeout(()=>reject(new Error(`Timed out waiting for ${name}`)),5000);
   s.once(name, data=>{clearTimeout(timer);resolve(data);});
 });
+// Rounds are off, as on the live sites, except in tests that jump the clock through them.
 async function fixture(t, clock = false, env = {}) {
   const args = clock ? ['--require', './test/advance-clock.cjs', 'server.js'] : ['server.js'];
   const child=spawn(process.execPath,args, {
-    cwd:path.resolve(__dirname,'..'),env:{...process.env,PORT:'0',MAP_SEED:'11259375',...env},
+    cwd:path.resolve(__dirname,'..'),env:{...process.env,PORT:'0',MAP_SEED:'11259375',SPICE_RACE:clock?'1':'',...env},
     stdio: clock ? ['ignore','pipe','pipe','ipc'] : 'pipe',
   });
   const sockets=[];let logs=''; child.stderr.on('data',d=>{logs+=d;});
@@ -244,6 +245,39 @@ test('other players see darts and beams but not internal anti-cheat state', {tim
   const beam=new Promise(r=>b.s.on('playerMoved',m=>{if(m.beamEnd)r(m);}));
   a.s.emit('move',{...a.w.spawn,y,rotY:0,equipped:'lasgun',beamEnd:{x:a.w.spawn.x,y,z:a.w.spawn.z+40}});
   assert.equal((await beam).beamEnd.z,a.w.spawn.z+40);
+});
+
+test('no race starts by itself: no rounds or resets, while the plume and bank still work', {timeout:60000}, async t=>{
+  const f=await fixture(t,true,{SPICE_RACE:''}),a=await f.connect(),b=await f.connect();
+  assert.equal(a.w.snapshot.race,null);
+  await delay(300); // let the plume clock start before jumping
+  let races=0,resets=0;
+  a.s.on('raceSync',()=>races++);a.s.on('playerRespawned',()=>resets++);
+  const jump=async seconds=>{const m=event(f.child,'message');f.child.send(seconds);await m;};
+  let pos=a.w.spawn;
+  const walk=async target=>{
+    while(Math.hypot(pos.x-target.x,pos.z-target.z)>0.1){
+      await jump(0.6);
+      const k=Math.min(1,9/Math.hypot(pos.x-target.x,pos.z-target.z));
+      const x=pos.x+k*(target.x-pos.x),z=pos.z+k*(target.z-pos.z),move=event(b.s,'playerMoved');
+      a.s.emit('move',{x,z,y:World.groundHeight(terrain,x,z),rotY:0,equipped:'knife',harvestActive:false});
+      pos=await move;
+    }
+  };
+  let opening=event(a.s,'spiceNodeSync');await jump(76);
+  const plume=await opening;assert.ok(plume.reserved&&plume.active);
+  opening=event(a.s,'spiceNodeSync');await jump(166);
+  assert.equal((await opening).respawnCount,2,'erupts again');
+  await jump(400);await delay(400); // well past the old round, last call and results
+  assert.equal(races,0);assert.equal(resets,0);
+  const field=a.w.snapshot.spiceNodes[a.w.team==='harkonnen'?1:0];
+  await walk(field);a.s.emit('beginHarvest',{id:field.id});await delay(100);await jump(5);
+  const pack=event(a.s,'playerCarryUpdated');a.s.emit('harvestNode',{id:field.id});
+  const carried=(await pack).spiceCarry;assert.ok(carried>0);
+  const base=World.CONFIG.bases[a.w.team];await walk({x:base.x,z:base.z-10});
+  const bank=event(a.s,'spiceDepositAccepted');a.s.emit('spiceDeposited');
+  const receipt=await bank;
+  assert.equal(receipt.bonus,0);assert.equal(receipt.scores[a.w.team],carried);
 });
 
 test('the server reserves, opens and refills the same plume for both teams, then resets for a rematch', async t=>{
