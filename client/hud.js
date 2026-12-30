@@ -308,6 +308,13 @@ export function refreshDeathFeedback() {
   if (state.holtzmanDeathTimer > 0) {
     const flash = 0.5 + (0.5 * Math.sin(state.elapsed * 28));
     ui.deathFlash.style.opacity = `${(0.55 + flash * 0.12).toFixed(3)}`;
+    if (state.killedByRaider) {
+      ui.deathText.textContent = "Killed by a Fremen raider";
+      ui.deathHint.textContent = state.killedByRaider === "knife" ? "Crysknife · Dodge the lunge"
+        : state.killedByRaider === "rifle" ? "Rifle · Break line of sight or raise your shield"
+          : "Fremen Lance · Stay clear of the impact";
+      return;
+    }
     if (state.deathByPatrol) {
       ui.deathText.textContent = "Shot down";
       ui.deathHint.textContent = "Harkonnen patrol · Strafe across bursts or boost clear";

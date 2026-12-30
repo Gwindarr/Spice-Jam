@@ -33,6 +33,7 @@ export function respawnAtBase(opts = {}) {
   state.spiceCarry = 0;
   setSpiceCargoVisual(player, false);
   state.playerHealth = CONFIG.playerMaxHealth;
+  state.killedByRaider = null;
   state.rifleAmmo = CONFIG.rifleCapacity;
   state.launcher = ThopterKit.launcher(mp.team ?? offlineTeam);
   state.rockets = state.launcher.capacity;

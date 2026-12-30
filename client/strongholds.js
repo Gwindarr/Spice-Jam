@@ -5,7 +5,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 export const safra = { name: "Sietch Safra", x: -1150, z: -2300, y: 50, radius: 62, home: true };
 export const watch = { name: "West Watch", x: -780, z: -2250, y: 28, radius: 34 };
-export const well = { name: "East Well", x: 365, z: -2210, y: 29, radius: 34 };
+export const well = { name: "East Well", x: 80, z: -3340, y: 29, radius: 34 };
 export const cut = { name: "Spice cut", x: -145, z: -2160, y: 18, radius: 32, sand: true };
 export const sites = [safra, watch, well, cut];
 export const safraPad = { id: "fremen-safra", model: "dragonfly", x: safra.x + 36, z: safra.z - 4, yaw: Math.PI / 2 };

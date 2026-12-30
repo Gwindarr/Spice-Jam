@@ -1134,6 +1134,11 @@ body.spice-mobile-ui #hudPlayerCount {
   display: none;
 }
 
+/* Esc freezes the solo scene for screenshots. Keep the tool buttons usable. */
+body.solo-paused > :is(#raceHud, #ridgeHud, #playerHud, #objectiveMarker, #patrolHud,
+  .patrolMark, #reticle, #hitMarker, #flightPrompt, #raptorSight, #thopterLock,
+  #thopterRack, #portalPrompt, #killFeed) { visibility: hidden; }
+
 /* Keep the actual spawn in view while choosing a side. */
 body:has(#overlay.briefing:not(.hidden)) > :is(#playerHud, #devHud, #atlasToggle, #adminToggle, #reticle, #flightPrompt, #raceHud, #killFeed, #mobileControls) { visibility: hidden; }
 body #overlay.briefing {

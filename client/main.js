@@ -472,7 +472,7 @@ export function homeDepot() {
   if (OPERATION) return offlineTeam === "harkonnen" ? spiceDepots.field : spiceDepots.safra;
   return spiceDepots[mp.team ?? offlineTeam] || spiceDepot;
 }
-export const operation = OPERATION ? createOperation({ scene, camera, player, flight, patrol, settlements, state, team: () => offlineTeam }) : null;
+export const operation = OPERATION ? createOperation({ scene, camera, player, flight, patrol, ordnance: raptorWeapons.ordnance, dustFX, settlements, state, team: () => offlineTeam }) : null;
 export const portalSystem = createPortalSystem();
 export const trainingDummy = createTrainingDummy();
 export const shieldedDummies = [
@@ -535,13 +535,20 @@ frameTimer.reset();
 const adminPanel = createAdminPanel({
   available: () => !mp.connected,
   testSite: TEST_SITE,
+  activity: () => operation ? "solo&mission&team=" + offlineTeam : PAGE_PARAMS.has("solo") ? "solo" : "",
   activities: [["Multiplayer", ""], ["Solo", "solo"], ["Fremen mission", "solo&mission&team=fremen"],
     ["Harkonnen mission", "solo&mission&team=harkonnen"], ["Caladan", "solo&caladan"]],
   team: () => (offlineTeam === "harkonnen" ? "harkonnen" : "fremen"),
   setTeam: (team) => {
     if (offlineTeam !== team) {
       offlineTeam = team;
-      operation?.reset();
+      if (operation) {
+        // R reloads the current URL. Keep the selected team and map together.
+        const url = new URL(location.href);
+        url.searchParams.set("team", team);
+        history.replaceState(history.state, "", url);
+        operation.reset();
+      }
     }
     state.launcher = ThopterKit.launcher(team);
     state.rockets = state.launcher.capacity;

@@ -8,6 +8,8 @@ import { isHolstered } from "./movement.js";
 import { sendMoveUpdate } from "./multiplayer.js";
 import { emitNoiseImpulse } from "./noise.js";
 import { npcs } from "./npcs.js";
+import { bodyCenter } from "./player-model.js";
+import { exposedPlayer, raiderHit } from "./raider.js";
 import { triggerHoltzmanDetonation } from "./shield.js";
 import { mp, remotePlayers, state } from "./state.js";
 import { hitTarget } from "./targets.js";
@@ -40,7 +42,9 @@ function damage(p, hit, list) {
   for (const t of list) {
     const amount = kit.damage(p, hit, t);
     if (!amount || (t !== hit && kit.projectiles[p.kind].rocket && !clearPath(p, t))) continue;
-    if (t.hull) {
+    if (t.player) {
+      raiderHit(p.kind, amount);
+    } else if (t.hull) {
       flight.strike(t.hull, p.kind, amount);
       if (kit.projectiles[p.kind].rocket && !t.hull.stationary && !t.hull.down) flight.applyImpulse(t.id, kit.missileImpulse(p, hit, t, amount));
     } else if (shieldedDummies.includes(t.dummy) || t.dummy.shieldActive) {
@@ -122,7 +126,7 @@ export function createOrdnance() {
   function showSight(target, shoulder, dt, muzzlePos) {
     const lead = shoulder && !state.launcher.turn;
     lock.hidden = true;
-    if (!target || (shoulder && !clearPath(camera.position, target))) {
+    if (!target) {
       tracked = null;
       return;
     }
@@ -248,7 +252,7 @@ export function createOrdnance() {
       sendMoveUpdate();
       mp.emit("thopterFire", { direction: { x: direction.x, y: direction.y, z: direction.z } });
     } else {
-      launch(kit.launch(craft, direction, targets(), ++serial));
+      launch(kit.launch(craft, direction, targets(), ++serial, clearPath));
     }
     return true;
   }
@@ -258,6 +262,13 @@ export function createOrdnance() {
       sendMoveUpdate();
       mp.emit(kind === "rifle" ? "rifleFire" : "rocketFire", { direction: { x: direction.x, y: direction.y, z: direction.z } });
     } else launch(kit.footShot("local", origin, direction, ++serial, kind, kit.projectiles[kind].turn ? targets() : [], clearPath));
+  }
+
+  function fireRaider(npc, origin, direction, kind) {
+    const shot = kit.footShot(npc.root.uuid, origin, direction, ++serial, kind);
+    shot.raider = true;
+    launch(shot);
+    return shot.id;
   }
 
   function launch(p, silent = false) {
@@ -359,8 +370,8 @@ export function createOrdnance() {
     const shoulder = !flight.piloting && !state.paused && !state.pvpDead && state.playerHealth > 0 &&
       state.equippedWeapon === "launcher" && state.rockets && !isHolstered();
     const list = seek || shoulder || active.size ? targets() : [];
-    const target = seek ? kit.lock(muzzle, direction, list, craft.id)
-      : shoulder && kit.lock(camera.position, camera.getWorldDirection(dir), list, null, state.launcher.turn ? .987 : .94);
+    const target = seek ? kit.lock(muzzle, direction, list, craft.id, undefined, clearPath)
+      : shoulder && kit.lock(camera.position, camera.getWorldDirection(dir), list, null, state.launcher.turn ? .987 : .94, clearPath);
     showSight(target, shoulder, dt, muzzle);
     for (const item of active.values()) {
       const { p, mesh, beacon } = item;
@@ -370,10 +381,14 @@ export function createOrdnance() {
         item.waited = (item.waited ?? 0) + dt;
         if (item.waited > kit.projectiles[p.kind].life + 2) { impact({ id: p.id, expired: true }); continue; }
       } else {
-        const result = kit.advance(p, dt, list, sampleGroundHeight, rock);
+        // Only hostile solo rounds can hit the local pedestrian. Keep the
+        // same terrain, hull collision and flight time as player projectiles.
+        const victims = p.raider && exposedPlayer()
+          ? [...list, {id: "local", player, ...bodyCenter(player, v)}] : list;
+        const result = kit.advance(p, dt, victims, sampleGroundHeight, rock);
         if (result) {
           impact({ ...p, hit: result.hit?.id, blocked: result.blocked, expired: result.expired });
-          if (!result.expired) damage(p, result.hit, list);
+          if (!result.expired) damage(p, result.hit, victims);
           continue;
         }
       }
@@ -404,6 +419,8 @@ export function createOrdnance() {
   }
 
   function reset(snapshot = []) {
+    lock.hidden = true;
+    tracked = null;
     for (const { mesh } of active.values()) mesh?.removeFromParent();
     active.clear();
     beamSounds.clear();
@@ -411,7 +428,7 @@ export function createOrdnance() {
     beams.length = 0;
     for (const p of snapshot) launch(p, true);
   }
-  return { fire, fireOnFoot, fit, update, launch, impact, reset,
+  return { fire, fireOnFoot, fireRaider, fit, update, launch, impact, reset,
     get allWeapons() { return allWeapons && !mp.connected; },
     toggleWeapons() { if (!mp.connected) allWeapons = !allWeapons; },
   };

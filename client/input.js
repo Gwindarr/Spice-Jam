@@ -288,6 +288,7 @@ export function bindEvents() {
   });
 
   controls.addEventListener("lock", () => {
+    document.body.classList.remove("solo-paused");
     state.paused = false;
     state.hasPlayed = true;
     ui.overlay.classList.add("hidden");
@@ -296,7 +297,10 @@ export function bindEvents() {
   });
 
   controls.addEventListener("unlock", () => {
-    if (!mp.connected) state.paused = true;
+    if (!mp.connected) {
+      state.paused = true;
+      document.body.classList.add("solo-paused");
+    }
     clearMovementInput();
   });
 
@@ -326,8 +330,8 @@ function prepareBriefing() {
   const [name, task, action, cta] = {
     fremen: ["Hold the pass", "Two enemy scouts are closing on West Watch. Keep the outpost alive, then silence the spice harvester.",
       "Leave the hall and board the Dragonfly, or cross the ridge on foot with your launcher.", "Defend West Watch"],
-    harkonnen: ["Harvest escort", "Fremen raiders are closing on the harvester. Protect it, then find and disable both outposts.",
-      "Board the Raptor on the landing field. Fly west and watch for the twin wind traps.", "Launch patrol"],
+    harkonnen: ["Harvest escort", "Protect the harvester from a Fremen ambush, then disable the generators at two Fremen outposts.",
+      "Fly the Raptor west. Watch for moving sand and gliders off the Shield Wall.", "Launch patrol"],
   }[mode];
   ui.overlayTitle.textContent = name;
   ui.overlayBody.textContent = task;

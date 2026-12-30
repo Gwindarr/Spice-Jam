@@ -25,21 +25,38 @@ The default bind address is `127.0.0.1`. For LAN testing, explicitly set `HOST=0
 
 ## Solo missions
 
-Press **Esc** to free the mouse for a screenshot. Click the game to resume.
-Open **Admin → Play as** to switch sides in solo. This restarts the objective
-where you are. The opening screen starts you at the selected faction’s base.
+Press **Esc** to hide the gameplay HUD and free the mouse for a screenshot.
+Click the game to resume. **Admin → Play as** switches sides and restarts
+the objective where you are. After a win or loss, **R** replays the mission
+from the selected faction’s base. An explicit map seed carries over.
 
-Choose **Fremen** or **Harkonnen** on the start screen. The mission waits until
+On the API test site or localhost, choose **Admin → Test activities** and
+select **Fremen mission** or **Harkonnen mission**. The mission waits until
 you approach your first objective. Use **E** beside your aircraft to board,
 hold **Space** to gain altitude and follow the compass.
 
 | Start | First objective | Counterattack |
 | --- | --- | --- |
-| [Fremen at Sietch Safra](http://localhost:3001/?solo&team=fremen) | Fly the Dragonfly east or cross the ridge on foot. Defend the West Watch generators. | Destroy the harvester or plant a thumper on the sand beside it and escape the breach. |
-| [Harkonnen at Arrakeen](http://localhost:3001/?solo&team=harkonnen) | Climb above the city in the Raptor and fly west to protect the harvester. | Scout the two ridges and knock out the generators outside East Well and West Watch. |
+| [Fremen at Sietch Safra](http://localhost:3001/?solo&mission&team=fremen) | Fly the Dragonfly east or cross the ridge on foot. Defend the West Watch generators. | Destroy the harvester or plant a thumper on the sand beside it and escape the breach. |
+| [Harkonnen at Arrakeen](http://localhost:3001/?solo&mission&team=harkonnen) | Climb above the city in the Raptor and fly west to protect the harvester. | Scout the two ridges and knock out the generators outside East Well and West Watch. |
 
-Two shielded scouts attack the objective and can turn on a defending aircraft.
-Down both or hold for 75 seconds. An outpost goes dark when its generators fall.
+At West Watch, two shielded Harkonnen scouts can turn on your aircraft.
+At the harvester, watch for moving sand to the south and Fremen gliders
+coming off the northern cliffs. Flying within 16 metres of a hidden fighter
+flushes them out. A glint on a raised launcher gives you 2.5 seconds to
+interrupt the shot. Raiders move after firing. On foot, crouch to approach
+quietly. If a raider hears you, sees you or takes a hit, expect a sidestep,
+a knife at close range or rifle fire across open ground. Once a raider
+spots you, one other fighter can swing around your flank while the rest
+keep firing at the harvester. Break sight behind the crawler or a ridge
+and move quietly away from where they last saw you.
+
+Four direct rocket hits destroy the harvester. Aircraft missiles and the
+Harkonnen Hammer ignore friendly objectives and targets behind terrain
+when acquiring a lock. Direct fire and explosions can still damage allies.
+
+Eliminate the attackers or hold for 75 seconds. East Well is beyond the
+Shield Wall. An outpost goes dark when its generators fall.
 The rock shelter remains. The Fremen need both outposts intact and earn 10 spice
 for winning. The Harkonnen need the harvester intact and earn 12 spice.
 Dying returns you to your own base while the fight continues. After the result,

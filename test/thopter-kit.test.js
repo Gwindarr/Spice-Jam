@@ -245,6 +245,22 @@ test('the server spends only valid shots, honors cooldowns and refuses empty tan
   assert.equal(craft.x, craft.pad.x);
 });
 
+test('aircraft and shoulder launchers prefer a visible enemy over screened or friendly hulls', () => {
+  const { craft, fly } = setup('raptor');
+  fly();
+  const origin = { x: craft.x, y: craft.y + Tuning.raptorGunHeight * craft.frame.size, z: craft.z };
+  const screened = { ...origin, id:'ridge', hull:{}, z:origin.z + 180 };
+  const friendly = { ...screened, id:'crawler', hull:{friendlyObjective:true}, x:origin.x + 2 };
+  const clear = { ...screened, id:'scout', x:origin.x + 9 };
+  const visible = (_, target) => target !== screened;
+  for (const targets of [[screened, friendly, clear], [clear, friendly, screened], [screened, friendly]]) {
+    const expected = targets.includes(clear) ? clear.id : undefined;
+    assert.equal(Kit.launch(craft, ahead, targets, 1, visible).lock, expected);
+    assert.equal(Kit.footShot('pilot', origin, ahead, 2, 'hammer', targets, visible).lock, expected);
+    assert.equal(Kit.lock(origin, ahead, targets, craft.id, undefined, visible)?.id, expected);
+  }
+});
+
 test('a missile tracks a moving hull, detonates once and cannot be claimed as a gun hit', () => {
   const { w, pilot, craft, target, events, fly } = setup('raptor');
   fly();
@@ -305,6 +321,14 @@ test('Arrakeen walls stop fire online while the main gate stays open', () => {
   assert.equal(clear(-140), true);
   assert.equal(clear(-100), false);
   assert.ok(Rules.footCeiling({}, { x: city.x, z: city.z + 154 }, terrain) > 30);
+  for (const offset of [-140, -100]) {
+    const { w, pilot, target, move } = setup('raptor');
+    const x = city.x + offset, y = city.y;
+    move('glide', { x, y, z: city.z + 190, rotY: Math.PI });
+    Object.assign(target, { x, y, z: city.z + 126, yaw: 0 });
+    assert.ok(w.special(pilot, { x: 0, y: 0, z: -1 }, 1000));
+    assert.equal(w.snapshot()[0].lock, offset === -140 ? target.id : undefined);
+  }
 });
 
 test('only the pilot controls a vehicle shield, including on the Lighter, and exiting preserves its charge', () => {
