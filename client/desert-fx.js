@@ -4,23 +4,16 @@ import { applyGliderPose } from "./glider-model.js";
 import { createRidgeSand } from "./ridge-sand.js";
 import { IS_MOBILE } from "./config.js";
 import {
-  blowingSand, camera, climbing, dustFX, flight, footprints, player, sandMaterial, scene, sun, terrain, wormBody, wormHazard,
+  blowingSand, camera, climbing, dustFX, flight, footprints, player, sandMaterial, scene, sun, terrain,
 } from "./main.js";
 import { climbState, isHolstered } from "./movement.js";
 import { solveFigure } from "./arms.js";
 import { animateStride, applyClimbPose, applyHolster } from "./player-model.js";
-import { glider, mp, remotePlayers, state, worm, wormRide } from "./state.js";
-import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "./terrain.js";
+import { glider, mp, remotePlayers, state, wormRide } from "./state.js";
+import { getSurfaceType, sampleGroundHeight } from "./terrain.js";
+import { drawWorms, isWormRider } from "./worm-fleet.js";
 import { updateRidePose } from "./worm-ride.js";
-import { getDisplayedWormPhase, getDisplayedWormState } from "./worm.js";
 
-const tempWakePoint = new THREE.Vector3();
-// Keep the last visible trajectory briefly when the rider lifts away.
-// Only the mesh and spray coast. The ride ends as soon as the pilot jumps.
-const coastPosition = new THREE.Vector3();
-const coastVelocity = new THREE.Vector3();
-const departingBody = { position: coastPosition, velocity: coastVelocity };
-let coastLeft = 0;
 // Prevailing wind: sand veils, crest spray, cloak sway and dust all move this way.
 const WIND = new THREE.Vector2(0.92, 0.39).normalize();
 const dustDevils = [];
@@ -106,91 +99,7 @@ export function updateDesertFX(delta) {
     updateRidgeSand(player.position, camera.position, windGust, delta);
   }
 
-  // The worm under way: plates arc out of the sand and throw dust where they cut it.
-  const wormState = getDisplayedWormState();
-  const wormPhase = mp.connected ? getDisplayedWormPhase() : state.wormPhase;
-  const travelling = wormPhase === "idle"
-    && (wormState === "inbound" || wormState === "hunting" || wormState === "retreat" || wormState === "ridden");
-  let body = worm;
-  if (wormRide.active && glider.enabled) {
-    coastPosition.copy(worm.position);
-    coastVelocity.copy(worm.velocity);
-    coastLeft = 1.35;
-  } else if ((!glider.active && !glider.wormLeap) || travelling) {
-    coastLeft = 0;
-  }
-  const departing = (glider.active || glider.wormLeap) && coastLeft > 0;
-  if (departing) {
-    coastLeft -= delta;
-    const x = coastPosition.x + coastVelocity.x * delta;
-    const z = coastPosition.z + coastVelocity.z * delta;
-    if (!isInsideWorldBounds(x, z, 10) || getSurfaceType(x, z) === "rock") {
-      coastLeft = Math.min(coastLeft, 0.45);
-      coastVelocity.set(0, 0, 0);
-    }
-    coastPosition.addScaledVector(coastVelocity, delta);
-    body = departingBody;
-  }
-  const visible = travelling || (departing && coastLeft > 0.45);
-  const cuts = wormBody.update(delta, body.position, body.velocity, visible,
-    wormRide.canMount || wormRide.chase > 0);
-  const wormSpeed = Math.hypot(body.velocity.x, body.velocity.z);
-  for (const cut of cuts) {
-    if (Math.random() > delta * (6 + (wormSpeed * 0.22))) continue;
-    const side = Math.random() < 0.5 ? -1 : 1;
-    const sideX = -wormBody.heading.z * side;
-    const sideZ = wormBody.heading.x * side;
-    const reach = cut.girth * (0.7 + (Math.random() * 0.5));
-    dustFX.emit(
-      cut.x + (sideX * reach), cut.y + 0.5 + (Math.random() * cut.girth * 0.5 * cut.exposure), cut.z + (sideZ * reach),
-      (sideX * (5 + (Math.random() * 9))) + (body.velocity.x * 0.25),
-      4 + (Math.random() * 9),
-      (sideZ * (5 + (Math.random() * 9))) + (body.velocity.z * 0.25),
-      { size: 7 + (Math.random() * 6), grow: 22 + (Math.random() * 16), life: 2.6 + (Math.random() * 1.8), alpha: 0.34, drag: 0.9, gravity: 1.2 }
-    );
-  }
-
-  // Bow wave: at speed the head ploughs a sheet of sand off both flanks, heavier with a rider driving it.
-  if (visible && wormBody.surfaced > 0.5 && wormSpeed > 8) {
-    const drive = wormState === "ridden" ? 1.5 : 1;
-    const count = Math.min(10, Math.floor((wormSpeed * 0.8 * drive * delta) + Math.random()));
-    wormBody.riderPoint(tempWakePoint);
-    const hx = wormBody.heading.x;
-    const hz = wormBody.heading.z;
-    for (let i = 0; i < count; i += 1) {
-      const side = Math.random() < 0.5 ? -1 : 1;
-      const sx = -hz * side;
-      const sz = hx * side;
-      const along = -18 + (Math.random() * 48);
-      const out = (GameTuning.wormBodyRadius * 0.86) + (Math.random() * 12);
-      const x = tempWakePoint.x + (hx * along) + (sx * out);
-      const z = tempWakePoint.z + (hz * along) + (sz * out);
-      const push = 10 + (Math.random() * 14);
-      dustFX.emit(
-        x, sampleGroundHeight(x, z) + 0.4 + (Math.random() * 2), z,
-        (sx * push) + (body.velocity.x * 0.32), 9 + (Math.random() * 13), (sz * push) + (body.velocity.z * 0.32),
-        { size: 9 + (Math.random() * 7), grow: 34 + (Math.random() * 22), life: 2.8 + (Math.random() * 1.8), alpha: 0.4, drag: 1.0, gravity: 3.2 }
-      );
-    }
-  }
-
-  // Breach: sand thrown up around the hole, driven by the same value the old dust cone used.
-  if (wormHazard.group.visible) {
-    const intensity = wormHazard.dust.material.opacity;
-    const holeRadius = Math.max(8, wormHazard.holeDisk.scale.x);
-    const count = Math.min(14, Math.floor((intensity * 190 * delta) + Math.random()));
-    const origin = wormHazard.group.position;
-    for (let i = 0; i < count; i += 1) {
-      const angle = Math.random() * Math.PI * 2;
-      const radius = holeRadius * (0.72 + (Math.random() * 0.4));
-      const out = 4 + (Math.random() * 14);
-      dustFX.emit(
-        origin.x + (Math.cos(angle) * radius), origin.y + 0.5 + (Math.random() * 3), origin.z + (Math.sin(angle) * radius),
-        Math.cos(angle) * out, 12 + (Math.random() * 30 * (0.4 + intensity)), Math.sin(angle) * out,
-        { size: 8 + (Math.random() * 8), grow: 26 + (Math.random() * 22), life: 2.4 + (Math.random() * 2.2), alpha: 0.2 + (intensity * 0.4), drag: 1.1, gravity: 5 }
-      );
-    }
-  }
+  drawWorms(delta); // bodies, wakes and breach dust, one per worm
 
   // Local player stride, dynamic cloak/scarf sway, and sand footfalls.
   const velocity = player.userData.velocity;
@@ -242,7 +151,7 @@ export function updateDesertFX(delta) {
     const previous = rp.lastFootstep;
     rp.lastFootstep = step;
     if (previous === undefined || previous === step || !mesh.visible || data.climbing ||
-        data.vehicle || wormRide.riderId === data.id || rp.walkSpeed <= 2) continue;
+        data.vehicle || isWormRider(data.id) || rp.walkSpeed <= 2) continue;
     const { x, y, z } = mesh.position;
     if (Math.hypot(x - camera.position.x, z - camera.position.z) > 130 ||
         Math.abs(y - sampleGroundHeight(x, z)) > 1.1) continue;

@@ -39,10 +39,14 @@ live in `client/race-hud.js`.
 
 ## Code layout
 
-- `server.js` runs the multiplayer game. `game-rules.js`, `race.js`, `vehicles.js` and `raptor-weapons.js` hold its rules.
+- `server.js` runs the multiplayer game. `game-rules.js`, `race.js`, `vehicles.js`, `raptor-weapons.js`, `worms.js` and `worm-rules.js` hold its rules. Start it with `WORMS=4` (1 to 16, default 1) for several worms.
 - The page and server share the geography in `world.js` and `client/atlas.js` and the gameplay values in `tuning.js`.
 - `client/` is everything the browser runs. `main.js` builds the world in order and runs the
   frame loop; each other file is one subject (`worm.js`, `lasgun.js`, `spice.js`, `hud.js`, ...).
+  Online, `worm-fleet.js` keeps one record per worm the server reports, each with its own body,
+  breach visuals and reins, and draws them all. The single-worm values the HUD, camera and riding
+  code read (`worm`, `state.wormNet*`, `state.wormTarget`) follow the worm that matters to this
+  player: the one they ride, else the one attacking or nearest them. Solo play has one worm.
   Shared live data is in `state.js`, and tunable numbers are in `config.js`.
 - `player-model.js` builds the figure from `head.js`, `arms.js` and `legs.js`; `weapon-models.js` is the guns. `arms.js` poses arms, hands and held weapons; `weapon-pose.js` feeds it the player's and other
   players' actions. Where a hand holds each weapon is in `GRIPS` in `arms.js`.
@@ -294,8 +298,9 @@ Leap to jump off. In solo play, hold **Space** or **Leap** to glide off
 the worm, or tap Jump a second time during the leap. **G** and the touch
 **Glide** button launch directly. Build up speed first for more lift.
 Watch for the rock warning when approaching a bank.
-A ride lasts up to 50 seconds, the worm will not cross rock, and it dives when the ride
-ends. One rider at a time, standing where they climbed on, anywhere
+A ride lasts while the worm has energy (`wormEnergy*` in `tuning.js`: 90 seconds to start, more for
+each spice patch it eats, less when spurred), the worm will not cross rock, and it dives when the ride
+ends. One rider per worm, standing where they climbed on, anywhere
 from head to tail. The worm is about 456 units long and 63 across (`wormBody*` in `tuning.js`). Against a moving target the worm usually lunges: its warning circle runs ahead of the
 runner until just before it comes up (`wormChase*` in `tuning.js`); otherwise it settles on
 a spot early and rises there. The server owns the ride (`wormMount`, `wormSteer`,
@@ -339,6 +344,7 @@ npm run test:arrakeen
 npm run test:caladan
 npm run test:traversal
 npm run test:play
+npm run test:worms
 ```
 
 The browser check starts a disposable local server and uses keyboard movement to
@@ -360,6 +366,12 @@ The play check covers climbing, holstering, weapon switching, worm riding and fl
 play, then checks multiplayer interactions, including a pilot taking off with another
 player on the roof and a third watching. It prints the frame rate. Set `UNCAPPED=1`
 to lift the display's limit and see how much room is left.
+
+The worms check starts a server with four worms. It checks the page keeps one worm per server
+worm at the right size, brings up the worm of the player's own range with a thumper while the
+others stay down, rides it, checks a second page sees the rider on that worm, and prints the
+frame time with none, one and four worms on screen at desktop and phone sizes. Set `WORM_SHOTS`
+to a folder to keep screenshots.
 
 ## Multiplayer rules
 

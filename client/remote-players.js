@@ -3,13 +3,14 @@ import * as THREE from "three";
 import { getWorldCollisionHitNormal, raptorFootPosition, raycastWorldCollision } from "./collision.js";
 import { CONFIG } from "./config.js";
 import { updatePlayerCount } from "./hud.js";
-import { createPlayer, flight, sandMaterial, scene, worldCollisionMesh, wormBody } from "./main.js";
+import { createPlayer, flight, sandMaterial, scene, worldCollisionMesh } from "./main.js";
+import { isWormRider, riderMount } from "./worm-fleet.js";
 import { createMaulaProjectileMesh, maulaTrailGeo, maulaTrailMat, triggerMaulaDustPuff } from "./maula.js";
 import { getPlayerAccentColor, sanitizePlayerName } from "./multiplayer.js";
 import { animateStride, applyClimbPose, applyHolster, setPlayerTeamColor } from "./player-model.js";
 import { tempSupportNormal, tempUp, tempWormTarget } from "./scratch.js";
 import { disposeObject3D, setSpiceCargoVisual } from "./spice.js";
-import { pendingRemoteCarry, remoteDarts, remotePlayers, state, wormRide } from "./state.js";
+import { pendingRemoteCarry, remoteDarts, remotePlayers, state } from "./state.js";
 import { sampleGroundHeight } from "./terrain.js";
 import { noteRemoteShot, updateRemoteArms } from "./weapon-pose.js";
 
@@ -289,12 +290,14 @@ export function updateRemotePlayers(delta) {
     tempWormTarget.set(rp.data.x, rp.data.y, rp.data.z);
     // A worm rider stands on the body this page draws, at the seat the server gave them.
     let targetRotY = rp.data.rotY ?? 0;
-    if (wormRide.riderId === rp.data.id && wormBody.group.visible) {
-      wormBody.riderPoint(tempWormTarget, wormRide.seat);
-      const direction = wormBody.riderDirection(tempRemoteFxA, wormRide.seat);
+    const mount = riderMount(rp.data.id);
+    if (mount) {
+      mount.body.riderPoint(tempWormTarget, mount.rideSeat);
+      const direction = mount.body.riderDirection(tempRemoteFxA, mount.rideSeat);
       targetRotY = Math.atan2(direction.x, direction.z);
     }
-    const onHull = rp.data.raptorSupport && wormRide.riderId !== rp.data.id &&
+    const riding = isWormRider(rp.data.id);
+    const onHull = rp.data.raptorSupport && !riding &&
       raptorFootPosition(flight.crafts, rp.data.raptorSupport, rp.mesh.position);
     if (!onHull) rp.mesh.position.lerp(tempWormTarget, 1 - Math.exp(-18 * delta));
     const diff = ((targetRotY - rp.mesh.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
@@ -304,7 +307,7 @@ export function updateRemotePlayers(delta) {
     const vertical = Math.abs(rp.mesh.position.y - walkedY) / Math.max(delta, 0.001);
     const falling = !onHull && vertical > 14;
     rp.walkSpeed = THREE.MathUtils.damp(rp.walkSpeed ?? 0, Math.min(moved, 30), 12, delta);
-    if (wormRide.riderId !== rp.data.id) {
+    if (!riding) {
       const wind = sandMaterial.userData.uniforms;
       const dt = Math.max(delta, 0.001);
       animateStride(rp.mesh, rp.walkSpeed, !falling, delta, {

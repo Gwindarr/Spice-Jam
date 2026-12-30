@@ -1,12 +1,13 @@
 // Mounting, steering and leaving the worm.
 import * as THREE from "three";
 import { CONFIG, IS_MOBILE } from "./config.js";
-import { terrain, ROCK_PATCHES, camera, mobileInput, player, rideReins, wormBody } from "./main.js";
+import { terrain, ROCK_PATCHES, camera, mobileInput, player, scene, spiceObjective } from "./main.js";
 import { sendMoveUpdate } from "./multiplayer.js";
 import { tempForward } from "./scratch.js";
-import { cancelHarvest } from "./spice.js";
+import { cancelHarvest, setSpiceNodeActive } from "./spice.js";
 import { glider, keyState, mp, remotePlayers, state, worm, wormRide } from "./state.js";
 import { getSurfaceType, sampleGroundHeight } from "./terrain.js";
+import { focusWorm, refocusWorms, wormRecords } from "./worm-fleet.js";
 import {
   getDisplayedWormPhase, getDisplayedWormState, setWormTargetHotspot,
 } from "./worm.js";
@@ -14,13 +15,43 @@ import {
 // Worm riding. Online the server owns the ride; offline the page runs the same rules.
 const WORM_MOUNT_RANGE = CONFIG.wormMountRange;
 const WORM_MOUNT_BODY_RANGE = CONFIG.wormMountBodyRange;
-const WORM_RIDE_SECONDS = CONFIG.wormRideDuration;
 const tempRidePoint = new THREE.Vector3();
 
+// Reins: two ropes from a rider's hand to hooks set in the worm ahead of them. One set per worm.
+export function createRideReins() {
+  const ropeMaterial = new THREE.MeshStandardMaterial({ color: 0x3a2c1e, roughness: 0.95 });
+  const hookMaterial = new THREE.MeshStandardMaterial({ color: 0x8d8674, roughness: 0.45, metalness: 0.7 });
+  const ropeGeometry = new THREE.CylinderGeometry(0.07, 0.07, 1, 6);
+  const hookGeometry = new THREE.ConeGeometry(0.22, 0.9, 6);
+  const ropes = [];
+  const hooks = [];
+  for (let i = 0; i < 2; i += 1) {
+    const rope = new THREE.Mesh(ropeGeometry, ropeMaterial);
+    const hook = new THREE.Mesh(hookGeometry, hookMaterial);
+    rope.visible = false;
+    hook.visible = false;
+    rope.frustumCulled = false;
+    scene.add(rope, hook);
+    ropes.push(rope);
+    hooks.push(hook);
+  }
+  return { ropes, hooks, hand: new THREE.Vector3(), anchor: new THREE.Vector3(), span: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), figure: null, pose: 0 };
+}
+
+// Pose whoever rides each worm, this player or someone else, and draw their reins.
 export function updateRidePose(delta) {
-  const remoteRider = !wormRide.active && mp.connected && wormRide.riderId ? remotePlayers.get(wormRide.riderId) : null;
-  const figure = wormRide.active ? player : (remoteRider ? remoteRider.mesh : null);
-  const reins = rideReins;
+  const selfId = mp.socket?.id;
+  for (const r of wormRecords()) {
+    const mine = wormRide.active && r === focusWorm();
+    const remoteRider = !mine && mp.connected && r.riderId && r.riderId !== selfId ? remotePlayers.get(r.riderId) : null;
+    const figure = mine ? player : (remoteRider ? remoteRider.mesh : null);
+    if (!figure && !r.reins) continue; // nobody has ridden this one yet
+    r.reins ??= createRideReins();
+    poseRider(r.reins, figure, r.body, mine ? wormRide.seat : r.rideSeat, delta);
+  }
+}
+
+function poseRider(reins, figure, body, seat, delta) {
   if (reins.figure && reins.figure !== figure && reins.figure !== player && reins.figure.userData.legs) {
     // A remote rider who got off: stand them straight again.
     reins.figure.userData.legs[0].rotation.x = 0;
@@ -29,7 +60,7 @@ export function updateRidePose(delta) {
   if (reins.figure && reins.figure !== figure) reins.figure.userData.ridePose = 0;
   reins.figure = figure;
   reins.pose = THREE.MathUtils.damp(reins.pose, figure ? 1 : 0, 7, delta);
-  const show = !!figure && !!figure.userData.legs && wormBody.group.visible;
+  const show = !!figure && !!figure.userData.legs && body.group.visible;
   for (let i = 0; i < 2; i += 1) {
     reins.ropes[i].visible = show;
     reins.hooks[i].visible = show;
@@ -46,7 +77,7 @@ export function updateRidePose(delta) {
 
   figure.updateWorldMatrix(true, true);
   data.armState.arms.left.hand.getWorldPosition(reins.hand);
-  const { x: hx, z: hz } = wormBody.riderDirection(tempForward, wormRide.seat);
+  const { x: hx, z: hz } = body.riderDirection(tempForward, seat);
   for (let i = 0; i < 2; i += 1) {
     const side = i === 0 ? -1 : 1;
     const ax = figure.position.x + (hx * 7.5) + (-hz * side * 2.6);
@@ -85,11 +116,13 @@ function updateRideButtons(riding) {
   if (glider.enabled) document.querySelector(".mc-interact").textContent = riding ? "Glide" : "E";
 }
 
-// seat: how far behind the head the rider stands (the server's choice online).
-export function startLocalRide(seconds, seat) {
+// seat: how far behind the head the rider stands (the server's choice online). wormId: which worm.
+export function startLocalRide(seconds, seat, wormId = 0) {
   wormRide.active = true;
+  wormRide.wormId = wormId;
+  const wormBody = refocusWorms().body; // the worm being ridden is now the one in focus
   wormRide.seat = Number.isFinite(seat) ? seat : wormBody.seatAt(player.position.x, player.position.z);
-  wormRide.left = Number.isFinite(seconds) ? seconds : WORM_RIDE_SECONDS;
+  wormRide.left = Number.isFinite(seconds) ? seconds : CONFIG.wormEnergyFull;
   wormRide.mountBuffer = 0;
   wormRide.leapQueued = false;
   wormRide.seated = 0;
@@ -97,6 +130,11 @@ export function startLocalRide(seconds, seat) {
   updateRideButtons(true);
   wormRide.steerTimer = 0;
   cancelHarvest(false);
+}
+
+export function noteWormFed(gain) {
+  wormRide.note = gain >= 1 ? `The worm feeds · +${Math.round(gain)}s` : "The worm feeds · it can hold no more";
+  wormRide.noteTimer = 3;
 }
 
 export function stopLocalRide(x, z, reason) {
@@ -117,7 +155,7 @@ export function stopLocalRide(x, z, reason) {
 // Ordinary dismounts place the rider beside the worm. A glide leaves
 // the pilot at the current crown position as the plates sink away.
 function endOfflineRide(reason) {
-  const direction = wormBody.riderDirection(tempForward, wormRide.seat);
+  const direction = focusWorm().body.riderDirection(tempForward, wormRide.seat);
   const x = player.position.x - direction.z * CONFIG.wormDismountSide;
   const z = player.position.z + direction.x * CONFIG.wormDismountSide;
   worm.state = "off_map";
@@ -130,7 +168,7 @@ function endOfflineRide(reason) {
 export function releaseForGlide() {
   if (mp.connected || !wormRide.active || worm.state !== "ridden") return false;
   const speed = Math.hypot(worm.velocity.x, worm.velocity.z);
-  const { x, z } = wormBody.riderDirection(tempForward, wormRide.seat);
+  const { x, z } = focusWorm().body.riderDirection(tempForward, wormRide.seat);
   endOfflineRide("glide");
   // A rolling plate can be just under the sand when the rider pushes off.
   const pos = player.position;
@@ -141,6 +179,7 @@ export function releaseForGlide() {
 
 // Returns true while the player is being carried, so normal movement is skipped.
 export function updateWormRide(delta) {
+  const wormBody = focusWorm().body; // the worm this player rides, or the nearest one they could
   wormRide.noteTimer = Math.max(0, wormRide.noteTimer - delta);
   if (!wormRide.active) {
     const wormState = getDisplayedWormState();
@@ -165,7 +204,7 @@ export function updateWormRide(delta) {
         worm.state = "ridden";
         worm.rideTime = 0;
         setWormTargetHotspot(null);
-        startLocalRide(WORM_RIDE_SECONDS);
+        startLocalRide();
       }
     }
     wormRide.mountBuffer = Math.max(0, wormRide.mountBuffer - delta);
@@ -174,7 +213,7 @@ export function updateWormRide(delta) {
 
   wormRide.canMount = false;
   wormRide.chase = 0;
-  wormRide.left = Math.max(0, wormRide.left - delta);
+  wormRide.left = Math.max(0, wormRide.left - delta * GameWorld.wormEnergyDrain(rideThrottle(), CONFIG));
   const yaw = wormRideYaw();
   // A tap may finish between frames. Keep it through the server's seating delay.
   wormRide.seated += delta;
@@ -191,7 +230,7 @@ export function updateWormRide(delta) {
     worm.rideTime += delta;
     const beforeX = worm.position.x;
     const beforeZ = worm.position.z;
-    GameWorld.stepWormRide(worm, yaw, rideThrottle(), delta, CONFIG);
+    GameWorld.stepWormRide(worm, yaw, rideThrottle(), delta, CONFIG, wormRide.left);
     const edge = (CONFIG.worldSize * 0.5) - 10;
     worm.position.x = THREE.MathUtils.clamp(worm.position.x, -edge, edge);
     worm.position.z = THREE.MathUtils.clamp(worm.position.z, -edge, edge);
@@ -202,7 +241,15 @@ export function updateWormRide(delta) {
       endOfflineRide("rock");
       return false;
     }
-    if (wantsOff || worm.rideTime >= WORM_RIDE_SECONDS) {
+    // Solo play: the worm eats any patch its head passes over. Online the server does this.
+    for (const node of spiceObjective.nodes) {
+      if (!node.active || Math.hypot(node.x - worm.position.x, node.z - worm.position.z) > CONFIG.wormEatRadius) continue;
+      const before = wormRide.left;
+      wormRide.left = GameWorld.wormFeed(wormRide.left, node.type, CONFIG);
+      setSpiceNodeActive(node, false);
+      noteWormFed(wormRide.left - before);
+    }
+    if (wantsOff || wormRide.left <= 0) {
       endOfflineRide(wantsOff ? "jump" : "spent");
       return false;
     }

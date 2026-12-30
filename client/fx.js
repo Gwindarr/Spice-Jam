@@ -810,8 +810,17 @@ export function wormFlapAngle(openAmount) {
 
 // The worm travelling under the dunes: a chain of plates that follows the head's path and
 // arcs in and out of the sand. Purely a rendering of a position the game already tracks.
-export function createWormBody(scene, { materials, groundHeight, shadows = true, segments = 20 } = {}) {
-  const RADIUS = GameTuning.wormBodyRadius;
+// size scales the girth only: every worm is the same length, as on the server.
+let wormBodyShared = null;
+export function createWormBody(scene, { materials, groundHeight, shadows = true, segments = 20, size = 1 } = {}) {
+  // Every worm draws from the same geometry and flesh material.
+  wormBodyShared ??= {
+    plate: createPlateGeometry(28),
+    core: new THREE.SphereGeometry(1, 16, 10),
+    flesh: new THREE.MeshStandardMaterial({ color: 0x24170f, roughness: 1, metalness: 0 }),
+    snout: new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
+  };
+  const RADIUS = GameTuning.wormBodyRadius * size;
   const SPACING = GameTuning.wormBodySpacing;
   const TRAIL_STEP = 6;
   const trailCapacity = Math.ceil(((segments + 2) * SPACING) / TRAIL_STEP) + 8;
@@ -820,7 +829,7 @@ export function createWormBody(scene, { materials, groundHeight, shadows = true,
   group.visible = false;
   scene.add(group);
 
-  const plates = new THREE.InstancedMesh(createPlateGeometry(28), materials.plate, segments);
+  const plates = new THREE.InstancedMesh(wormBodyShared.plate, materials.plate, segments);
   const plateTint = new THREE.Color();
   for (let i = 0; i < segments; i++) plates.setColorAt(i, plateTint);
   plates.castShadow = shadows;
@@ -831,18 +840,13 @@ export function createWormBody(scene, { materials, groundHeight, shadows = true,
 
   // Solid dark flesh inside the plates, so a gap between plates on a tight turn (or a
   // camera that dips inside) shows a body rather than an empty shell.
-  const core = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(1, 16, 10),
-    new THREE.MeshStandardMaterial({ color: 0x24170f, roughness: 1, metalness: 0 }),
-    segments
-  );
+  const core = new THREE.InstancedMesh(wormBodyShared.core, wormBodyShared.flesh, segments);
   core.frustumCulled = false;
   core.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   group.add(core);
 
   // Blunt snout that closes the front plate.
-  const snoutGeometry = new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5);
-  const snout = new THREE.Mesh(snoutGeometry, materials.lip);
+  const snout = new THREE.Mesh(wormBodyShared.snout, materials.lip);
   snout.castShadow = shadows;
   group.add(snout);
 
@@ -1024,7 +1028,7 @@ export function createWormBody(scene, { materials, groundHeight, shadows = true,
     return best;
   }
 
-  return { group, update, heading, riderPoint, riderDirection, seatAt, topAt, distanceTo, get surfaced() { return surfaced; } };
+  return { group, update, heading, radius: RADIUS, riderPoint, riderDirection, seatAt, topAt, distanceTo, get surfaced() { return surfaced; } };
 }
 
 // ── Final colour pass ─────────────────────────────────────────────────────────

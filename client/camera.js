@@ -2,7 +2,8 @@
 import * as THREE from "three";
 import { raptorObstruction, raycastWorldCollision } from "./collision.js";
 import { CONFIG } from "./config.js";
-import { CAMERA_BASE_FOV, camera, climbing, craftFX, flight, player, wormBody } from "./main.js";
+import { CAMERA_BASE_FOV, camera, climbing, craftFX, flight, player } from "./main.js";
+import { wormTopAt } from "./worm-fleet.js";
 import { tempForward, tempRight, tempUp } from "./scratch.js";
 import { glider, state, worm, wormRide } from "./state.js";
 import { sampleGroundHeight, smoothstep } from "./terrain.js";
@@ -251,7 +252,7 @@ export function updateCameraRig(delta) {
     tempCameraPos.copy(tempCameraLook).addScaledVector(tempCameraBoom, fraction);
     const floor = Math.max(
       sampleGroundHeight(tempCameraPos.x, tempCameraPos.z, tempCameraPos.y) + 1.5,
-      wormBody.topAt(tempCameraPos.x, tempCameraPos.z) + 3
+      wormTopAt(tempCameraPos.x, tempCameraPos.z) + 3
     );
     if (tempCameraPos.y < floor) {
       clearFraction = clearFraction * (step - 1) / steps;
@@ -269,7 +270,7 @@ export function updateCameraRig(delta) {
   const camGroundY = sampleGroundHeight(camera.position.x, camera.position.z, camera.position.y);
   camera.position.y = Math.max(camera.position.y, camGroundY + 1.5);
   // Never let the view dip inside the travelling worm.
-  camera.position.y = Math.max(camera.position.y, wormBody.topAt(camera.position.x, camera.position.z) + 3);
+  camera.position.y = Math.max(camera.position.y, wormTopAt(camera.position.x, camera.position.z) + 3);
 
   if (state.wormShake > 0.001) {
     camera.position.x += Math.sin(state.elapsed * 57) * state.wormShake * 0.38;

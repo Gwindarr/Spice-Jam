@@ -217,8 +217,10 @@ export function refreshHud() {
       ? (IS_MOBILE ? "Hold Leap to glide" : "E off · hold Space to glide")
       : (IS_MOBILE ? "Tap Leap" : "E or Space to get off");
     ui.hudStatus.textContent = ridingTowardRock()
-      ? `Rock ahead · turn or leap! · ${leap}`
-      : `${Math.ceil(wormRide.left)}s · Look to steer · ${IS_MOBILE ? "stick" : "W/S/Shift"} speed · ${leap}`;
+      ? `Rock ahead · turn or leap! · ${Math.ceil(wormRide.left)}s · ${leap}`
+      : wormRide.noteTimer > 0 ? `${wormRide.note} · ${Math.ceil(wormRide.left)}s left`
+      : wormRide.left < CONFIG.wormTireSeconds ? `Worm tiring · ${Math.ceil(wormRide.left)}s · eat spice or get off · ${leap}`
+      : `${Math.ceil(wormRide.left)}s · Eat spice for more · Look to steer · ${IS_MOBILE ? "stick" : "W/S/Shift"} speed · ${leap}`;
   } else if (state.nearDepot && state.spiceCarry > 0) {
     ui.hudStatus.textContent = "At Sietch Bank — Press E to deposit";
   } else if (wormRide.canMount) {

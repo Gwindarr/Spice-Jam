@@ -2,21 +2,18 @@
 import * as THREE from "three";
 import { CONFIG, randomRange } from "./config.js";
 import { breachStyle, player, rng, sfx, wormHazard } from "./main.js";
-import { emitNoiseImpulse, sampleStrongestNoiseHotspot } from "./noise.js";
+import { sampleStrongestNoiseHotspot } from "./noise.js";
 import { tempClusterCenter, tempWormTarget } from "./scratch.js";
 import { isShieldOperational } from "./shield.js";
 import { respawnAtBase } from "./spawn.js";
 import { cancelHarvest, setSpiceCargoVisual } from "./spice.js";
-import { mp, state, worm, wormRide } from "./state.js";
+import { mp, state, worm } from "./state.js";
 import { killTargetsInRadius } from "./targets.js";
 import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight, smoothstep } from "./terrain.js";
-import { startLocalRide, stopLocalRide } from "./worm-ride.js";
+import { applyNetworkWorm, wormRecord } from "./worm-fleet.js";
 
 const tempWormPull = new THREE.Vector3();
 const tempWormDesired = new THREE.Vector3();
-// How the worm comes up this time: "rise" (straight up), "lunge" (bursts out at an
-// angle along its path and arcs over) or "gulp" (a wide mouth that barely clears the sand).
-const BREACH_STYLES = ["rise", "lunge", "gulp"];
 export const wormNetTarget = { x: 0, z: 0, glide: false };
 
 export function getPlayerClusterCenter(out = tempClusterCenter) {
@@ -58,10 +55,10 @@ export function wormProximity(target = state.wormTarget) {
   return 1 - smoothstep((d - CONFIG.wormWarningRadius) / 160);
 }
 
-export function getWormThreatFactor(radius = CONFIG.wormWarningRadius) {
+export function getWormThreatFactor(radius = CONFIG.wormWarningRadius, target = state.wormTarget) {
   if (state.surfaceType !== "sand") return 0;
-  const dx = player.position.x - state.wormTarget.x;
-  const dz = player.position.z - state.wormTarget.z;
+  const dx = player.position.x - target.x;
+  const dz = player.position.z - target.z;
   const distance = Math.hypot(dx, dz);
   return THREE.MathUtils.clamp(1 - (distance / Math.max(1, radius)), 0, 1);
 }
@@ -277,13 +274,13 @@ export function updateTrackedWormTarget(delta, progress) {
   state.wormTarget.z = THREE.MathUtils.damp(state.wormTarget.z, worm.targetHotspot.z, trackStrength, delta);
 }
 
-export function applyWormPull(delta, strength) {
+export function applyWormPull(delta, strength, target = state.wormTarget) {
   if (state.surfaceType !== "sand" || strength <= 0) return;
 
   tempWormPull.set(
-    state.wormTarget.x - player.position.x,
+    target.x - player.position.x,
     0,
-    state.wormTarget.z - player.position.z
+    target.z - player.position.z
   );
   const distance = tempWormPull.length();
   if (distance < 0.001 || distance >= CONFIG.wormPullRadius) return;
@@ -474,6 +471,8 @@ export function finishDevour() {
 
 export function startNetworkWormDevour(data) {
   if (!data?.target) return;
+  state.wormDevourId = data.wormId ?? 0;
+  wormRecord(state.wormDevourId).target.set(data.target.x ?? state.wormTarget.x, 0, data.target.z ?? state.wormTarget.z);
   state.wormTarget.set(
     data.target.x ?? state.wormTarget.x,
     state.wormTarget.y,
@@ -503,107 +502,19 @@ export function startNetworkWormDevour(data) {
   sfx.wormDevour.play({ volumeMultiplier: 1 });
 }
 
+// Online, each worm's state lives in worm-fleet.js; this is the one-worm message every server sends.
 export function applyNetworkWormState(data) {
-  if (!data) return;
-  const prevNetPhase = state.wormNetPhase;
-  const prevNetState = state.wormNetState;
-  state.wormNetVisualsEnabled = true;
-  state.wormNetState = data.state ?? state.wormNetState;
-  // Keep the ride in step with the server even if a ride event was missed.
-  wormRide.riderId = data.riderId || null;
-  if (data.rideSeat > 0) wormRide.seat = data.rideSeat;
-  const selfId = mp.socket?.id;
-  if (selfId && data.riderId === selfId) {
-    if (wormRide.active) wormRide.left = data.rideLeft ?? wormRide.left;
-    else startLocalRide(data.rideLeft, data.rideSeat);
-  } else if (wormRide.active && mp.connected) {
-    stopLocalRide(NaN, NaN, "lost");
-  }
-  state.wormNetPhase = data.phase ?? state.wormNetPhase;
-  state.wormNetTimer = typeof data.timer === "number" ? data.timer : state.wormNetTimer;
-  if (data.breach && BREACH_STYLES.includes(data.breach.style)
-      && Number.isFinite(data.breach.dirX) && Number.isFinite(data.breach.dirZ)) {
-    breachStyle.kind = data.breach.style;
-    breachStyle.dirX = data.breach.dirX;
-    breachStyle.dirZ = data.breach.dirZ;
-  }
-  state.wormNetCooldown = typeof data.cooldown === "number" ? data.cooldown : state.wormNetCooldown;
-  if (isLocalWormDeathPhase() && (data.phase === "devour" || data.phase === "recover")) {
-    state.wormPhase = data.phase;
-    state.wormTimer = typeof data.timer === "number" ? data.timer : state.wormTimer;
-    state.wormCooldown = typeof data.cooldown === "number" ? data.cooldown : state.wormCooldown;
-  }
-  if (data.target) {
-    const targetX = data.target.x ?? state.wormTarget.x;
-    const targetZ = data.target.z ?? state.wormTarget.z;
-    wormNetTarget.x = targetX;
-    wormNetTarget.z = targetZ;
-    // During the warning the circle glides to each update; any other time it snaps.
-    wormNetTarget.glide = data.phase === "warning"
-      && Math.hypot(targetX - state.wormTarget.x, targetZ - state.wormTarget.z) < 40;
-    if (!wormNetTarget.glide) {
-      state.wormTarget.set(targetX, state.wormTarget.y, targetZ);
-      state.wormTarget.y = sampleGroundHeight(targetX, targetZ);
-    }
-  }
-  if (typeof data.noisePressure === "number") {
-    worm.noisePressure = data.noisePressure;
-  }
-  if (data.position) {
-    worm.position.set(
-      data.position.x ?? worm.position.x,
-      worm.position.y,
-      data.position.z ?? worm.position.z
-    );
-    worm.position.y = sampleGroundHeight(worm.position.x, worm.position.z);
-  }
-  if (data.velocity) {
-    worm.velocity.set(
-      data.velocity.x ?? worm.velocity.x,
-      0,
-      data.velocity.z ?? worm.velocity.z
-    );
-  }
-  if (data.targetHotspot) {
-    if (!worm.targetHotspot) worm.targetHotspot = new THREE.Vector3();
-    worm.targetHotspot.set(
-      data.targetHotspot.x ?? worm.targetHotspot.x,
-      0,
-      data.targetHotspot.z ?? worm.targetHotspot.z
-    );
-    worm.targetHotspot.y = sampleGroundHeight(worm.targetHotspot.x, worm.targetHotspot.z);
-  } else {
-    worm.targetHotspot = null;
-  }
-  if (mp.connected && prevNetPhase !== state.wormNetPhase && wormProximity() > 0) {
-    if (state.wormNetPhase === "warning") {
-      sfx.wormWarning.play({ volumeMultiplier: wormProximity() });
-    } else if (state.wormNetPhase === "breach") {
-      sfx.wormBreach.play({ volumeMultiplier: wormProximity() });
-      emitNoiseImpulse(0.32 * wormProximity());
-    }
-  }
-  if (mp.connected && prevNetState !== state.wormNetState) {
-    if (prevNetState === "off_map" && state.wormNetState === "inbound") {
-      broadcastWormRadio("Radio: worm sign. Contact inbound.");
-    } else if (prevNetState !== "hunting" && state.wormNetState === "hunting") {
-      broadcastWormRadio("Radio: worm sign. It's under the dunes.");
-    }
-  }
-  if (typeof data.worldTime === "number") {
-    if (state.serverWorldTimeBase === null || data.worldTime >= (state.serverWorldTimeBase - 0.05)) {
-      state.serverWorldTimeBase = data.worldTime;
-      state.serverWorldTimeStamp = performance.now() * 0.001;
-    }
-  }
+  applyNetworkWorm(data);
 }
 
 export function applyNetworkWormStrike(data) {
   if (!data) return;
   const strikeId = Number(data.id);
   if (Number.isFinite(strikeId)) {
-    if (strikeId <= mp.lastWormStrikeId) return;
-    mp.lastWormStrikeId = strikeId;
+    // Each worm counts its own strikes.
+    const wormId = data.wormId ?? 0;
+    if (strikeId <= (mp.lastWormStrikeIds[wormId] ?? 0)) return;
+    mp.lastWormStrikeIds[wormId] = strikeId;
   }
   const x = Number(data.x);
   const z = Number(data.z);

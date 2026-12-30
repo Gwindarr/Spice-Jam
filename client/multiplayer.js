@@ -22,7 +22,8 @@ import { mp, pendingRemoteCarry, remotePlayers, state, ui, wormRide } from "./st
 import { triggerDamageNumberAtPosition, triggerRemoteShieldBlockFeedback } from "./targets.js";
 import { sampleGroundHeight } from "./terrain.js";
 import { setThumperActive } from "./thumper.js";
-import { startLocalRide, stopLocalRide } from "./worm-ride.js";
+import { applyNetworkWormJolt, applyNetworkWormRide, applyNetworkWorms, resetWormList } from "./worm-fleet.js";
+import { noteWormFed, stopLocalRide } from "./worm-ride.js";
 import {
   applyNetworkWormState, applyNetworkWormStrike, broadcastWormRadio, isLocalWormDeathPhase,
   startNetworkWormDevour,
@@ -242,7 +243,7 @@ function connectMultiplayer(serverUrl) {
     mp.connecting = false;
     mp.connected = true;
     mp.serverFull = false;
-    mp.lastWormStrikeId = 0;
+    mp.lastWormStrikeIds = {};
     console.log("[MP] Connected:", socket.id);
     updatePlayerCount();
   });
@@ -252,6 +253,7 @@ function connectMultiplayer(serverUrl) {
     raptorWeapons.ordnance.reset();
     wormRide.riderId = null;
     stopLocalRide(NaN, NaN, "lost");
+    resetWormList();
     if (reason === "io server disconnect" && !mp.sessionReplaced) {
       setTimeout(() => { if (!socket.connected) socket.connect(); }, mp.serverFull ? 15000 : 3000);
     }
@@ -323,6 +325,7 @@ function connectMultiplayer(serverUrl) {
     mp.scores = { ...snapshot.scores };
     state.spiceScore = snapshot.scores[team] ?? 0;
     applyNetworkWormState(snapshot.worm);
+    applyNetworkWorms(snapshot.worms);
     flight.applyState(snapshot.raptors);
     raptorWeapons.ordnance.reset(snapshot.ordnance);
     const self = snapshot.players?.find((p) => p.id === id);
@@ -459,12 +462,16 @@ function connectMultiplayer(serverUrl) {
     applyNetworkWormState(wormState);
   });
 
+  socket.on("wormsSync", applyNetworkWorms);
+
   socket.on("wormRide", (data) => {
-    if (!data) return;
-    wormRide.riderId = data.riderId || null;
-    if (data.seat > 0) wormRide.seat = data.seat;
-    if (data.riderId && data.riderId === socket.id) startLocalRide(data.maxSeconds, Number(data.seat));
-    else if (!data.riderId && data.lastRiderId === socket.id) stopLocalRide(data.x, data.z, data.reason);
+    if (data) applyNetworkWormRide(data, socket.id);
+  });
+
+  socket.on("wormJolt", applyNetworkWormJolt);
+
+  socket.on("wormAte", (data) => {
+    if (data && data.riderId === socket.id) noteWormFed(Number(data.gain) || 0);
   });
 
   socket.on("wormStrike", applyNetworkWormStrike);
