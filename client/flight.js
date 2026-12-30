@@ -300,6 +300,7 @@ export function createFlight(deps) {
     side.set(heading.z, 0, -heading.x);
     const kick = ThopterKit.stepKick(craft, delta);
     let vertical = motion.vy * delta;
+    let touching = craft.mode === "landed";
     if (craft.mode !== "landed") {
       // Project blast travel into the same swept hull tests as pilot input.
       // A turn changes the aircraft's axes, never the direction of the shove.
@@ -436,12 +437,13 @@ export function createFlight(deps) {
           }
         }
         pos.y = Math.max(pos.y, floor);
+        touching = pos.y <= floor + 0.05;
         if (kick) kick.vy = Math.max(kick.vy, 0);
         vertical = Math.max(vertical, 0);
       }
     }
     // A blast still lifting the craft is not a touchdown, and landing ends the shove.
-    finishFlight(motion, craft, delta, pos.y === floor && vertical <= 0.5 * delta);
+    finishFlight(motion, craft, delta, touching && vertical <= 0.5 * delta);
     if (craft.mode === "landed" && kick) kick.vx = kick.vy = kick.vz = 0;
     const altitude = Math.max(0, pos.y - floor);
 
