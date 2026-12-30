@@ -34,6 +34,7 @@ export function createCaladan({
         <button type="button" data-swap hidden></button>
         <button type="button" data-boat hidden>Patrol boat</button>
         <button type="button" data-west hidden>Launch at West Sound</button>
+        <button type="button" data-cove hidden>Start at Smugglers' Cove</button>
         <button type="button" data-raid hidden></button>
         <button type="button" data-deploy hidden></button>
         <button type="button" data-patrol hidden>Pirate pursuit</button>
@@ -81,6 +82,7 @@ export function createCaladan({
   const convoy = shell.querySelector("[data-convoy]");
   const boatButton = shell.querySelector("[data-boat]");
   const west = shell.querySelector("[data-west]");
+  const coveButton = shell.querySelector("[data-cove]");
   const chooseRaid = shell.querySelector("[data-raid]");
   const deploy = shell.querySelector("[data-deploy]");
   const trade = shell.querySelector("[data-trade]");
@@ -291,6 +293,10 @@ export function createCaladan({
     flight.launchRoute(camera, raid);
     resume();
   };
+  coveButton.onclick = () => {
+    flight.launchCove(camera);
+    resume();
+  };
   west.onclick = () => {
     flight.launchWest(camera);
     resume();
@@ -442,6 +448,7 @@ export function createCaladan({
       boatButton.hidden = !inHangar;
       chooseRaid.hidden = !inHangar || escort;
       west.hidden = !afloat || !!flight.patrol || flight.westStart;
+      coveButton.hidden = !inHangar || !!flight.patrol;
       write(boatButton, afloat ? "Switch to " + flight.name : "Patrol boat");
       write(chooseRaid, "Target · " + raids[raid].name + " ›");
       deploy.hidden = !inHangar || !!flight.patrol || !flight.routeOpen(raid);
@@ -633,7 +640,11 @@ export function createCaladan({
       flight.reset(camera, startAtHarbour);
     }
     if (params.has("storm") && !flight.storm) flight.toggleWeather();
-    if (params.has("coast")) flight.launchWest(camera);
+    if (params.has("hideout")) {
+      flight.launchCove(camera);
+      write(start, "Enter the hideout");
+      write(caption, "Smugglers' Cove · Take the boat out through the gap or call your thopter.");
+    } else if (params.has("coast")) flight.launchWest(camera);
     else if (params.has("boat")) {
       flight.reset(camera);
       flight.boardBoat(camera);

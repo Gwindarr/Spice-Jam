@@ -238,6 +238,15 @@ to jump. Set your direction before the crest because the hull carries its
 momentum until it touches down. **T** brings rougher water. **X** restarts
 at West Sound when launched there. The inner waters stay sheltered.
 
+### Smugglers' Cove
+
+A hidden anchorage in the South Spires, 6.5 km from the spaceport. Choose **Start at
+Smugglers' Cove** before launch or [start there on foot](http://127.0.0.1:3001/?solo&caladan&hideout).
+A ring of crags encloses a lagoon. Boats enter round either end of the rock that screens
+the one sea gap on the southern side. Thopters drop in over the cliffs and land on the
+deck with **E**. From the deck, **B** takes the boat from the pier and **E** calls your
+thopter. **X** returns you to the deck. `client/caladan-hideout.js` holds the layout.
+
 Pick a **Target** and launch **Pirate pursuit** in either thopter or the boat.
 Each chase starts by a raided freighter in the trade lanes. Recover its
 cargo to reopen that shipping lane. The status panel shows how far the pirate
