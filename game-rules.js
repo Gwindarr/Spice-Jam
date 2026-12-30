@@ -25,6 +25,8 @@ function footCeiling(player, at, terrain) {
 function reset(player, now = Date.now()) {
   player.moveBudget = 3;
   player.cliffDescent = null;
+  player.gliding = false;
+  player.glideFall = null;
   player.raptorSupport = null;
   player.raptorDeparture = null;
   player.lastMoveAt = now;

@@ -151,6 +151,9 @@ function createStow(figure) {
   return stow;
 }
 
+// Every pilot's wing is cut from the same two cloths.
+const cloths = {};
+
 function createWing(figure, stow) {
   const rig = new THREE.Group();
   rig.name = "Fabric glider";
@@ -190,7 +193,7 @@ function createWing(figure, stow) {
   const { arms } = figure.userData.armState;
   for (const side of [-1, 1]) {
     const sail = new THREE.MeshStandardMaterial({
-      map: sailcloth(57 + side), side: THREE.DoubleSide, roughness: 0.97,
+      map: cloths[side] ??= sailcloth(57 + side), side: THREE.DoubleSide, roughness: 0.97,
     });
     const half = new THREE.Mesh(geometry, sail);
     half.scale.x = side;
@@ -250,13 +253,17 @@ function createWing(figure, stow) {
   };
 }
 
-let stow, updateWing;
+// Each figure keeps its own folded frame and wing, so other players' wings show too.
 export function applyGliderPose(figure, flight, dt) {
-  // Worn only by someone who can glide, so what shows is what you have.
-  if (stow) stow.visible = flight.enabled && stow.visible;
-  if (!flight.enabled) return;
-  stow ??= createStow(figure);
-  if (!updateWing) stow.visible = true;
-  if (!updateWing && flight.active) updateWing = createWing(figure, stow);
-  updateWing?.(flight, dt);
+  const worn = figure.userData.gliderRig ??= {};
+  // Worn only by someone who can glide, so what shows is what they have.
+  if (!flight.enabled) {
+    if (worn.updateWing) worn.updateWing({ ...flight, active: false }, dt);
+    if (worn.stow) worn.stow.visible = false;
+    return;
+  }
+  worn.stow ??= createStow(figure);
+  if (!worn.updateWing) worn.stow.visible = true;
+  if (!worn.updateWing && flight.active) worn.updateWing = createWing(figure, worn.stow);
+  worn.updateWing?.(flight, dt);
 }

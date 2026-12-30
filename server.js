@@ -384,6 +384,7 @@ function movedPayload(player) {
     spiceCarry: getPlayerSpiceCarry(player),
     equipped: player.equipped,
     climbing: Boolean(player.climbing),
+    gliding: Boolean(player.gliding),
     holstered: Boolean(player.holstered),
     aimPitch: player.aimPitch || 0,
     aimYaw: player.aimYaw ?? player.rotY,
