@@ -16,7 +16,7 @@ import {
   buildRockInstances, generateCollisionBVH, getPlayerSurfaceType, getWorldCollisionHitNormal, raycastWorldCollision,
   resolveRockCollisions,
 } from "./collision.js";
-import { CONFIG, DAY_NIGHT_KEYS, IS_MOBILE, MOON_RENDER_LAYER, OPERATION, PAGE_PARAMS } from "./config.js";
+import { CONFIG, DAY_NIGHT_KEYS, IS_MOBILE, MOON_RENDER_LAYER, OPERATION, PAGE_PARAMS, TEST_SITE } from "./config.js";
 import { buildSettlements, safra, safraPad, sites } from "./strongholds.js";
 import { createOperation } from "./operation.js";
 import { updateDesertFX } from "./desert-fx.js";
@@ -540,6 +540,9 @@ frameTimer.reset();
 // Admin panel (admin.js): solo-play test switches.
 const adminPanel = createAdminPanel({
   available: () => !mp.connected,
+  testSite: TEST_SITE,
+  activities: [["Multiplayer", ""], ["Solo", "solo"], ["Fremen mission", "solo&mission&team=fremen"],
+    ["Harkonnen mission", "solo&mission&team=harkonnen"]],
   team: () => (offlineTeam === "harkonnen" ? "harkonnen" : "fremen"),
   setTeam: (team) => {
     if (offlineTeam !== team) {

@@ -212,7 +212,9 @@ function getDefaultOverlayCopy(isMobile) {
 export const IS_MOBILE = isProbablyMobile();
 export const DEFAULT_OVERLAY_COPY = getDefaultOverlayCopy(IS_MOBILE);
 export const PAGE_PARAMS = new URLSearchParams(window.location.search);
-export const OPERATION = PAGE_PARAMS.has("solo") && !PAGE_PARAMS.has("sandbox") && !PAGE_PARAMS.has("atlas")
+// Missions and other test activities exist on the test site only, and only when asked for.
+export const TEST_SITE = ["api.bananatriangles.com", "localhost", "127.0.0.1"].includes(window.location.hostname);
+export const OPERATION = TEST_SITE && PAGE_PARAMS.has("mission") && PAGE_PARAMS.has("solo") && !PAGE_PARAMS.has("sandbox") && !PAGE_PARAMS.has("atlas")
   && !PAGE_PARAMS.has("ref") && !PAGE_PARAMS.has("chart") && !PAGE_PARAMS.has("caladan") && !PAGE_PARAMS.has("port");
 
 export function randomRange(min, max, rand = Math.random) {

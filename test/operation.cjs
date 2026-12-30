@@ -30,7 +30,7 @@ const { chromium } = require('playwright');
       const page = await browser.newPage({ viewport: { width: 1180, height: 705 } });
       page.on('pageerror', error => { errors.push(error.message); console.error(error); });
       page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-      await page.goto(base + '/?solo&seed=abcdef' + (fremen ? '' : '&team=harkonnen'));
+      await page.goto(base + '/?solo&mission&seed=abcdef' + (fremen ? '' : '&team=harkonnen'));
       await page.evaluate(async () => {
         window.game = await import('/client/main.js');
         window.st = (await import('/client/state.js')).state;
