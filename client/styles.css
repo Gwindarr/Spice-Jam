@@ -592,25 +592,9 @@ body.spice-mobile-landing .panel .cta {
   background: #f0c860;
 }
 
-#resumeHint {
-  position: fixed;
-  top: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 20;
-  background: rgba(10, 6, 0, 0.75);
-  color: #e8d5a3;
-  padding: 7px 20px;
-  border-radius: 20px;
-  font-size: 13px;
-  letter-spacing: 0.08em;
-  cursor: pointer;
+#overlayBody:empty,
+#overlayHint:empty {
   display: none;
-  border: 1px solid rgba(200, 160, 80, 0.3);
-  pointer-events: auto;
-}
-#resumeHint.visible {
-  display: block;
 }
 
 #portalPrompt {

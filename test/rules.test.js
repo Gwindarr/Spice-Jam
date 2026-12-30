@@ -340,8 +340,10 @@ test('craft: weapons, crashes and mid-air collisions destroy it, and it comes ba
   const knifer = { ...player('k', padA.x + beside, padA.z + besideZ), rotY: Math.atan2(-beside, -besideZ) };
   assert.equal(v.strike({ ...knifer, x: padA.x + 60 }, craft, 'knife', 5000), 0, 'out of reach');
   assert.equal(v.strike({ ...knifer, vehicle: 'raptor' }, craft, 'knife', 5000), 0, 'not from a cockpit');
-  assert.equal(v.strike(knifer, craft, 'knife', 5000), Tuning.knifeDamage);
-  assert.equal(v.strike(knifer, craft, 'knife', 5100), 0, 'the knife has its usual pause between cuts');
+  for (let t = 5000; t < 11000; t += 500) {
+    assert.equal(v.strike(knifer, craft, 'knife', t), 0, 'no penetration at point blank');
+    assert.equal(Rules.hit(knifer, { ...knifer, id: 'pilot', vehicle: 'raptor' }, 'knife', terrain, t), 0);
+  }
 
   assert.equal(v.damage(craft, 40, 'k', 'knife'), true);
   assert.equal(state().health, Tuning.raptorHealth, 'the blade glances off the armor');
@@ -745,4 +747,94 @@ test('only server-confirmed missile travel in the impact direction augments boos
   assert.equal(atSpeed({ ...hit, x: 0, z: 60 }), false);
   assert.equal(atSpeed(hit, 2), false);
   assert.equal(atSpeed(null), false);
+});
+
+test('a Fremen can glide online: forward and down, never straight up, and falls when the wing folds', () => {
+  const start = () => {
+    const p = player('glider', 200, 200);
+    p.team = 'fremen';
+    p.y = World.groundHeight(terrain, p.x, p.z) + 150; // as if they had just left a high wall
+    return p;
+  };
+  const step = (p, now, dx, dy, extra = { gliding: true }) => {
+    const next = { x: p.x + dx, y: p.y + dy, z: p.z, rotY: 0, equipped: 'knife', ...extra };
+    const ok = Rules.move(p, next, terrain, now);
+    if (ok) Object.assign(p, { x: next.x, y: next.y, z: next.z });
+    return ok;
+  };
+  let p = start(), now = 1000;
+  // Ten seconds of cruise at 35 m/s, sinking 4 m/s, in 100 ms moves.
+  for (let i = 0; i < 100; i++) assert.ok(step(p, now += 100, 3.5, -0.4), 'glide step ' + i);
+  assert.equal(p.gliding, true);
+  // Rising air may lift the wing, but not faster than a ridge can.
+  assert.ok(step(p, now += 100, 3.5, 2.5));
+  assert.equal(step(p, now += 100, 3.5, 20), false);
+  // Folded high up: falling is accepted, hanging in the air is not.
+  const folded = p.y;
+  for (let i = 1; i <= 30; i++) {
+    const t = i / 10;
+    const y = folded - 15 * t * t;
+    if (y < World.groundHeight(terrain, p.x, p.z)) break;
+    assert.ok(step(p, now += 100, 0.5, y - p.y, {}), 'fall step ' + i);
+  }
+  p = start();
+  assert.ok(step(p, 1100, 3.5, -0.4));
+  assert.ok(step(p, 1200, 0.5, -0.2, {}));
+  assert.equal(step(p, 6000, 0.5, 0, {}), false, 'cannot hover after folding');
+  // Without the wing, or as a Harkonnen, the same height is refused.
+  assert.equal(step(start(), 1100, 3.5, -0.4, {}), false);
+  const harkonnen = start();
+  harkonnen.team = 'harkonnen';
+  assert.equal(step(harkonnen, 1100, 3.5, -0.4), false);
+  // On foot nobody gets the wing's speed.
+  const walker = player('walker');
+  walker.team = 'fremen';
+  assert.equal(step(walker, 1100, 7, 0, {}), false);
+});
+
+test('folding the wing low and fast does not leave the server behind', () => {
+  const ground = (x, z) => World.groundHeight(terrain, x, z);
+  // Cruise, a dive and a tail wind, folded at different heights.
+  for (const [speed, foldHeight] of [[35, 15], [55, 15], [55, 27], [59, 5], [45, 20]]) {
+    const p = player('fold' + speed + foldHeight, 200, 200);
+    p.team = 'fremen';
+    p.y = ground(p.x, p.z) + 80;
+    let now = 1000;
+    // The pilot's own screen keeps going whether or not the server agrees.
+    let x = p.x, y = p.y;
+    const send = (extra) => {
+      const ok = Rules.move(p, { x, y, z: p.z, rotY: 0, equipped: 'knife', ...extra }, terrain, now += 50);
+      if (ok) Object.assign(p, { x, y });
+      return ok;
+    };
+    const label = `${speed} m/s folded at ${foldHeight} m`;
+    while (y > ground(x + speed * 0.05, p.z) + foldHeight) {
+      x += speed * 0.05;
+      y -= speed > 40 ? 1.2 : 0.4;
+      assert.ok(send({ gliding: true }), label + ': gliding');
+    }
+    let vy = 0, vx = speed;
+    for (let i = 0; i < 80; i++) {
+      vy -= 30 * 0.05;
+      x += vx * 0.05;
+      y = Math.max(ground(x, p.z), y + vy * 0.05);
+      if (y === ground(x, p.z)) vx = Math.max(8, vx - 40 * 0.05); // slowing on the sand
+      assert.ok(send({}), `${label}: step ${i} after folding`);
+    }
+    for (let i = 0; i < 40; i++) {
+      x += 0.6;
+      y = ground(x, p.z);
+      assert.ok(send({}), label + ': walking afterwards');
+    }
+    assert.ok(Math.abs(p.x - x) < 0.01, label + ': the server is where the pilot is');
+    // Once on foot for a while, the wing's speed is gone.
+    now += 6000;
+    let fast = 0;
+    for (let i = 0; i < 40; i++) {
+      x = p.x + 4;
+      y = ground(x, p.z);
+      if (send({})) fast++;
+    }
+    assert.ok(fast < 20, label + ': no wing speed on foot, accepted ' + fast);
+  }
 });

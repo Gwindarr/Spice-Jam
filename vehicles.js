@@ -209,6 +209,7 @@ function createVehicles({ terrain, broadcast, patrol = [], getPlayer = () => nul
   // of the hull nearest the attacker or anywhere along its length. Returns the damage, or 0.
   function strike(attacker, craft, type, now = Date.now()) {
     if (!attacker || !craft || craft.down || attacker.health <= 0 || attacker.vehicle) return 0;
+    if (type === 'knife' || type === 'maula') return 0;
     const sin = Math.sin(craft.yaw), cos = Math.cos(craft.yaw), y = heightOf(craft);
     const dx = attacker.x - craft.x, dz = attacker.z - craft.z;
     const clamp = (v, limit) => Math.max(-limit, Math.min(limit, v));

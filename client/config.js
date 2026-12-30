@@ -95,7 +95,9 @@ export const CONFIG = {
   thumperDeployReach: 13,
 
   knifeRange: 5.2,
+  knifeMaxVerticalOffset: 5.5,
   knifeArcDegrees: 74,
+  knifeCloseArcDegrees: 96,
   knifeDuration: 0.34,
   knifeHitStart: 0.12,
   knifeHitEnd: 0.24,
@@ -211,7 +213,7 @@ export const IS_MOBILE = isProbablyMobile();
 export const DEFAULT_OVERLAY_COPY = getDefaultOverlayCopy(IS_MOBILE);
 export const PAGE_PARAMS = new URLSearchParams(window.location.search);
 export const OPERATION = PAGE_PARAMS.has("solo") && !PAGE_PARAMS.has("sandbox") && !PAGE_PARAMS.has("atlas")
-  && !PAGE_PARAMS.has("ref") && !PAGE_PARAMS.has("chart");
+  && !PAGE_PARAMS.has("ref") && !PAGE_PARAMS.has("chart") && !PAGE_PARAMS.has("caladan") && !PAGE_PARAMS.has("port");
 
 export function randomRange(min, max, rand = Math.random) {
   return min + (rand() * (max - min));

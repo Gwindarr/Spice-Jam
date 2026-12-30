@@ -553,7 +553,7 @@ async function checkGlider(page) {
       player: (await import('/client/main.js')).player,
       glider: (await import('/client/state.js')).glider,
     }));
-    assert.equal(await pilot.evaluate(({ player }) => player.getObjectByName('Packed glider')), undefined, 'nothing worn on the back');
+    await phone.waitForFunction(({ player }) => player.getObjectByName('Stowed glider')?.visible, pilot);
     await phone.locator('.mc-jump').tap();
     await phone.waitForFunction(({ player }) => !player.userData.grounded, pilot);
     await phone.locator('.mc-jump').tap();
@@ -566,6 +566,7 @@ async function checkGlider(page) {
       return 2 * geometry.boundingBox.max.x * wing.scale.x;
     });
     assert.ok(Math.abs(span - 12.8) < 0.01, 'compact deployed wingspan: ' + span);
+    assert.equal(await pilot.evaluate(({ player }) => player.getObjectByName('Stowed glider').visible), false);
     assert.equal(await phone.locator('.mc-attack').isVisible(), false);
     assert.equal(await phone.locator('.mc-dive').isVisible(), true);
     assert.equal(await phone.locator('.mc-jump').textContent(), 'Fold');
@@ -573,7 +574,7 @@ async function checkGlider(page) {
     assert.equal(await phone.locator('.mc-dive').isVisible(), false);
     assert.equal(await phone.locator('.mc-jump').textContent(), 'Jump');
     await phone.waitForFunction(({ player }) =>
-      !player.getObjectByName('Fabric glider').visible, pilot);
+      !player.getObjectByName('Fabric glider').visible && player.getObjectByName('Stowed glider').visible, pilot);
     assert.deepEqual(errors, []);
     console.log('Atlas painting, undo, link reload, restore and touch navigation passed');
   } finally {

@@ -4,7 +4,8 @@ import * as THREE from "three";
 import { advanceArms, solveFigure } from "./arms.js";
 import { raycastWorldCollision } from "./collision.js";
 import { CONFIG } from "./config.js";
-import { camera, player } from "./main.js";
+import { triggerKnifeSlash } from "./knife.js";
+import { camera, player, sfx } from "./main.js";
 import { isHolstered } from "./movement.js";
 import { state } from "./state.js";
 
@@ -66,7 +67,16 @@ export function noteRemoteShot(rp, darts) {
 export function updateRemoteArms(rp, delta) {
   const { data } = rp;
   // `swing` counts a player's knife swings; a change means a new one.
-  if (rp.lastSwing !== undefined && data.swing !== rp.lastSwing) rp.swingTime = 0;
+  if (rp.lastSwing !== undefined && data.swing !== rp.lastSwing) {
+    rp.swingTime = 0;
+    if (data.equipped === "knife") {
+      triggerKnifeSlash(rp.mesh);
+      const dist = player.position.distanceTo(rp.mesh.position);
+      if (dist < 30 && sfx?.knifeSwing) {
+        sfx.knifeSwing.play({ volumeMultiplier: 0.85 * (1 - (dist / 30)) });
+      }
+    }
+  }
   rp.lastSwing = data.swing;
   rp.swingTime = (rp.swingTime ?? CONFIG.knifeCooldown) + delta;
   rp.fireTimer = Math.max(0, (rp.fireTimer ?? 0) - delta);

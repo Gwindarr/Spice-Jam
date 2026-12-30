@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { raptorObstruction, raycastWorldCollision } from "./collision.js";
 import { CONFIG } from "./config.js";
-import { CAMERA_BASE_FOV, camera, climbing, craftFX, flight, player, wormBody } from "./main.js";
+import { CAMERA_BASE_FOV, camera, climbing, craftFX, flight, harvester, player, wormBody } from "./main.js";
 import { tempForward, tempRight, tempUp } from "./scratch.js";
 import { glider, state, worm, wormRide } from "./state.js";
 import { sampleGroundHeight, smoothstep } from "./terrain.js";
@@ -175,7 +175,7 @@ function clearCameraBoom(origin, boom) {
     tempCameraProbe.copy(origin);
     tempCameraProbe.y += offset;
     const hit = raycastWorldCollision(tempCameraProbe, tempCameraDir, clear);
-    const hull = flight.piloting ? Infinity : raptorObstruction(flight.solids, tempCameraProbe, tempCameraDir, clear);
+    const hull = flight.piloting ? Infinity : raptorObstruction(harvester.hullsWith(flight.solids), tempCameraProbe, tempCameraDir, clear);
     const nearest = Math.min(hit?.distance ?? Infinity, hull);
     if (nearest <= clear) clear = Math.max(0, nearest - 0.35);
   }

@@ -17,6 +17,8 @@ export function createAtlasView({ terrain, player, controls, blocked, visit, sta
     { id: 3, x: -2720, z: 190, yaw: -0.63, note: "A pan of fractured white salt lies beneath the western rim." },
     { id: 1, x: 1180, z: -3690, yaw: 2.94, note: "Open sand runs between isolated outcrops north of the wall." },
     { id: 0, x: -700, z: -700, yaw: -1.06, note: "Both bases and the original spice race occupy this protected area." },
+    ...(terrain.city ? [{ id: 1, name: "Spaceport", ...ThopterKit.field, yaw: 0, pitch: -0.05,
+      note: "Arrakeen landing field. Press E at the lighter to travel to Caladan." }] : []),
   ];
   const toggle = document.createElement("button");
   toggle.id = "atlasToggle";

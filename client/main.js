@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { createAdminPanel } from "./admin.js";
 import { createStormSystem } from "./storm.js";
+import { createHarvester } from "./harvester.js";
 import { insideFloor } from "./sietch-site.js";
 import { buildArrakeen } from "./arrakeen-view.js";
 import { createAtomicFX } from "./atomic-fx.js";
@@ -27,7 +28,7 @@ import {
   createWormMaterials, installAtmosphere,
 } from "./fx.js";
 import { refreshDeathFeedback, refreshHud } from "./hud.js";
-import { bindEvents, createMobileControlsShim, initMobileControlScheme, syncMobileLookFromCamera } from "./input.js";
+import { bindEvents, clearMovementInput, createMobileControlsShim, initMobileControlScheme, syncMobileLookFromCamera } from "./input.js";
 import { createKnifeHitFX, updateKnifeCombat, updateKnifeHitFX } from "./knife.js";
 import {
   createLasgunBeam, createLasgunRockFX, updateLasgunBeam, updateLasgunCombat, updateLasgunRockFX,
@@ -35,7 +36,7 @@ import {
 import { createMaulaDustFX, updateMaulaCombat, updateMaulaDustFX, updateMaulaProjectiles } from "./maula.js";
 import { updateMovement } from "./movement.js";
 import { initMultiplayer, sendMoveUpdate, tickMultiplayer } from "./multiplayer.js";
-import { emitNoiseImpulse, updateNoiseHotspots, updateNoiseSystem } from "./noise.js";
+import { emitNoiseHotspot, emitNoiseImpulse, updateNoiseHotspots, updateNoiseSystem } from "./noise.js";
 import { updateLasgunDeaths } from "./lasgun-death.js";
 import { createNpc, npcs, updateNpcs } from "./npcs.js";
 import { createPlayerModels, updateCrouch } from "./player-model.js";
@@ -58,12 +59,12 @@ import { createSpaceSystem } from "./space.js";
 import { placePlayerOnGround } from "./spawn.js";
 import {
   cancelHarvest, createSpiceDepot, createSpiceObjective, updateDroppedSpice, updatePlumeEvent,
-  updateSpiceObjective, loadSoloCargo, spillSoloCargo,
+  updateSpiceObjective, loadSoloCargo, setSpiceNodeActive, spillSoloCargo,
 } from "./spice.js";
 import { glider, keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";
 import { createTrainingDummy, updateShieldedDummy, updateTrainingDummy } from "./targets.js";
 import {
-  createTerrain, invalidateTerrainTiles, isTerrainVisibleAt, sampleGroundHeight, samplePlayerGroundHeight, setTerrainVisible, updateTerrainTiles,
+  createTerrain, getSurfaceType, invalidateTerrainTiles, isTerrainVisibleAt, sampleGroundHeight, samplePlayerGroundHeight, setTerrainVisible, updateTerrainTiles,
 } from "./terrain.js";
 import { createThumper, updateThumper } from "./thumper.js";
 import { createRaptorWeapons } from "./raptor-weapons.js";
@@ -448,6 +449,16 @@ export const stormSystem = createStormSystem({
   spaceFactor: () => spaceSystem.spaceFactor,
   adminKey: queryParams.get("stormkey"),
 });
+// The Sandcomb harvester: run by the server in a match, and by the same rules here in solo play.
+export const harvester = createHarvester({
+  scene,
+  groundHeight: (x, z) => sampleGroundHeight(x, z),
+  surfaceType: (x, z) => getSurfaceType(x, z),
+  nodes: () => spiceObjective?.nodes || [],
+  clearNode: node => { if (node) setSpiceNodeActive(node, false); },
+  emitNoise: (at, strength) => emitNoiseHotspot("harvester", at, strength, { ttl: 2, signLevel: strength, radius: 420 }),
+  connected: () => mp.connected,
+});
 export const thumper = createThumper();
 export const raptorWeapons = createRaptorWeapons();
 export const patrol = createPatrolView({
@@ -539,8 +550,6 @@ const adminPanel = createAdminPanel({
     state.rockets = state.launcher.capacity;
     state.nextRocketAt = 0;
     climbing.reset();
-    glider.enabled = PAGE_PARAMS.has("solo") && team !== "harkonnen";
-    if (!glider.enabled && glider.active) foldGlider();
   },
   teleport: (x, z, yaw) => {
     foldGlider();
@@ -558,6 +567,22 @@ const adminPanel = createAdminPanel({
   setDayTime: (value) => { state.adminDayTime = value; },
   storm: stormSystem,
   patrol,
+  harvester: {
+    describe: () => harvester.describe(),
+    bring: () => {
+      const yaw = camera.rotation.y;
+      return harvester.bring(player.position.x - Math.sin(yaw) * 70, player.position.z - Math.cos(yaw) * 70, yaw + Math.PI / 2);
+    },
+    goTo: () => {
+      if (harvester.shown.phase === "lost" || mp.connected) return;
+      const x = harvester.shown.x + 50, z = harvester.shown.z;
+      foldGlider();
+      player.position.set(x, samplePlayerGroundHeight(x, z) + CONFIG.playerStandHeight, z);
+      player.userData.velocity.set(0, 0, 0);
+      camera.rotation.y = Math.PI / 2;
+      climbing.reset();
+    },
+  },
   allWeapons: () => raptorWeapons.ordnance.allWeapons,
   toggleWeapons: () => raptorWeapons.ordnance.toggleWeapons(),
   boardThopter: id => {
@@ -604,11 +629,25 @@ const adminPanel = createAdminPanel({
 });
 setInterval(adminPanel.refresh, 1500); // hides itself once a server connection is made
 
-let atlasDialog;
+let atlasDialog, caladan;
 if (queryParams.has("solo")) {
   const { createAtlasView } = await import("./atlas-view.js");
+  const { createCaladan } = await import("./caladan.js");
+  const port = ThopterKit.field;
+  caladan = createCaladan({
+    renderer, camera, player, controls, port, sfx, mobile: IS_MOBILE, clearInput: clearMovementInput,
+    arriveByLighter: flight.arriveByLighter,
+  });
+  if (queryParams.has("port") || queryParams.has("caladan")) {
+    player.position.set(port.x, port.y + CONFIG.playerStandHeight, port.z);
+    player.rotation.y = Math.PI;
+    camera.rotation.set(-0.05, 0, 0, "YXZ");
+    updateCameraRig(1);
+    updateTerrainTiles(port.x, port.z, Infinity);
+    if (queryParams.has("caladan")) caladan.preview(queryParams);
+  }
   atlasDialog = createAtlasView({
-    terrain, player, controls, startOpen: queryParams.has("atlas"),
+    terrain, player, controls, startOpen: queryParams.has("atlas") && !queryParams.has("caladan"),
     blocked: () => {
       if (glider.active || glider.wormLeap) return "Land before changing locations.";
       if (flight.piloting || wormRide.active) return "Dismount before changing locations.";
@@ -655,6 +694,7 @@ function animate() {
   frameTimer.update();
   if (atlasDialog?.open) return;
   const delta = Math.min(frameTimer.getDelta(), 0.05);
+  if (caladan?.update(delta)) return;
   // Offline pause (Esc/alt-tab after starting) freezes the world; the shared online world never pauses.
   if (state.paused && state.hasPlayed && !mp.connected) {
     updateCameraRig(delta);
@@ -663,12 +703,17 @@ function animate() {
     return;
   }
   updateDayNight(delta);
+  caladan?.checkPort(keyState.KeyE, !flight.piloting && !glider.active && !wormRide.active &&
+    climbing.state.mode === "none" && !isPlayerDown());
   spaceSystem.update(delta, {
+    passage: caladan?.depart,
     piloting: flight.piloting,
     isLighter: flight.isLighter,
+    landed: flight.mode === "landed",
     interact: keyState.KeyE && !state.paused && controls.isLocked,
     locked: controls.isLocked,
   });
+  harvester.update(state.paused ? 0 : delta);
   stormSystem.update(delta); // after the sky and space have set this frame's fog and light
   arrakeen?.update(sun.intensity);
   updateWormUiTimers(delta);

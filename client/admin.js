@@ -97,6 +97,12 @@ export function createAdminPanel(ctx) {
   const stormLine = document.createElement("p");
   panel.appendChild(stormLine);
   setInterval(() => { if (panel.classList.contains("open")) stormLine.textContent = ctx.storm.describe(); }, 250);
+  const combRow = group("Harvester");
+  button(combRow, "Go to it (solo)", () => ctx.harvester.goTo());
+  button(combRow, "Bring it here (solo)", () => ctx.harvester.bring());
+  const combLine = document.createElement("p");
+  panel.appendChild(combLine);
+  setInterval(() => { if (panel.classList.contains("open")) combLine.textContent = ctx.harvester.describe(); }, 250);
   const selfRow = group("Me");
   button(selfRow, "Heal and refill", () => ctx.restore());
   const armory = group("Thopter testing");

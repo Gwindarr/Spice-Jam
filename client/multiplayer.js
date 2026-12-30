@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { CONFIG, PAGE_PARAMS } from "./config.js";
 import { pushKillFeedMessage, updatePlayerCount } from "./hud.js";
 import {
-  MAP_SEED, camera, climbing, flight, homeDepot, patrol, player, scene, queryParams, raptorWeapons, sfx, spiceObjective, stormSystem, thumper,
+  MAP_SEED, camera, climbing, flight, harvester, homeDepot, patrol, player, scene, queryParams, raptorWeapons, sfx, spiceObjective, stormSystem, thumper,
 } from "./main.js";
 import { burnAway } from "./lasgun-death.js";
 import { refillMaulaToFull } from "./maula.js";
@@ -18,7 +18,7 @@ import {
   applyNetworkSpiceNodeState, cancelHarvest, droppedSpicePickups, removeDropById, setDropAmountById,
   setSpiceCargoVisual, setSpiceNodeActive, spawnDroppedSpice, triggerSpicePickupNumber, showCargoDelivery,
 } from "./spice.js";
-import { mp, pendingRemoteCarry, remotePlayers, state, ui, wormRide } from "./state.js";
+import { glider, mp, pendingRemoteCarry, remotePlayers, state, ui, wormRide } from "./state.js";
 import { triggerDamageNumberAtPosition, triggerRemoteShieldBlockFeedback } from "./targets.js";
 import { sampleGroundHeight } from "./terrain.js";
 import { setThumperActive } from "./thumper.js";
@@ -164,6 +164,7 @@ export function sendMoveUpdate() {
     harvestActive: Boolean(state.harvestNode),
     climbing: climbing.state.mode === "hands",
     crouching: Boolean(player.userData.crouching),
+    gliding: glider.active || undefined,
     holstered: isHolstered(),
     aimPitch: Math.asin(THREE.MathUtils.clamp(aimDir.y, -1, 1)),
     aimYaw: Math.atan2(aimDir.x, aimDir.z),
@@ -294,6 +295,7 @@ function connectMultiplayer(serverUrl) {
     mp.team = team;
     mp.race = snapshot.race || null;
     stormSystem.set(snapshot.storm);
+    harvester.set(snapshot.harvester);
     // If server has a canonical seed and ours differs, reload with correct seed
     if (snapshot.seed && snapshot.seed !== MAP_SEED) {
       rememberServerSeed(snapshot.seed);
@@ -406,6 +408,7 @@ function connectMultiplayer(serverUrl) {
   });
 
   socket.on("storm", next => stormSystem.set(next));
+  socket.on("harvester", view => harvester.set(view));
   socket.on("raceSync", race => {
     mp.race = race;
     if (race?.phase !== "run") cancelHarvest(false);
@@ -498,10 +501,26 @@ function connectMultiplayer(serverUrl) {
   });
   socket.on("holtzmanDetonation", result => showReaction(result, result.from === socket.id));
 
-  socket.on("playerDamaged", ({ id, health, attackerId, attackType, damage }) => {
+  socket.on("playerDamaged", ({ id, health, attackerId, attackType, damage, shieldPierced, shieldActive, shieldCharge }) => {
     if (id === socket.id) {
       const prevHealth = state.playerHealth;
       state.playerHealth = health;
+      if (shieldPierced) {
+        state.shieldFlash = 1;
+        if (Number.isFinite(Number(shieldCharge))) {
+          state.shieldCharge = Math.max(0, Math.min(state.shieldCharge, Number(shieldCharge)));
+        } else {
+          state.shieldCharge = Math.max(0, state.shieldCharge - CONFIG.knifeShieldDrain);
+        }
+        if (shieldActive === false || state.shieldCharge <= 0.001) {
+          state.shieldCharge = 0;
+          state.shieldActive = false;
+          broadcastWormRadio("Crysknife collapsed your shield!");
+          sfx.shieldToggle.play({ volumeMultiplier: 0.95, playbackRate: 0.8 });
+        } else {
+          sfx.shieldToggle.play({ volumeMultiplier: 0.78, playbackRate: 1.32 });
+        }
+      }
       const tookDamage = prevHealth - health;
       if (tookDamage > 0) {
         const poisonTickLikely = state.playerPoisonTimer > 0
@@ -520,6 +539,10 @@ function connectMultiplayer(serverUrl) {
         const dealtDamage = Math.max(0, prevHealth - health);
         rp.data.health = health;
         rp.hitFlash = 1.0;
+        if (shieldPierced) {
+          rp._shieldBlockFlash = Math.max(rp._shieldBlockFlash || 0, 1.0);
+          if (typeof shieldActive === "boolean") rp.data.shieldActive = shieldActive;
+        }
         // Keep local impact effects immediate. Only count damage accepted by the server.
         const confirmed = damage ?? dealtDamage;
         if (attackerId === socket.id && confirmed > 0) {

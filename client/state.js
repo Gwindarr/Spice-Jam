@@ -10,7 +10,6 @@ export const ui = {
   overlayCta: document.getElementById("overlayCta"),
   devHud: document.getElementById("devHud"),
   devHudToggle: document.getElementById("devHudToggle"),
-  resumeHint: document.getElementById("resumeHint"),
   deathFlash: document.getElementById("deathFlash"),
   deathText: document.getElementById("deathText"),
   deathHint: document.getElementById("deathHint"),
@@ -198,8 +197,8 @@ export const pendingRemoteCarry = new Map();
 export const remoteDarts = [];
 
 export const glider = {
-  // Solo only, and Fremen only: Harkonnen have the lift belt instead.
-  enabled: PAGE_PARAMS.has("solo") && PAGE_PARAMS.get("team") !== "harkonnen",
+  // Fremen only: Harkonnen have the lift belt instead. Kept in step with the team each frame.
+  enabled: PAGE_PARAMS.get("team") !== "harkonnen",
   active: false, age: 0, spread: 0, yaw: 0, bank: 0, pitch: 0, speed: 0, height: 0,
   wormLeap: false, hold: -1, touchDive: false, brake: 0, dive: 0, ridgeLift: 0,
 };

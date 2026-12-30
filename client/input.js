@@ -157,7 +157,7 @@ export async function initMobileControlScheme() {
     onPrimaryStart: startPrimaryAttack,
     onPrimaryEnd: endPrimaryAttack,
     onInteractChange: pressed => {
-      if (pressed && wormRide.active && glider.enabled) deployWing();
+      if (pressed && wormRide.active && glider.enabled && !mp.connected) deployWing();
       else setInteractPressed(pressed);
     },
     onEquipWeapon: (weapon) => {
@@ -282,10 +282,6 @@ export function bindEvents() {
     ui.overlay.addEventListener("click", startFromOverlay);
   }
 
-  ui.resumeHint.addEventListener("click", () => {
-    controls.lock();
-  });
-
   // After the first start, clicking anywhere on the game view resumes, not just the hint.
   renderer.domElement.addEventListener("click", () => {
     if (state.hasPlayed && !controls.isLocked) controls.lock();
@@ -301,16 +297,13 @@ export function bindEvents() {
     state.paused = false;
     state.hasPlayed = true;
     ui.overlay.classList.add("hidden");
-    ui.resumeHint.classList.remove("visible");
     // Fire deferred initial plume event on first entry
     if (!mp.connected) spiceObjective.fireInitialPlumeEvent();
   });
 
   controls.addEventListener("unlock", () => {
     if (!mp.connected) state.paused = true;
-    ui.resumeHint.textContent = (mp.connected ? "MATCH LIVE" : "PAUSED") + (IS_MOBILE ? " · TAP TO RESUME" : " · CLICK TO RESUME");
     clearMovementInput();
-    ui.resumeHint.classList.add("visible");
   });
 
   const portalBody = portalSystem.hasInboundPortal
@@ -323,7 +316,6 @@ export function bindEvents() {
     DEFAULT_OVERLAY_COPY.cta
   );
   if (!portalSystem.hasInboundPortal) prepareBriefing();
-  ui.resumeHint.textContent = IS_MOBILE ? "PAUSED · TAP ANYWHERE TO RESUME" : "PAUSED · CLICK ANYWHERE TO RESUME";
   setDevHudCollapsed(true);
 }
 
@@ -366,7 +358,7 @@ function prepareBriefing() {
     const link = document.createElement("a");
     link.textContent = text;
     const params = new URLSearchParams(PAGE_PARAMS);
-    for (const k of ["solo","sandbox","atlas","team","chart"]) params.delete(k);
+    for (const k of ["solo","sandbox","atlas","team","chart","caladan","port"]) params.delete(k);
     if (id !== "race") params.set("solo","");
     if (id === "sandbox") params.set("sandbox","");
     if (id === "harkonnen" || id === "fremen") params.set("team",id);
@@ -378,7 +370,7 @@ function prepareBriefing() {
   panel.append(guide, nav);
 }
 
-function clearMovementInput() {
+export function clearMovementInput() {
   raptorWeapons.releaseSecondary();
   raptorWeapons.releaseThumper(true);
   glider.hold = -1;

@@ -838,6 +838,26 @@ export function createFlight(deps) {
   };
 
   Object.assign(api, {
+    arriveByLighter() {
+      if (online()) return;
+      const ship = GameWorld.HEIGHLINER;
+      const pad = { id: "guild-passage", model: "lighter", x: ship.x, z: ship.z + ship.bay.z,
+        yaw: ship.bay.side * Math.PI / 2 };
+      let craft = pilot || crafts.find(c => c.modelType === "lighter" && !c.down &&
+        GameWorld.isOnHeighlinerDeck(c.x, c.y, c.z)) || crafts.find(c => c.id === pad.id);
+      if (!craft) {
+        craft = makeCraft(pad);
+        crafts.push(craft);
+        api.solids.push(craft);
+        combatants.push(craft);
+      }
+      Object.assign(craft, { x: pad.x, y: ship.deckY, z: pad.z, yaw: pad.yaw, health: craft.frame.hp,
+        reentry: 0, power: 0, climbInput: 0, spacePitch: 0 });
+      setDown(craft, false);
+      takeSeat(craft);
+      api.cam = 1;
+      noticeTime = 0;
+    },
     fly,
     syncRemoteCrafts,
     update,

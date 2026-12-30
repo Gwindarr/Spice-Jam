@@ -243,7 +243,7 @@ export function refreshHud() {
     ui.hudStatus.textContent = flare ? (IS_MOBILE ? "Pull back to flare" : "Hold S to flare")
       : IS_MOBILE ? "Steer · Pull back to brake" : "W follows your view, up and down · A/D bank · C dive · S brake · Space fold";
   } else if (wormRide.active) {
-    const leap = glider.enabled
+    const leap = glider.enabled && !mp.connected
       ? (IS_MOBILE ? "Hold Leap to glide" : "E off · hold Space to glide")
       : (IS_MOBILE ? "Tap Leap" : "E or Space to get off");
     ui.hudStatus.textContent = ridingTowardRock()

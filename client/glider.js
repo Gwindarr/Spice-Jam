@@ -21,10 +21,12 @@ function clearance() {
 // A second tap is deliberate even on a small jump. Hold-to-open needs a
 // real drop so holding Jump on level ground doesn't keep opening the wing.
 export function canGlide(tapped = false) {
-  if (!glider.enabled || glider.active || mp.connected || flight.piloting ||
+  if (!glider.enabled || glider.active || flight.piloting ||
       state.playerHealth <= 0 || state.pvpDead || state.holtzmanDeathTimer > 0 ||
       state.wormPhase === "devour" || state.wormPhase === "recover") return false;
-  if (wormRide.active || glider.wormLeap) return true;
+  // Leaping from a worm into a glide is still solo only: online, the server ends the ride.
+  if (wormRide.active) return !mp.connected;
+  if (glider.wormLeap) return true;
   if (climbing.state.mode !== "none") return false;
   const { x, y, z } = player.position;
   const dx = -Math.sin(camera.rotation.y), dz = -Math.cos(camera.rotation.y);

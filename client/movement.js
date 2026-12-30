@@ -10,7 +10,7 @@ import {
   carryOnRaptor, getPlayerSurfaceType, resolveDummyCollision, resolveRaptorCollisions, resolveRockCollisions, updateRaptorSupport,
 } from "./collision.js";
 import { CONFIG, IS_MOBILE, randomRange } from "./config.js";
-import { audioState, camera, climbing, controls, flight, mobileInput, offlineTeam, player, sietchDoors, spaceSystem, terrain } from "./main.js";
+import { audioState, camera, climbing, controls, flight, harvester, mobileInput, offlineTeam, player, sietchDoors, spaceSystem, terrain } from "./main.js";
 import { updateCrouch } from "./player-model.js";
 import { emitNoiseImpulse, updateNoiseSystem } from "./noise.js";
 import { tempForward, tempRight, tempUp } from "./scratch.js";
@@ -226,7 +226,7 @@ function moveOnFoot(delta, style, forward, lowering, runActive, crouchActive, gr
 function finishMovement(delta, wasGrounded, lowering, runActive, crouchActive) {
   const climb = climbState;
   const velocity = player.userData.velocity;
-  carryOnRaptor(flight.solids, delta);
+  carryOnRaptor(harvester.hullsWith(flight.solids), delta);
   stepStart.copy(player.position);
   player.position.addScaledVector(velocity, delta);
 
@@ -239,7 +239,7 @@ function finishMovement(delta, wasGrounded, lowering, runActive, crouchActive) {
   const rockY = resolveRockCollisions(delta, velocity, true);
   resolveDummyCollision(velocity);
   sietchDoors.block(stepStart, player.position, velocity);
-  const hull = resolveRaptorCollisions(flight.solids, stepStart, velocity, delta);
+  const hull = resolveRaptorCollisions(harvester.hullsWith(flight.solids), stepStart, velocity, delta);
   const supportY = Math.max(rockY, hull.y);
   const onHull = hull.craft && hull.y === supportY;
   const impactSpeed = onHull ? Math.max(0, hull.craft.hullVy - incomingY) : Math.max(0, -incomingY, -velocity.y);

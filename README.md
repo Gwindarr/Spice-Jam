@@ -25,6 +25,10 @@ The default bind address is `127.0.0.1`. For LAN testing, explicitly set `HOST=0
 
 ## Solo missions
 
+Press **Esc** to free the mouse for a screenshot. Click the game to resume.
+Open **Admin → Play as** to switch sides in solo. This restarts the objective
+where you are. The opening screen starts you at the selected faction’s base.
+
 Choose **Fremen** or **Harkonnen** on the start screen. The mission waits until
 you approach your first objective. Use **E** beside your aircraft to board,
 hold **Space** to gain altitude and follow the compass.
@@ -137,6 +141,118 @@ the top of the wall, and house walls can be climbed like rock.
 the ground wherever a terrain's `city` is set. The server uses the same solid geometry
 for building height limits and line of sight in `city-collision.js`.
 
+## Caladan (solo prototype)
+
+Open [Caladan](http://127.0.0.1:3001/?solo&caladan) to launch directly, or start at
+[Arrakeen's landing field](http://127.0.0.1:3001/?solo&port) and press **E**.
+The Atlas also has a **Spaceport** pin. The surface shortcut starts you in
+a thopter. Travel from the Arrakis Heighliner starts you in a Guild Lighter
+in Caladan orbit. The desert simulation waits for you during the visit.
+
+Pick the Raptor or [Dragonfly](http://127.0.0.1:3001/?solo&caladan&dragonfly)
+before launch. You can switch from the pause screen to restart with the other
+thopter. The Raptor boosts to 95 m/s with a 150-point hull. Its wings lift and
+lower the body as it hovers. The four-wing Dragonfly boosts to 78 m/s with a
+110-point hull. It turns more tightly, climbs faster, brakes harder and holds
+position when you release the controls.
+
+Aim with the mouse and hold **W** to fly through the arch straight ahead.
+**A/D** strafe, **S** reverses, **Shift** boosts and **Space/C** change height.
+Hard impacts damage the hull. A head-on collision at full boost can destroy
+the craft and return you to Court Shoals after 2.5 seconds. Engine smoke
+appears at 75% hull. At 50% the smoke darkens and sparks fly. At 25% both
+engines catch fire. The effects leave steering and throttle unchanged. A loss
+report shows the last hit and remaining hull through respawn. It distinguishes
+impacts from storm damage.
+
+Press **E** to dive over water or step out on land. The Drowned Court is just
+ahead of the arrival point. **E** recalls your thopter at your current position.
+**T** switches between light rain and a storm, **X** resets to the arrival point and **R** returns to
+your departure spot on Arrakis. On touchscreens drag to steer and use the buttons.
+
+In the Raptor, **G** cuts the engines in any weather. Build speed first, then
+glide without burning fuel. Pitch down to gain speed, or trade speed for a
+short climb. **G** restores power, as does touching down. Boost burns fuel
+faster than cruise. An empty tank leaves reserve power for a slow flight home.
+Land at the spaceport to refuel. Diving and recalling the Raptor keeps the
+same fuel level.
+
+Caladan starts under low cloud with light rain and mist along the cliffs.
+Look for the amber beacons around the landing pad and the lit castle windows
+on the approach. During a [storm](http://127.0.0.1:3001/?solo&caladan&storm), sustained
+powered flight above 30 m/s builds wing strain. At 100%, the thopter takes
+damage. Hover or glide to unload the wings. The storm wind can sustain the
+Raptor's glide. Steer into the crosswind to hold a line.
+
+The castle is to the left of the arch. Climb above the round landing pad and
+press **E** to land, or start on foot at [Caladan Spaceport](http://127.0.0.1:3001/?solo&caladan&harbour).
+Walk across the causeway to the castle courtyard or press **E** beside the Guild
+Lighter to board.
+
+### Fly between the Heighliners
+
+1. From Caladan Spaceport, hold **Space + Shift** to burn straight up. The
+   Lighter levels off at 1,439 m opposite the side bay. Release and press **Space**
+   again to fly higher. **E** faces the bay if you turned during ascent.
+2. Hold **W** to enter the marked bay. Over the magnetic deck, press **E**
+   for passage to the Arrakis Heighliner. You arrive on the deck facing the bay.
+3. On Arrakis, **W** takes you out of the bay. To travel back to Caladan,
+   press **E** while hovering in the hold, or disembark from a landed
+   Lighter and press **E** near the Navigator.
+4. On arrival at Caladan, hold **W** to fly out toward the spaceport.
+   When the pad is below you, hold **C** to descend. Below 150 m, press
+   **E** to dock. Use **R** for a quick return to your original departure point.
+
+### Boats and pirate patrols
+
+Choose **Patrol boat** before launch or [start at sea](http://127.0.0.1:3001/?solo&caladan&boat).
+**B** also boards a boat from the spaceport or while swimming in deep water.
+Steer with **A/D**, use **W/S** for forward and reverse, and hold **Shift**
+to boost. **E** lets you dive off the boat away from supply stops. The archipelago
+extends 9.2 km from the centre. A spaceport marker guides you back from the outer islands.
+
+Choose **Launch at West Sound** with the boat selected or [start on the west coast](http://127.0.0.1:3001/?solo&caladan&coast).
+Head between the two rock stacks into a winding 7.35 km channel. Choose either
+side of the islands at the forks or slip out to open sea. Boost into the swells
+to jump. Set your direction before the crest because the hull carries its
+momentum until it touches down. **T** brings rougher water. **X** restarts
+at West Sound when launched there. The inner waters stay sheltered.
+
+Pick a **Target** and launch **Pirate pursuit** in either thopter or the boat.
+Each chase starts by a raided freighter in the trade lanes. Recover its
+cargo to reopen that shipping lane. The status panel shows how far the pirate
+has left to go before escaping.
+
+- The [skiff](http://127.0.0.1:3001/?solo&caladan&boat&patrol=skiff) weaves between rock stacks in East Narrows and accelerates when hit.
+- The [armoured corsair](http://127.0.0.1:3001/?solo&caladan&patrol=corsair) follows the cliffs of North Sound. Its cannon hits hardest and reloads fastest.
+- The [air raider](http://127.0.0.1:3001/?solo&caladan&patrol=air) changes altitude over West Spires. It flies low enough for a boat to intercept.
+
+On a boat or during a pursuit, the mouse aims independently of **A/D** steering.
+The arrow shows your course. Hold the **right mouse button** to keep looking
+off to one side or hold **Q** to centre the camera. In a thopter, use **Space/C**
+to climb or descend during the chase. On touch, slide **▲** sideways to steer
+and drag **Guns** to aim while firing.
+
+When the brackets turn red, change course, altitude or duck behind an island.
+The pirate aims at your predicted position. Within 200 m, line the sight up
+with the diamond until it turns green. Fire short bursts with **left click**
+or **F** to avoid overheating. Smoke hides the diamond and prevents the pirate
+from lining up a new shot. Flank the smoke or keep firing by eye.
+
+Once the engines stop, move within 55 m with a clear path and press **E** to
+recover the cargo. On a boat the crates appear on your aft deck. **X** retries
+the pursuit. Press **E** after recovery or outside pickup range to leave the
+mission where you are.
+
+Reopened lanes bring supply ships back to free roam. Follow the **Supply ship**
+marker, slow below 12 m/s within 78 m and press **E** to repair your hull and
+refuel a Raptor. To start there again, choose that **Target** in the launch
+menu and select **Launch at** the region. Route unlocks and best interception
+times stay in this browser. They apply only to Caladan.
+
+The flight zone is bounded. The castle interior is closed. The prototype does
+not transfer players, vehicles or items between servers.
+
 ## Shield Wall sietch (solo)
 
 The sietch is hidden: nothing in the game points to it. At **Shield Wall 01**,
@@ -159,7 +275,7 @@ With hand climbing, jump toward the rock, hold **W** to climb and rest
 on the narrow shelf before the second ascent. On seed `abcdef`, approach
 the foot of the climb from **X −347, Z −3114** facing west.
 
-## Fabric glider (solo)
+## Fremen glider
 
 Start at **Shield Wall 01** in the [solo atlas](http://127.0.0.1:3001/?solo&atlas&seed=abcdef).
 Face the gap and hold **Space** (touch **Jump**) through takeoff. Release
@@ -186,7 +302,29 @@ Diving or braking reduces how much of the updraft you catch.
   Allow room for the cloth to fill. A late opening can still hurt.
 
 The AGL meter shows height above the ground. The wing folds away on
-touchdown and frees both hands. Nothing is worn on the back while it is stowed.
+touchdown and frees both hands. Stowed, it is a slim folded frame worn flat on the back,
+and only someone who can glide wears one.
+
+## Sandcomb harvester (prototype)
+
+The Sandcomb works the spice fields in every match and in solo play.
+The solo mission targets a separate stationary harvester at the spice cut.
+The server runs it online, so everyone sees the same machine in the same place.
+
+- It rolls at 5 m/s to the nearest live field it can reach over sand, rakes it for
+  22 seconds and clears it. Spice blows and the starter fields by each base are left alone.
+- Six fields fill its hoppers (the sight glasses on the hoppers show the level). Full
+  hoppers wait 40 seconds and are then emptied. That stands in for a lift that does not exist yet.
+- You can walk up the stern ramp and stand anywhere on it. It carries you, and the deck
+  counts as off the sand.
+- Rolling is noisy and raking is very noisy, so it draws the worm when players are within
+  about 420 m. A worm that surfaces under it takes it; another arrives at its start point
+  45 seconds later. Solo play does not have the worm taking it yet.
+- The admin panel shows what it is doing. In solo play you can go to it or bring it to you.
+- `HARVESTER_AT="x,z,heading"` on the server starts it at a chosen spot, for tests.
+
+The rules are in `harvester.js` (shared), the model in `assets/sandcomb.js`, and the
+on-screen side in `client/harvester.js`.
 
 ## Storm
 
@@ -248,6 +386,7 @@ npx playwright install chromium
 npm run test:browser
 npm run test:atlas
 npm run test:arrakeen
+npm run test:caladan
 npm run test:traversal
 npm run test:play
 npm run test:operation

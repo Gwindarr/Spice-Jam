@@ -678,7 +678,8 @@ animate();
     const a = await open(''), b = await open('');
     for (const page of [a, b]) {
       await page.waitForFunction(() => window.__t.mp.connected);
-      assert.equal(await page.evaluate(() => window.__t.glider.enabled), false);
+      // Online, every Fremen carries the wing and no Harkonnen does.
+      await page.waitForFunction(() => window.__t.glider.enabled === (window.__t.mp.team === 'fremen'));
       await page.evaluate(() => { window.__corrections = 0; window.__t.mp.socket.on('positionCorrection', () => { window.__corrections++; }); });
     }
     const idA = await a.evaluate(() => window.__t.mp.socket.id);

@@ -156,6 +156,9 @@ export function createTrainingDummy(opts = {}) {
     respawnDelay: CONFIG.dummyRespawnDelay,
     colliderRadius: 0.72,
     colliderHeight: 5.5,
+    hasShield: !!opts.hasShield,
+    shieldCharge: opts.hasShield ? 1 : 0,
+    shieldLastHitAt: -Infinity,
     shieldActive: !!opts.hasShield,
     shieldSphere,
     shieldHitFlash: 0,
@@ -317,6 +320,11 @@ export function resetDamageableTargetState(target, { showCargo = false } = {}) {
   target.wobble = 0;
   target.poisonTimer = 0;
   target.shieldHitFlash = 0;
+  if (target.hasShield) {
+    target.shieldCharge = 1;
+    target.shieldLastHitAt = -Infinity;
+    target.shieldActive = true;
+  }
   target._dpsAccum = undefined;
   target._dpsLastEmit = undefined;
   target._poisonAccum = undefined;
@@ -425,6 +433,13 @@ export function updateShieldedDummy(delta, sd) {
   sd.hitFlash = Math.max(0, sd.hitFlash - (delta * 2.8));
   sd.wobble = Math.max(0, sd.wobble - (delta * 1.9));
   sd.shieldHitFlash = Math.max(0, sd.shieldHitFlash - (delta * 3.0));
+  if (!sd.dead && sd.hasShield && sd.shieldCharge < 1 && state.elapsed - (sd.shieldLastHitAt ?? -Infinity) >= 4.5) {
+    sd.shieldCharge = Math.min(1, sd.shieldCharge + delta * CONFIG.shieldRechargeRate * 2.2);
+    if (!sd.shieldActive && sd.shieldCharge >= 0.35) {
+      sd.shieldActive = true;
+      if (sd.shieldSphere) sd.shieldSphere.visible = true;
+    }
+  }
 
   if (sd.dead) {
     if (sd.deathKind === "atomic" || sd.deathKind === "lasgun") {

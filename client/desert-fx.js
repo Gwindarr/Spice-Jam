@@ -1,12 +1,13 @@
 // Dust, footprints, blowing sand, wind and the worm's wake.
 import * as THREE from "three";
+import { foldGlider } from "./glider.js";
 import { applyGliderPose } from "./glider-model.js";
 import { createRidgeSand } from "./ridge-sand.js";
 import { IS_MOBILE } from "./config.js";
 import {
   blowingSand, camera, climbing, dustFX, flight, footprints, player, sandMaterial, scene, sun, terrain, wormBody, wormHazard,
 } from "./main.js";
-import { climbState, isHolstered } from "./movement.js";
+import { climbState, getClimbStyle, isHolstered } from "./movement.js";
 import { solveFigure } from "./arms.js";
 import { animateStride, applyClimbPose, applyHolster } from "./player-model.js";
 import { glider, mp, remotePlayers, state, worm, wormRide } from "./state.js";
@@ -101,7 +102,7 @@ export function updateDesertFX(delta) {
   sandUniforms.uTime.value = t % 3600;
   sandUniforms.uWind.value.copy(WIND);
   sandUniforms.uGust.value = windGust;
-  if (glider.enabled && !mp.connected) {
+  if (glider.enabled) {
     updateRidgeSand ??= createRidgeSand(scene, dustFX.material, terrain, WIND, IS_MOBILE);
     updateRidgeSand(player.position, camera.position, windGust, delta);
   }
@@ -209,6 +210,8 @@ export function updateDesertFX(delta) {
   applyClimbPose(player, climbing.state.mode === "hands", climbState.rate, delta);
   applyHolster(player, isHolstered(), state.equippedWeapon, state.launcher.kind);
   solveFigure(player, glider);
+  glider.enabled = getClimbStyle() === "hands";
+  if (!glider.enabled && glider.active) foldGlider();
   applyGliderPose(player, glider, delta);
 
   // A close camera can hide the player while the boots are still on sand.
@@ -233,6 +236,21 @@ export function updateDesertFX(delta) {
     lastAirVy = 0;
   }
   wasGrounded = grounded;
+
+  // Other Fremen wear the folded frame, and their wings open when the server says they glide.
+  for (const rp of remotePlayers.values()) {
+    const wing = rp.wing ??= { enabled: false, active: false, age: 0, spread: 0, bank: 0, pitch: 0, ridgeLift: 0, yaw: 0 };
+    wing.enabled = rp.data.team === "fremen" && rp.mesh.visible && !rp.data.vehicle;
+    wing.active = wing.enabled && Boolean(rp.data.gliding);
+    wing.age = wing.active ? wing.age + delta : 0;
+    wing.spread = THREE.MathUtils.smoothstep(wing.age, 0, 0.38);
+    // Lean into the turn they are making.
+    const turn = Math.atan2(Math.sin(rp.mesh.rotation.y - wing.yaw), Math.cos(rp.mesh.rotation.y - wing.yaw));
+    wing.yaw = rp.mesh.rotation.y;
+    const lean = wing.active && delta > 0 ? THREE.MathUtils.clamp(-turn / delta * 0.5, -0.62, 0.62) : 0;
+    wing.bank = THREE.MathUtils.damp(wing.bank, lean, 4, delta);
+    applyGliderPose(rp.mesh, wing, delta);
+  }
 
   // Remote poses advance during the network update. Track their last
   // observed step even out of view so a returning player leaves no ghost print.

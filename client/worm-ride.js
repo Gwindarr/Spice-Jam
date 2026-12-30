@@ -82,7 +82,7 @@ function rideThrottle() {
 function updateRideButtons(riding) {
   if (!IS_MOBILE) return;
   document.querySelector(".mc-jump").textContent = riding ? "Leap" : "Jump";
-  if (glider.enabled) document.querySelector(".mc-interact").textContent = riding ? "Glide" : "E";
+  if (glider.enabled && !mp.connected) document.querySelector(".mc-interact").textContent = riding ? "Glide" : "E";
 }
 
 // seat: how far behind the head the rider stands (the server's choice online).
