@@ -265,7 +265,7 @@ export function updateRemotePlayers(delta) {
       continue;
     }
     rp.mesh.rotation.x = 0;
-    updateCrouch(rp.mesh, Boolean(rp.data.crouching && !rp.data.vehicle && wormRide.riderId !== rp.data.id), delta);
+    updateCrouch(rp.mesh, Boolean(rp.data.crouching && !rp.data.vehicle && !isWormRider(rp.data.id)), delta);
     const crouch = rp.mesh.userData.crouchAmount;
     if (rp.mesh.userData.nameplate) rp.mesh.userData.nameplate.position.y = 5.4 - crouch * 1.35;
     rp.mesh.userData.teamIndicator.position.y = 3.8 - crouch * 1.3;

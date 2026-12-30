@@ -7,7 +7,7 @@ import { tempClusterCenter, tempWormTarget } from "./scratch.js";
 import { isShieldOperational } from "./shield.js";
 import { respawnAtBase } from "./spawn.js";
 import { cancelHarvest, setSpiceCargoVisual } from "./spice.js";
-import { mp, state, worm } from "./state.js";
+import { mp, state, worm, wormRide } from "./state.js";
 import { killTargetsInRadius } from "./targets.js";
 import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight, smoothstep } from "./terrain.js";
 import { applyNetworkWorm, wormRecord } from "./worm-fleet.js";
