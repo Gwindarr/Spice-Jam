@@ -484,6 +484,35 @@ body.spice-mobile-landing .panel .cta {
   display: block;
 }
 
+#pauseControls {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  max-width: min(440px, 88vw);
+  max-height: calc(100vh - 96px);
+  overflow: hidden;
+  background: rgba(10, 6, 0, 0.75);
+  color: #e8d5a3;
+  padding: 14px 20px;
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-line;
+  border: 1px solid rgba(200, 160, 80, 0.3);
+  pointer-events: none;
+  display: none;
+}
+#pauseControls.visible {
+  display: block;
+}
+
+#overlayBody:empty,
+#overlayHint:empty {
+  display: none;
+}
+
 #portalPrompt {
   position: fixed;
   left: 50%;

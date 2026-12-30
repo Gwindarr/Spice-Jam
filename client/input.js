@@ -267,6 +267,7 @@ export function bindEvents() {
     state.hasPlayed = true;
     ui.overlay.classList.add("hidden");
     ui.resumeHint.classList.remove("visible");
+    ui.pauseControls.classList.remove("visible");
     // Fire deferred initial plume event on first entry
     if (!mp.connected) spiceObjective.fireInitialPlumeEvent();
   });
@@ -276,6 +277,7 @@ export function bindEvents() {
     ui.resumeHint.textContent = (mp.connected ? "MATCH LIVE" : "PAUSED") + (IS_MOBILE ? " · TAP TO RESUME" : " · CLICK TO RESUME");
     clearMovementInput();
     ui.resumeHint.classList.add("visible");
+    ui.pauseControls.classList.add("visible");
   });
 
   const portalBody = portalSystem.hasInboundPortal
@@ -288,6 +290,8 @@ export function bindEvents() {
     DEFAULT_OVERLAY_COPY.cta
   );
   ui.resumeHint.textContent = IS_MOBILE ? "PAUSED · TAP ANYWHERE TO RESUME" : "PAUSED · CLICK ANYWHERE TO RESUME";
+  // The controls list waits on the pause screen, out of the way of the first click.
+  ui.pauseControls.textContent = DEFAULT_OVERLAY_COPY.controls;
   setDevHudCollapsed(true);
 }
 

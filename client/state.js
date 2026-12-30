@@ -11,6 +11,7 @@ export const ui = {
   devHud: document.getElementById("devHud"),
   devHudToggle: document.getElementById("devHudToggle"),
   resumeHint: document.getElementById("resumeHint"),
+  pauseControls: document.getElementById("pauseControls"),
   deathFlash: document.getElementById("deathFlash"),
   deathText: document.getElementById("deathText"),
   deathHint: document.getElementById("deathHint"),
