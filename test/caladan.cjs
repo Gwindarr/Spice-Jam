@@ -297,20 +297,6 @@ async function checkCaladan() {
     await returnHome(port);
     console.log("Spaceport, arch traversal, dive, recall, weather and return passed");
 
-    await page.evaluate(async () => {
-      const { player } = await import("/client/main.js");
-      const { x, y, z } = GameWorld.HEIGHLINER.navigatorPos;
-      player.position.set(x, y, z + 16);
-      player.userData.velocity.set(0, 0, 0);
-    });
-    await page.waitForSelector("#navigatorPrompt.show");
-    const deck = await departurePoint();
-    await jump();
-    assert.match(await page.locator("[data-gauge]").textContent(), lighterInBay);
-    assert.equal(await page.locator("[data-place]").textContent(), "Guild Heighliner");
-    await returnHome(deck);
-    console.log("Navigator round trip passed");
-
     await page.goto(base + "/?solo&caladan&harbour&seed=abcdef");
     await page.click("[data-start]");
     await atSea();
@@ -382,24 +368,8 @@ async function checkCaladan() {
       }),
       "The Lighter arrives on the Arrakis Heighliner deck"
     );
-    await page.keyboard.down("Space");
-    await page.waitForSelector("#navigatorPrompt.show");
-    await page.keyboard.up("Space");
-    await jump();
-    await gauge(lighterInBay);
-    await page.keyboard.down("w");
-    await page.waitForFunction(() => document.querySelector(".sea-hint").textContent.includes("descend to the pad"));
-    await page.keyboard.up("w");
-    await page.keyboard.down("c");
-    await page.waitForFunction(() => / 64 m alt/.test(document.querySelector("[data-gauge]").textContent), null, {
-      timeout: 100000,
-    });
-    await page.keyboard.up("c");
-    await waitForAction("Dock");
-    assert.doesNotMatch(await page.locator("[data-gauge]").textContent(), /HULL/);
-    await page.keyboard.press("e");
-    await waitForAction("Board Guild Lighter");
-    console.log("Lighter ascent, bay approach, two-way orbital passage and safe landing passed");
+    // The way back out is the Guild's destination list: see test/voyage.cjs.
+    console.log("Lighter ascent, bay approach and passage to the Arrakis Heighliner passed");
     await page.goto(base + "/?solo&caladan&storm&seed=abcdef");
     await page.click("[data-swap]");
     await gauge(/DRAGONFLY/);

@@ -8,6 +8,7 @@
     "test": "node --test test/*.test.js",
     "test:browser": "node test/browser.cjs",
     "test:caladan": "node test/caladan.cjs",
+    "test:voyage": "node test/voyage.cjs",
     "test:arrakeen": "node test/arrakeen.cjs",
     "test:atlas": "node test/atlas.cjs",
     "test:play": "node test/play.cjs",

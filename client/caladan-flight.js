@@ -26,7 +26,7 @@ const V = THREE.Vector3;
 const spawn = new V(0, 41, ruins.z + 23);
 const recoveryTime = 2.5;
 
-function weatherEffects(scene) {
+export function weatherEffects(scene) {
   const random = mulberry32(4911);
   const streaks = new Float32Array(1200 * 6);
   for (let i = 0; i < streaks.length; i += 6) {

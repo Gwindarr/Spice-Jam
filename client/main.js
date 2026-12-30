@@ -41,6 +41,7 @@ import { emitNoiseHotspot, emitNoiseImpulse, updateNoiseHotspots, updateNoiseSys
 import { updateLasgunDeaths } from "./lasgun-death.js";
 import { createNpc, npcs, updateNpcs } from "./npcs.js";
 import { createPlayerModels, updateCrouch } from "./player-model.js";
+import { CALADAN, caladan as planetCaladan, caladanFooting, onCaladan } from "./planets.js";
 import { createPortalSystem } from "./portal.js";
 import { createRaceHud } from "./race-hud.js";
 import { createSandstoneMaterial } from "./scenery.js";
@@ -123,6 +124,13 @@ export let postFX = null;
 function renderFrame() {
   updateSurfaceVisibility();
   const view = renderCamera();
+  if (caladanWorld?.active) {
+    // Caladan's overcast is graded in its own shaders, and the sea needs its mirror pass first.
+    caladanWorld.update(lastDelta, view);
+    caladanWorld.reflect(view);
+    renderer.render(scene, view);
+    return;
+  }
   if (postFX) {
     try {
       postFX.render(scene, view, performance.now() / 1000);
@@ -302,11 +310,12 @@ export const flight = createFlight({
   onShield: active => sfx.shieldToggle.play({ volumeMultiplier: 0.8, playbackRate: active ? 1.04 : 0.86 }),
   pads,
   shadows: CONFIG.shadowEnabled,
-  groundAt: (x, z) => sampleGroundHeight(x, z),
+  // Over Caladan a craft stays above the sea, not the sea bed.
+  groundAt: (x, z) => (onCaladan(x, z) ? Math.max(0, sampleGroundHeight(x, z)) : sampleGroundHeight(x, z)),
   raycast: (origin, direction, maxDistance) => raycastWorldCollision(origin, direction, maxDistance),
   pushOut: (delta, velocity) => resolveRockCollisions(delta, velocity),
   worldHalf: (CONFIG.worldSize * 0.5) - 12,
-  onSand: (x, z) => !GameWorld.isBedrock(terrain, x, z) &&
+  onSand: (x, z) => !onCaladan(x, z) && !GameWorld.isBedrock(terrain, x, z) &&
     !ROCK_PATCHES.some((patch) => Math.hypot(x - patch.x, z - patch.z) <= patch.radius),
   online: () => mp.connected,
   team: () => mp.team,
@@ -629,6 +638,67 @@ const adminPanel = createAdminPanel({
 setInterval(adminPanel.refresh, 1500); // hides itself once a server connection is made
 
 let atlasDialog, caladan;
+// Caladan as part of this game (planets.js): the same character walks both worlds.
+let caladanWorld = null, lastDelta = 0;
+const desertFog = scene.fog;
+function setPlanet(overseas) {
+  caladanWorld.setActive(overseas);
+  scene.fog = overseas ? caladanWorld.fog : desertFog;
+  for (const item of [sun, hemiLight, fillLight, moonLight, skyDome.mesh, stars, blowingSand.group,
+    ...[skyDome.moonA, skyDome.moonB].flatMap((m) => [m.moon, m.glowOuter, m.glowInner, m.aura])])
+    if (item) item.visible = !overseas;
+  setTerrainVisible(!overseas);
+  if (overseas) {
+    camera.far = 4600;
+    camera.near = 0.1;
+    camera.updateProjectionMatrix();
+  }
+  if (overseas) {
+    scene.background.copy(caladanWorld.sky);
+    atmosphere.uniforms.atmoParams.value.w = 0; // no desert sun rim under the cloud
+  }
+}
+let caladanLoading;
+function loadCaladan() {
+  return caladanLoading ??= import("./caladan-world.js").then(({ createCaladanWorld }) => {
+    planetCaladan.world = caladanWorld = createCaladanWorld({ scene, renderer, mobile: IS_MOBILE });
+  });
+}
+// Where the Guild will carry a Lighter from each Heighliner's hold. Solo for now: the server
+// does not know Caladan's islands yet.
+const guildRoutes = {
+  arrakis: [{
+    label: "CALADAN · WESTERN ARCHIPELAGO",
+    name: "CALADAN ORBIT",
+    prepare: loadCaladan,
+    arrive: () => loadCaladan().then(() => {
+      const berth = caladanWorld.toWorld(caladanWorld.orbit.berth);
+      flight.arriveByLighter({ x: berth.x, y: berth.y, z: berth.z, yaw: 0 });
+      camera.rotation.set(-0.084, Math.PI, 0, "YXZ");
+      syncMobileLookFromCamera();
+    }),
+  }],
+  caladan: [{
+    label: "ARRAKIS · ARRAKEEN ORBIT",
+    name: "ARRAKIS · ARRAKEEN ORBIT",
+    arrive: () => flight.arriveByLighter(),
+  }],
+};
+async function visitCaladan(at) {
+  await loadCaladan();
+  const spot = caladanWorld.toWorld(at === "hideout" ? caladanWorld.cove.start : caladanWorld.harbour.arrival);
+  foldGlider();
+  climbing.reset();
+  player.position.set(spot.x, caladanFooting(spot.x, spot.z, spot.y) + CONFIG.playerStandHeight, spot.z);
+  player.userData.velocity.set(0, 0, 0);
+  player.userData.grounded = true;
+  player.rotation.y = at === "hideout" ? 0 : Math.PI;
+  camera.rotation.set(-0.12, at === "hideout" ? Math.PI : 0, 0, "YXZ");
+  syncMobileLookFromCamera();
+  state.spawnProtectionTimer = 0;
+  updateCameraRig(1);
+}
+if (queryParams.has("solo") && queryParams.get("planet") === "caladan") await visitCaladan(queryParams.get("at"));
 if (queryParams.has("solo")) {
   const { createAtlasView } = await import("./atlas-view.js");
   const { createCaladan } = await import("./caladan.js");
@@ -693,10 +763,13 @@ function animate() {
   frameTimer.update();
   if (atlasDialog?.open) return;
   const delta = Math.min(frameTimer.getDelta(), 0.05);
+  lastDelta = delta;
   if (caladan?.update(delta)) {
     updateWormHiss(true);
     return;
   }
+  const overseas = Boolean(caladanWorld) && onCaladan(player.position.x, player.position.z);
+  if (caladanWorld && overseas !== caladanWorld.active) setPlanet(overseas);
   // Offline pause (Esc/alt-tab after starting) freezes the world; the shared online world never pauses.
   if (state.paused && state.hasPlayed && !mp.connected) {
     updateCameraRig(delta);
@@ -705,11 +778,15 @@ function animate() {
     renderFrame();
     return;
   }
-  updateDayNight(delta);
+  if (!overseas) updateDayNight(delta);
   caladan?.checkPort(keyState.KeyE, !flight.piloting && !glider.active && !wormRide.active &&
     climbing.state.mode === "none" && !isPlayerDown());
   spaceSystem.update(delta, {
-    passage: caladan?.depart,
+    overseas,
+    zone: overseas ? (player.position.y > 950 ? "CALADAN ORBIT" : player.position.y > 450 ? "CALADAN · STRATOSPHERE" : "CALADAN") : "",
+    routes: !queryParams.has("solo") || mp.connected ? null
+      : !overseas ? guildRoutes.arrakis
+      : flight.isLighter && flight.mode !== "landed" && caladanWorld.inHold(player.position) ? guildRoutes.caladan : null,
     piloting: flight.piloting,
     isLighter: flight.isLighter,
     landed: flight.mode === "landed",
@@ -717,7 +794,7 @@ function animate() {
     locked: controls.isLocked,
   });
   harvester.update(state.paused ? 0 : delta);
-  stormSystem.update(delta); // after the sky and space have set this frame's fog and light
+  if (!overseas) stormSystem.update(delta); // after the sky and space have set this frame's fog and light
   arrakeen?.update(sun.intensity);
   updateWormUiTimers(delta);
   updateShieldSystem(delta);
@@ -753,7 +830,7 @@ function animate() {
   if (!mp.connected) updateWormActor(delta);
   updateWormBreach(delta);
   craftFX.update(delta, flight.combatants);
-  updateDesertFX(delta);
+  if (!overseas) updateDesertFX(delta);
   updateTerrainTiles(camera.position.x, camera.position.z);
   updateSpiceObjective(delta);
   portalSystem.update(delta);

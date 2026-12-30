@@ -6,6 +6,7 @@ import { createRaptorScout } from "../assets/raptor-scout.js";
 import { createDragonflyThopter } from "../assets/dragonfly-thopter.js";
 import { createGuildLighter } from "../assets/guild-lighter.js";
 import { FLIGHT, pilotView, flightMotion, advanceFlight, finishFlight } from "./flight-motion.js";
+import { CALADAN, onCaladan } from "./planets.js";
 
 export { FLIGHT };
 
@@ -375,8 +376,15 @@ export function createFlight(deps) {
         }
       }
     }
-    pos.x = THREE.MathUtils.clamp(pos.x + heading.x * step + side.x * lateral, -worldHalf, worldHalf);
-    pos.z = THREE.MathUtils.clamp(pos.z + heading.z * step + side.z * lateral, -worldHalf, worldHalf);
+    if (onCaladan(pos.x, pos.z)) {
+      pos.x += heading.x * step + side.x * lateral;
+      pos.z += heading.z * step + side.z * lateral;
+      const out = Math.hypot(pos.x - CALADAN.x, pos.z - CALADAN.z) / (CALADAN.radius - 12);
+      if (out > 1) pos.set(CALADAN.x + (pos.x - CALADAN.x) / out, pos.y, CALADAN.z + (pos.z - CALADAN.z) / out);
+    } else {
+      pos.x = THREE.MathUtils.clamp(pos.x + heading.x * step + side.x * lateral, -worldHalf, worldHalf);
+      pos.z = THREE.MathUtils.clamp(pos.z + heading.z * step + side.z * lateral, -worldHalf, worldHalf);
+    }
 
     if (craft.mode !== "landed") {
       // Rock overhead (flying under an arch) stops the climb.
@@ -739,23 +747,27 @@ export function createFlight(deps) {
   };
 
   Object.assign(api, {
-    arriveByLighter() {
+    // Come out of a fold in the Lighter: on the Arrakis Heighliner's deck, or hovering `at`
+    // a berth elsewhere.
+    arriveByLighter(at) {
       if (online()) return;
       const ship = GameWorld.HEIGHLINER;
-      const pad = { id: "guild-passage", model: "lighter", x: ship.x, z: ship.z + ship.bay.z,
-        yaw: ship.bay.side * Math.PI / 2 };
-      let craft = pilot || crafts.find(c => c.modelType === "lighter" && !c.down &&
+      const pad = { id: "guild-passage", model: "lighter", x: at ? at.x : ship.x, z: at ? at.z : ship.z + ship.bay.z,
+        yaw: at ? at.yaw : ship.bay.side * Math.PI / 2 };
+      let craft = (pilot?.modelType === "lighter" && pilot) || crafts.find(c => c.modelType === "lighter" && !c.down &&
         GameWorld.isOnHeighlinerDeck(c.x, c.y, c.z)) || crafts.find(c => c.id === pad.id);
+      if (pilot && pilot !== craft) leaveSeat();
       if (!craft) {
         craft = makeCraft(pad);
         crafts.push(craft);
         api.solids.push(craft);
         combatants.push(craft);
       }
-      Object.assign(craft, { x: pad.x, y: ship.deckY, z: pad.z, yaw: pad.yaw, health: craft.frame.hp,
+      Object.assign(craft, { x: pad.x, y: at ? at.y : ship.deckY, z: pad.z, yaw: pad.yaw, health: craft.frame.hp,
         reentry: 0, power: 0, climbInput: 0, spacePitch: 0 });
       setDown(craft, false);
       takeSeat(craft);
+      if (at) craft.mode = "hover";
       api.cam = 1;
       noticeTime = 0;
     },

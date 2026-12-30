@@ -87,7 +87,10 @@ export function waveHeight(x, z, time, weather) {
 export const horizon = 0x5b6b78;
 export const cloudDeck = 0x43515c;
 
-export function createSea(scene, light, island, mobile, radius) {
+// `scene` supplies the fog and receives the sky and water. `view` is what the
+// mirror renders, and `originX` is where the islands' x = 0 lies in it: the
+// main game places Caladan east of Arrakis in one shared space.
+export function createSea(scene, light, island, mobile, radius, view = scene, originX = 0) {
   const clock = { value: 0 },
     storm = { value: 0 },
     flash = { value: 0 };
@@ -191,12 +194,13 @@ export function createSea(scene, light, island, mobile, radius) {
         projection: { value: projection },
         chart: { value: chart },
         span: { value: span },
+        originX: { value: originX },
       },
       vertexShader: `
       uniform float clock, storm;
       uniform mat4 projection;
       uniform sampler2D chart;
-      uniform float span;
+      uniform float span, originX;
       varying vec4 mirrorUv;
       varying float depth;
       varying vec3 world, waveNormal;
@@ -207,6 +211,7 @@ export function createSea(scene, light, island, mobile, radius) {
       }
       void main(){
         vec3 p = (modelMatrix * vec4(position,1.)).xyz;
+        p.x -= originX; // waves and depths are in island coordinates
         float bottom=texture2D(chart,p.xz/span+.5).r*51.-42.;
         vec2 slope = vec2(0.);
         float scale = (1.+storm*.9)*(.45+.55*smoothstep(0.,14.,-bottom));
@@ -215,9 +220,9 @@ export function createSea(scene, light, island, mobile, radius) {
         ${rollers.map(([x, z, k, a]) => `wave(vec2(${x},${z}),${k},${a}*scale,p,slope);`).join("\n")}
         waveNormal = vec3(-slope.x,1.,-slope.y);
         depth = p.y-bottom;
-        world = p;
-        mirrorUv = projection * vec4(p.x,0.,p.z,1.);
-        gl_Position = projectionMatrix*viewMatrix*vec4(p,1.);
+        world = p + vec3(originX,0.,0.);
+        mirrorUv = projection * vec4(world.x,0.,world.z,1.);
+        gl_Position = projectionMatrix*viewMatrix*vec4(world,1.);
       }`,
       fragmentShader:
         noise +
@@ -286,7 +291,7 @@ export function createSea(scene, light, island, mobile, radius) {
     sky.position.copy(mirror.position);
     clip[0].constant = plane === coast ? 0.15 : -plane.level - 0.02;
     renderer.setRenderTarget(buffer);
-    renderer.render(scene, mirror);
+    renderer.render(view, mirror);
   }
   function reflect(renderer, camera, time, weather, lightning) {
     clock.value = time;
@@ -300,7 +305,8 @@ export function createSea(scene, light, island, mobile, radius) {
     if (!water.visible || camera.position.y < 0) return;
     // Don't sample a render target while writing to it. Skip the extra
     // reflection once the deck is below the horizon or lost in fog.
-    const nearDeck = camera.position.y > paving.level && camera.position.distanceTo(pad) < 295;
+    const nearDeck = camera.position.y > paving.level &&
+      Math.hypot(camera.position.x - originX - pad.x, camera.position.y - pad.y, camera.position.z - pad.z) < 295;
     coast.map.value = paving.map.value = null;
     const target = renderer.getRenderTarget(),
       planes = renderer.clippingPlanes;
