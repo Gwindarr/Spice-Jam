@@ -158,7 +158,7 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map()
   const obstacle = (p, d, range) => City.hit(terrain.city, p, d, range);
   function targets() {
     const list = [];
-    for (const c of vehicles.crafts) {
+    for (const c of vehicles.combatants) {
       if (c.down) continue;
       const floor = c.y ?? (c.id === 'arrakeen' ? Kit.field.y : ground(c.x, c.z));
       list.push({ id: c.id, hull: c, x: c.x, y: floor + Tuning.raptorHullHeight * c.frame.size / 2, z: c.z, yaw: c.yaw });

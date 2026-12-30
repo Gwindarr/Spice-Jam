@@ -1,0 +1,206 @@
+// The same simulation runs on the server and in offline play. All coordinates are
+// at skid height, in metres. Patrol aircraft never take a player's parking spot.
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) {
+    module.exports = factory(require("../world"), require("../tuning"), require("./thopter-kit"));
+  } else root.HarkonnenPatrol = factory(root.GameWorld, root.GameTuning, root.ThopterKit);
+})(globalThis, function (World, Tuning, Kit) {
+  "use strict";
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+  const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  const frame = Kit.frames["dragonfly-solo"];
+  const limit = World.CONFIG.worldSize / 2 - 40;
+  const warning = 6, duration = 75, cooldown = 150;
+  const bases = Object.values(World.CONFIG.bases);
+
+  function ships() {
+    return [0, 1].map(i => ({
+      id: "patrol-" + i, patrol: true, frame, armed: true, team: "harkonnen",
+      occupant: "patrol-" + i, mode: "glide", down: true, health: frame.hp,
+    }));
+  }
+
+  function exposed(c) {
+    return c.armed && !c.down && c.occupant && c.mode !== "landed" && Number.isFinite(c.y)
+      && distance(c, Kit.field) > 180 && bases.every(b => distance(c, b) > 170);
+  }
+
+  function create({ wing = ships(), ground, obstacle, shoot, damage }) {
+    let phase = "idle", age = 0, wait = 0, serial = 0, lost = 0, anchor, target;
+    let nextBurst = 0, turn = 0, exposure = 0, exitYaw = 0;
+    const rounds = [];
+
+    function clear(delay = 0) {
+      target = null;
+      phase = "idle";
+      exposure = age = 0;
+      wait = delay;
+      rounds.length = 0;
+      for (const c of wing) c.down = true;
+    }
+
+    function start(p) {
+      if (phase !== "idle") return false;
+      serial++;
+      phase = "inbound";
+      lost = age = turn = 0;
+      nextBurst = warning;
+      target = null;
+      // Enter ahead of the pilot. Near a map edge, approach from inland.
+      const yaw = Math.max(Math.abs(p.x), Math.abs(p.z)) > limit - 680 ? Math.atan2(-p.x, -p.z) : p.yaw;
+      const sin = Math.sin(yaw), cos = Math.cos(yaw);
+      anchor = { x: p.x + 175 * sin, z: p.z + 175 * cos };
+      wing.forEach((c, i) => {
+        const side = i ? 1 : -1;
+        const x = p.x + (540 + 65 * i) * sin + side * 48 * cos;
+        const z = p.z + (540 + 65 * i) * cos - side * 48 * sin;
+        Object.assign(c, { x, z, y: Math.max(p.y + 18, ground(x, z) + 62) + i * 14,
+          yaw: wrap(yaw + Math.PI), bank: 0, pitch: 0, speed: 60, mode: "glide", side,
+          down: false, health: frame.hp, ammo: frame.rounds, burst: 0, breakUntil: 0 });
+      });
+      return true;
+    }
+
+    function steer(c, prey, dt) {
+      const range = prey ? distance(c, prey) : Infinity;
+      const pass = prey && range < 65 && age >= c.breakUntil;
+      if (pass) c.breakUntil = age + 3.2;
+      const breaking = age < c.breakUntil;
+      let desired, speed, height;
+      if (phase === "leaving") {
+        desired = exitYaw + c.side * 0.08;
+        speed = 100;
+        height = c.y + 12;
+      } else if (phase === "inbound") {
+        desired = Math.atan2(anchor.x - c.x, anchor.z - c.z);
+        speed = 56;
+        height = c.y;
+      } else if (prey && !breaking) {
+        // Offset pursuit leaves a lane between the two attackers on each pass.
+        desired = Math.atan2(prey.x - c.x, prey.z - c.z) + c.side * Math.min(0.24, 23 / Math.max(1, range));
+        speed = range > 320 ? 86 : range > 160 ? 60 : 45;
+        height = prey.y + (c.side > 0 ? 22 : 6);
+      } else {
+        const a = age * 0.32 + c.side * 1.5;
+        desired = breaking ? c.yaw + c.side * 0.22 :
+          Math.atan2(anchor.x + Math.sin(a) * 155 - c.x, anchor.z + Math.cos(a) * 155 - c.z);
+        speed = 58;
+        height = ground(c.x, c.z) + 76 + c.side * 12;
+      }
+      if (Math.max(Math.abs(c.x), Math.abs(c.z)) > limit - 140) desired = Math.atan2(-c.x, -c.z);
+      const rate = clamp(wrap(desired - c.yaw) * 2.2, -1.35, 1.35);
+      c.yaw = wrap(c.yaw + rate * dt);
+      c.bank += (rate * 0.52 - c.bank) * (1 - Math.exp(-4 * dt));
+      c.speed += clamp(speed - c.speed, -24 * dt, 20 * dt);
+      c.mode = c.speed > 74 ? "jet" : "glide";
+      const dx = Math.sin(c.yaw), dz = Math.cos(c.yaw);
+      c.x = clamp(c.x + c.speed * dx * dt, -limit, limit);
+      c.z = clamp(c.z + c.speed * dz * dt, -limit, limit);
+      const floor = ground(c.x, c.z) + 34;
+      const ahead = ground(c.x + dx * 85, c.z + dz * 85) + 48;
+      const climb = clamp(Math.max(height, floor, ahead) - c.y, -22, 26);
+      c.y = Math.max(floor, c.y + climb * dt);
+      c.pitch += (Math.atan2(climb, c.speed) - c.pitch) * (1 - Math.exp(-3 * dt));
+    }
+
+    function attack(c, prey, index) {
+      const dx = prey.x - c.x, dz = prey.z - c.z;
+      const dy = prey.y + Tuning.raptorHullHeight * prey.frame.size / 2 - c.y - Tuning.raptorGunHeight * frame.size;
+      const range = Math.hypot(dx, dy, dz);
+      if (!c.ammo || range > 325 || range < 52 || age < c.breakUntil ||
+          Math.abs(wrap(Math.atan2(dx, dz) - c.yaw)) > Tuning.raptorGunYaw ||
+          dy / range > 0.54 || dy / range < -0.83) {
+        c.burst = 0;
+        return;
+      }
+      if (!c.burst) {
+        if (nextBurst > age || (index !== turn && !wing[turn].down && age < nextBurst + 1)) return;
+        c.burst = 3;
+        c.nextShot = age;
+        nextBurst = age + 3.5;
+        turn = 1 - index;
+      }
+      if (age < c.nextShot) return;
+      c.nextShot += 0.16;
+      c.burst--;
+      c.ammo--;
+      // Aim at the current hull. Rounds take time to cross the gap, so a
+      // pilot who breaks across the line of fire can dodge the whole burst.
+      const d = { x: dx / range, y: dy / range, z: dz / range };
+      rounds.push({ x: c.x + d.x * 8, y: c.y + Tuning.raptorGunHeight * frame.size + d.y * 8,
+        z: c.z + d.z * 8, d, left: Tuning.raptorGunRange, target: prey });
+      shoot({ id: c.id, direction: d });
+    }
+
+    function step(dt, pilots) {
+      if (phase === "idle") {
+        wait = Math.max(0, wait - dt);
+        if (wait) return;
+        const p = pilots.find(exposed);
+        exposure = p ? exposure + dt : 0;
+        if (exposure >= 25) start(p);
+        return;
+      }
+      age += dt;
+      if (phase === "cleared") {
+        if (age >= 5) clear(cooldown);
+        return;
+      }
+      if (wing.every(c => c.down)) {
+        phase = "cleared";
+        age = 0;
+        target = null;
+        rounds.length = 0;
+        return;
+      }
+      if (phase === "inbound" && age >= warning) phase = "sweep";
+      const leader = wing.find(c => !c.down);
+      let nearest = 720;
+      target = null;
+      if (phase === "sweep") {
+        for (const p of pilots) {
+          if (!exposed(p) || distance(p, anchor) > 1100) continue;
+          const d = distance(p, leader);
+          if (d < nearest) { target = p; nearest = d; }
+        }
+        lost = target ? 0 : lost + dt;
+        if (age >= duration || lost > 16) {
+          // Keep flying past the rally point instead of circling it at close range.
+          const home = World.CONFIG.bases.harkonnen;
+          exitYaw = Math.atan2(home.x - anchor.x, home.z - anchor.z);
+          phase = "leaving";
+          target = null;
+          age = 0;
+        }
+      }
+      if (phase === "leaving" && age >= 9) { clear(cooldown); return; }
+      wing.forEach((c, i) => {
+        if (c.down) return;
+        steer(c, target, dt);
+        if (target) attack(c, target, i);
+        else c.burst = 0;
+      });
+      for (let i = rounds.length - 1; i >= 0; i--) {
+        const r = rounds[i], p = r.target;
+        if (!pilots.includes(p) || !exposed(p)) { rounds.splice(i, 1); continue; }
+        const hull = { hull: p, id: p.id, x: p.x, y: p.y + Tuning.raptorHullHeight * p.frame.size / 2, z: p.z, yaw: p.yaw };
+        const length = Math.min(r.left, Tuning.raptorGunSpeed * dt);
+        const result = Kit.trace(r, length, [hull], ground, obstacle);
+        r.left -= length;
+        if (result.hit) damage(p, 8);
+        if (result.hit || result.blocked || r.left <= 0) rounds.splice(i, 1);
+      }
+    }
+
+    function snapshot() {
+      if (phase === "idle") return null;
+      return { serial, phase, target: target?.id, ships: wing.map(c => ({
+        x: c.x, y: c.y, z: c.z, yaw: c.yaw, bank: c.bank, pitch: c.pitch, mode: c.mode,
+        health: c.health, down: c.down, speed: c.speed,
+      })) };
+    }
+    return { wing, start, step, snapshot, clear, dismiss: () => clear(cooldown), get phase() { return phase; }, get target() { return target?.id; } };
+  }
+  return { ships, create };
+});

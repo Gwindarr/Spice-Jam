@@ -286,6 +286,69 @@ canvas {
   #ridgeHud:not([hidden]) { top: 162px; }
 }
 
+#patrolHud {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  pointer-events: none;
+  text-align: center;
+  padding: 7px 25px 9px;
+  background: linear-gradient(90deg, transparent, #200f0af0 12% 88%, transparent);
+  color: #ffb079;
+  white-space: nowrap;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#patrolHud.online { top: 100px; }
+body:has(#patrolHud.online:not([hidden])) #killFeed { top: 157px; }
+#patrolHud.danger { color: #ff8668; }
+#patrolHud strong {
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-size: 11px;
+}
+#patrolHud span {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  margin-top: 4px;
+  color: #ffeed3;
+}
+#patrolHud i {
+  width: 10px;
+  height: 13px;
+  background: #ff885e;
+  clip-path: polygon(50% 0,100% 100%,50% 75%,0 100%);
+}
+.patrolMark {
+  position: fixed;
+  top: -14px;
+  left: -16px;
+  width: 32px;
+  z-index: 7;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px #270703);
+}
+.patrolMark::after {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 8px;
+  margin: 3px auto 0;
+  background: #ff6442;
+  clip-path: polygon(0 0,50% 50%,100% 0,100% 40%,50% 100%,0 40%);
+}
+.patrolMark div { height: 4px; padding: 1px; background: #300e07; }
+.patrolMark i { display: block; height: 100%; background: #ff8661; transform-origin: left; }
+@media (max-width: 640px) {
+  #patrolHud, #patrolHud.online { top: max(214px, 25%); padding: 5px 22px; font-size: 11px; }
+  #patrolHud strong { font-size: 10px; }
+  body:has(#patrolHud.online:not([hidden])) #killFeed { top: calc(max(214px, 25%) + 48px); }
+}
+
 #raceHud {
   position: fixed;
   pointer-events: none;

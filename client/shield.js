@@ -579,6 +579,7 @@ export function updateHoltzmanDeath(delta) {
     state.holtzmanDeathTimer = -1;
     state.deathByFall = false;
     state.deathByStorm = false;
+    state.deathByPatrol = false;
     respawnAtBase({ applyMaulaLoadout: true });
   }
 }

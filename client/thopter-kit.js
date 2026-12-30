@@ -197,6 +197,6 @@
     return Math.round(full * Math.max(0, 1 - distance(p, target) / kit.radius));
   }
 
-  return { frames, capacity, needsBay, weapons, choices, supplies, service, padAt, field, atField, performance, burn, lock, launch, guide, advance, damage,
+  return { frames, capacity, needsBay, weapons, choices, supplies, service, padAt, field, atField, performance, burn, lock, launch, trace, guide, advance, damage,
     bays, hold, load, refitBlocked, thumperKg, canFitThumper };
 });

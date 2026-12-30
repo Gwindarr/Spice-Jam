@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { CONFIG, PAGE_PARAMS } from "./config.js";
 import { pushKillFeedMessage, updatePlayerCount } from "./hud.js";
 import {
-  MAP_SEED, camera, climbing, flight, homeDepot, player, queryParams, raptorWeapons, sfx, spiceObjective, stormSystem, thumper,
+  MAP_SEED, camera, climbing, flight, homeDepot, patrol, player, queryParams, raptorWeapons, sfx, spiceObjective, stormSystem, thumper,
 } from "./main.js";
 import { refillMaulaToFull } from "./maula.js";
 import { isHolstered } from "./movement.js";
@@ -248,6 +248,7 @@ function connectMultiplayer(serverUrl) {
   });
 
   socket.on("disconnect", (reason, details) => {
+    patrol.reset();
     if (flight.passenger) flight.forceExit();
     raptorWeapons.ordnance.reset();
     wormRide.riderId = null;
@@ -324,6 +325,8 @@ function connectMultiplayer(serverUrl) {
     state.spiceScore = snapshot.scores[team] ?? 0;
     applyNetworkWormState(snapshot.worm);
     flight.applyState(snapshot.raptors);
+    patrol.reset();
+    patrol.set(snapshot.patrol);
     raptorWeapons.ordnance.reset(snapshot.ordnance);
     const self = snapshot.players?.find((p) => p.id === id);
     if (self && Number.isFinite(Number(self.spiceCarry))) {
@@ -346,6 +349,7 @@ function connectMultiplayer(serverUrl) {
   });
 
   socket.on("raptorState", (list) => flight.applyState(list));
+  socket.on("patrolState", patrol.set);
   socket.on("raptorBoarded", ({ id, passenger }) => flight.boarded(id, passenger));
   socket.on("thopterDelivered", ({ amount, bonus }) => showCargoDelivery(amount, bonus));
   socket.on("raptorRejected", ({ reason }) => flight.rejected(reason));

@@ -12,7 +12,7 @@ const BOARD_RANGE = 19;          // units from the craft a player may board from
 
 // onDestroyed({ craft, pilotId, attackerId, cause }) is told when a craft is destroyed, so the
 // server can kill its pilot. later(fn, ms) is setTimeout unless a test replaces it.
-function createVehicles({ terrain, broadcast, onDestroyed = () => {}, onPassengerExit = () => {},
+function createVehicles({ terrain, broadcast, patrol = [], onDestroyed = () => {}, onPassengerExit = () => {},
     onLoaded = () => {}, onDelivery = () => false, onSpill = () => {},
     later = (fn, ms) => { setTimeout(fn, ms).unref(); } }) {
   const crafts = World.aircraftPads(terrain).map(pad => ({ pad, id: pad.id, occupant: null, mode: 'landed',
@@ -21,6 +21,8 @@ function createVehicles({ terrain, broadcast, onDestroyed = () => {}, onPassenge
     ...Kit.supplies(craft.pad.model), nextSpecial: 0, nextDartAt: 0, fuelAt: null,
     health: craft.frame.hp, down: null, thumper: false, heat: 0, jammed: false, shots: [] });
   crafts.forEach(toPad);
+  // The interceptors can be shot, but have no seats, pads or respawn timers.
+  const combatants = [...crafts, ...patrol];
 
   // y is null while a craft sits on its pad: each page seats it on its own copy of the rock.
   const state = () => crafts.map(c => ({ id: c.id, model: c.pad.model, x: c.x, y: c.y, z: c.z, yaw: c.yaw, occupant: c.occupant, mode: c.occupant ? c.mode : 'landed',
@@ -220,7 +222,11 @@ function createVehicles({ terrain, broadcast, onDestroyed = () => {}, onPassenge
 
   function damage(craft, amount, attackerId, cause) {
     if (!craft || craft.down || !(amount > 0)) return false;
-    craft.health -= amount;
+    craft.health = Math.max(0, craft.health - amount);
+    if (craft.patrol) {
+      craft.down = craft.health === 0;
+      return true; // The next patrol snapshot includes hull damage.
+    }
     if (craft.health <= 0) destroy(craft, attackerId, cause);
     else announce();
     return true;
@@ -256,7 +262,7 @@ function createVehicles({ terrain, broadcast, onDestroyed = () => {}, onPassenge
     }
   }
 
-  return { crafts, state, stores, announce, board, exit, release, reset, onMove, refit, craftOf, passengerCraft, strike, damage, destroy, wormStrike };
+  return { crafts, combatants, state, stores, announce, board, exit, release, reset, onMove, refit, craftOf, passengerCraft, strike, damage, destroy, wormStrike };
 }
 
 module.exports = { createVehicles, BOARD_RANGE };

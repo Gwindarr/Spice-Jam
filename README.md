@@ -313,6 +313,25 @@ has a third bay and the longest range.
 | Gun rounds | 128 | 192 | 192 |
 | Tank | 55 kg | 110 kg | 160 kg |
 
+#### Harkonnen patrol
+
+After 25 seconds of Fremen flight outside the bases and Arrakeen landing field,
+two black and red Solo scouts approach in formation. You have six seconds before
+they can open fire. The arrow points to the nearer scout. Red chevrons over the
+aircraft show their remaining hull strength.
+
+Strafe across their three-round bursts, shoot down both scouts or boost clear.
+Landing stops the attacks. The patrol also holds fire within 170 m of either base
+and 180 m of the landing field. Harkonnen pilots, people on foot and Guild
+Lighters are safe. The scouts leave after losing contact for 16 seconds or
+after 75 seconds on station. Another patrol can form after a 150-second cooldown.
+
+In **solo** play, fly out as Fremen, press **Esc**, then choose **Admin → Call
+patrol** and click the game to resume. **Clear patrol** ends the encounter.
+In multiplayer the server runs one patrol shared by everyone in the round.
+
+#### Flight and weapons
+
 Look to steer, use **A/D** to strafe without
 turning away from the target, **Shift** to boost, **S** to brake, and **Space/C** to rise or dive.
 Release the controls to hold altitude. Holding **S** past a stop begins a descent after 0.85 seconds.

@@ -72,12 +72,12 @@ export function createFlight(deps) {
   const probe = new THREE.Vector3();
   const velocity = player.userData.velocity;
 
-  const crafts = pads.map((pad) => {
+  function makeCraft(pad) {
     const modelType = pad.model;
     const frame = ThopterKit.frames[modelType];
     const createModel = modelType === "lighter" ? createGuildLighter
       : modelType === "raptor" ? createRaptorScout : createDragonflyThopter;
-    const model = createModel(THREE, { mode: "landed", shadows: deps.shadows !== false, solo: modelType === "dragonfly-solo" });
+    const model = createModel(THREE, { mode: "landed", shadows: deps.shadows !== false, solo: modelType === "dragonfly-solo", patrol: pad.patrol });
     const weapons = GameWorld.craftWeapons(modelType);
     model.group.scale.setScalar(FLIGHT.scale * frame.size);
     scene.add(model.group);
@@ -108,7 +108,14 @@ export function createFlight(deps) {
       ...ThopterKit.supplies(modelType),
       thumper: false,
     };
+  }
+  const crafts = pads.map(makeCraft);
+  const patrol = HarkonnenPatrol.ships().map(ship => {
+    const craft = makeCraft({ model: "dragonfly-solo", id: ship.id, patrol: true, x: 0, z: 0, yaw: 0 });
+    craft.model.group.visible = false;
+    return Object.assign(craft, ship);
   });
+  const combatants = [...crafts, ...patrol];
 
   let pilot = null;        // the craft the local player is aboard
   let passenger = false;
@@ -125,7 +132,7 @@ export function createFlight(deps) {
   let crashWait = 0;       // seconds before another crash can count
   let lastStrikeAt = 0;
   const api = {
-    crafts,
+    crafts, combatants, patrol,
     cam: 0, // 0..1, eases the camera out to a chase view
     space: 0, // 0..1, how far the piloted lighter is into space
     get piloting() { return Boolean(pilot); },
@@ -702,7 +709,7 @@ export function createFlight(deps) {
   // Where the segment from start to end enters a craft's hull box (grown by pad), nearest first.
   function hitTest(start, end, pad = 0, shooter = pilot) {
     let best = null;
-    for (const craft of crafts) {
+    for (const craft of combatants) {
       if (craft.down || craft === shooter) continue;
       const g = craft.model.group.position;
       const yaw = craft.model.group.rotation.y;
@@ -773,6 +780,7 @@ export function createFlight(deps) {
     update,
     applyState,
     applyStores,
+    patrolDestroyed(craft) { setDown(craft, true); },
     hitTest,
     nearestHull,
     strike,

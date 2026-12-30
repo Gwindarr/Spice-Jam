@@ -19,7 +19,7 @@ const rock = (p, d, max) => raycastWorldCollision(v.copy(p), dir.copy(d), max)?.
 
 function targets() {
   const list = [];
-  for (const c of flight.crafts) {
+  for (const c of flight.combatants) {
     if (c.down) continue;
     const g = c.model.group;
     list.push({ id: c.id, hull: c, x: g.position.x, y: g.position.y, z: g.position.z, yaw: g.rotation.y });

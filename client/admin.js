@@ -107,6 +107,9 @@ export function createAdminPanel(ctx) {
     button(hangar, label, () => ctx.boardThopter(ctx.team() + suffix));
   }
 
+  const patrol = group("Harkonnen patrol");
+  button(patrol, "Call patrol", () => ctx.patrol.control("start"));
+  button(patrol, "Clear patrol", () => ctx.patrol.control("clear"));
   const note = document.createElement("p");
   note.textContent = "Solo play only. Esc frees the mouse; click the game to resume.";
   panel.appendChild(note);

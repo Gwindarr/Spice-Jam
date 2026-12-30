@@ -271,6 +271,11 @@ export function refreshDeathFeedback() {
   if (state.holtzmanDeathTimer > 0) {
     const flash = 0.5 + (0.5 * Math.sin(state.elapsed * 28));
     ui.deathFlash.style.opacity = `${(0.55 + flash * 0.12).toFixed(3)}`;
+    if (state.deathByPatrol) {
+      ui.deathText.textContent = "Shot down";
+      ui.deathHint.textContent = "Harkonnen patrol · Strafe across bursts or boost clear";
+      return;
+    }
     ui.deathText.textContent = state.deathByStorm ? "Lost in the storm" : state.deathByFall ? "Fallen" : "Atomized";
     ui.deathHint.textContent = state.deathByStorm
       ? "The storm caught you in the open"

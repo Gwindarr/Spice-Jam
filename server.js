@@ -9,6 +9,8 @@ const crypto = require("node:crypto");
 const staticFiles = require("./static-files");
 const { createVehicles } = require("./vehicles");
 const Kit = require("./client/thopter-kit");
+const Patrol = require("./client/patrol");
+const City = require("./city-collision");
 const { createRaptorWeapons } = require("./raptor-weapons");
 
 const PORT = process.env.PORT || 3001;
@@ -285,6 +287,7 @@ function getWorldSnapshot() {
     scores,
     seed: MAP_SEED,
     raptors: vehicles.state(),
+    patrol: patrol.snapshot(),
     ordnance: raptorWeapons.snapshot(),
     worm: {
       position: { ...worm.position },
@@ -315,6 +318,8 @@ function emitDeathEvent(victimId, killerId, cause = "combat", respawnSeconds = 3
       ? `${victimName} fell to their death`
     : cause === "storm"
       ? `${victimName} was lost in the storm`
+    : cause === "patrol"
+      ? `${victimName} was shot down by a Harkonnen patrol`
     : cause === "crash"
       ? `${victimName} went down with their Raptor Scout`
     : cause === "ram"
@@ -1202,6 +1207,8 @@ function tickWorm(dt) {
 function restartRace(now) {
   if (worm.riderId) endWormRide("spent");
   raptorWeapons.reset();
+  patrol.clear();
+  io.emit("patrolState", null);
   vehicles.reset(players.values());
   Object.assign(worm, { state: "off_map", phase: "idle", noisePressure: 0, timer: 0, cooldown: 0 });
   setWormTargetHotspot(null);
@@ -1409,7 +1416,14 @@ const io = new Server(httpServer, {
   transports: ["websocket", "polling"],
 });
 
+const patrol = Patrol.create({
+  ground: (x, z) => World.groundHeight(terrain, x, z),
+  obstacle: (p, d, length) => City.hit(terrain.city, p, d, length),
+  shoot: data => io.emit("raptorFired", data),
+  damage: (craft, amount) => vehicles.damage(craft, amount, "patrol", "patrol"),
+});
 const vehicles = createVehicles({
+  patrol: patrol.wing,
   terrain, broadcast: (event, data) => io.emit(event, data),
   onLoaded: emitPlayerCarry,
   onSpill: spawnSpiceDrop,
@@ -1437,7 +1451,20 @@ const raptorWeapons = createRaptorWeapons({
   terrain, vehicles, surfaceAt, players, broadcast: (event, data) => io.emit(event, data),
   hurt: applyPlayerDamage, detonate: detonateShield,
 });
-setInterval(() => raptorWeapons.tick(1 / 30), 1000 / 30);
+let patrolTick = 0;
+setInterval(() => {
+  raptorWeapons.tick(1 / 30);
+  if (!players.size || !race || race.phase === "results") {
+    if (patrol.phase !== "idle") io.emit("patrolState", null);
+    patrol.clear();
+    return;
+  }
+  const before = patrol.phase;
+  patrol.step(1 / 30, vehicles.crafts.filter(c => c.team === "fremen"));
+  if (before !== patrol.phase || (patrol.phase !== "idle" && ++patrolTick % 3 === 0)) {
+    io.emit("patrolState", patrol.snapshot());
+  }
+}, 1000 / 30);
 
 // A thumper dropped from the air starts working when it lands, for the pilot who dropped it.
 function landThumper(playerId, dropId, fall, round) {
@@ -1466,7 +1493,7 @@ function killRaptorPilot({ pilotId, attackerId, cause }) {
   emitPlayerCarry(pilot);
   io.emit("playerDamaged", { id: pilotId, health: 0, attackerId: killerId, attackType: cause });
   io.emit("playerKilled", { id: pilotId, killerId });
-  emitDeathEvent(pilotId, killerId, cause === "ram" ? "ram" : killerId === pilotId ? "crash" : cause);
+  emitDeathEvent(pilotId, killerId, cause === "patrol" || cause === "ram" ? cause : killerId === pilotId ? "crash" : cause);
   schedulePlayerRespawn(pilotId, 3000);
 }
 
@@ -1989,7 +2016,7 @@ io.on("connection", (socket) => {
 
   // ── Raptor Scout damage ──
   socket.on("hitRaptor", ({ id, attackType } = {}) => {
-    const craft = vehicles.crafts.find(c => c.id === id);
+    const craft = vehicles.combatants.find(c => c.id === id);
     const damage = vehicles.strike(players.get(socket.id), craft, attackType);
     if (damage > 0) vehicles.damage(craft, damage, socket.id, attackType);
   });
@@ -2026,7 +2053,7 @@ io.on("connection", (socket) => {
     const p = players.get(socket.id);
     if (!p || p.health <= 0) return;
     if (craftId) {
-      const craft = vehicles.crafts.find(c => c.id === craftId);
+      const craft = vehicles.combatants.find(c => c.id === craftId);
       vehicles.damage(craft, raptorWeapons.hitCraft(p, craft, shot), socket.id, "raptorGuns");
       return;
     }

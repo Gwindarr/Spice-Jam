@@ -139,6 +139,13 @@ const path = require('node:path');
     assert.match(await option('cargo').innerText(), /20 spice/i);
     await page.keyboard.press('Digit6');
     await page.waitForFunction(() => document.querySelector('#hudCargo').textContent === 'Seats 1/3');
+    await admin('Call patrol');
+    await page.waitForSelector('#patrolHud:not([hidden])');
+    assert.match(await page.locator('#patrolHud').textContent(), /Inbound · 2 scouts/);
+    assert.ok(await page.evaluate(() => cargoTest.flight.patrol.every(c => c.model.group.visible && !c.down)));
+    await admin('Clear patrol');
+    await page.waitForSelector('#patrolHud', { state: 'hidden' });
+    assert.ok(await page.evaluate(() => cargoTest.flight.patrol.every(c => !c.model.group.visible)));
     assert.deepEqual(errors, []);
     console.log('Arrakeen gate, Residency steps, wall stairs, house climb, landing field and take-off passed');
   } finally {

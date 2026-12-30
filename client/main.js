@@ -18,6 +18,7 @@ import { CONFIG, DAY_NIGHT_KEYS, IS_MOBILE, MOON_RENDER_LAYER, PAGE_PARAMS } fro
 import { updateDesertFX } from "./desert-fx.js";
 import { foldGlider } from "./glider.js";
 import { createFlight } from "./flight.js";
+import { createPatrolView } from "./patrol-view.js";
 import {
   createBlowingSand, createDustSystem, createFootprints, createPostFX, createSandMaterial, createWormBody,
   createWormMaterials, installAtmosphere,
@@ -418,6 +419,10 @@ export const stormSystem = createStormSystem({
 });
 export const thumper = createThumper();
 export const raptorWeapons = createRaptorWeapons();
+export const patrol = createPatrolView({
+  camera, player, flight, weapons: raptorWeapons, ground: sampleGroundHeight,
+  team: () => mp.connected ? mp.team : offlineTeam || "fremen",
+});
 export const spiceObjective = createSpiceObjective();
 export const updateRaceHud = createRaceHud(scene);
 // One bank per team base (rock patches 0 and 1). Offline play uses the first.
@@ -510,6 +515,7 @@ const adminPanel = createAdminPanel({
   monuments: rockMonuments,
   setDayTime: (value) => { state.adminDayTime = value; },
   storm: stormSystem,
+  patrol,
   allWeapons: () => raptorWeapons.ordnance.allWeapons,
   toggleWeapons: () => raptorWeapons.ordnance.toggleWeapons(),
   boardThopter: id => {
@@ -627,6 +633,7 @@ function animate() {
   if (flight.piloting) updateFlight(delta);
   else if (glider.active || glider.wormLeap || !updateWormRide(delta)) updateMovement(delta);
   flight.update(delta, { interact: state.flightInteractQueued && !state.paused && controls.isLocked });
+  patrol.update(delta);
   state.flightInteractQueued = false;
   syncFlightButtons?.();
   sietchDoors.update(delta, keyState.KeyE && !state.paused && controls.isLocked && !flight.piloting);
@@ -650,7 +657,7 @@ function animate() {
   updateNoiseHotspots(delta);
   if (!mp.connected) updateWormActor(delta);
   updateWormBreach(delta);
-  craftFX.update(delta, flight.crafts);
+  craftFX.update(delta, flight.combatants);
   updateDesertFX(delta);
   updateTerrainTiles(camera.position.x, camera.position.z);
   updateSpiceObjective(delta);
@@ -660,6 +667,7 @@ function animate() {
   updateNpcs(delta);
   tickMultiplayer(delta);
   updateCameraRig(delta);
+  patrol.draw();
   refreshHud();
   refreshDeathFeedback();
   renderFrame();
