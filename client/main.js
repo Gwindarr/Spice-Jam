@@ -1,5 +1,9 @@
 // Entry point: builds the world in order, then runs the frame loop. Everything else is in the
 // other modules. Startup order matters here: the map is drawn from one shared random sequence.
+// Shared simulation modules initialize in dependency order before the flight code.
+import "./thopter-hitboxes.js";
+import "./thopter-kit.js";
+import "./patrol.js";
 import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { guardLook } from "./player/look-guard.js";

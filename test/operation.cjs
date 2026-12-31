@@ -345,7 +345,23 @@ const { chromium } = require('playwright');
         operation.reset();
         approach();
         if (game.offlineTeam === 'fremen') {
-          for (const scout of flight.patrol) flight.strike(scout, 'missile', 500);
+          // The scouts arrive protected. Wait for the real staggered openings,
+          // then fire a Lance broadside through each exposed engine bay.
+          for (const scout of flight.patrol) {
+            flight.strike(scout, 'missile', 500);
+            if (!scout.shield.active || scout.health !== scout.frame.hp) throw Error('Scout shield failed');
+          }
+          for (const scout of flight.patrol) {
+            for (let i = 0; i < 360 && scout.shield.active; i++) advance(1 / 30);
+            if (scout.shield.active) throw Error('Scout never lowered its field');
+            const g = scout.model.group;
+            const d = g.position.clone().set(-Math.cos(scout.yaw), 0, Math.sin(scout.yaw));
+            const origin = g.localToWorld(g.position.clone().set(...scout.frame.engines[1])).addScaledVector(d, -8);
+            const { ordnance } = game.raptorWeapons;
+            ordnance.launch(ThopterKit.footShot('local', origin, d, scout.id, 'lance'), true);
+            ordnance.update(1 / 30, null);
+            if (!scout.down) throw Error('Exposed scout engine survived a direct Lance hit');
+          }
         } else {
           advance(20);
           for (const f of operation.ambush.fighters) shoot(f);

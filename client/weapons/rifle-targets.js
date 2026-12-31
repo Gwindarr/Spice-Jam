@@ -18,8 +18,8 @@ export function checkRifleSegment(item, end, targets, obstacle) {
     if (rp.dead || rp.data.vehicle) continue;
     targets.push({ id, ...bodyCenter(rp.mesh, center) });
   }
-  const { hit, blocked } = ThopterKit.trace(round, distance, targets, sampleGroundHeight, obstacle);
+  const { hit, blocked, contact } = ThopterKit.trace(round, distance, targets, sampleGroundHeight, obstacle);
   if (hit || blocked) item.rifleStart = null;
   else start.copy(end);
-  return hit?.dummy ? { round, hit } : null;
+  return hit?.dummy ? { round, hit, contact } : null;
 }

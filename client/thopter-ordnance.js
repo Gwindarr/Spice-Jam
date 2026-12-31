@@ -13,10 +13,12 @@ import { exposedPlayer, raiderHit } from "./raider.js";
 import { triggerHoltzmanDetonation } from "./shield.js";
 import { mp, remotePlayers, state } from "./state.js";
 import { hitTarget } from "./targets.js";
-import { blastPlayer, onlineBlast, wearBotShield } from "./blast.js";
+import { blastPlayer, onlineBlast } from "./blast.js";
 import { sampleGroundHeight } from "./terrain.js";
 import { CONFIG } from "./config.js";
 import { checkRifleSegment } from "./weapons/rifle-targets.js";
+import { createOutfitter } from "./thopter-outfitter.js";
+import { airframeUnderSight, createAircraftSight } from "./aircraft-sight.js";
 import { noteRemoteShot } from "./weapons/weapon-pose.js";
 
 const kit = ThopterKit;
@@ -41,7 +43,7 @@ function targets(includeBots = !mp.connected) {
   return list;
 }
 
-function damage(p, hit, list) {
+function damage(p, hit, list, contact) {
   // Solo: the player's own rocket catches them too if they stand in its blast.
   const spec = kit.projectiles[p.kind];
   if (!mp.connected && spec.radius && p.owner === "local" && !list.some(t => t.player) && clearPath(p, player.position)) {
@@ -50,23 +52,25 @@ function damage(p, hit, list) {
   }
   for (const t of list) {
     const deathOrigin = new THREE.Vector3().copy(kit.cameFrom(p, t === hit));
-    const amount = kit.damage(p, hit, t);
+    const amount = kit.damage(p, hit, t, contact);
     if (!amount || (t !== hit && kit.projectiles[p.kind].rocket && !clearPath(p, t))) continue;
     if (t.player) {
       raiderHit(p.kind, amount, deathOrigin);
     } else if (t.hull) {
       flight.strike(t.hull, p.kind, amount);
       if (kit.projectiles[p.kind].rocket && !t.hull.stationary && !t.hull.down) flight.applyImpulse(t.id, kit.missileImpulse(p, hit, t, amount));
-    } else if (t.dummy.shieldActive) {
-      if (p.kind === "lasgun") { t.dummy.shieldHitFlash = 1; triggerHoltzmanDetonation(t.dummy.group.position); continue; }
-      // Rounds wear the shield down until it drops; a rocket breaks it and part of the blast gets through.
-      const through = wearBotShield(t.dummy, p.kind, amount);
-      if (through) hitTarget(t.dummy, 1, through, { deathKind: p.kind, deathOrigin });
+    } else if (t.dummy.shieldActive && p.kind === "lasgun") {
+      t.dummy.shieldHitFlash = 1;
+      triggerHoltzmanDetonation(t.dummy.group.position);
     } else hitTarget(t.dummy, 1, amount, { deathKind: p.kind, deathOrigin });
   }
 }
 
 export function createOrdnance() {
+  const sight = createAircraftSight(camera);
+  function aimDistance(direction, range) {
+    return airframeUnderSight(camera, direction, range, targets(false))?.distance;
+  }
   const active = new Map(), beams = [], beamSounds = new Map();
   let serial = 0;
   const steel = new THREE.MeshStandardMaterial({ color: 0x48433e, metalness: 0.42, roughness: 0.56 });
@@ -171,83 +175,7 @@ export function createOrdnance() {
     lock.textContent = lead ? "LEAD" : "LOCK  " + Math.round((shoulder ? player.position : muzzlePos).distanceTo(target)) + " m";
   }
 
-  const menu = document.createElement("div");
-  menu.id = "thopterRack";
-  menu.hidden = true;
-  const title = document.createElement("strong");
-  menu.appendChild(title);
-  let allWeapons = false;
-  const slots = [...kit.choices];
-  slots.splice(6, 0, "thumper"); // Keep the Raptor rack on 7.
-  const options = slots.map((weapon, index) => {
-    const button = document.createElement("button");
-    button.dataset.kit = weapon;
-    button.append(document.createElement("span"), document.createElement("small"));
-    button.addEventListener("pointerdown", event => {
-      event.preventDefault();
-      event.stopPropagation();
-      fit(index);
-    });
-    menu.appendChild(button);
-    return button;
-  });
-  document.body.appendChild(menu);
-
-  // Compare complete loads at the same fuel level, even when the actual hold is empty.
-  let menuKey;
-  function updateMenu(craft) {
-    const next = [craft.modelType, craft.weapon, craft.thumper, flight.workshop].join("/");
-    if (menuKey === next) return;
-    menuKey = next;
-    const { frame, modelType } = craft;
-    menu.classList.toggle("solo", !frame.bays);
-    title.textContent = (flight.workshop ? "Arrakeen · Free" : "Admin") + " · " +
-      (modelType === "raptor" ? "Raptor" : frame.label) + " · Full load";
-    options.forEach((button, i) => {
-      const weapon = button.dataset.kit;
-      const [name, stats] = button.children;
-      if (weapon === "thumper") {
-        button.hidden = !craft.thumperRack;
-        name.textContent = "7  " + (craft.thumper ? "Remove" : "Add") + " thumper";
-        stats.textContent = "1 bay · " + kit.thumperKg + " kg";
-        button.setAttribute("aria-pressed", String(craft.thumper));
-        return;
-      }
-      button.hidden = kit.needsBay(weapon) && !frame.bays;
-      if (button.hidden) return;
-      const spec = kit.weapons[weapon];
-      const payload = kit.capacity(modelType, weapon);
-      const cargo = weapon === "cargo" ? kit.hold(craft.modelType, craft.thumper) : 0;
-      const riders = weapon === "transport" ? kit.bays(craft.modelType, craft.thumper) : 0;
-      const preview = kit.performance({ ...craft, mode: "glide", weapon, cargo, bags: 0, passengers: Array(riders),
-        payload, ammo: frame.rounds, fuel: 100 });
-      const fuel = Math.round((preview.burn - 1) * 100);
-      name.textContent = (i + 1) + "  " + spec.name + (cargo ? " · " + cargo + " spice" :
-        riders ? " · " + (riders + 1) + " seats" : payload ? " ×" + payload : "");
-      stats.textContent = Math.round(preview.boost) + " m/s · " + (fuel ? "Fuel +" + fuel + "%" : "Best range");
-      button.setAttribute("aria-pressed", String(craft.weapon === weapon));
-    });
-  }
-
-  function fit(index) {
-    const craft = flight.gunner, weapon = slots[index];
-    const rack = weapon === "thumper";
-    if (!craft || state.paused || (!weapon && !rack)) return;
-    if (!flight.workshop && !(allWeapons && !mp.connected)) {
-      flight.say("Change loadout at the Arrakeen landing field");
-      return;
-    }
-    if (rack && !craft.thumperRack) return flight.say("Only the Raptor has a thumper rack");
-    if (rack && !craft.thumper && !kit.canFitThumper(craft)) return flight.say("Free one bay before loading a thumper");
-    if (!rack && kit.refitBlocked(craft, weapon)) return flight.say(kit.refitBlocked(craft, weapon));
-    if (mp.connected) {
-      sendMoveUpdate();
-      mp.emit("thopterFit", rack ? { thumper: !craft.thumper } : { weapon });
-    } else if (rack) craft.thumper = !craft.thumper;
-    else if (flight.workshop) kit.service(craft, weapon);
-    else if (craft.weapon !== weapon) Object.assign(craft, { weapon, payload: kit.capacity(craft.modelType, weapon) });
-    sfx.maulaReload.play();
-  }
+  const outfitter = createOutfitter();
 
   function fire(craft, direction) {
     if (!craft || state.paused) return;
@@ -350,7 +278,7 @@ export function createOrdnance() {
     const result = checkRifleSegment(item, end, targets(true), rock);
     if (!result) return false;
     const { round, hit } = result;
-    finishImpact(item, { ...round, hit: hit.id });
+    finishImpact(item, { ...round, hit: hit.id, contact: result.contact });
     damage(round, hit, [hit]);
     return true;
   }
@@ -372,7 +300,21 @@ export function createOrdnance() {
     const point = new THREE.Vector3().copy(data);
     const hull = data.hit && flight.combatants.some(c => c.id === data.hit);
     onlineBlast(point, p.kind);
-    if (data.hit && (flight.pilot?.id === p.source || p.owner === (mp.socket?.id ?? "local"))) state.hitMarkerTimer = 0.15;
+    const ours = p.owner === (mp.socket?.id ?? "local");
+    if (ours) sight.report(data.contact);
+    if (data.contact?.shielded) {
+      // No blood, torn plating or damage marker for a blocked projectile.
+      craftFX.flash(point, p.kind === "rifle" ? 65 : 950);
+      if (kit.projectiles[p.kind].rocket) {
+        craftFX.burst(point);
+        sfx.rocketImpact.play({ volumeMultiplier: Math.min(.72, 140 / (35 + camera.position.distanceTo(point))) });
+      }
+      if (!mp.connected || hull || item.rifleStart) {
+        sfx.shieldToggle.play({ volumeMultiplier: Math.min(.85, 85 / (40 + camera.position.distanceTo(point))), playbackRate: 1.3 });
+      }
+      return;
+    }
+    if (data.hit && (flight.pilot?.id === p.source || ours)) state.hitMarkerTimer = 0.15;
     if (p.kind === "lasgun") {
       const pulse = beam.clone();
       pulse.position.lerpVectors(start, point, 0.5);
@@ -420,15 +362,16 @@ export function createOrdnance() {
         tip.material = !c.payload ? steel : c.weapon === "mine" ? red : c.weapon === "lasgun" ? cyan : flame;
       }
     }
-    menu.hidden = !craft || (!flight.workshop && !(allWeapons && !mp.connected)) || state.paused;
-    if (!menu.hidden) updateMenu(craft);
+    outfitter.update(craft);
     const seek = craft?.weapon === "missile" && craft.payload && craft.mode !== "landed" && !state.paused;
-    const shoulder = !flight.piloting && !state.paused && !state.pvpDead && state.playerHealth > 0 &&
-      state.equippedWeapon === "launcher" && state.rockets && !isHolstered();
-    const list = seek || shoulder || active.size ? targets() : [];
+    const onFoot = !flight.piloting && !state.paused && !state.pvpDead && state.playerHealth > 0 && !isHolstered();
+    const handheld = onFoot && (state.equippedWeapon === "launcher" ? state.launcher : state.equippedWeapon === "rifle" && kit.rifle);
+    const shoulder = handheld?.rocket && state.rockets;
+    const list = seek || handheld || active.size ? targets(active.size && !mp.connected) : [];
     const target = seek ? kit.lock(muzzle, direction, list, craft.id, undefined, clearPath)
       : shoulder && kit.lock(camera.position, camera.getWorldDirection(dir), list, null, state.launcher.turn ? .987 : .94, clearPath);
     showSight(target, shoulder, dt, muzzle);
+    sight.update(handheld, list, target, dt);
     for (const item of active.values()) {
       const { p, mesh, beacon } = item;
       if (mp.connected) {
@@ -444,8 +387,8 @@ export function createOrdnance() {
           ? [...list, {id: "local", player, ...bodyCenter(player, v)}] : list;
         const result = kit.advance(p, dt, victims, sampleGroundHeight, rock);
         if (result) {
-          impact({ ...p, hit: result.hit?.id, blocked: result.blocked, expired: result.expired });
-          if (!result.expired) damage(p, result.hit, victims);
+          impact({ ...p, hit: result.hit?.id, contact: result.contact, blocked: result.blocked, expired: result.expired });
+          if (!result.expired) damage(p, result.hit, victims, result.contact);
           continue;
         }
       }
@@ -484,6 +427,7 @@ export function createOrdnance() {
   }
 
   function reset(snapshot = []) {
+    sight.reset();
     lock.hidden = true;
     tracked = null;
     for (const { mesh } of active.values()) mesh?.removeFromParent();
@@ -493,8 +437,8 @@ export function createOrdnance() {
     beams.length = 0;
     for (const p of snapshot) launch(p, true);
   }
-  return { fire, fireOnFoot, fireRaider, fit, update, launch, impact, reset,
-    get allWeapons() { return allWeapons && !mp.connected; },
-    toggleWeapons() { if (!mp.connected) allWeapons = !allWeapons; },
+  return { aimDistance, fire, fireOnFoot, fireRaider, fit: outfitter.fit, update, launch, impact, reset,
+    get allWeapons() { return outfitter.enabled; },
+    toggleWeapons: outfitter.toggle,
   };
 }

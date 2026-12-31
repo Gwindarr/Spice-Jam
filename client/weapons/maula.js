@@ -207,7 +207,9 @@ export function tryProjectileAttack() {
   }
   if (!dart) {
     const hull = flight.hitTest(camera.position, tempLasgunAimPoint);
-    if (hull) tempLasgunAimPoint.copy(camera.position).addScaledVector(tempForward, hull.distance);
+    const range = hull && !hull.craft.frame.parts ? hull.distance : aimDist;
+    const distance = raptorWeapons.ordnance.aimDistance(tempForward, range);
+    tempLasgunAimPoint.copy(camera.position).addScaledVector(tempForward, distance ?? range);
   }
   const muzzle = dart ? player.userData.maulaMuzzle
     : player.userData.armState.weapons[state.equippedWeapon].userData.muzzle;

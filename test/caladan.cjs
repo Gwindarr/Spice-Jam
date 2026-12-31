@@ -225,8 +225,9 @@ async function checkCaladan() {
     const port = await departurePoint();
     const stages = await page.evaluate(async () => {
       const { damageStage } = await import("/client/flight-damage.js");
+      const { aircraft } = await import("/client/aircraft.js");
       return [100, 76, 75, 51, 50, 26, 25, 1, 0].map((percent) =>
-        damageStage((GameTuning.raptorHealth * percent) / 100)
+        damageStage((aircraft.raptor.health * percent) / 100)
       );
     });
     assert.deepEqual(stages, [0, 0, 1, 1, 2, 2, 3, 3, 0]);
@@ -532,7 +533,7 @@ async function checkCaladan() {
     // Starting from rest, D alone must move the aircraft without turning it.
     await gauge(/RAPTOR.* 0 m\/s/);
     await page.keyboard.down("d");
-    await gauge(/RAPTOR.*23 m\/s/);
+    await gauge(/RAPTOR.*12 m\/s/); // 14 m/s clean, carrying a full missile rack
     await page.keyboard.up("d");
     assert.deepEqual(await view(), levelView);
     // E leaves a pursuit in place. It must not refill the tank or reset altitude.

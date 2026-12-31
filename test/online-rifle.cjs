@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 
 module.exports = async function onlineRifle(page) {
-  await page.waitForFunction(() => window.__t.mp.connected && __t.controls.isLocked);
+  await page.waitForFunction(() => window.__t.mp.connected && __t.mp.team && __t.controls.isLocked);
   await page.evaluate(async () => {
     const { shieldedDummies } = await import('/client/main.js');
     const { trainingDummy, npcs, player, samplePlayerGroundHeight, mp } = __t;
@@ -25,7 +25,7 @@ module.exports = async function onlineRifle(page) {
   await page.keyboard.press('Digit4');
   await page.waitForFunction(() => __t.state.equippedWeapon === 'rifle');
   const ammo = await page.evaluate(() => __t.state.rifleAmmo);
-  for (const [index, hp, shield] of [[0,55,1], [1,55,1], [2,100,.66], [1,10,.66]]) {
+  for (const [index, hp, shield] of [[0,55,1], [1,55,1], [2,100,1], [2,100,1], [2,100,1], [2,100,1], [1,10,1]]) {
     await page.evaluate(async i => {
       const { THREE, camera } = __t;
       for (let frame = 0; frame < 18; frame++) {
@@ -39,11 +39,11 @@ module.exports = async function onlineRifle(page) {
     await page.waitForTimeout(400);
     const result = await page.evaluate(i => [rangeTest.bots[i].health,
       Math.round(rangeTest.bots[2].shieldCharge * 100)], index);
-    assert.deepEqual(result, [hp, Math.round(shield * 100)], 'Online rifle damage and shield wear');
+    assert.deepEqual(result, [hp, Math.round(shield * 100)], 'Online rifle damage and sustained shield protection');
   }
-  assert.deepEqual(await page.evaluate(() => [rangeTest.rounds.length, __t.state.rifleAmmo]), [4, ammo - 4]);
+  assert.deepEqual(await page.evaluate(() => [rangeTest.rounds.length, __t.state.rifleAmmo]), [7, ammo - 7]);
   await page.evaluate(() => { rangeTest.restore(); delete window.rangeTest; });
   await page.keyboard.press('Digit1');
   await page.waitForFunction(() => __t.state.equippedWeapon === 'knife');
-  console.log('Online rifle hit the dummy, bot and shield on four accepted shots');
+  console.log('Online rifle hit the dummy, bot and shield on seven accepted shots');
 };

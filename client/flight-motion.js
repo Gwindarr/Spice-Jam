@@ -3,7 +3,7 @@
 import * as THREE from "three";
 
 export const FLIGHT = {
-  scale: 2.5,           // the model is built at human size; players here are about 5 units tall
+  scale: GameTuning.thopterScale,           // the model is built at human size; players here are about 5 units tall
   skidOffset: GameTuning.raptorSkidOffset,
   boardRange: 15,
   stepOut: 8.5,         // how far to the side the pilot gets out
@@ -97,7 +97,7 @@ export function advanceFlight(motion, craft, input, view, delta, height, floor) 
   if (!lighter && !targetSpeed && speed < 0.4) speed = 0;
   track = lighter || landed || fromRest || speed < 3 ? craft.yaw
     : track + wrap(craft.yaw - track) * (1 - Math.exp(-(agile ? 16 : 12) * delta));
-  const slide = active && !landed && !empty && !lighter ? input.turn * (agile ? 33 : 23) : 0;
+  const slide = active && !landed && !empty && !lighter ? input.turn * perf.strafe : 0;
   strafe = THREE.MathUtils.damp(strafe, slide, (agile ? 12 : 9) * responseScale, delta);
 
   // A quick brake should stop the aircraft without starting a descent.
