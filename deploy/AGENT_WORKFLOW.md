@@ -14,8 +14,9 @@ The command only releases to API. Public Spice still needs separate approval.
 1. Capture the submitted commit. Lock the release queue in the shared Git directory, read
    the live revision again and merge the submission in a disposable checkout. The working
    branches stay untouched. If the commit is already live, verify it and skip the restart.
-2. Install dependencies and run the active API runbook's unit, mission, gameplay and Caladan
-   tests. Package the committed runtime and check its manifests.
+2. Install dependencies and run the unit, mission, gameplay and Caladan tests. On macOS,
+   the gameplay test uses `UNCAPPED=1` to keep Chrome's frame limit from throwing off the
+   timed climbing check. Package the committed runtime and check its manifests.
 3. Lock the API host, verify the active files and start a private candidate. Run the
    browser checks against that candidate through an SSH tunnel. Check the live revision,
    files and release link again before switching only the test service.
@@ -24,7 +25,8 @@ The command only releases to API. Public Spice still needs separate approval.
    Record success on the local `api-live` branch. Leave this branch free of checkouts.
 5. Remove the submitted task checkout only if the queue created it, it still has the
    submitted commit and branch, and it has no edits, untracked files, ignored content or
-   worktree lock. The shared guide links are exempt. Branches are retained. Use
+   worktree lock. The shared guide links and an npm-generated `node_modules/` in a
+   managed task are exempt. Branches are retained. Use
    `git spice deploy --keep` to keep the directory too.
 
 ## Exceptions

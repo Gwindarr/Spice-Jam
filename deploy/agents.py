@@ -166,8 +166,11 @@ def verify_public(path, revision):
 
 def local_checks(path):
     run(path, 'npm', 'test', timeout=300)
-    for suite in ('operation', 'play', 'caladan'):
-        run(path, 'npm', 'run', 'test:' + suite, timeout=360)
+    run(path, 'npm', 'run', 'test:operation', timeout=360)
+    # Chrome's frame cap can make the timed jump miss the wall on macOS.
+    play_env = {**os.environ, 'UNCAPPED': '1'} if sys.platform == 'darwin' else None
+    run(path, 'npm', 'run', 'test:play', timeout=360, env=play_env)
+    run(path, 'npm', 'run', 'test:caladan', timeout=360)
 
 
 def wait_for_port(port, expected):
@@ -273,6 +276,11 @@ def clean_reason(root, path, info, live, expected=None):
             continue
         link = path / name
         if name in GUIDES and link.is_symlink() and link.resolve() == root / name:
+            continue
+        # A routine npm ci must not keep every completed task checkout forever.
+        # Only managed checkouts with npm's generated lock qualify for this exception.
+        if (name == 'node_modules/' and marker(path).is_file() and not link.is_symlink()
+                and (path / 'package-lock.json').is_file() and (link / '.package-lock.json').is_file()):
             continue
         return 'ignored content'
     return None

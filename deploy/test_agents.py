@@ -71,12 +71,39 @@ class Workflows(unittest.TestCase):
             self.assertTrue((existing / name).samefile(self.root / name))
         self.assertEqual(a.git(existing, 'status', '--porcelain'), '')
 
+    def test_managed_dependencies_and_private_files(self):
+        path, _ = self.task('deps')
+        (path / 'package-lock.json').write_text('{}')
+        head = self.commit(path, 'locked dependencies')
+        modules = path / 'node_modules'
+        modules.mkdir()
+        (modules / 'sample').write_text('installed dependency')
+        a.retire(self.root, path, head, head)
+        self.assertTrue(path.exists())
+        (modules / '.package-lock.json').write_text('{}')
+        (path / '.env').write_text('private')
+        a.retire(self.root, path, head, head)
+        self.assertTrue(path.exists())
+        (path / '.env').unlink()
+        a.retire(self.root, path, head, head)
+        self.assertFalse(path.exists())
+
     def test_changed_history_blocks_integration(self):
         path, head = self.task('pending')
         a.git(self.root, 'update-ref', a.LIVE, head)
         with self.assertRaisesRegex(RuntimeError, 'diverged'):
             self.submit(head)
         self.assertTrue(path.exists())
+
+    def test_macos_uncaps_only_the_gameplay_suite(self):
+        with patch.object(a.sys, 'platform', 'darwin'), patch.object(a, 'run') as run:
+            a.local_checks(self.root)
+        calls = run.call_args_list
+        self.assertEqual([c.args[-1] for c in calls],
+                         ['test', 'test:operation', 'test:play', 'test:caladan'])
+        self.assertEqual(calls[2].kwargs['env']['UNCAPPED'], '1')
+        for index in (0, 1, 3):
+            self.assertNotIn('env', calls[index].kwargs)
 
     def test_two_tasks_and_noop_retry(self):
         first, one = self.task('one')
