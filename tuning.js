@@ -94,6 +94,7 @@
     wormStrikeDelay: 0.35,
     wormStrikeWindow: 0.65,
     wormDevourDuration: 3.2,
+    wormRespawnDelayDuration: 5, // countdown after the victim has been swallowed
     wormCooldownDuration: 14,
     wormKillRadius: 36,
     wormMawRadius: 21,          // the mouth itself stays deadly for the whole breach

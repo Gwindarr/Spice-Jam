@@ -36,7 +36,7 @@ const WORM_CFG = {
   strikeDelay: Tuning.wormStrikeDelay,
   strikeWindow: Tuning.wormStrikeWindow,
   devourDuration: Tuning.wormDevourDuration,
-  recoverDuration: 2.0,
+  recoverDuration: Tuning.wormRespawnDelayDuration,
   cooldownDuration: Tuning.wormCooldownDuration,
   killRadius: Tuning.wormKillRadius,
   mawRadius: Tuning.wormMawRadius, // the mouth itself stays deadly for the whole breach
@@ -226,6 +226,7 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
         worm.position.z = z;
         worm.velocity.x = 0;
         worm.velocity.z = 0;
+        wormTrail.length = 0;
         worm.state = "inbound";
         worm.lastSpawnTime = worldTime;
         setWormTargetHotspot(target);
@@ -260,12 +261,7 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
     // Where the body lies behind the head: a point every body segment, the worm's length back.
     const wormTrail = [];
     function recordWormTrail() {
-      const lead = wormTrail[0];
-      const gap = lead ? Math.hypot(worm.position.x - lead.x, worm.position.z - lead.z) : Infinity;
-      if (gap > 180) wormTrail.length = 0; // the worm went under and came up elsewhere
-      if (gap < Tuning.wormBodySpacing) return;
-      wormTrail.unshift({ x: worm.position.x, z: worm.position.z });
-      if (wormTrail.length > 19) wormTrail.pop();
+      World.recordWormTrail(wormTrail, worm.position, Tuning);
     }
 
     // A player can mount from beside the head or from anywhere along the body.
@@ -409,6 +405,7 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
         return;
       }
       recordWormTrail();
+      checkRunovers(before.x, before.z);
       feedRiddenWorm();
       const seat = wormSeatPoint(worm.rideSeat);
       rider.x = seat.x;
@@ -481,6 +478,7 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
     }
 
     function anchorWormAtStrikeTarget() {
+      wormTrail.length = 0;
       worm.position.x = worm.target.x;
       worm.position.z = worm.target.z;
       worm.velocity.x = 0;
@@ -578,6 +576,30 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
       return strongest;
     }
 
+    function devour(victims) {
+      anchorWormAtStrikeTarget();
+      worm.phase = "devour";
+      worm.timer = WORM_CFG.devourDuration;
+      for (const victim of victims) killPlayer(victim, api);
+    }
+
+    function checkRunovers(x, z) {
+      if (x === worm.position.x && z === worm.position.z) return false;
+      const hunting = worm.state === "inbound" || worm.state === "hunting";
+      const victims = [];
+      for (const p of players.values()) {
+        if (p.id === worm.riderId || p.health <= 0 || p.surfaceType !== "sand" || isSpawnProtected(p)) continue;
+        const head = World.wormHeadContact(x, z, worm.position, p, size, Tuning);
+        if (hunting && head) victims.push(p);
+        else if (head || World.wormBodyContact(worm.position, wormTrail, p, size, Tuning)) killPlayer(p, api, true);
+      }
+      if (!victims.length) return false;
+      worm.target.x = worm.position.x;
+      worm.target.z = worm.position.z;
+      devour(victims);
+      return true;
+    }
+
     function tickWorm(dt) {
       worm.cooldown = Math.max(0, worm.cooldown - dt);
       worm.stun = Math.max(0, worm.stun - dt);
@@ -623,6 +645,7 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
           return;
         }
 
+        const { x: fromX, z: fromZ } = worm.position;
         if (worm.state === "inbound") {
           if (hotspot) {
             trackWormTargetHotspot(hotspot, dt);
@@ -637,6 +660,7 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
             WORM_CFG.steering * 0.8 * turn,
             dt
           );
+          if (checkRunovers(fromX, fromZ)) return;
           if (distance <= WORM_CFG.warningRadius * 1.35) {
             worm.state = "hunting";
           }
@@ -660,6 +684,7 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
             WORM_CFG.steering * turn,
             dt
           );
+          if (checkRunovers(fromX, fromZ)) return;
           if (
             worm.cooldown <= 0 &&
             hotspot.signLevel >= WORM_CFG.attackMinSign &&
@@ -680,6 +705,7 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
             WORM_CFG.retreatSteering * turn,
             dt
           );
+          checkRunovers(fromX, fromZ);
           // On a big map the edge can be a long way off: once the worm has put distance
           // between itself and every player it dives instead of crossing the whole desert.
           worm.retreatTime = (worm.retreatTime || 0) + dt;
@@ -744,10 +770,7 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
             }
           }
           if (victims.length > 0) {
-            anchorWormAtStrikeTarget();
-            for (const victim of victims) killPlayer(victim, api);
-            worm.phase = "devour";
-            worm.timer = WORM_CFG.devourDuration;
+            devour(victims);
             return;
           }
         }

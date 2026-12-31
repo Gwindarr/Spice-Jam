@@ -10,8 +10,8 @@ const World = require('../world');
 const Tuning = require('../tuning');
 const terrain = World.createTerrain(0xabcdef);
 const delay = ms => new Promise(r => setTimeout(r, ms));
-const event = (s, name) => new Promise((resolve, reject) => {
-  const timer=setTimeout(()=>reject(new Error(`Timed out waiting for ${name}`)),5000);
+const event = (s, name, timeout = 5000) => new Promise((resolve, reject) => {
+  const timer=setTimeout(()=>reject(new Error(`Timed out waiting for ${name}`)),timeout);
   s.once(name, data=>{clearTimeout(timer);resolve(data);});
 });
 // Rounds are off, as on the live sites, except in tests that jump the clock through them.
@@ -99,6 +99,34 @@ test('a real timed harvest and bank trip updates authoritative carry and team sc
   const rejected=event(a.s,'spiceDepositRejected');a.s.emit('spiceDeposited');assert.equal((await rejected).reason,'not_at_depot');
   await travel({x:World.CONFIG.playerStart.x,z:World.CONFIG.playerStart.z-10});const deposited=event(a.s,'spiceDepositAccepted');a.s.emit('spiceDeposited');const result=await deposited;
   assert.equal(result.amount,amount);assert.equal(result.spiceCarry,0);assert.equal(result.scores[a.w.team],amount);assert.deepEqual(corrections,[]);
+});
+
+test('a worm victim stays dead for the animation and countdown, then returns to their own rock base', { timeout: 45000 }, async t => {
+  const f = await fixture(t);
+  const { s, w } = await f.connect();
+  const field = w.snapshot.spiceNodes[0], pos = { ...w.spawn };
+  while (Math.hypot(pos.x - field.x, pos.z - field.z) > 0.1) {
+    await delay(100);
+    const fraction = Math.min(1, 2.3 / Math.hypot(field.x - pos.x, field.z - pos.z));
+    pos.x += (field.x - pos.x) * fraction;
+    pos.z += (field.z - pos.z) * fraction;
+    s.emit('move', { ...pos, y: World.groundHeight(terrain, pos.x, pos.z), rotY: 0, equipped: 'knife' });
+  }
+  const spawns = [];
+  s.on('playerRespawned', data => spawns.push(data));
+  const swallowed = event(s, 'wormDevourStart', 24000);
+  s.emit('noiseHotspot', { kind: 'thumper', ...pos, strength: 1 });
+  const death = await swallowed;
+  assert.equal(death.victimId, w.id);
+  assert.equal(death.recoverDuration, 5);
+  assert.equal(spawns.length, 0);
+  const returned = await event(s, 'playerRespawned', 12000);
+  assert.ok(returned.worldTime - death.worldTime >= Tuning.wormDevourDuration + 4.95);
+  assert.equal(spawns.length, 1);
+  const home = World.CONFIG.bases[w.team], p = returned.spawn;
+  assert.ok(World.isOnBasePlatform(p.x, p.z));
+  assert.ok(Math.hypot(p.x - home.x, p.z - home.z) <= 18);
+  assert.ok(Math.hypot(p.x - death.start.x, p.z - death.start.z) > Tuning.wormKillRadius);
 });
 
 test('a nearby thumper attracts a warning and breach at its location; remote placement is rejected', {timeout:35000}, async t=>{

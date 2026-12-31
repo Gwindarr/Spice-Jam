@@ -30,7 +30,7 @@ import { applyNetworkWormJolt, applyNetworkWormRide, applyNetworkWorms, resetWor
 import { noteWormFed, stopLocalRide } from "./worm-ride.js";
 import {
   applyNetworkWormState, applyNetworkWormStrike, broadcastWormRadio, isLocalWormDeathPhase,
-  startNetworkWormDevour,
+  startNetworkWormDevour, startWormCrush,
 } from "./worm.js";
 
 export function getSynchronizedWorldTimeSeconds() {
@@ -586,7 +586,10 @@ function connectMultiplayer(serverUrl) {
   socket.on("playerKilled", ({ id, killerId, attackType, from, aboard }) => {
     const origin = from ?? (killerId === socket.id ? player.position : remotePlayers.get(killerId)?.mesh.position);
     if (id === socket.id) {
-      if (killerId === "worm") return; // the devour message starts it
+      if (killerId === "worm") {
+        if (attackType === "crush") startWormCrush();
+        return; // a bite waits for wormDevourStart
+      }
       // Server broadcasts spiceDrop to all clients — don't spawn locally
       state.spiceCarry = 0;
       setSpiceCargoVisual(player, false);
@@ -610,7 +613,7 @@ function connectMultiplayer(serverUrl) {
         rp.lost = aboard === true;
         rp.deathKind = attackType;
         // Wait for wormDevourStart, which carries this worm's mouth and the victim's position.
-        if (!aboard && killerId !== "worm") {
+        if (!aboard && attackType !== "worm") {
           const speed = rp.walkSpeed ?? 0, yaw = rp.mesh.rotation.y;
           startDeath(rp.mesh, attackType, {
             from: killerId === id && !from ? null : origin,
@@ -684,7 +687,7 @@ function connectMultiplayer(serverUrl) {
         state.spiceCarry = THREE.MathUtils.clamp(Math.floor(Number(spiceCarry) || 0), 0, CONFIG.spiceMaxCarry);
         setSpiceCargoVisual(player, state.spiceCarry > 0);
       }
-      const wasWormDeath = isLocalWormDeathPhase();
+      const wasWormDeath = state.wormCrushed || isLocalWormDeathPhase();
       if (wasWormDeath) {
         state.wormRecoveryTimer = CONFIG.wormDevourMessageDuration;
       }

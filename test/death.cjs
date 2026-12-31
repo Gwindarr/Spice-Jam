@@ -268,19 +268,40 @@ const SHOTS = process.env.SHOTS;
       window.__shot = null;
       for (let i = 0; i < 400 && t.state.holtzmanDeathTimer > 0; i += 1) t.animate();
       t.player.position.set(spot.x, t.samplePlayerGroundHeight(spot.x, spot.z), spot.z);
-      t.state.wormTarget.set(spot.x + 8, t.player.position.y, spot.z + 5);
-      worm.beginDevour();
+      const actor = (await import('/client/state.js')).worm;
+      actor.state = 'inbound';
+      actor.position.copy(t.player.position).x -= 21.3;
+      actor.velocity.set(48, 0, 0);
+      worm.setWormTargetHotspot(t.player.position.clone().add(new t.THREE.Vector3(300, 0, 0)));
+      Object.assign(t.state, { surfaceType: 'sand', playerHealth: 100, spawnProtectionTimer: 0, wormPhase: 'idle' });
+      worm.updateWormActor(1 / 60);
+      if (t.state.wormPhase !== 'devour' || t.state.playerHealth !== 0) throw Error('first pass missed');
+
     }, spots.flat);
     for (let i = 0; i < 8; i += 1) {
       await solo.evaluate(() => { for (let k = 0; k < 21; k += 1) __t.animate(); });
       if (SHOTS) await solo.screenshot({ path: path.join(SHOTS, `devoured-${i}.png`) });
     }
     assert.ok(await solo.evaluate(() => __t.player.userData.deathBody.gone && !__t.player.visible), 'the worm swallows the player');
-    const back2 = await solo.evaluate(() => {
-      for (let i = 0; i < 400; i += 1) __t.animate();
-      return { body: __t.player.userData.deathBody, seen: __t.player.visible, phase: __t.state.wormPhase };
+    const countdown = await solo.evaluate(() => {
+      for (let i = 0; i < 60; i++) __t.animate();
+      return { phase: __t.state.wormPhase, hp: __t.state.playerHealth, hint: document.querySelector('#deathHint').innerText };
     });
-    assert.ok(!back2.body && back2.seen && back2.phase !== 'devour' && back2.phase !== 'recover', JSON.stringify(back2));
+    assert.equal(countdown.phase, 'recover');
+    assert.equal(countdown.hp, 0);
+    assert.match(countdown.hint, /Fremen base in 5s/i);
+    if (SHOTS) await solo.screenshot({ path: path.join(SHOTS, 'worm-countdown.png') });
+    const back2 = await solo.evaluate(() => {
+      for (let i = 0; i < 235; i++) __t.animate();
+      const before = __t.state.playerHealth;
+      for (let i = 0; i < 48; i++) __t.animate();
+      const p = __t.player.position;
+      return { before, hp: __t.state.playerHealth, base: GameWorld.isOnBasePlatform(p.x, p.z),
+        distance: p.distanceTo(__t.state.wormDevourStart), body: !!__t.player.userData.deathBody,
+        seen: __t.player.visible, phase: __t.state.wormPhase };
+    });
+    assert.ok(!back2.body && back2.seen && back2.phase === 'idle' && back2.before === 0 &&
+      back2.hp === 100 && back2.base && back2.distance > 36, JSON.stringify(back2));
     await solo.close();
 
     // Two connected players: both pages drop the same body, away from the shooter, and stand it up again.

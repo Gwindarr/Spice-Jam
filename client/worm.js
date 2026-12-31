@@ -15,6 +15,7 @@ import { applyNetworkWorm, wormRecord } from "./worm-fleet.js";
 
 const tempWormPull = new THREE.Vector3();
 const tempWormDesired = new THREE.Vector3();
+const trail = [];
 export const wormNetTarget = { x: 0, z: 0, glide: false };
 
 export function getPlayerClusterCenter(out = tempClusterCenter) {
@@ -195,6 +196,7 @@ function spawnWormOutsideCluster(target) {
     const z = clusterCenter.z + (Math.sin(angle) * distance);
     worm.position.set(x, sampleGroundHeight(x, z), z);
     worm.velocity.set(0, 0, 0);
+    trail.length = 0;
     worm.state = "inbound";
     worm.lastSpawnTime = state.elapsed;
     setWormTargetHotspot(target);
@@ -270,6 +272,7 @@ function beginWormWarning() {
 }
 
 export function anchorWormAtStrikeTarget() {
+  trail.length = 0;
   worm.position.copy(state.wormTarget);
   worm.position.y = sampleGroundHeight(worm.position.x, worm.position.z);
   worm.velocity.set(0, 0, 0);
@@ -297,6 +300,13 @@ export function updateTrackedWormTarget(delta, progress) {
 }
 
 export function updateWormUiTimers(delta) {
+  if (state.wormCrushed) {
+    state.pvpDeathTimer = Math.max(0, state.pvpDeathTimer - delta);
+    if (!mp.connected && !state.pvpDeathTimer) {
+      state.wormRecoveryTimer = CONFIG.wormDevourMessageDuration;
+      respawnAtBase({ applyMaulaLoadout: true, wormDeathSite: state.wormDevourStart });
+    }
+  }
   if (state.wormRecoveryTimer > 0) {
     state.wormRecoveryTimer = Math.max(0, state.wormRecoveryTimer - delta);
   }
@@ -306,6 +316,37 @@ export function updateWormUiTimers(delta) {
   if (state.wormRadioTimer > 0) {
     state.wormRadioTimer = Math.max(0, state.wormRadioTimer - delta);
   }
+}
+
+export function canWormTakePlayer() {
+  return state.surfaceType === "sand" && state.playerHealth > 0 && !state.pvpDead
+    && state.holtzmanDeathTimer <= 0 && !isLocalWormDeathPhase() && state.spawnProtectionTimer <= 0;
+}
+
+export function startWormCrush() {
+  state.wormCrushed = state.pvpDead = true;
+  state.pvpDeathTimer = CONFIG.wormRespawnDelayDuration;
+  state.playerHealth = state.spiceCarry = state.playerPoisonTimer = 0;
+  state.shieldActive = false;
+  state.wormDevourStart.copy(player.position);
+  cancelHarvest();
+  setSpiceCargoVisual(player, false);
+  startDeath(player, "crush");
+  player.userData.velocity.set(0, 0, 0);
+}
+
+function checkRunover(x, z) {
+  if (x === worm.position.x && z === worm.position.z) return false;
+  GameWorld.recordWormTrail(trail, worm.position, CONFIG);
+  if (!canWormTakePlayer()) return false;
+  const head = GameWorld.wormHeadContact(x, z, worm.position, player.position, 1, CONFIG);
+  if (head && worm.state !== "retreat") {
+    state.wormTarget.copy(worm.position);
+    beginDevour();
+    return true;
+  }
+  if (head || GameWorld.wormBodyContact(worm.position, trail, player.position, 1, CONFIG)) startWormCrush();
+  return false;
 }
 
 export function updateWormActor(delta) {
@@ -351,6 +392,7 @@ export function updateWormActor(delta) {
     return;
   }
 
+  const { x: fromX, z: fromZ } = worm.position;
   if (worm.state === "inbound") {
     if (hotspot) {
       trackWormTargetHotspot(hotspot.position, delta);
@@ -367,6 +409,7 @@ export function updateWormActor(delta) {
       CONFIG.wormSteering * 0.8,
       delta
     );
+    if (checkRunover(fromX, fromZ)) return;
     if (!wasInside && isInsideWorldBounds(worm.position.x, worm.position.z)) {
       broadcastWormRadio("Radio: worm sign. Contact inbound.");
     }
@@ -396,6 +439,7 @@ export function updateWormActor(delta) {
       CONFIG.wormSteering,
       delta
     );
+    if (checkRunover(fromX, fromZ)) return;
     if (
       state.wormCooldown <= 0 &&
       hotspot.signLevel >= CONFIG.wormAttackMinSign &&
@@ -419,6 +463,7 @@ export function updateWormActor(delta) {
       delta
     );
 
+    checkRunover(fromX, fromZ);
     // Same rule as the server: once clear of every player the worm dives rather
     // than crossing the whole desert to reach the edge.
     worm.retreatTime = (worm.retreatTime || 0) + delta;
@@ -433,6 +478,7 @@ export function updateWormActor(delta) {
 }
 
 export function beginDevour() {
+  state.playerHealth = 0;
   state.wormDevourStart.copy(player.position);
   player.userData.velocity.set(0, 0, 0);
   player.userData.grounded = false;
@@ -468,12 +514,13 @@ export function finishDevour() {
   wormHazard.group.visible = false;
   if (!mp.connected) {
     startWormRetreat();
-    respawnAtBase({ applyMaulaLoadout: true });
+    respawnAtBase({ applyMaulaLoadout: true, wormDeathSite: state.wormDevourStart });
   }
 }
 
 export function startNetworkWormDevour(data) {
   if (!data?.target) return;
+  state.playerHealth = 0;
   state.wormDevourId = data.wormId ?? 0;
   wormRecord(state.wormDevourId).target.set(data.target.x ?? state.wormTarget.x, 0, data.target.z ?? state.wormTarget.z);
   state.wormTarget.set(

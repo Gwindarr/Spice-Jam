@@ -18,10 +18,15 @@ import { samplePlayerGroundHeight, updateTerrainTiles } from "./terrain.js";
 export function respawnAtBase(opts = {}) {
   foldGlider();
   endDeath(player);
+  if (state.wormCrushed) {
+    state.wormCrushed = state.pvpDead = false;
+    state.pvpDeathTimer = 0;
+  }
   state.lostWithCraft = false;
   const applyMaulaLoadout = opts.applyMaulaLoadout === true;
   const team = mp.team ?? offlineTeam;
-  const home = operation?.start() ?? GameWorld.CONFIG.bases[team] ?? CONFIG.playerStart;
+  const home = operation?.start() ?? (opts.wormDeathSite && GameWorld.wormRespawnPoint(team, opts.wormDeathSite))
+    ?? GameWorld.CONFIG.bases[team] ?? CONFIG.playerStart;
   const spawnX = Number.isFinite(opts.spawnX) ? opts.spawnX : home.x;
   const spawnZ = Number.isFinite(opts.spawnZ) ? opts.spawnZ : home.z;
   player.position.x = spawnX;
