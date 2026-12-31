@@ -45,17 +45,21 @@ export function createBlast(scene) {
     new THREE.PointsMaterial({ color: 0xffb050, size: 1.6, transparent: true, depthWrite: false, toneMapped: false })
   );
   debris.frustumCulled = false;
-  group.add(...puffs.map((p) => p.mesh), ball, core, light, debris);
+  group.add(...puffs.map((p) => p.mesh), ball, core, debris);
   group.visible = false;
-  scene.add(group);
+  // The light stays in the scene, dark, so a blast does not change the light count
+  // and force every lit shader to be rebuilt.
+  scene.add(group, light);
   let age = Infinity;
   return {
     clear() {
       age = Infinity;
+      light.intensity = 0;
       group.visible = false;
     },
     at(position) {
       group.position.copy(position);
+      light.position.copy(position);
       for (let i = 0; i < count; i += 1) {
         const a = Math.random() * Math.PI * 2,
           up = 0.2 + Math.random() * 0.9,
@@ -72,6 +76,7 @@ export function createBlast(scene) {
       const t = age / 3.2;
       if (t >= 1) {
         age = Infinity;
+        light.intensity = 0;
         group.visible = false;
         return;
       }

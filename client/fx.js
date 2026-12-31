@@ -1176,7 +1176,16 @@ export function createPostFX(renderer, { samples = 4 } = {}) {
     pass(finalMaterial, null);
   }
 
-  return { render, setSize, uniforms: finalMaterial.uniforms };
+  // Build the shaders of everything in the scene, hidden or not, as this pass will draw
+  // them. Otherwise each one is built the first time it shows, which stalls that frame.
+  function warm(scene, camera) {
+    renderer.setRenderTarget(sceneTarget);
+    const ready = renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(null);
+    return ready;
+  }
+
+  return { render, setSize, warm, uniforms: finalMaterial.uniforms };
 }
 
 

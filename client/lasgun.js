@@ -521,12 +521,15 @@ export function updateLasgunCombat(delta) {
   }
   const beamVisible = state.lasgunBeamTimer > 0;
   lasgunBeam.group.visible = beamVisible;
+  if (!beamVisible) lasgunBeam.muzzleLight.intensity = lasgunBeam.impactLight.intensity = 0;
   if (beamVisible) {
     if (!state.lasgunFiring) player.userData.lasgunMuzzle.getWorldPosition(state.lasgunBeamStart);
     tempProjectileDelta.subVectors(state.lasgunBeamEnd, state.lasgunBeamStart);
     const length = Math.max(0.001, tempProjectileDelta.length());
     lasgunBeam.group.position.copy(state.lasgunBeamStart);
     lasgunBeam.group.quaternion.setFromUnitVectors(tempUp, tempProjectileDelta.normalize());
+    lasgunBeam.lights.position.copy(lasgunBeam.group.position);
+    lasgunBeam.lights.quaternion.copy(lasgunBeam.group.quaternion);
     // Charge-state tint — strain ramps 0→1 as charge drops from 50%→0%
     const strain = THREE.MathUtils.clamp(1 - state.lasgunCharge / 0.5, 0, 1);
     const strained = lasgunBeam.strainedColor;
@@ -715,19 +718,18 @@ export function createLasgunBeam() {
 
   // Dynamic lights — cyan glow at the muzzle and at the impact point.
   // Intensity is driven each frame by updateLasgunCombat from the beam alpha.
+  // They stay in the scene while the beam is hidden. A light that comes and goes changes
+  // the light count, and every lit shader is rebuilt for it: a freeze on the first shot.
   const muzzleLight = new THREE.PointLight(0x9cf2ff, 0, 14, 2);
-  muzzleLight.position.set(0, 0, 0);
-  group.add(muzzleLight);
-
   const impactLight = new THREE.PointLight(0xb6f5ff, 0, 10, 2);
-  impactLight.position.set(0, 0, 0);
-  group.add(impactLight);
+  const lights = new THREE.Group();
+  lights.add(muzzleLight, impactLight);
 
-  scene.add(group);
+  scene.add(group, lights);
   // Base colors stashed for charge-state tinting (lerped toward `strained`
   // each frame in updateLasgunCombat as state.lasgunCharge drops).
   return {
-    group, core, glow, flash, impactFlash, muzzleLight, impactLight,
+    group, lights, core, glow, flash, impactFlash, muzzleLight, impactLight,
     baseCoreColor: new THREE.Color(0x9cf2ff),
     baseGlowColor: new THREE.Color(0x5ed3ff),
     baseFlashColor: new THREE.Color(0xc9fbff),
