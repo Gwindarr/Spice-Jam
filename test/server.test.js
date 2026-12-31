@@ -468,14 +468,19 @@ test('a player can mount the worm as it leaves a breach, steer it, feed it spice
   assert.ok(Math.hypot(end.vx,end.vz)>20,'and told how fast the worm was going');
   // Leaping clear at the worm's speed, landing and walking on are all accepted.
   const corrections=[];a.s.on('positionCorrection',c=>corrections.push(c));
+  // Leap sideways relative to the moving worm, then keep walking clear.
+  // A fixed eastward step can put the player back under its tail.
+  const speed=Math.hypot(end.vx,end.vz),sideX=end.vz/speed,sideZ=-end.vx/speed;
   let x=end.x,y=end.y,z=end.z,vy=14;
   for(let i=0;i<30;i++){
-    await delay(50);vy-=73*0.05;x+=end.vx*0.5*0.05;z+=(end.vz*0.5+18)*0.05;
+    await delay(50);vy-=73*0.05;
+    x+=(end.vx*0.5+sideX*18)*0.05;z+=(end.vz*0.5+sideZ*18)*0.05;
     y=Math.max(World.groundHeight(terrain,x,z),y+vy*0.05);
     a.s.emit('move',{x,y,z,rotY:0,equipped:'knife'});
   }
   pos={x,z};
-  await step({x:x+10,z});await step({x:x+10,z});await delay(200);
+  const clearOfTail={x:x+sideX*10,z:z+sideZ*10};
+  await step(clearOfTail);await step(clearOfTail);await delay(200);
   assert.deepEqual(corrections,[]);
   const landed = (await f.connect()).w.snapshot.players.find(p=>p.id===a.w.id);
   assert.equal(landed.health,100,'leaping off the worm is not a runover');
