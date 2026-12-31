@@ -755,6 +755,10 @@ if (queryParams.has("solo")) {
   });
 }
 
+// Build every shader now, behind the start screen, instead of during play.
+(postFX ? postFX.warm(scene, camera) : renderer.compileAsync(scene, camera))
+  .catch((error) => console.warn("Shader warm-up skipped:", error));
+
 animate();
 initMultiplayer();
 
