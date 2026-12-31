@@ -181,6 +181,11 @@ export function tryProjectileAttack() {
     checkNpcAim(dummy.headDot, CONFIG.trainingDummyHeadRadius);
     checkNpcAim(dummy.targetPivot, CONFIG.trainingDummyHitRadius);
   }
+  if (!dart) {
+    for (const dummy of shieldedDummies) {
+      if (!dummy.dead) checkNpcAim(dummy.targetPivot, CONFIG.trainingDummyHitRadius);
+    }
+  }
   for (const [, rp] of remotePlayers) {
     if (rp.dead || rp.data.vehicle) continue;
     bodyCenter(rp.mesh, tempProjectileCenter);
@@ -207,7 +212,11 @@ export function tryProjectileAttack() {
   const muzzle = dart ? player.userData.maulaMuzzle
     : player.userData.armState.weapons[state.equippedWeapon].userData.muzzle;
   aimAndGetMuzzle(muzzle, tempLasgunAimPoint, tempMaulaOrigin);
-  const strikeDir = tempKnifeDir.subVectors(tempLasgunAimPoint, tempMaulaOrigin).normalize();
+  // Online the server fires from the body, several units behind the barrel.
+  // Aim from there too, while keeping the flash on the animated muzzle.
+  const origin = !dart && mp.connected
+    ? ThopterKit.footOrigin(player.position, player.userData.crouching) : tempMaulaOrigin;
+  const strikeDir = tempKnifeDir.subVectors(tempLasgunAimPoint, origin).normalize();
   if (!dart) {
     if (launcher) {
       state.rockets--;

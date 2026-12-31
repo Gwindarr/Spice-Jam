@@ -127,6 +127,11 @@
   const launcher = team => team === "harkonnen" ? hammer : lance;
   const projectiles = { ...weapons, rifle, lance, hammer };
 
+  // The client aims from the same point the server uses to create the shot.
+  function footOrigin(position, crouching) {
+    return { x: position.x, y: position.y + (crouching ? 2 : 3.3), z: position.z };
+  }
+
   function footShot(owner, origin, d, id, kind, targets, visible) {
     const { x, y, z } = origin;
     const p = { id, kind, source: owner, owner, age: 0, x, y, z, d: { x: d.x, y: d.y, z: d.z } };
@@ -409,7 +414,7 @@
   }
 
   return { newShield, shieldReady, toggleShield, stepShield, shieldHit, reaction, backfirePercent, reactionDamage, blastDamage, wreckBlast, wreckBlasts, shieldWear,
-    frames, capacity, needsBay, weapons, choices, rifle, launcher, footShot, projectiles, supplies, service, padAt, field, atField, performance, burn, lock, launch, trace, guide, advance, damage, cameFrom,
+    frames, capacity, needsBay, weapons, choices, rifle, launcher, footOrigin, footShot, projectiles, supplies, service, padAt, field, atField, performance, burn, lock, launch, trace, guide, advance, damage, cameFrom,
     missileImpulse, addKick, stepKick, onFire, fireDamage,
     bays, hold, load, refitBlocked, thumperKg, canFitThumper };
 });

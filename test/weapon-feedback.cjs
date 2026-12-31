@@ -1,7 +1,7 @@
 // Run at the end of an isolated solo tab. Step between input events without
 // waiting for RAF, including shots and weapon switches within one frame.
 module.exports = async function checkWeaponFeedback() {
-  const { player, camera, sfx, raptorWeapons } = await import('/client/main.js');
+  const { player, camera, sfx, raptorWeapons, trainingDummy } = await import('/client/main.js');
   const { state, mp, remotePlayers, remoteDarts } = await import('/client/state.js');
   const { equipWeapon } = await import('/client/knife.js');
   const { updateMaulaCombat } = await import('/client/maula.js');
@@ -12,7 +12,7 @@ module.exports = async function checkWeaponFeedback() {
   const check = (ok, message) => { if (!ok) throw Error(message); };
   check(!mp.connected && !mp.socket, 'Expected an isolated solo tab');
   const events = [];
-  for (const name of ['rifleFire', 'maulaFire', 'maulaReload', 'maulaReady', 'lasgunFire', 'rocket']) {
+  for (const name of ['rifleFire', 'maulaFire', 'maulaReload', 'maulaReady', 'lasgunFire', 'lanceFire', 'hammerFire']) {
     sfx[name].play = () => events.push(name);
   }
   const pointer = type => document.dispatchEvent(new PointerEvent(type, { button: 0 }));
@@ -81,10 +81,35 @@ module.exports = async function checkWeaponFeedback() {
     mp.connected = true;
     const ordnance = raptorWeapons.ordnance;
     ordnance.fireOnFoot(pos, direction, kind);
-    check(events.length === 1, 'Report waited for network');
+    check(events.join() === kind + 'Fire', 'Wrong or delayed report for ' + kind);
     ordnance.launch({ ...pos, id: kind, owner: 'me', source: 'me', kind, d: direction, age: 0 });
     check(events.length === 1, 'Duplicate network report');
     mp.connected = false;
     mp.socket = null;
   }
+  // A complete launch/impact pair can arrive between frames. Use a clear
+  // stretch of sky and cap the segment at the server's reported endpoint.
+  const ordnance = raptorWeapons.ordnance;
+  const pivot = trainingDummy.targetPivot.getWorldPosition(pos.clone());
+  pivot.y += 200;
+  trainingDummy.group.position.y += 200;
+  const hp = trainingDummy.health;
+  mp.socket = { id: 'me', emit() {} };
+  mp.connected = true;
+  function shot(id, owner, length, snapshot = false) {
+    const start = pivot.clone();
+    start.z += 10;
+    ordnance.launch({ ...start, id, owner, source: owner, kind: 'rifle', d: { x: 0, y: 0, z: -1 }, age: 0 }, snapshot);
+    const impact = { ...start, z: start.z - length, id, blocked: true };
+    ordnance.impact(impact);
+    ordnance.impact(impact);
+  }
+  shot('stopped', 'me', 3);
+  shot('history', 'me', 16, true);
+  shot('other-round', 'other', 16);
+  check(trainingDummy.health === hp, 'Cover, snapshot or remote shot caused local damage');
+  shot('batched', 'me', 16);
+  check(trainingDummy.health === hp - ThopterKit.rifle.foot, 'Batched impact must deal damage exactly once');
+  mp.connected = false;
+  mp.socket = null;
 };

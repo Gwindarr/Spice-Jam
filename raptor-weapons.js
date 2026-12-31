@@ -205,7 +205,7 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map()
     const ready = launcher ? 'nextRocketAt' : 'nextRifleAt';
     if (!player[ammo] || now < player[ready]) return false;
     const spec = launcher ? Kit.launcher(player.team) : Kit.rifle;
-    const origin = { x: player.x, y: player.y + (player.crouching ? 2 : 3.3), z: player.z };
+    const origin = Kit.footOrigin(player, player.crouching);
     const p = Kit.footShot(player.id, origin, d, ++serial, spec.kind ?? 'rifle', spec.turn ? targets() : [],
       visibleFromWeapon);
     player[ammo]--;
