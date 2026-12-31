@@ -247,6 +247,25 @@ test('the moving body crushes a player in its path without swallowing bystanders
   assert.equal(w.worm.riderId, driver.id);
 });
 
+test('leaping from the back is safe only until the rider clears that worm', () => {
+  const { worms, rider, place, tick } = world(1);
+  const w = worms.all[0];
+  place(w, 0, 0, 38, 0, 'retreat');
+  const p = rider('jumper', w);
+  worms.mount(p);
+  for (let i = 0; i < 15; i++) tick();
+  worms.dismount(p.id);
+  assert.equal(w.worm.state, 'retreat');
+  for (let i = 0; i < 5; i++) tick();
+  assert.equal(p.health, 100);
+  p.z += 100;
+  tick();
+  Object.assign(p, w.worm.position);
+  tick();
+  assert.equal(p.health, 0);
+  assert.equal(p.crushed, true);
+});
+
 test('a worm victim returns to the far side of their own rock base', () => {
   for (const [team, base] of Object.entries(World.CONFIG.bases)) {
     for (const [dx, dz] of [[40, 0], [-40, 0], [0, -40], [40, -340], [1000, 180]]) {

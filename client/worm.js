@@ -16,6 +16,7 @@ import { applyNetworkWorm, wormRecord } from "./worm-fleet.js";
 const tempWormPull = new THREE.Vector3();
 const tempWormDesired = new THREE.Vector3();
 const trail = [];
+let leavingWorm = false;
 export const wormNetTarget = { x: 0, z: 0, glide: false };
 
 export function getPlayerClusterCenter(out = tempClusterCenter) {
@@ -197,6 +198,7 @@ function spawnWormOutsideCluster(target) {
     worm.position.set(x, sampleGroundHeight(x, z), z);
     worm.velocity.set(0, 0, 0);
     trail.length = 0;
+    leavingWorm = false;
     worm.state = "inbound";
     worm.lastSpawnTime = state.elapsed;
     setWormTargetHotspot(target);
@@ -227,6 +229,7 @@ export function steerWormTowards(target, speed, steering, delta) {
 }
 
 export function startWormRetreat() {
+  leavingWorm = worm.state === "ridden";
   const clusterCenter = getPlayerClusterCenter(tempClusterCenter);
   tempWormDesired.set(
     worm.position.x - clusterCenter.x,
@@ -338,14 +341,19 @@ export function startWormCrush() {
 function checkRunover(x, z) {
   if (x === worm.position.x && z === worm.position.z) return false;
   GameWorld.recordWormTrail(trail, worm.position, CONFIG);
-  if (!canWormTakePlayer()) return false;
+  if (!leavingWorm && !canWormTakePlayer()) return false;
   const head = GameWorld.wormHeadContact(x, z, worm.position, player.position, 1, CONFIG);
+  if (!head && !GameWorld.wormBodyContact(worm.position, trail, player.position, 1, CONFIG)) {
+    leavingWorm = false;
+    return false;
+  }
+  if (leavingWorm) return false;
   if (head && worm.state !== "retreat") {
     state.wormTarget.copy(worm.position);
     beginDevour();
     return true;
   }
-  if (head || GameWorld.wormBodyContact(worm.position, trail, player.position, 1, CONFIG)) startWormCrush();
+  startWormCrush();
   return false;
 }
 
@@ -353,7 +361,10 @@ export function updateWormActor(delta) {
   if (state.wormCooldown > 0) {
     state.wormCooldown = Math.max(0, state.wormCooldown - delta);
   }
-  if (worm.state === "ridden") return; // steered by its rider in updateWormRide
+  if (worm.state === "ridden") {
+    GameWorld.recordWormTrail(trail, worm.position, CONFIG);
+    return; // steered by its rider in updateWormRide
+  }
 
   const hotspot = sampleStrongestNoiseHotspot();
   const hotspotStrength = hotspot ? hotspot.strength : 0;

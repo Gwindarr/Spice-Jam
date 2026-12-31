@@ -417,9 +417,11 @@ test('a player can mount the worm as it leaves a breach, steer it, feed it spice
   await travel(node);await delay(150);
   let consumed=false;a.s.once('wormConsumedThumper',()=>{consumed=true;});
   a.s.emit('noiseHotspot',{kind:'thumper',x:node.x,z:node.z,strength:1});
-  // Wait just outside the warning ring, back toward base.
-  const base=World.CONFIG.playerStart,bd=Math.hypot(base.x-node.x,base.z-node.z);
-  await travel({x:node.x+(base.x-node.x)*48/bd,z:node.z+(base.z-node.z)*48/bd},{thumperActive:true});
+  // Wait on the edge of the base rock. On sand the inbound worm can run
+  // the player over before reaching the thumper, depending on its approach.
+  const base=World.CONFIG.bases[a.w.team],bd=Math.hypot(base.x-node.x,base.z-node.z);
+  const edge=terrain.rockPatches.find(p=>p.x===base.x&&p.z===base.z).radius-3;
+  await travel({x:base.x+(node.x-base.x)*edge/bd,z:base.z+(node.z-base.z)*edge/bd},{thumperActive:true});
   let deadline=Date.now()+25000;
   while(!(consumed&&worm&&worm.state==='retreat'&&worm.phase==='idle')&&Date.now()<deadline)await delay(50);
   assert.equal(consumed,true);assert.equal(worm.state,'retreat');
@@ -475,6 +477,8 @@ test('a player can mount the worm as it leaves a breach, steer it, feed it spice
   pos={x,z};
   await step({x:x+10,z});await step({x:x+10,z});await delay(200);
   assert.deepEqual(corrections,[]);
+  const landed = (await f.connect()).w.snapshot.players.find(p=>p.id===a.w.id);
+  assert.equal(landed.health,100,'leaping off the worm is not a runover');
 });
 
 test('a Raptor Scout is boarded and left through the server, and a pilot cannot fight', {timeout:20000}, async t=>{

@@ -227,6 +227,7 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
         worm.velocity.x = 0;
         worm.velocity.z = 0;
         wormTrail.length = 0;
+        leavingRiders.clear();
         worm.state = "inbound";
         worm.lastSpawnTime = worldTime;
         setWormTargetHotspot(target);
@@ -260,6 +261,8 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
 
     // Where the body lies behind the head: a point every body segment, the worm's length back.
     const wormTrail = [];
+    // A leap starts on the back. Only a new contact with this worm is a hit.
+    const leavingRiders = new Set();
     function recordWormTrail() {
       World.recordWormTrail(wormTrail, worm.position, Tuning);
     }
@@ -327,6 +330,7 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
       const rider = players.get(worm.riderId);
       worm.riderId = null;
       if (rider) {
+        if (reason === "jump") leavingRiders.add(rider.id);
         const seat = wormSeatPoint(worm.rideSeat || 0);
         const now = Date.now();
         rider.x = clampToPlayableBounds(seat.x);
@@ -588,10 +592,17 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
       const hunting = worm.state === "inbound" || worm.state === "hunting";
       const victims = [];
       for (const p of players.values()) {
-        if (p.id === worm.riderId || p.health <= 0 || p.surfaceType !== "sand" || isSpawnProtected(p)) continue;
+        if (p.id === worm.riderId || p.health <= 0) continue;
+        const leaving = leavingRiders.has(p.id);
+        if (!leaving && (p.surfaceType !== "sand" || isSpawnProtected(p))) continue;
         const head = World.wormHeadContact(x, z, worm.position, p, size, Tuning);
+        if (!head && !World.wormBodyContact(worm.position, wormTrail, p, size, Tuning)) {
+          if (leaving) leavingRiders.delete(p.id);
+          continue;
+        }
+        if (leaving) continue;
         if (hunting && head) victims.push(p);
-        else if (head || World.wormBodyContact(worm.position, wormTrail, p, size, Tuning)) killPlayer(p, api, true);
+        else killPlayer(p, api, true);
       }
       if (!victims.length) return false;
       worm.target.x = worm.position.x;
@@ -909,6 +920,7 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
       Object.assign(worm, { state: "off_map", phase: "idle", noisePressure: 0, timer: 0, cooldown: 0, stun: 0, push: null, fleeing: null });
       setWormTargetHotspot(null);
       wormTrail.length = 0;
+      leavingRiders.clear();
     }
 
     // What the pages are told about this worm: the fields wormSync always had, plus wormId.
