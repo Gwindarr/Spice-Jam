@@ -6,6 +6,7 @@ import { flight, player, sfx, shieldedDummies } from "./main.js";
 import { getAllTrainingDummies } from "./maula.js";
 import { npcs } from "./npcs.js";
 import { exposedPlayer } from "./raider.js";
+import { isShieldOperational } from "./shield.js";
 import { mp, state } from "./state.js";
 import { hitTarget } from "./targets.js";
 import * as THREE from "three";
@@ -14,9 +15,13 @@ const kit = globalThis.ThopterKit;
 
 const at = new THREE.Vector3();
 
-// The local player on foot is caught in a blast. A personal shield does not stop it.
+// Personal fields stop weapon splash, including your own. Wrecks are environmental damage.
 export function blastPlayer(amount, kind = "explosion", from = null) {
   if (!(amount > 0) || !exposedPlayer()) return;
+  if (kind !== "explosion" && isShieldOperational()) {
+    state.shieldFlash = 1;
+    return;
+  }
   state.playerHealth = Math.max(0, state.playerHealth - amount);
   state.damageFlashTimer = state.directHitNoticeTimer = 0.24;
   sfx.hitSoft.play({ volumeMultiplier: 0.88 });
@@ -35,8 +40,7 @@ function blastBots(position, kind, share) {
     bot.targetPivot.getWorldPosition(at);
     const amount = share(at.distanceTo(position));
     if (!amount || (kind !== "explosion" && !clearPath(position, at))) continue;
-    const through = bot.shieldActive && kind !== "explosion" ? wearBotShield(bot, kind, amount) : amount;
-    if (through) hitTarget(bot, 1, through, { bypassShield: true, deathKind: kind, deathOrigin: position });
+    hitTarget(bot, 1, amount, { bypassShield: kind === "explosion", deathKind: kind, deathOrigin: position });
   }
 }
 
@@ -57,18 +61,4 @@ export function wreckBlast(position, craft, cause) {
     const hull = kit.wreckBlast(other.model.group.position.distanceTo(position)).hull;
     if (hull) flight.strike(other, "explosion", hull);
   }
-}
-
-// A round or rocket meets a bot's raised shield. Returns the damage that gets through.
-export function wearBotShield(bot, kind, amount) {
-  const wear = kit.shieldWear(kind, bot.shieldCharge ?? 1, amount);
-  bot.shieldCharge = wear.charge;
-  bot.shieldLastHitAt = state.elapsed;
-  bot.shieldHitFlash = 1;
-  if (wear.broken) {
-    bot.shieldActive = false;
-    if (bot.shieldSphere) bot.shieldSphere.visible = false;
-    sfx.shieldToggle.play({ volumeMultiplier: 0.8, playbackRate: 0.7 });
-  }
-  return wear.damage;
 }

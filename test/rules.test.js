@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const World = require('../world');
 const Tuning = require('../tuning');
 const Rules = require('../game-rules');
+const Kit = require('../client/thopter-kit');
 const { raptorMaxElevation } = require('../tuning');
 const terrain = World.createTerrain(0xabcdef);
 const BASE = World.CONFIG.playerStart, EDGE = World.CONFIG.worldSize / 2 - 70;
@@ -390,7 +391,7 @@ test('craft: weapons, crashes and mid-air collisions destroy it, and it comes ba
   // Crash damage: nothing below the safe speed, fatal at jet speed.
   assert.equal(Rules.crashDamage(Tuning.raptorCrashSafeSpeed), 0);
   assert.ok(Rules.crashDamage(48) > 0 && Rules.crashDamage(48) < Tuning.raptorHealth / 2);
-  assert.ok(Rules.crashDamage(95) >= Tuning.raptorHealth);
+  assert.ok(Rules.crashDamage(108) >= Tuning.raptorHealth);
 
   // Shot down with its pilot aboard.
   const pilot = { ...player('p', padA.x + 3, padA.z), team: 'fremen' };
@@ -422,7 +423,7 @@ test('craft: weapons, crashes and mid-air collisions destroy it, and it comes ba
 
   // A new round puts both back at once, and the old timers then do nothing.
   v.reset([a, b]);
-  assert.ok(v.state().every(c => !c.down && c.health === (c.model === 'dragonfly-solo' ? 108 : Tuning.raptorHealth)));
+  assert.ok(v.state().every(c => !c.down && c.health === Kit.frames[c.model].hp));
   v.board({ ...player('c', padA.x + 3, padA.z) }, padA.id);
   timers.forEach(t => t.fn());
   assert.equal(state().occupant, 'c', 'a stale timer does not take a craft from its new pilot');
@@ -651,8 +652,8 @@ test('raptor guns: a hit must match a dart that was fired, and counts once', () 
   assert.equal(w.hitCraft(pilot, craft, 7, 12900), 0, 'not its own hull');
   assert.equal(w.hitCraft(pilot, other, 7, 12900), Tuning.raptorGunHullDamage);
   const hits = Math.ceil(Tuning.raptorHealth / Tuning.raptorGunHullDamage);
-  assert.equal(hits, 9, 'nine rounds destroy a full hull');
-  assert.equal((hits - 1) / Tuning.raptorGunRate, 1, 'one second between first and last hits');
+  assert.equal(hits, 10, 'ten rounds destroy a full Raptor hull');
+  assert.equal((hits - 1) / Tuning.raptorGunRate, 1.125);
   const onFoot = 100 / Tuning.raptorGunFootDamage / Tuning.raptorGunRate;
   assert.ok(onFoot > 0.7 && onFoot < 1.3, 'and about a second of hits kills someone on foot');
   assert.ok(hits * Tuning.raptorGunHeat < 1, 'without jamming first');
@@ -760,7 +761,6 @@ function airborne(model = 'raptor') {
 }
 
 test('only server-confirmed missile travel in the impact direction augments boost', () => {
-  const Kit = require('../client/thopter-kit');
   const { createVehicles } = require('../vehicles');
   function atSpeed(direction, time) {
     const v = createVehicles({ terrain, broadcast() {} });

@@ -211,8 +211,8 @@ export function bindEvents() {
       return;
     }
     if (flight.gunner && !event.repeat && controls.isLocked && !state.paused) {
-      if (/^Digit[1-8]$/.test(event.code)) {
-        raptorWeapons.ordnance.fit(Number(event.code[5]) - 1);
+      if (/^Digit[0-9]$/.test(event.code)) {
+        raptorWeapons.ordnance.fit((Number(event.code[5]) + 9) % 10);
         return;
       }
       if (event.code === "KeyF") { raptorWeapons.secondary(); return; }

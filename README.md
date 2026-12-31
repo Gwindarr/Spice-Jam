@@ -553,7 +553,10 @@ has a third bay and the longest range.
 |---|---:|---:|---:|
 | Cruise | 66 m/s | 52 m/s | 58 m/s |
 | Boost | 118 m/s | 94 m/s | 108 m/s |
-| Hull | 108 | 150 | 150 |
+| Hull | 108 | 135 | 180 |
+| Mass | 850 kg | 1,250 kg | 1,750 kg |
+| Strafe | 38 m/s | 33 m/s | 14 m/s |
+| Cargo kit | None | 20 spice | 30 spice |
 | Gun rounds | 128 | 192 | 192 |
 | Tank | 55 kg | 110 kg | 160 kg |
 
@@ -564,8 +567,7 @@ outside the bases and Arrakeen landing field,
 two black and red Solo scouts split high and low. You have six seconds before
 they can open fire. The arrow points to the nearer scout. Red chevrons show hull
 strength. Both scouts arrive with shields up, including when called from the
-Shield Wall. Look for a cyan **SHIELD** label and a charge bar. Without incoming
-fire, the lead lowers its field after 7 seconds and the wingman after 9.5 seconds.
+Shield Wall. Look for a cyan **SHIELD** label and a charge bar. The lead lowers its field after 7 seconds and the wingman after 9.5 seconds.
 
 Scouts bank away for 1.25 seconds after a hit, even when the shield absorbs it.
 They raise their fields again for up to 2.4 seconds when hit with enough charge
@@ -588,15 +590,13 @@ Both Dragonflies, the Raptor and the Guild Lighter have a Holtzman field.
 Press **X** or tap the **Shield** meter to toggle it as pilot. The field starts
 off and drops when the pilot exits. Each craft has its own charge.
 
-- A full charge lasts 12 seconds without hits and absorbs up to 100 damage.
-  A missile costs 84 charge and a patrol burst costs 24. Excess damage reaches
-  the hull. Crashes, collisions and worms bypass the field.
-- A rocket can knock you off course even if the shield absorbs all the damage.
-  For a hovering aircraft, a direct broadside hit pushes a Solo about 23 m, a
-  midsize Dragonfly about 14 m and a loaded Raptor about 10 m. The stabilizers
-  settle the roll and drift over two seconds. You can steer against it immediately.
-  Nearby blasts push away from the explosion, with less force farther out.
-  Parked aircraft rock on their skids and stay in place.
+- A full field runs for 12 seconds. Bullets, darts, cannon fire, mines and
+  rockets cannot drain it or damage the hull while it's up. Personal shields
+  also block conventional fire, including rocket splash. Crashes, wrecks,
+  hull fires and worms remain dangerous.
+- A raised field transmits 10% of the normal rocket impulse. A broadside missile
+  nudges a hovering Solo about 2.3 m and a loaded Raptor about 1 m. Heavier
+  loads reduce the shove. Parked aircraft rock on their skids and stay in place.
 - Lower the field to recharge. Charging starts after 0.6 seconds, or 2.5 seconds
   after depletion. A full recharge takes 16 seconds. You need 25% to raise it.
 - Lower your aircraft's field before firing a mounted lasgun.
@@ -653,19 +653,24 @@ Press **5** for your faction's shoulder launcher. Click to fire or hold the
 touch aim stick and release. Deposit spice or respawn to refill. In solo,
 **Admin → Play as** switches faction and **Heal and refill** restores ammo.
 
-| Weapon | Rounds | Time between shots | Unshielded person | Vehicle field | Hull |
+| Weapon | Rounds | Time between shots | Unshielded person | Active field | Hull |
 |---|---:|---:|---:|---:|---:|
-| Rifle (**4**) | 32 | 0.265 s | 45 | 12 | 8 |
-| Fremen Lance (**5**) | 4 | 1.35 s | 76 | 72 | 72 |
-| Harkonnen Hammer (**5**) | 3 | 2.2 s | 92 | 100 | 100 |
+| Rifle (**4**) | 32 | 0.265 s | 45 | 0 | 8 |
+| Fremen Lance (**5**) | 4 | 1.35 s | 76 | 0 | 72 |
+| Harkonnen Hammer (**5**) | 3 | 2.2 s | 92 | 0 | 100 |
 
 - The Lance flies straight at 270 m/s. Aim at **LEAD** to intercept a moving
   aircraft. The marker estimates its current course. A turn can spoil the shot.
 - The Hammer flies at 152 m/s. Wait for **LOCK** to track an aircraft, or fire
   without a lock for a straight shot. Sharp turns can break tracking.
-- Rockets kick aircraft even through a shield. Blast damage falls to zero at
-  10 m for the Lance and 18 m for the Hammer. A partly charged field blocks
-  the corresponding fraction of hull damage. Only lasguns risk atomic feedback.
+- Aim at a thopter with **4** or **5** to see hull, armament, loaded mass
+  and shield state. With **5**, amber diamonds mark exposed engines. A direct
+  shoulder rocket on a Dragonfly's engine bay or a Raptor's much smaller exhaust
+  destroys an unshielded aircraft. A shot from the front can hit armor first.
+  The Hammer tracks a sighted weak point until the target breaks lock.
+- Rifle rounds and blast splash never score engine kills from full hull.
+  Blast damage falls to zero at 10 m for the Lance and 18 m for the Hammer.
+  Only lasguns risk atomic feedback.
 - Rifle and aircraft cannon rounds drop with distance. A crysknife or maula
   dart can hurt someone on foot but cannot damage aircraft armor or drain its field.
 
@@ -679,12 +684,14 @@ to boost, and pull it back to slow down and land.
 
 All three thopters have twin nose guns. Take off and hold **left click**
 or the **Guns** button to fire. The guns turn a little to follow the sight and jam if
-they overheat. Darts take time to arrive. Against an unshielded hull, six hits bring down a Solo and nine bring
-down a Dragonfly or Raptor. Seven hits kill someone on foot, though shields stop the
+they overheat. Darts take time to arrive. Against an unshielded hull, six hits bring down a Solo,
+eight a Dragonfly and ten a Raptor. Seven hits kill someone on foot, though shields stop the
 darts. Strafing the sand can draw the worm to the target. Firing also makes a low craft louder.
 
-Land on the circular field east of Arrakeen to refit for free. Press **1–6** or **8**, or tap a
-loadout. The Raptor starts with missiles, the Dragonfly with a lasgun and the Solo with guns alone.
+Land on the circular field east of Arrakeen to refit for free. Tap a preset or use its number key.
+The header shows your current hull, mass and strafe speed. Each preset shows
+mass and boost at full load. **7** toggles the Raptor's thumper independently.
+**9** and **0** fit a complete Raptor package in one step. The Raptor starts with missiles, the Dragonfly with a lasgun and the Solo with guns alone.
 Press **F**, right click, or tap the secondary weapon button to fire. Hold for a sustained lasgun beam.
 A lethal lasgun hit on an unshielded character burns the silhouette away to
 windblown ash. The handheld lasgun has the same effect.
@@ -698,7 +705,9 @@ windblown ash. The handheld lasgun has the same effect.
 | 5 | Cargo | — | 20 spice | 30 spice | Bank the hold by landing on any home thopter pad. |
 | 6 | Transport | — | 3 seats | 4 seats | Seats include the pilot. Take teammates along in multiplayer. |
 | 7 | Thumper rack | — | — | 1 | Toggle the canister. Uses one bay. |
-| 8 | Cannon | 10 | 20 | 20 | Each round strips 62 charge or deals 62 hull damage. |
+| 8 | Cannon | 10 | 20 | 20 | Each round deals 62 damage to an exposed hull. |
+| 9 | Prospector | — | — | 20 spice | Cargo hold and thumper. |
+| 0 | Ambush | — | — | 5 mines | Mine layer and thumper. |
 
 **Cargo.** Harvest on foot, then press **E** to board. Your bag transfers to the hold
 until it fills. Get out and collect more while the cargo stays with the craft. Carry
@@ -738,7 +747,7 @@ plus the weight of their bag. Each spice unit weighs 10 kg. One gun round weighs
 relative power. Continuous guns-only boost lasts about 66 seconds on the Solo
 and 93 seconds on the larger craft.
 
-For mass ratio `r = current kg / reference kg`, acceleration and turn rate scale with
+For mass ratio `r = current kg / reference kg`, acceleration, turn rate and strafe speed scale with
 `1/r`. The lift power factor is `L = r^1.5`. External hardware adds drag, giving a
 drag factor `D` of 1 for a clean craft or 1.12 for cargo panniers. At cruise, fuel
 use scales with `0.55L + 0.45D`. At boost the split is 34/66. Hover uses lift alone.

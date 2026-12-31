@@ -1,21 +1,24 @@
 // Shared between the server and solo play. All positions are in world units, time in seconds.
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("../tuning"), require("../world"));
-  else root.ThopterKit = factory(root.GameTuning, root.GameWorld);
-})(globalThis, function (Tuning, World) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("../tuning"), require("../world"), require("./thopter-hitboxes"));
+  else root.ThopterKit = factory(root.GameTuning, root.GameWorld, root.ThopterHitboxes);
+})(globalThis, function (Tuning, World, Hitboxes) {
   "use strict";
   // Clean, fueled airframes. The pilot and gun belts are included in kg.
+  const dragonflyEngines = [[-.62, -.08, -1.42], [.62, -.08, -1.42]];
   const frames = {
-    raptor: { label: "Raptor Scout", size: 1, hp: Tuning.raptorHealth, bays: 3, kg: 1750, fuelKg: 160,
-      cruise: 58, boost: 108, agility: 1, rounds: 192, weapon: "missile" },
-    dragonfly: { label: "Dragonfly", size: 1, hp: Tuning.raptorHealth, bays: 2, kg: 1250, fuelKg: 110,
-      cruise: 52, boost: 94, agility: 1, rounds: 192, weapon: "lasgun" },
-    "dragonfly-solo": { label: "Dragonfly Solo", size: 0.8, hp: 108, bays: 0, kg: 850, fuelKg: 55,
-      cruise: 66, boost: 118, agility: 1.16, rounds: 128, weapon: "scout" },
-    lighter: { label: "Guild Lighter", size: 1, hp: Tuning.raptorHealth, bays: 0, kg: 4200 },
+    raptor: { label: "Raptor Scout", size: 1, hp: Tuning.raptorHealth, parts: Hitboxes.profiles.raptor,
+      engines: [[-1.9, -.2, -3.8], [1.9, -.2, -3.8]], weakPoint: "exhaust", bays: 3, kg: 1750, fuelKg: 160,
+      cruise: 58, boost: 108, agility: 0.9, strafe: 14, rounds: 192, weapon: "missile" },
+    dragonfly: { label: "Dragonfly", size: 1, hp: 135, parts: Hitboxes.profiles.dragonfly,
+      engines: dragonflyEngines, weakPoint: "engines", bays: 2, kg: 1250, fuelKg: 110,
+      cruise: 52, boost: 94, agility: 1.08, strafe: 33, rounds: 192, weapon: "lasgun" },
+    "dragonfly-solo": { label: "Dragonfly Solo", size: 0.8, hp: 108, parts: Hitboxes.profiles.solo,
+      engines: dragonflyEngines, weakPoint: "engines", bays: 0, kg: 850, fuelKg: 55,
+      cruise: 66, boost: 118, agility: 1.16, strafe: 38, rounds: 128, weapon: "scout" },
+    lighter: { label: "Guild Lighter", size: 1, hp: 150, bays: 0, kg: 4200 },
   };
-  // The capacitor is separate from hull HP. A full field can stop one
-  // missile. Only the part of a hit that exceeds the charge reaches the hull.
+  // The field runs on time. Kinetic impacts flash it without consuming charge.
   const newShield = () => ({ active: false, charge: 1, delay: 0, hits: 0 });
   const shieldReady = s => s.delay <= 0 && s.charge >= 0.25;
   function toggleShield(s) {
@@ -52,13 +55,8 @@
       if (c.patrol && s && shieldReady(s)) c.raiseShield = true;
       return { damage: amount };
     }
-    // A partial field intercepts a fraction of the shot. Only that same
-    // fraction of its armor damage is stopped, even with unequal ratings.
-    const cost = round?.shield ? amount * round.shield / round.hull : amount;
-    const stopped = Math.min(1, s.charge * 100 / cost);
     s.hits++;
-    drainShield(s, cost * stopped / 100);
-    return { damage: amount * (1 - stopped) };
+    return { damage: 0 };
   }
   const odds = Tuning.holtzmanOdds;
   const total = odds.none + odds.shield + odds.gunner + odds.both;
@@ -95,12 +93,6 @@
   }
   const WRECK_QUIET = ['atomic_holtzman', 'worm']; // these ends have their own effects
   const wreckBlasts = cause => !WRECK_QUIET.includes(cause);
-  // A projectile meets a raised personal shield: how much of the shield it takes, and what gets through.
-  function shieldWear(kind, charge, amount) {
-    const rocket = Boolean(projectiles[kind]?.radius);
-    const left = Math.max(0, charge - (rocket ? 1 : Tuning.shieldWearRound));
-    return { charge: left, broken: left <= 0.001, damage: rocket ? Math.round(amount * Tuning.shieldWearSpill) : 0 };
-  }
   function blastDamage(distance) {
     const inner = Tuning.holtzmanExplosionLethalRadius, outer = Tuning.holtzmanExplosionDamageRadius;
     return distance < inner ? 999 : Tuning.holtzmanExplosionDamage * Math.max(0, (outer - distance) / (outer - inner));
@@ -119,7 +111,7 @@
   const choices = Object.keys(weapons);
   // Hand weapons never appear in the aircraft outfitter. Keep the ratings
   // together here so the server and solo play resolve the same projectile.
-  const rifle = { interval: 0.24, hull: 8, shield: 12, foot: 45, radius: 0, life: 1.5, velocity: 380, gravity: 12 };
+  const rifle = { interval: 0.24, hull: 8, foot: 45, radius: 0, life: 1.5, velocity: 380, gravity: 12 };
   const lance = { kind: "lance", name: "Fremen Lance", rocket: true, capacity: 4, interval: 1.35,
     hull: 72, foot: 76, radius: 10, life: 2.25, velocity: 270 };
   const hammer = { kind: "hammer", name: "Harkonnen Hammer", rocket: true, capacity: 3, interval: 2.2,
@@ -137,7 +129,17 @@
     const p = { id, kind, source: owner, owner, age: 0, x, y, z, d: { x: d.x, y: d.y, z: d.z } };
     if (projectiles[kind].turn) {
       const target = lock(p, d, targets, owner, undefined, visible);
-      if (target) p.lock = target.id;
+      if (target) {
+        p.lock = target.id;
+        // Keep a deliberately sighted weak point as the Hammer tracks. Compute
+        // it here from the accepted ray, never from a client-supplied part.
+        const part = target.hull.frame?.parts && Hitboxes.contact(p, d, 510, target);
+        if (part?.weak) {
+          const dx = p.x + d.x * part.distance - target.x, dz = p.z + d.z * part.distance - target.z;
+          const sin = Math.sin(target.yaw), cos = Math.cos(target.yaw);
+          p.offset = { x: dx * cos - dz * sin, y: p.y + d.y * part.distance - target.y, z: dx * sin + dz * cos };
+        }
+      }
     }
     return p;
   }
@@ -189,8 +191,18 @@
     // On fire: slower, and sluggish to turn, accelerate and climb.
     const fire = onFire(craft);
     const pace = fire ? Tuning.raptorFireSpeed : 1;
-    return { kg, load, response: frame.agility * ref / kg * (fire ? Tuning.raptorFireResponse : 1),
+    return { kg, load, strafe: frame.strafe * (ref / kg) * pace, response: frame.agility * ref / kg * (fire ? Tuning.raptorFireResponse : 1),
       burn: share * lift + (1 - share) * drag, cruise: speed * frame.cruise * pace, boost: speed * frame.boost * pace };
+  }
+  // Use the flight simulation itself for each outfitter comparison.
+  function previewLoadout(craft, weapon, thumper = craft.thumper) {
+    const model = craft.pad.model;
+    const payload = capacity(model, weapon);
+    const cargo = weapon === "cargo" ? hold(model, thumper) : 0;
+    const riders = weapon === "transport" ? bays(model, thumper) : 0;
+    const full = { ...craft, mode: "glide", weapon, cargo, thumper, bags: 0, passengers: Array(riders),
+      payload, ammo: frames[model].rounds, fuel: 100 };
+    return { ...performance(full), payload, cargo, riders };
   }
   // The same hull level at which flames show.
   function onFire(craft) {
@@ -254,10 +266,13 @@
     return p;
   }
 
-  // Aircraft are represented by three overlapping spheres along the fuselage.
+  // Only handheld shots use component hitboxes. Mounted ordnance and
+  // non-aircraft targets retain their original collision volumes.
   function trace(p, length, targets, groundAt, obstacle) {
     const { d } = p;
-    let reach = length, blocked = false, hit = null;
+    let reach = length, blocked = false, hit = null, part = null;
+    const shoulder = p.kind === "lance" || p.kind === "hammer";
+    const handheld = shoulder || p.kind === "rifle";
     const rock = obstacle?.(p, d, length);
     if (rock != null && rock <= reach) { reach = rock; blocked = true; }
     for (let i = 0; i < reach; i += 3) {
@@ -270,6 +285,11 @@
     }
     for (const t of targets) {
       if (t.id === p.source || t.id === p.owner) continue;
+      if (handheld && t.hull?.frame?.parts) {
+        const entry = Hitboxes.contact(p, d, reach, t);
+        if (entry) { reach = entry.distance; hit = t; part = entry; }
+        continue;
+      }
       const size = t.hull?.frame?.size ?? 1;
       const radius = t.hull ? 5.2 * size : 2.2;
       for (const along of t.hull ? [-6 * size, 0, 6 * size] : [0]) {
@@ -280,19 +300,31 @@
         const disc = radius * radius - (x * x + y * y + z * z - dot * dot);
         if (disc < 0 || dot < -radius) continue;
         const s = Math.max(0, dot - Math.sqrt(disc));
-        if (s <= reach && dot + Math.sqrt(disc) >= 0) { reach = s; hit = t; }
+        if (s <= reach && dot + Math.sqrt(disc) >= 0) { reach = s; hit = t; part = null; }
       }
     }
     p.x += d.x * reach;
     p.y += d.y * reach;
     p.z += d.z * reach;
-    return { hit, blocked };
+    if (!hit || !handheld) return { hit, blocked };
+    const shielded = Boolean(hit.hull?.shield?.active || hit.dummy?.shieldActive || hit.player?.shieldActive);
+    const critical = Boolean(shoulder && part?.weak && !shielded);
+    const contact = { zone: part?.name, shielded, critical };
+    if (part) {
+      contact.loss = shielded ? 0 : Math.min(hit.hull.health, damage(p, hit, hit, contact));
+      contact.destroyed = contact.loss >= hit.hull.health;
+    }
+    return { hit, blocked, contact };
   }
 
   // A missile can lose a target in a sharp break. Mines hang where they were released.
   function guide(p, dt, targets) {
-    const t = p.lock && targets.find(o => o.id === p.lock);
+    let t = p.lock && targets.find(o => o.id === p.lock);
     if (!t) return;
+    if (p.offset) {
+      const sin = Math.sin(t.yaw), cos = Math.cos(t.yaw), q = p.offset;
+      t = { x: t.x + q.x * cos + q.z * sin, y: t.y + q.y, z: t.z - q.x * sin + q.z * cos };
+    }
     const r = Math.max(0.001, distance(t, p)), d = p.d;
     const x = (t.x - p.x) / r, y = (t.y - p.y) / r, z = (t.z - p.z) / r;
     const dot = d.x * x + d.y * y + d.z * z;
@@ -355,7 +387,8 @@
     const z = p.d.z * forward + (target.z - p.z) * radial;
     // A level impact also kicks the aircraft up out of its flight path.
     const lift = y + .27 * Math.hypot(x, z);
-    const scale = (Tuning.missileImpulse / kg) * (amount / weapons.missile.hull)
+    const transmitted = c.shield?.active ? Tuning.shieldImpulseFraction : 1;
+    const scale = transmitted * (Tuning.missileImpulse / kg) * (amount / weapons.missile.hull)
       / Math.max(.01, Math.hypot(x, lift, z));
     return { x: x * scale, y: lift * scale, z: z * scale };
   }
@@ -405,16 +438,16 @@
     return { x: p.x - back * (p.d?.x ?? 0), y: p.y - back * (p.d?.y ?? 0), z: p.z - back * (p.d?.z ?? 0) };
   }
 
-  function damage(p, direct, target) {
+  function damage(p, direct, target, contact) {
     const kit = projectiles[p.kind], full = target.hull ? kit.hull : kit.foot;
     if ((target.id === p.source || target.id === p.owner) && (target === direct || !kit.radius)) return 0;
-    if (target === direct) return full;
+    if (target === direct) return contact?.critical ? target.hull.frame.hp : full;
     if (!kit.radius) return 0;
     return Math.round(full * Math.max(0, 1 - distance(p, target) / kit.radius));
   }
 
-  return { newShield, shieldReady, toggleShield, stepShield, shieldHit, reaction, backfirePercent, reactionDamage, blastDamage, wreckBlast, wreckBlasts, shieldWear,
-    frames, capacity, needsBay, weapons, choices, rifle, launcher, footOrigin, footShot, projectiles, supplies, service, padAt, field, atField, performance, burn, lock, launch, trace, guide, advance, damage, cameFrom,
+  return { newShield, shieldReady, toggleShield, stepShield, shieldHit, reaction, backfirePercent, reactionDamage, blastDamage, wreckBlast, wreckBlasts,
+    frames, capacity, needsBay, weapons, choices, rifle, launcher, footOrigin, footShot, projectiles, supplies, service, padAt, field, atField, performance, previewLoadout, burn, lock, launch, trace, guide, advance, damage, cameFrom,
     missileImpulse, addKick, stepKick, onFire, fireDamage,
     bays, hold, load, refitBlocked, thumperKg, canFitThumper };
 });
