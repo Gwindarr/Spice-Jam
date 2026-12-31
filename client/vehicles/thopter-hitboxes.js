@@ -1,7 +1,7 @@
 // Shared by the server, solo simulation and gunsight. Coordinates are in
 // model units about the group origin, +Z forward. Wings flex outside the hull.
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("../tuning"));
+  if (typeof module === "object" && module.exports) module.exports = factory(require("../../tuning"));
   else root.ThopterHitboxes = factory(root.GameTuning);
 })(globalThis, function (Tuning) {
   "use strict";

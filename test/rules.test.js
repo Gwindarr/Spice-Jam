@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const World = require('../world');
 const Tuning = require('../tuning');
 const Rules = require('../game-rules');
-const Kit = require('../client/thopter-kit');
+const Kit = require('../client/vehicles/thopter-kit');
 const { raptorMaxElevation } = require('../tuning');
 const terrain = World.createTerrain(0xabcdef);
 const BASE = World.CONFIG.playerStart, EDGE = World.CONFIG.worldSize / 2 - 70;

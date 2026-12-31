@@ -2,21 +2,21 @@
 // This handles aiming, darts in flight, impacts, the bomb sight and drops. Online the server
 // checks every shot and hit and decides where a thumper lands (raptor-weapons.js in the root).
 import * as THREE from "three";
-import { getWorldCollisionHitNormal, raycastHull, raycastWorldCollision } from "./collision.js";
-import { CONFIG } from "./config.js";
-import { segmentHitsSphere } from "./weapons/knife.js";
+import { getWorldCollisionHitNormal, raycastHull, raycastWorldCollision } from "../collision.js";
+import { CONFIG } from "../config.js";
+import { segmentHitsSphere } from "../weapons/knife.js";
 import {
   camera, controls, craftFX, dustFX, flight, player, scene, sfx, shieldedDummies, trainingDummy,
-} from "./main.js";
-import { triggerMaulaDustPuff } from "./weapons/maula.js";
-import { sendMoveUpdate } from "./multiplayer.js";
-import { emitNoiseHotspot, emitNoiseImpulse } from "./worms/noise.js";
-import { npcs } from "./npcs.js";
-import { mp, remotePlayers, state, ui } from "./state.js";
-import { hitTarget, triggerRemoteShieldBlockFeedback } from "./targets.js";
-import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "./terrain.js";
+} from "../main.js";
+import { triggerMaulaDustPuff } from "../weapons/maula.js";
+import { sendMoveUpdate } from "../multiplayer.js";
+import { emitNoiseHotspot, emitNoiseImpulse } from "../worms/noise.js";
+import { npcs } from "../npcs.js";
+import { mp, remotePlayers, state, ui } from "../state.js";
+import { hitTarget, triggerRemoteShieldBlockFeedback } from "../targets.js";
+import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "../terrain.js";
 import { createOrdnance } from "./thopter-ordnance.js";
-import { plantThumper } from "./worms/thumper.js";
+import { plantThumper } from "../worms/thumper.js";
 
 const MAX_DARTS = 80;
 const TRACER = 23;            // length of a dart's streak

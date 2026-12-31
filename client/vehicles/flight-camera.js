@@ -1,5 +1,5 @@
 import { MathUtils } from "three";
-import { CONFIG } from "./config.js";
+import { CONFIG } from "../config.js";
 
 // Measured from the skids. Keep the hull below the gunsight in level flight.
 export const chaseView = {

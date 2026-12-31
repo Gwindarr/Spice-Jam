@@ -31,12 +31,17 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       'client/player/cliff-motion.js','client/player/glider.js','client/player/glider-model.js','client/player/spawn.js',
       'client/player/death.js','client/player/camera.js','client/player/input.js','client/player/mobile-controls.js',
       'client/player/look-guard.js',
+      'client/vehicles/aircraft-sight.js','client/vehicles/aircraft.js','client/vehicles/flight-camera.js',
+      'client/vehicles/flight-damage.js','client/vehicles/flight-impact.js','client/vehicles/flight-motion.js',
+      'client/vehicles/flight.js','client/vehicles/harvester.js','client/vehicles/raptor-weapons.js',
+      'client/vehicles/thopter-guns.js','client/vehicles/thopter-hitboxes.js','client/vehicles/thopter-kit.js',
+      'client/vehicles/thopter-ordnance.js','client/vehicles/thopter-outfitter.js','client/vehicles/vehicle-shield.js',
       'client/admin.js','client/config.js','client/squad.js','client/raider.js','client/npcs.js',
       'client/effects/fx.js','client/effects/sky.js','client/effects/desert-fx.js','client/effects/ridge-sand.js',
       'client/effects/atomic-fx.js','client/effects/craft-fx.js','client/effects/glow.js','client/effects/blood.js',
-      'client/audio/bank.js','client/audio/footsteps.js','client/audio/worm-sound.js','client/flight-motion.js',
+      'client/audio/bank.js','client/audio/footsteps.js','client/audio/worm-sound.js',
       'client/caladan-convoy.js','client/caladan-convoy-run.js',
-      'client/thopter-outfitter.js','client/aircraft-sight.js','client/thopter-ordnance.js','client/terrain.js','client/strongholds.js',
+      'client/terrain.js','client/strongholds.js',
       'client/hud.js','client/state.js',
       'client/weapons/launcher-model.js','client/weapons/weapon-parts.js','client/weapons/rifle-targets.js','client/weapons/weapon-pose.js','client/weapons/knife-motion.js',
       'client/weapons/weapon-models.js','client/weapons/maula.js','client/weapons/trigger.js','client/weapons/lasgun.js',
@@ -47,7 +52,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       'client/worms/worm.js','client/worms/worm-ride.js','client/worms/noise.js','client/worms/thumper.js',
       'client/worms/sand-funnel.js','client/worms/worm-breach.js','client/worms/worm-fleet.js',
       'tuning.js','client/weapons/knife.js','client/targets.js','client/multiplayer.js',
-      'client/thopter-hitboxes.js','client/thopter-kit.js','client/atlas.js',
+      'client/atlas.js',
       'client/caladan.js','assets/sandcomb.js','harvester.js','world.js']) {
       const response = await page.request.get(new URL(file === 'index.html' ? '/' : '/' + file,site).href);
       assert.ok(response.ok() && (await response.body()).equals(readFileSync(file)), file + ' differs from candidate');

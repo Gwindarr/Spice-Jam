@@ -1,8 +1,8 @@
 // Arrakeen uses the same service rules online and offline. A preset requests
 // the weapon and optional rack together so a rejected fit cannot leave half a kit.
-import { flight, sfx } from "./main.js";
-import { sendMoveUpdate } from "./multiplayer.js";
-import { mp, state } from "./state.js";
+import { flight, sfx } from "../main.js";
+import { sendMoveUpdate } from "../multiplayer.js";
+import { mp, state } from "../state.js";
 
 const kit = ThopterKit;
 const slots = [

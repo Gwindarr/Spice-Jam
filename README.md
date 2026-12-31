@@ -90,6 +90,7 @@ live in `client/race-hud.js`.
 - The page and server share the geography in `world.js` and `client/atlas.js` and the gameplay values in `tuning.js`.
 - `client/` is everything the browser runs. `main.js` builds the world in order and runs the
   frame loop. Feature modules handle individual systems.
+- `client/vehicles/` contains flight, aircraft systems and the harvester display. The browser and server both use `thopter-hitboxes.js` and `thopter-kit.js` in that directory.
 - `client/worms/` handles worm behavior, breaches, riding, sand funnels, noise and thumpers.
   Online, `worm-fleet.js` keeps one record per worm the server reports, each with its own body,
   breach visuals and reins, and draws them all. The single-worm values the HUD, camera and riding
@@ -393,7 +394,7 @@ The server runs it online, so everyone sees the same machine in the same place.
 - `HARVESTER_AT="x,z,heading"` on the server starts it at a chosen spot, for tests.
 
 The rules are in `harvester.js` (shared), the model in `assets/sandcomb.js`, and the
-on-screen side in `client/harvester.js`.
+on-screen side in `client/vehicles/harvester.js`.
 
 ## Storm
 
@@ -739,7 +740,7 @@ Get out after landing to return the stranded craft to its pad.
 For solo testing, **Admin → Board thopter** lets you pick a craft while on foot or parked.
 **Admin → All weapons** lets you switch kits in flight.
 **Admin → Arrakeen field** takes you to the outfitter. The shared rules and balance
-values live in `client/thopter-kit.js`.
+values live in `client/vehicles/thopter-kit.js`.
 
 ### Flight balance
 
@@ -763,6 +764,6 @@ With drag power proportional to speed cubed, the speed multiplier at fixed power
 add 338 kg, bringing boost down to about 98 m/s and raising cruise burn by 22%.
 
 The Guild Lighter remains unarmed. See `raptor-weapons.js` for the server checks
-and `client/raptor-weapons.js` for aiming and effects.
+and `client/vehicles/raptor-weapons.js` for aiming and effects.
 
 See [Vultr deployment](deploy/README.md) for the service layout and rollback procedure.

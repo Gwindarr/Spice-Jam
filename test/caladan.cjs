@@ -224,8 +224,8 @@ async function checkCaladan() {
     await atSea();
     const port = await departurePoint();
     const stages = await page.evaluate(async () => {
-      const { damageStage } = await import("/client/flight-damage.js");
-      const { aircraft } = await import("/client/aircraft.js");
+      const { damageStage } = await import("/client/vehicles/flight-damage.js");
+      const { aircraft } = await import("/client/vehicles/aircraft.js");
       return [100, 76, 75, 51, 50, 26, 25, 1, 0].map((percent) =>
         damageStage((aircraft.raptor.health * percent) / 100)
       );

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Patrol = require('../client/patrol');
-const Kit = require('../client/thopter-kit');
+const Kit = require('../client/vehicles/thopter-kit');
 const World = require('../world');
 const { createVehicles } = require('../vehicles');
 const { createRaptorWeapons } = require('../raptor-weapons');

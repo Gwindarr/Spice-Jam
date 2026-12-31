@@ -1,7 +1,7 @@
 // Run inside the fixed-step traversal page after the spire checks.
 module.exports = async function checkRaptor() {
   const { flight } = await import('/client/main.js');
-  const { FLIGHT } = await import('/client/flight.js');
+  const { FLIGHT } = await import('/client/vehicles/flight.js');
   const { samplePlayerGroundHeight } = await import('/client/terrain.js');
   const { THREE, player, keyState, state, camera, climbing, glider, updateMovement, updateCameraRig } = window.game;
   const { position, userData: data } = player;

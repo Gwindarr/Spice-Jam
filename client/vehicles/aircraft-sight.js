@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { clearPath } from "./collision.js";
+import { clearPath } from "../collision.js";
 
 const kit = ThopterKit;
 const aim = new THREE.Vector3(), point = new THREE.Vector3(), vector = new THREE.Vector3();

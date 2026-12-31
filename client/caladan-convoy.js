@@ -4,7 +4,7 @@ import { createConvoyRun, pulseRange, safeWater } from "./caladan-convoy-run.js"
 import { clearPath } from "./caladan-patrol.js";
 import { escapeRoute } from "./caladan-routes.js";
 import { slowAlongside } from "./caladan-trade.js";
-import { createBlast } from "./flight-impact.js";
+import { createBlast } from "./vehicles/flight-impact.js";
 import { waveHeight } from "./caladan-sea.js";
 
 function write(node, value) {

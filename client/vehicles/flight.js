@@ -2,11 +2,11 @@
 // The page supplies input and world queries. Online, the server decides who is aboard.
 import * as THREE from "three";
 import { updateVehicleShield } from "./vehicle-shield.js";
-import { createRaptorScout } from "../assets/raptor-scout.js";
-import { createDragonflyThopter } from "../assets/dragonfly-thopter.js";
-import { createGuildLighter } from "../assets/guild-lighter.js";
+import { createRaptorScout } from "../../assets/raptor-scout.js";
+import { createDragonflyThopter } from "../../assets/dragonfly-thopter.js";
+import { createGuildLighter } from "../../assets/guild-lighter.js";
 import { FLIGHT, pilotView, flightMotion, advanceFlight, finishFlight } from "./flight-motion.js";
-import { CALADAN, onCaladan } from "./planets.js";
+import { CALADAN, onCaladan } from "../planets.js";
 
 export { FLIGHT };
 

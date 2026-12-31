@@ -1,7 +1,7 @@
 // Standalone flight test. Normal solo travel uses the shared world in main.js.
 import * as THREE from "three";
-import { aircraft } from "./aircraft.js";
-import { flightInput } from "./flight-motion.js";
+import { aircraft } from "./vehicles/aircraft.js";
+import { flightInput } from "./vehicles/flight-motion.js";
 import { createMoveStick, touchLook } from "./player/mobile-controls.js";
 import { createCaladanFlight } from "./caladan-flight.js";
 import { playFoldspaceChord } from "./space.js";

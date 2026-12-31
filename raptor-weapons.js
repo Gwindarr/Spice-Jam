@@ -1,11 +1,11 @@
 // The server handles both thopters' nose guns and the Raptor's underslung thumper.
 // The page asks to fire, reports hits and picks where to drop; everything is checked here against
-// where the server has the craft. The page's half is client/raptor-weapons.js and the numbers are
+// where the server has the craft. The page's half is client/vehicles/raptor-weapons.js and the numbers are
 // in tuning.js.
 const World = require('./world');
 const Rules = require('./game-rules');
 const Tuning = require('./tuning');
-const Kit = require('./client/thopter-kit');
+const Kit = require('./client/vehicles/thopter-kit');
 const City = require('./city-collision');
 
 const LATENCY = 0.25;        // seconds of leeway on a dart's flight time

@@ -1,25 +1,25 @@
 // Flight equipment, the pilot's targeting display and secondary fire.
 // Online the server owns the projectile, impact and damage. Only the trail is extrapolated.
 import * as THREE from "three";
-import { camera, craftFX, flight, player, scene, sfx, shieldedDummies } from "./main.js";
-import { clearPath, raycastWorldCollision } from "./collision.js";
-import { getAllTrainingDummies } from "./weapons/maula.js";
-import { isHolstered } from "./player/movement.js";
-import { sendMoveUpdate } from "./multiplayer.js";
-import { emitNoiseImpulse } from "./worms/noise.js";
-import { npcs } from "./npcs.js";
-import { bodyCenter } from "./player/player-model.js";
-import { exposedPlayer, raiderHit } from "./raider.js";
-import { triggerHoltzmanDetonation } from "./shield.js";
-import { mp, remotePlayers, state } from "./state.js";
-import { hitTarget } from "./targets.js";
-import { blastPlayer, onlineBlast } from "./blast.js";
-import { sampleGroundHeight } from "./terrain.js";
-import { CONFIG } from "./config.js";
-import { checkRifleSegment } from "./weapons/rifle-targets.js";
+import { camera, craftFX, flight, player, scene, sfx, shieldedDummies } from "../main.js";
+import { clearPath, raycastWorldCollision } from "../collision.js";
+import { getAllTrainingDummies } from "../weapons/maula.js";
+import { isHolstered } from "../player/movement.js";
+import { sendMoveUpdate } from "../multiplayer.js";
+import { emitNoiseImpulse } from "../worms/noise.js";
+import { npcs } from "../npcs.js";
+import { bodyCenter } from "../player/player-model.js";
+import { exposedPlayer, raiderHit } from "../raider.js";
+import { triggerHoltzmanDetonation } from "../shield.js";
+import { mp, remotePlayers, state } from "../state.js";
+import { hitTarget } from "../targets.js";
+import { blastPlayer, onlineBlast } from "../blast.js";
+import { sampleGroundHeight } from "../terrain.js";
+import { CONFIG } from "../config.js";
+import { checkRifleSegment } from "../weapons/rifle-targets.js";
 import { createOutfitter } from "./thopter-outfitter.js";
 import { airframeUnderSight, createAircraftSight } from "./aircraft-sight.js";
-import { noteRemoteShot } from "./weapons/weapon-pose.js";
+import { noteRemoteShot } from "../weapons/weapon-pose.js";
 
 const kit = ThopterKit;
 const forward = new THREE.Vector3(0, 0, 1);

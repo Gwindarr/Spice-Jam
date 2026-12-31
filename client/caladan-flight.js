@@ -1,9 +1,9 @@
 import * as THREE from "three";
-import { aircraft } from "./aircraft.js";
+import { aircraft } from "./vehicles/aircraft.js";
 import { createDragonflyThopter } from "../assets/dragonfly-thopter.js";
 import { createRaptorScout } from "../assets/raptor-scout.js";
-import { createDamageTrail, damageStage } from "./flight-damage.js";
-import { crashDamage, createBlast } from "./flight-impact.js";
+import { createDamageTrail, damageStage } from "./vehicles/flight-damage.js";
+import { crashDamage, createBlast } from "./vehicles/flight-impact.js";
 import { mulberry32 } from "./seed.js";
 import { buildIslands, ruins, sailingRadius } from "./caladan-islands.js";
 import { outerRegion, westLaunch } from "./caladan-coast.js";
@@ -16,8 +16,8 @@ import { createShipping, slowAlongside } from "./caladan-trade.js";
 import { createSea, swellHeight, cloudDeck, horizon } from "./caladan-sea.js";
 import { reflectOvercast } from "./caladan-wet.js";
 import { createCaladanOrbit } from "./caladan-orbit.js";
-import { FLIGHT, pilotView, flightMotion, advanceFlight, finishFlight } from "./flight-motion.js";
-import { chaseView } from "./flight-camera.js";
+import { FLIGHT, pilotView, flightMotion, advanceFlight, finishFlight } from "./vehicles/flight-motion.js";
+import { chaseView } from "./vehicles/flight-camera.js";
 import { CONFIG } from "./config.js";
 
 const { clamp, damp } = THREE.MathUtils;

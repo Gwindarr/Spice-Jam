@@ -1,15 +1,15 @@
 // Entry point: builds the world in order, then runs the frame loop. Everything else is in the
 // other modules. Startup order matters here: the map is drawn from one shared random sequence.
 // Shared simulation modules initialize in dependency order before the flight code.
-import "./thopter-hitboxes.js";
-import "./thopter-kit.js";
+import "./vehicles/thopter-hitboxes.js";
+import "./vehicles/thopter-kit.js";
 import "./patrol.js";
 import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { guardLook } from "./player/look-guard.js";
 import { createAdminPanel } from "./admin.js";
 import { createStormSystem } from "./storm.js";
-import { createHarvester } from "./harvester.js";
+import { createHarvester } from "./vehicles/harvester.js";
 import { insideFloor } from "./sietch-site.js";
 import { buildArrakeen } from "./arrakeen-view.js";
 import { createAtomicFX } from "./effects/atomic-fx.js";
@@ -26,9 +26,9 @@ import { buildSettlements, safra, safraPad, sites } from "./strongholds.js";
 import { createOperation } from "./operation.js";
 import { updateDesertFX } from "./effects/desert-fx.js";
 import { foldGlider } from "./player/glider.js";
-import { createFlight } from "./flight.js";
+import { createFlight } from "./vehicles/flight.js";
 import { createPatrolView } from "./patrol-view.js";
-import { flightInput } from "./flight-motion.js";
+import { flightInput } from "./vehicles/flight-motion.js";
 import {
   createBlowingSand, createDustSystem, createFootprints, createPostFX, createSandMaterial, createWormBody,
   createWormMaterials, installAtmosphere,
@@ -78,7 +78,7 @@ import {
   createTerrain, getSurfaceType, invalidateTerrainTiles, isTerrainVisibleAt, sampleGroundHeight, samplePlayerGroundHeight, setTerrainVisible, updateTerrainTiles,
 } from "./terrain.js";
 import { createThumper, updateThumper } from "./worms/thumper.js";
-import { createRaptorWeapons } from "./raptor-weapons.js";
+import { createRaptorWeapons } from "./vehicles/raptor-weapons.js";
 import { updatePlayerArms } from "./weapons/weapon-pose.js";
 import { createWormHazard, updateWormBreach } from "./worms/worm-breach.js";
 import { createRideReins, updateWormRide } from "./worms/worm-ride.js";

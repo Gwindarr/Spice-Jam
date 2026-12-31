@@ -584,7 +584,7 @@ test('a pilot shoots someone on foot through the server, shields stop the darts,
   const empty=event(a.s,'raptorThumperRefused');
   a.s.emit('raptorThumper',{x:out.x,z:out.z});
   assert.equal((await empty).reason,'empty');
-  const {field}=require('../client/thopter-kit');
+  const {field}=require('../client/vehicles/thopter-kit');
   terrain.city=World.CONFIG.arrakeen;
   await go(field.x,field.z,{up:170,step:12,vehicleMode:'jet'});
   await go(field.x,field.z,{up:4,vehicleMode:'landed'});

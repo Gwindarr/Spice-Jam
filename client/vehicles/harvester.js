@@ -2,7 +2,7 @@
 // the server says; in a solo game the same shared rules run here. Its hull follows the rule
 // for every craft: what you see is what you stand on, and it carries you along.
 import * as THREE from "three";
-import { createSandcomb } from "../assets/sandcomb.js";
+import { createSandcomb } from "../../assets/sandcomb.js";
 
 const Rules = globalThis.GameHarvester;
 

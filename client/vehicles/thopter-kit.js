@@ -1,6 +1,6 @@
 // Shared between the server and solo play. All positions are in world units, time in seconds.
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("../tuning"), require("../world"), require("./thopter-hitboxes"));
+  if (typeof module === "object" && module.exports) module.exports = factory(require("../../tuning"), require("../../world"), require("./thopter-hitboxes"));
   else root.ThopterKit = factory(root.GameTuning, root.GameWorld, root.ThopterHitboxes);
 })(globalThis, function (Tuning, World, Hitboxes) {
   "use strict";

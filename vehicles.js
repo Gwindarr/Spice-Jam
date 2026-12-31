@@ -6,7 +6,7 @@
 const World = require('./world');
 const Rules = require('./game-rules');
 const Tuning = require('./tuning');
-const Kit = require('./client/thopter-kit');
+const Kit = require('./client/vehicles/thopter-kit');
 
 const BOARD_RANGE = 19;          // units from the craft a player may board from
 
