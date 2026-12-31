@@ -290,6 +290,7 @@ const SHOTS = process.env.SHOTS;
     assert.equal(countdown.phase, 'recover');
     assert.equal(countdown.hp, 0);
     assert.match(countdown.hint, /Fremen base in 5s/i);
+    assert.equal(await solo.isVisible('#playerHud'), false);
     if (SHOTS) await solo.screenshot({ path: path.join(SHOTS, 'worm-countdown.png') });
     const back2 = await solo.evaluate(() => {
       for (let i = 0; i < 235; i++) __t.animate();
@@ -302,6 +303,7 @@ const SHOTS = process.env.SHOTS;
     });
     assert.ok(!back2.body && back2.seen && back2.phase === 'idle' && back2.before === 0 &&
       back2.hp === 100 && back2.base && back2.distance > 36, JSON.stringify(back2));
+    assert.equal(await solo.isVisible('#playerHud'), true);
     await solo.close();
 
     // Two connected players: both pages drop the same body, away from the shooter, and stand it up again.

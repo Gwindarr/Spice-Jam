@@ -644,6 +644,15 @@ body:not(.spice-booting) #overlayLoading {
   background: radial-gradient(circle at center, rgba(40, 12, 2, 0) 34%, rgba(60, 18, 2, 0.85) 100%);
 }
 
+/* The boarding prompt and touch controls are unavailable until the player is back. */
+body:has(#deathFlash.worm-death) > :is(#playerHud, #devHud, #atlasToggle, #adminToggle,
+  #raceHud, #ridgeHud, #patrolHud, .patrolMark, #reticle, #hitMarker, #objectiveMarker,
+  #flightPrompt, #portalPrompt, #killFeed, #mobile-controls-root) { visibility: hidden; }
+
+@media (max-width: 700px) and (orientation: portrait) {
+  #deathFlash.worm-arrival { padding-top: max(165px, 23vh); }
+}
+
 #deathFlash.worm-return {
   background: radial-gradient(ellipse at center, rgba(23, 10, 3, 0.26), rgba(10, 4, 1, 0.92));
 }

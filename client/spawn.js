@@ -14,7 +14,7 @@ import { samplePlayerGroundHeight, updateTerrainTiles } from "./terrain.js";
 
 // ── End NPC System ──────────────────────────────────────────────────────────
 
-// Single respawn point for ALL deaths — same place as game start
+// Use the server's position online or choose a home position locally.
 export function respawnAtBase(opts = {}) {
   foldGlider();
   endDeath(player);

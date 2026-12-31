@@ -310,7 +310,9 @@ export function refreshHud(delta = 0) {
 
 export function refreshDeathFeedback() {
   const recovering = state.wormCrushed || state.wormPhase === "recover";
+  ui.deathFlash.classList.toggle("worm-death", recovering || state.wormPhase === "devour");
   ui.deathFlash.classList.toggle("worm-return", recovering);
+  ui.deathFlash.classList.toggle("worm-arrival", state.wormRecoveryTimer > 0);
   const base = (mp.team ?? offlineTeam) === "harkonnen" ? "Harkonnen base" : "Fremen base";
   if (state.holtzmanDeathTimer > 0) {
     // Leaves the body in view first, then closes in before the respawn.
