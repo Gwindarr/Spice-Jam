@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { CONFIG, DAY_NIGHT_KEYS, MOON_RENDER_LAYER, randomRange } from "./config.js";
 import { ATMOSPHERE_COLOR_GLSL } from "./fx.js";
 import {
-  atmosphere, camera, fillLight, hemiLight, moonLight, moonSurfaceFill, moonSurfaceLight, player,
+  atmosphere, camera, fillLight, hemiLight, moonLight, player,
   renderer, sandMaterial, scene, skyDome, stars, sun,
 } from "./main.js";
 import { getSynchronizedWorldTimeSeconds } from "./multiplayer.js";
@@ -15,6 +15,7 @@ const tempColorA = new THREE.Color();
 const tempColorB = new THREE.Color();
 const tempMoonDirA = new THREE.Vector3();
 const tempMoonDirB = new THREE.Vector3();
+const tempMoonLightDir = new THREE.Vector3();
 
 // Base fog near/far — storm will override each frame
 
@@ -184,6 +185,21 @@ export function createSkyDome() {
       toneMapped: false,
     });
     material.userData.fillIntensity = palette.fillIntensity;
+    // The moons carry their own sunlight. A scene light would also fall on the desert,
+    // because lights reach everything the camera draws.
+    const lit = material.userData.lit = { value: 0 };
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.uMoonLit = lit;
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nuniform float uMoonLit;")
+        .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+          {
+            float moonFace = max(dot(normal, normalize(vViewPosition)), 0.0);
+            float moonSky = inverseTransformDirection(normal, viewMatrix).y * 0.5 + 0.5;
+            vec3 moonFill = mix(vec3(0.073, 0.05, 0.036), vec3(0.74, 0.81, 1.0), moonSky) * 0.27;
+            totalEmissiveRadiance += diffuseColor.rgb * uMoonLit * (vec3(1.02, 0.9, 0.64) * moonFace + moonFill);
+          }`);
+    };
     return material;
   }
 
@@ -333,6 +349,7 @@ export function createStarField() {
     transparent: true,
     opacity: 0,
     depthWrite: false,
+    fog: false, // they lie beyond the haze's far limit, which would paint them out
     // Stars are sky objects, but they still need depth testing so terrain
     // and characters occlude them near the horizon.
     depthTest: true,
@@ -378,9 +395,9 @@ export function updateDayNight(delta) {
   copyLerpedColor(sun.color, current.a.sunColor, current.b.sunColor, amount);
   sun.intensity = THREE.MathUtils.lerp(current.a.sunIntensity, current.b.sunIntensity, amount);
   const nightFactor = THREE.MathUtils.clamp((1.2 - sun.intensity) / 1.0, 0, 1);
-  hemiLight.intensity = THREE.MathUtils.lerp(0.30, 0.2, nightFactor);
-  fillLight.intensity = THREE.MathUtils.lerp(0.03, 0.08, nightFactor);
-  renderer.toneMappingExposure = THREE.MathUtils.lerp(1.06, 0.72, nightFactor);
+  hemiLight.intensity = THREE.MathUtils.lerp(0.30, 1.0, nightFactor);
+  fillLight.intensity = THREE.MathUtils.lerp(0.03, 0.02, nightFactor); // warm, so kept low under the moons
+  renderer.toneMappingExposure = THREE.MathUtils.lerp(1.06, 0.85, nightFactor);
   const eyeGlow = THREE.MathUtils.lerp(0.9, 2.2, nightFactor);
   if (player.userData.eyeMaterial) {
     player.userData.eyeMaterial.emissiveIntensity = eyeGlow;
@@ -471,13 +488,8 @@ export function updateDayNight(delta) {
   moonB.moon.material.opacity = moonVisB * 0.96;
   moonA.moon.material.emissiveIntensity = moonA.moon.material.userData.fillIntensity * (0.92 + (nightFactor * 0.18));
   moonB.moon.material.emissiveIntensity = moonB.moon.material.userData.fillIntensity * (0.92 + (nightFactor * 0.18));
-  moonSurfaceLight.position.copy(camera.position)
-    .addScaledVector(tempUp, 80)
-    .addScaledVector(moonDirA, -120);
-  moonSurfaceLight.target.position.copy(moonA.moon.position);
-  moonSurfaceLight.target.updateMatrixWorld();
-  moonSurfaceLight.intensity = moonVis * 3.2;
-  moonSurfaceFill.intensity = moonVis * 0.85;
+  moonA.moon.material.userData.lit.value = moonVis;
+  moonB.moon.material.userData.lit.value = moonVis;
   moonA.moon.rotation.set(0.08, worldClock * 0.006, -0.05);
   moonB.moon.rotation.set(-0.04, (worldClock * -0.01) + 1.2, 0.12);
   moonA.moon.visible = moonVisA > 0.02;
@@ -513,11 +525,14 @@ export function updateDayNight(delta) {
     moonA.aura.visible = moonAGlowVisible;
   }
 
-  // Moonlight from Krelln — intensity rides moonVis, so it fades with twilight.
-  moonLight.position.copy(moonA.moon.position);
+  // Moonlight from Krelln fades in with twilight. It never comes from below the dunes:
+  // while the moon is low or set, the light holds a shallow angle and dims.
+  tempMoonLightDir.copy(moonDirA);
+  tempMoonLightDir.y = Math.max(tempMoonLightDir.y, 0.3);
+  moonLight.position.copy(player.position).addScaledVector(tempMoonLightDir.normalize(), 240);
   moonLight.target.position.copy(player.position);
   moonLight.target.updateMatrixWorld();
-  moonLight.intensity = moonVis * 0.25;
+  moonLight.intensity = moonPresence * THREE.MathUtils.lerp(1.7, 3.3, horizonFadeA);
 }
 
 function getCycleKeyPair(dayTime) {

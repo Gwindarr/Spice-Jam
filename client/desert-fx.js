@@ -5,7 +5,7 @@ import { applyGliderPose } from "./glider-model.js";
 import { createRidgeSand } from "./ridge-sand.js";
 import { IS_MOBILE } from "./config.js";
 import {
-  blowingSand, camera, climbing, dustFX, flight, footprints, player, sandMaterial, scene, sun, terrain,
+  blowingSand, camera, climbing, dustFX, flight, footprints, moonLight, player, sandMaterial, scene, sun, terrain,
 } from "./main.js";
 import { climbState, getClimbStyle, isHolstered } from "./movement.js";
 import { solveFigure } from "./arms.js";
@@ -24,6 +24,7 @@ let windGust = 0.6;
 let updateRidgeSand;
 const dustTint = new THREE.Color();
 const SAND_DUST_COLOR = new THREE.Color(0xe6cda4);
+const MOON_DUST_COLOR = new THREE.Color(0x3d4962); // dust under the moons
 let windDustTimer = 0;
 let wasGrounded = true;
 let lastAirVy = 0;
@@ -80,7 +81,8 @@ export function updateDesertFX(delta) {
   // Dust takes its brightness from the sun so clouds dim at dusk and go dark at night.
   const lightLevel = THREE.MathUtils.clamp(0.1 + (sun.intensity * 0.62), 0.1, 1);
   tempSunDir.copy(sun.position).sub(sun.target.position).normalize();
-  dustTint.copy(SAND_DUST_COLOR).lerp(sun.color, 0.25).multiplyScalar(lightLevel);
+  const moonlit = THREE.MathUtils.clamp(moonLight.intensity / 3.3, 0, 1);
+  dustTint.copy(SAND_DUST_COLOR).lerp(sun.color, 0.25).multiplyScalar(lightLevel).lerp(MOON_DUST_COLOR, moonlit);
   dustFX.material.uniforms.uColor.value.copy(dustTint);
   dustFX.material.uniforms.uShade.value.copy(dustTint).multiplyScalar(0.6);
 
@@ -252,6 +254,8 @@ export function updateDesertFX(delta) {
     sunDir: tempSunDir,
     sunColor: sun.color,
     lightLevel,
+    moonTint: MOON_DUST_COLOR,
+    moonlit,
     sampleGroundHeight,
     getSurfaceType,
   });
