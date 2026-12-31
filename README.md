@@ -610,6 +610,10 @@ double detonation plays one boom, from the stronger blast at your position.
 
 #### Crysknife ambushes
 
+Successive swings alternate between a diagonal cut, a rising backhand, a
+straight thrust and an overhead cut. Every stroke has the same reach, timing
+and damage rules. Other players see the same motion.
+
 Approach an unshielded ground patrol quietly from behind. Crouching helps.
 When the knife HUD reads **Backstab · 3×**, aim at the bot and strike. A hit
 within 45° of its back deals 75 damage. It cannot also roll a critical hit.

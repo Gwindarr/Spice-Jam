@@ -307,7 +307,6 @@ function tryKnifeAttack() {
   state.knifeCooldown = CONFIG.knifeCooldown;
   state.knifeHasHit = false;
   state.knifeSwings = (state.knifeSwings + 1) % 256;
-  triggerKnifeSlash(player);
   if (mp.connected) {
     sendMoveUpdate();
     mp.sendTimer = 0;
@@ -376,75 +375,7 @@ export function createKnifeHitFX() {
     scene.add(mesh);
     return { mesh, mat, timer: 0 };
   });
-  const slashSegs = 22;
-  const slashPositions = [];
-  const slashColors = [];
-  const slashIndices = [];
-  const outerColor = new THREE.Color(0xfff4dc);
-  const innerColor = new THREE.Color(0xb89358);
-  const tmpCol = new THREE.Color();
-  for (let i = 0; i <= slashSegs; i += 1) {
-    const u = i / slashSegs;
-    const theta = THREE.MathUtils.lerp(-0.56, 0.56, u);
-    const taper = Math.pow(Math.sin(u * Math.PI), 0.72);
-    const rOuter = 2.02;
-    const rInner = rOuter - (0.30 * taper);
-    const yTilt = (Math.cos(theta * 1.4) * 0.08) - (theta * 0.24);
-    const sinT = Math.sin(theta);
-    const cosT = Math.cos(theta);
-    slashPositions.push(
-      sinT * rInner, yTilt - (0.09 * taper), cosT * rInner,
-      sinT * rOuter, yTilt + (0.09 * taper), cosT * rOuter
-    );
-    tmpCol.copy(innerColor).multiplyScalar(0.35 * taper);
-    slashColors.push(tmpCol.r, tmpCol.g, tmpCol.b);
-    tmpCol.copy(outerColor).multiplyScalar(0.95 * taper);
-    slashColors.push(tmpCol.r, tmpCol.g, tmpCol.b);
-    if (i < slashSegs) {
-      const a = i * 2;
-      slashIndices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-    }
-  }
-  const slashGeo = new THREE.BufferGeometry();
-  slashGeo.setAttribute("position", new THREE.Float32BufferAttribute(slashPositions, 3));
-  slashGeo.setAttribute("color", new THREE.Float32BufferAttribute(slashColors, 3));
-  slashGeo.setIndex(slashIndices);
-  const slashes = Array.from({ length: 6 }, () => {
-    const mat = new THREE.MeshBasicMaterial({
-      vertexColors: true,
-      transparent: true,
-      opacity: 0,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const mesh = new THREE.Mesh(slashGeo, mat);
-    mesh.visible = false;
-    mesh.renderOrder = 7;
-    scene.add(mesh);
-    return { mesh, mat, timer: 0, duration: 0.18, figure: null, yaw: 0 };
-  });
-  return { particles, flashes, slashes, _pi: 0, _fi: 0, _si: 0 };
-}
-
-export function triggerKnifeSlash(figure) {
-  if (!figure || !knifeHitFX?.slashes) return;
-  const fx = knifeHitFX;
-  const sl = fx.slashes[fx._si % fx.slashes.length];
-  fx._si++;
-  sl.figure = figure;
-  sl.yaw = figure.rotation.y;
-  sl.duration = 0.18;
-  sl.timer = sl.duration;
-  sl.mesh.position.set(
-    figure.position.x + Math.sin(sl.yaw) * 0.58,
-    figure.position.y + (3.05 * figure.scale.y),
-    figure.position.z + Math.cos(sl.yaw) * 0.58
-  );
-  sl.mesh.rotation.set(0.16, sl.yaw - 0.32, -0.34, "YXZ");
-  sl.mesh.scale.setScalar(0.94);
-  sl.mat.opacity = 0;
-  sl.mesh.visible = true;
+  return { particles, flashes, _pi: 0, _fi: 0 };
 }
 
 export function triggerKnifeImpact(pos, strikeDir, { shielded = false, blocked = false } = {}) {
@@ -494,26 +425,5 @@ export function updateKnifeHitFX(delta) {
     if (fl.timer <= 0) { fl.mesh.visible = false; continue; }
     fl.mesh.scale.setScalar(0.4 + (1 - fl.timer / 0.1) * 1.1);
     fl.mat.opacity = 0.88 * (fl.timer / 0.1);
-  }
-  for (const sl of fx.slashes) {
-    if (!sl.mesh.visible) continue;
-    sl.timer -= delta;
-    if (sl.timer <= 0) {
-      sl.mesh.visible = false;
-      sl.figure = null;
-      continue;
-    }
-    const prog = 1 - (sl.timer / sl.duration);
-    if (sl.figure) {
-      sl.yaw = sl.figure.rotation.y;
-      sl.mesh.position.set(
-        sl.figure.position.x + Math.sin(sl.yaw) * 0.58,
-        sl.figure.position.y + (3.05 * sl.figure.scale.y),
-        sl.figure.position.z + Math.cos(sl.yaw) * 0.58
-      );
-    }
-    sl.mesh.rotation.set(0.16, sl.yaw + THREE.MathUtils.lerp(-0.32, 0.36, prog), -0.34, "YXZ");
-    sl.mesh.scale.setScalar(0.94 + prog * 0.18);
-    sl.mat.opacity = Math.sin(prog * Math.PI) * 0.46;
   }
 }
