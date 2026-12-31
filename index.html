@@ -374,40 +374,31 @@
       inset: 0;
       z-index: 20;
       display: flex;
-      align-items: center;
+      align-items: safe flex-end;
       justify-content: center;
-      padding: 24px;
-      background: rgba(4, 2, 0, 0.72);
+      overflow: auto;
+      padding: 16px 16px max(6vh, 20px, env(safe-area-inset-bottom));
+      background: linear-gradient(to top, rgba(16, 8, 2, 0.82), transparent 48%);
       cursor: pointer;
     }
 
-    #overlay.hidden {
+    #overlay.hidden,
+    #overlayBody:empty,
+    #overlayHint:empty {
       display: none;
     }
 
     body.spice-booting #overlay {
       cursor: wait;
+      background: radial-gradient(circle at 50% 38%, #5a3413, #1c0e04 62%, #0b0502);
     }
 
-    body.spice-booting #overlay .panel {
-      opacity: 0;
-      pointer-events: none;
+    body.spice-booting #overlayCta {
+      display: none;
     }
 
-    body.spice-mobile-landing #overlay {
-      background:
-        radial-gradient(circle at top, rgba(240, 170, 70, 0.16), transparent 48%),
-        rgba(4, 2, 0, 0.78);
-    }
-
-    body.spice-mobile-landing .panel {
-      width: min(520px, calc(100vw - 32px));
-      padding: 26px 24px;
-    }
-
-    body.spice-mobile-landing .panel .cta {
-      color: #1a1005;
-      background: #f0c860;
+    body:has(#overlay:not(.hidden)) > :is(.hud-panel, #reticle, #killFeed, #portalPrompt) {
+      visibility: hidden;
     }
 
     #resumeHint {
@@ -531,46 +522,71 @@
     }
 
     .panel {
-      max-width: 560px;
-      padding: 28px 32px;
-      border: 1px solid var(--panel-border);
-      border-radius: 20px;
-      background:
-        radial-gradient(circle at top, rgba(240, 180, 80, 0.14), transparent 62%),
-        var(--panel);
+      max-width: 440px;
       text-align: center;
-      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+      text-shadow: 0 2px 12px rgba(16, 8, 2, 0.85);
     }
 
     .panel h1 {
-      margin: 0 0 12px;
-      font-size: clamp(30px, 5vw, 44px);
-      letter-spacing: 0.04em;
+      margin: 0;
+      font-size: clamp(26px, min(5vw, 6vh), 42px);
+      letter-spacing: 0.18em;
+      text-indent: 0.18em;
+      text-transform: uppercase;
     }
 
     .panel p {
       margin: 10px 0;
       font-size: 16px;
       line-height: 1.5;
-      color: var(--muted);
-    }
-
-    #overlayHint {
-      white-space: pre-line;
-      text-align: left;
+      text-wrap: balance;
     }
 
     .panel .cta {
-      display: inline-block;
-      margin-top: 18px;
-      padding: 12px 18px;
+      margin-top: 16px;
+      min-height: 46px;
+      padding: 12px 36px;
+      border: 0;
       border-radius: 999px;
-      background: rgba(240, 200, 80, 0.18);
-      color: var(--accent);
-      font-size: 13px;
-      font-weight: 700;
-      letter-spacing: 0.12em;
+      background: var(--accent);
+      color: #241609;
+      font: bold 14px/1.3 "Trebuchet MS", sans-serif;
+      letter-spacing: 0.14em;
       text-transform: uppercase;
+      cursor: pointer;
+    }
+
+    .panel .cta::before {
+      content: "";
+      display: inline-block;
+      margin-right: 10px;
+      border: 6px solid transparent;
+      border-right: 0;
+      border-left: 9px solid currentColor;
+      vertical-align: -1px;
+    }
+
+    .panel .cta:hover {
+      background: #ffda80;
+    }
+
+    .panel .cta:focus-visible {
+      outline: 2px solid #fff6df;
+      outline-offset: 4px;
+    }
+
+    @media (orientation: landscape) and (max-height: 540px) {
+      .panel:has(#overlayBody:empty) {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 16px;
+      }
+
+      .panel:has(#overlayBody:empty) .cta {
+        margin-top: 0;
+      }
     }
 
     #reticle {
@@ -843,48 +859,12 @@
 
   <div id="overlay">
     <div class="panel">
-	      <h1 id="overlayTitle">Spice Jam</h1>
-	      <p id="overlayBody"></p>
-		      <p id="overlayHint"></p>
-      <div id="overlayCta" class="cta"></div>
+      <h1 id="overlayTitle">Spice Jam</h1>
+      <p id="overlayBody"></p>
+      <p id="overlayHint"></p>
+      <button id="overlayCta" type="button" class="cta">Play</button>
     </div>
   </div>
-
-  <script>
-    (() => {
-      const defaultOverlayCopy = {
-        mobile: {
-          body: "Harvest spice and bring it back to the bank.",
-          hint: "Move: Left pad\nLook: Right side\nAttack: Attack button\nWeapons: 1–3\nHarvest: Hold E on spice\nDeposit: Tap E at the bank\nNoise attracts the giant worm\nWarning: lasgun + shield = huge explosion",
-          cta: "Tap to Play",
-        },
-        desktop: {
-          body: "Harvest glowing spice patches and bring the spice back to the bank.",
-          hint: "Move: WASD\nAttack: Click\nWeapons: 1–3\nThumper: Q · Shield: F\nJump: Space · Run: Shift\nClimb: hold Space against rock\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: shooting a shield with the lasgun causes a huge explosion.",
-          cta: "Click to Play",
-        },
-      };
-      const hasTouch = typeof navigator !== "undefined" && navigator.maxTouchPoints > 0;
-      const coarsePointer = typeof window.matchMedia === "function"
-        && window.matchMedia("(pointer: coarse)").matches;
-      const mobileDevice = hasTouch && coarsePointer;
-      const overlayCopy = mobileDevice ? defaultOverlayCopy.mobile : defaultOverlayCopy.desktop;
-      window.SPICE_MOBILE_DEVICE = mobileDevice;
-      window.SPICE_DEFAULT_OVERLAY = defaultOverlayCopy;
-
-      const overlayBody = document.getElementById("overlayBody");
-      const overlayHint = document.getElementById("overlayHint");
-      const overlayCta = document.getElementById("overlayCta");
-
-      if (overlayBody) overlayBody.textContent = overlayCopy.body;
-      if (overlayHint) overlayHint.textContent = overlayCopy.hint;
-      if (overlayCta) overlayCta.textContent = overlayCopy.cta;
-
-      if (mobileDevice) {
-        document.body.classList.add("spice-mobile-landing");
-      }
-    })();
-  </script>
 
   <div id="deathFlash">
     <div class="death-panel">
@@ -1198,7 +1178,6 @@
 
     const ui = {
       overlay: document.getElementById("overlay"),
-      overlayTitle: document.getElementById("overlayTitle"),
       overlayBody: document.getElementById("overlayBody"),
       overlayHint: document.getElementById("overlayHint"),
       overlayCta: document.getElementById("overlayCta"),
@@ -1309,23 +1288,6 @@
       return hasTouch && coarsePointer;
     }
 
-    function getDefaultOverlayCopy(isMobile) {
-      if (typeof window !== "undefined" && window.SPICE_DEFAULT_OVERLAY) {
-        return isMobile ? window.SPICE_DEFAULT_OVERLAY.mobile : window.SPICE_DEFAULT_OVERLAY.desktop;
-      }
-      return isMobile
-        ? {
-            body: "Harvest spice and bring it back to the bank.",
-            hint: "Move: Left pad\nLook: Right side\nAttack: Attack button\nWeapons: 1–3\nHarvest: Hold E on spice\nDeposit: Tap E at the bank\nNoise attracts the giant worm\nWarning: lasgun + shield = huge explosion",
-            cta: "Tap to Play",
-          }
-        : {
-            body: "Harvest glowing spice patches and bring the spice back to the bank.",
-            hint: "Move: WASD\nAttack: Click\nWeapons: 1–3\nThumper: Q · Shield: F\nJump: Space · Run: Shift\nClimb: hold Space against rock\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: shooting a shield with the lasgun causes a huge explosion.",
-            cta: "Click to Play",
-          };
-    }
-
     function createMobileControlsShim() {
       const emitter = new EventTarget();
       return {
@@ -1350,7 +1312,6 @@
     }
 
     const IS_MOBILE = isProbablyMobile();
-    const DEFAULT_OVERLAY_COPY = getDefaultOverlayCopy(IS_MOBILE);
     const controls = IS_MOBILE
       ? createMobileControlsShim()
       : new PointerLockControls(camera, document.body);
@@ -10252,7 +10213,8 @@
 	    function bindEvents() {
       window.addEventListener("resize", onWindowResize);
 
-	      document.addEventListener("keydown", (event) => {
+      document.addEventListener("keydown", (event) => {
+        if (event.target === ui.overlayCta) return;
         enableAudio();
         keyState.Shift = event.shiftKey;
         keyState.Control = event.ctrlKey;
@@ -10306,17 +10268,10 @@
 	        });
       }
 
-      const startFromOverlay = (event) => {
-        event?.preventDefault?.();
+      ui.overlay.addEventListener("click", () => {
         enableAudio();
         controls.lock();
-      };
-
-      if (IS_MOBILE) {
-        ui.overlay.addEventListener("pointerup", startFromOverlay);
-      } else {
-        ui.overlay.addEventListener("click", startFromOverlay);
-      }
+      });
 
       ui.resumeHint.addEventListener("click", () => {
         controls.lock();
@@ -10349,15 +10304,10 @@
         ui.resumeHint.classList.add("visible");
       });
 
-	      const portalBody = portalSystem.hasInboundPortal
-		        ? "You arrived through a portal from another game. Step into the return portal to go back, or find the Vibe Jam portal to continue."
-		        : DEFAULT_OVERLAY_COPY.body;
-	      setOverlay(
-	        "Spice Jam",
-	        portalBody,
-	        DEFAULT_OVERLAY_COPY.hint,
-	        DEFAULT_OVERLAY_COPY.cta
-	      );
+      if (portalSystem.hasInboundPortal) {
+        ui.overlayBody.textContent = "Use the return portal to go back.";
+      }
+      document.body.classList.remove("spice-booting");
       ui.resumeHint.textContent = IS_MOBILE ? "PAUSED · TAP ANYWHERE TO RESUME" : "PAUSED · CLICK ANYWHERE TO RESUME";
       setDevHudCollapsed(true);
 	    }
@@ -10371,14 +10321,6 @@
       clearMobileMoveInput();
       endPrimaryAttack();
       player.userData.jumpBuffer = 0;
-    }
-
-    function setOverlay(title, body, hint, cta) {
-      ui.overlayTitle.textContent = title;
-      ui.overlayBody.textContent = body;
-      ui.overlayHint.textContent = hint;
-      ui.overlayCta.textContent = cta;
-      document.body.classList.remove("spice-booting");
     }
 
     function setDevHudCollapsed(collapsed) {

@@ -22,6 +22,15 @@ const path = require('node:path');
    });
    tab.on('response',r=>{if(r.status()>=400)badResponses.push({url:r.url(),status:r.status()})});
   }
+  async function checkStartScreen(tab) {
+    const overlay = tab.locator('#overlay');
+    const play = overlay.getByRole('button', {name: /^play$/i});
+    await play.waitFor({state: 'visible'});
+    assert.equal((await overlay.innerText()).trim().replace(/\s+/g, ' ').toLowerCase(), 'spice jam play');
+    assert.equal(await tab.locator('#playerHud:visible, #devHud:visible, #reticle:visible').count(), 0);
+    const box = await play.boundingBox();
+    assert.ok(box.y >= 0 && box.y + box.height <= tab.viewportSize().height, 'Play fits on screen');
+  }
   monitor(page);
   await page.route(base+'/**',async route=>{
    if(route.request().resourceType()!=='document')return route.continue();
@@ -32,6 +41,7 @@ const path = require('node:path');
   await page.goto(base+'/?seed=abcdef',{waitUntil:'networkidle'});
   await page.waitForFunction(()=>window.__review?.mp.connected);
   assert.equal(await page.evaluate(()=>window.__review.THREE.REVISION),'188');
+  await checkStartScreen(page);
   await page.locator('#overlayCta').click();await page.waitForFunction(()=>window.__review.controls.isLocked);
   await page.evaluate(()=>{window.__corrections=[];window.__review.mp.socket.on('positionCorrection',d=>window.__corrections.push(d));});
   await page.locator('#raceHud').waitFor({state:'visible'});
@@ -64,7 +74,9 @@ const path = require('node:path');
   observer=io(base,{transports:['websocket'],reconnection:false});let moves=0;observer.on('playerMoved',()=>moves++);
   await new Promise(resolve=>observer.once('welcome',resolve));await page.waitForTimeout(300);const before=moves;
   await page.keyboard.down('KeyW');await page.waitForTimeout(800);await page.keyboard.up('KeyW');assert.ok(moves>before+3,'movement must reach other clients after reconnect');
-  const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});const mobilePage=await mobile.newPage();monitor(mobilePage);await mobilePage.goto(base+'/?seed=abcdef',{waitUntil:'networkidle'});await mobilePage.locator('#overlayCta').tap();await mobilePage.waitForFunction(()=>document.querySelector('#overlay').classList.contains('hidden'));
+  const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});const mobilePage=await mobile.newPage();monitor(mobilePage);await mobilePage.goto(base+'/?seed=abcdef',{waitUntil:'networkidle'});
+  await checkStartScreen(mobilePage);
+  await mobilePage.locator('#overlayCta').tap();await mobilePage.waitForFunction(()=>document.querySelector('#overlay').classList.contains('hidden'));
   console.log('Mobile controls',await mobilePage.locator('button').allTextContents());await mobilePage.getByRole('button',{name:/attack/i}).waitFor({state:'visible',timeout:10000});
   await mobilePage.locator('#raceHud').waitFor({state:'visible'});
   assert.ok(await page.evaluate(()=>window.__review.renderer.info.programs.every(p=>p.diagnostics?.runnable!==false)));
