@@ -1,12 +1,12 @@
 // Turns game state into arm poses (arms.js) for the player and for other players, and finds
 // where shots leave the weapon.
 import * as THREE from "three";
-import { advanceArms, solveFigure } from "./arms.js";
-import { raycastWorldCollision } from "./collision.js";
-import { CONFIG } from "./config.js";
-import { camera, player, sfx } from "./main.js";
-import { isHolstered } from "./movement.js";
-import { state } from "./state.js";
+import { advanceArms, solveFigure } from "../arms.js";
+import { raycastWorldCollision } from "../collision.js";
+import { CONFIG } from "../config.js";
+import { camera, player, sfx } from "../main.js";
+import { isHolstered } from "../movement.js";
+import { state } from "../state.js";
 
 const RAISE_HOLD = 1.1;
 const SETTLE = { rifle: .19, launcher: .37, maula: .23 };

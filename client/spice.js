@@ -5,7 +5,7 @@ import {
   MAP_SEED, ROCK_PATCHES, terrain, camera, controls, flight, homeDepot, player, rng, scene, sfx, spiceDepots,
   offlineTeam, spiceObjective,
 } from "./main.js";
-import { refillMaulaToFull } from "./maula.js";
+import { refillMaulaToFull } from "./weapons/maula.js";
 import { emitNoiseHotspot, emitNoiseImpulse } from "./noise.js";
 import { mulberry32 } from "./seed.js";
 import { createBankLabel, createHintLabel } from "./signs.js";

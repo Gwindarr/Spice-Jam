@@ -33,14 +33,14 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       'client/caladan-convoy.js','client/caladan-convoy-run.js',
       'client/thopter-ordnance.js','client/terrain.js','client/strongholds.js',
       'client/hud.js','client/state.js','client/movement.js','client/spawn.js',
-      'client/arms.js','client/launcher-model.js','client/weapon-parts.js','client/rifle-targets.js','client/weapon-pose.js','client/knife-motion.js',
-      'client/player-model.js','client/weapon-models.js','client/maula.js','client/trigger.js','client/lasgun.js','client/camera.js',
+      'client/arms.js','client/weapons/launcher-model.js','client/weapons/weapon-parts.js','client/weapons/rifle-targets.js','client/weapons/weapon-pose.js','client/weapons/knife-motion.js',
+      'client/player-model.js','client/weapons/weapon-models.js','client/weapons/maula.js','client/weapons/trigger.js','client/weapons/lasgun.js','client/camera.js',
       'assets/audio/custom/lance-fire.wav','assets/audio/custom/hammer-fire.wav','assets/audio/custom/rocket-impact.wav',
       'assets/audio/custom/knife-swing.wav','assets/audio/custom/rifle-fire.wav','assets/audio/custom/rocket-launch.wav',
       'assets/audio/custom/maula-rack.wav','assets/audio/custom/maula-ready.wav',
-      'client/death.js','client/lasgun-death.js','client/worm.js','client/remote-players.js',
+      'client/death.js','client/weapons/lasgun-death.js','client/worm.js','client/remote-players.js',
       'client/sand-funnel.js','client/worm-breach.js','client/worm-fleet.js',
-      'tuning.js','client/knife.js','client/targets.js','client/multiplayer.js',
+      'tuning.js','client/weapons/knife.js','client/targets.js','client/multiplayer.js',
       'client/thopter-kit.js','client/atlas.js',
       'client/caladan.js','assets/sandcomb.js','harvester.js','world.js']) {
       const response = await page.request.get(new URL(file === 'index.html' ? '/' : '/' + file,site).href);
@@ -53,7 +53,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
     const result = await page.evaluate(async () => {
       const app = window.app = await import('/client/main.js');
       const {state} = await import('/client/state.js');
-      const {tryPrimaryAttack,updateKnifeCombat} = await import('/client/knife.js');
+      const {tryPrimaryAttack,updateKnifeCombat} = await import('/client/weapons/knife.js');
       const {flight, player, camera, sfx, scene, atomicFX, operation} = app;
       const craft = flight.crafts.find(c => c.id === operation.homePad.id);
       player.position.copy(craft.model.group.position);
@@ -134,7 +134,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
     // Replay the same swing numbers that arrive in movement packets, including wraparound.
     const styles = await page.evaluate(async () => {
       const {createPlayer} = await import('/client/main.js');
-      const {updateRemoteArms} = await import('/client/weapon-pose.js');
+      const {updateRemoteArms} = await import('/client/weapons/weapon-pose.js');
       const {CONFIG} = await import('/client/config.js');
       const mesh = createPlayer();
       mesh.removeFromParent();

@@ -8,7 +8,7 @@ import { getWorldCollisionHitNormal, raycastWorldCollision } from "./collision.j
 import { CONFIG } from "./config.js";
 import { NECK } from "./head.js";
 import { drawLeg, HIP_Y, SOLE, WAIST_Y } from "./legs.js";
-import { burnAway } from "./lasgun-death.js";
+import { burnAway } from "./weapons/lasgun-death.js";
 import { dustFX, scene } from "./main.js";
 import { getSurfaceType, samplePlayerGroundHeight } from "./terrain.js";
 

@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { CONFIG, randomRange } from "../config.js";
 import { createFootstep } from "./footsteps.js";
-import { createLasgunHum } from "../lasgun.js";
+import { createLasgunHum } from "../weapons/lasgun.js";
 import { audioState, controls, player, sfx } from "../main.js";
 import { createHoltzmanBlast } from "../shield.js";
 import { state } from "../state.js";

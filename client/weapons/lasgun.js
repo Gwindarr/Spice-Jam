@@ -1,31 +1,31 @@
 // Lasgun: aiming, beam, rock burns and damage.
 import * as THREE from "three";
-import { getWorldCollisionHitNormal, raycastWorldCollision } from "./collision.js";
-import { CONFIG, randomRange } from "./config.js";
-import { glowSprite } from "./effects/glow.js";
+import { getWorldCollisionHitNormal, raycastWorldCollision } from "../collision.js";
+import { CONFIG, randomRange } from "../config.js";
+import { glowSprite } from "../effects/glow.js";
 import { segmentHitsSphere } from "./knife.js";
 import {
   audioState, camera, controls, flight, lasgunBeam, lasgunRockFX, player, scene, sfx,
   shieldedDummies, thumper,
-} from "./main.js";
+} from "../main.js";
 import { getAllTrainingDummies } from "./maula.js";
-import { isHolstered } from "./movement.js";
-import { sendMoveUpdate } from "./multiplayer.js";
-import { emitNoiseImpulse } from "./noise.js";
-import { npcs } from "./npcs.js";
-import { bodyCenter } from "./player-model.js";
+import { isHolstered } from "../movement.js";
+import { sendMoveUpdate } from "../multiplayer.js";
+import { emitNoiseImpulse } from "../noise.js";
+import { npcs } from "../npcs.js";
+import { bodyCenter } from "../player-model.js";
 import {
   tempForward, tempKnifeDir, tempKnifeOffset, tempLasgunAimPoint, tempMaulaOrigin,
   tempProjectileCenter, tempProjectileDelta, tempSupportNormal, tempUp,
-} from "./scratch.js";
-import { cutLasgun, triggerHoltzmanDetonation } from "./shield.js";
-import { cancelHarvest } from "./spice.js";
-import { mp, remotePlayers, state } from "./state.js";
-import { hitTarget, triggerRemoteShieldBlockFeedback } from "./targets.js";
-import { sampleGroundHeight } from "./terrain.js";
-import { setThumperActive } from "./thumper.js";
+} from "../scratch.js";
+import { cutLasgun, triggerHoltzmanDetonation } from "../shield.js";
+import { cancelHarvest } from "../spice.js";
+import { mp, remotePlayers, state } from "../state.js";
+import { hitTarget, triggerRemoteShieldBlockFeedback } from "../targets.js";
+import { sampleGroundHeight } from "../terrain.js";
+import { setThumperActive } from "../thumper.js";
 import { aimAndGetMuzzle } from "./weapon-pose.js";
-import { broadcastWormRadio } from "./worm.js";
+import { broadcastWormRadio } from "../worm.js";
 
 const tempLasgunImpact = new THREE.Vector3();
 const tempLasgunEnd = new THREE.Vector3();

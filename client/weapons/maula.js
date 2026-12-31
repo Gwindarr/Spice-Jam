@@ -1,27 +1,27 @@
 // Handheld projectile aim, maula darts in flight, hits and reloading.
 import * as THREE from "three";
-import { getWorldCollisionHitNormal, raycastWorldCollision } from "./collision.js";
-import { CONFIG, randomRange } from "./config.js";
+import { getWorldCollisionHitNormal, raycastWorldCollision } from "../collision.js";
+import { CONFIG, randomRange } from "../config.js";
 import { resolveImpactDamage, segmentHitsSphere } from "./knife.js";
 import { getLasgunAimPoint } from "./lasgun.js";
 import {
   camera, controls, flight, maulaDustFX, player, raptorWeapons, scene, sfx, shieldedDummies, thumper,
   trainingDummy, worldCollisionMesh,
-} from "./main.js";
-import { emitNoiseImpulse } from "./noise.js";
-import { npcs } from "./npcs.js";
-import { bodyCenter } from "./player-model.js";
+} from "../main.js";
+import { emitNoiseImpulse } from "../noise.js";
+import { npcs } from "../npcs.js";
+import { bodyCenter } from "../player-model.js";
 import {
   tempForward, tempKnifeDir, tempKnifeOffset, tempLasgunAimPoint, tempMaulaOrigin,
   tempProjectileCenter, tempProjectileDelta, tempSupportNormal, tempUp,
-} from "./scratch.js";
-import { cancelHarvest } from "./spice.js";
-import { maulaProjectiles, mp, remotePlayers, state } from "./state.js";
-import { hitTarget, triggerRemoteShieldBlockFeedback } from "./targets.js";
-import { isInsideWorldBounds } from "./terrain.js";
-import { setThumperActive } from "./thumper.js";
+} from "../scratch.js";
+import { cancelHarvest } from "../spice.js";
+import { maulaProjectiles, mp, remotePlayers, state } from "../state.js";
+import { hitTarget, triggerRemoteShieldBlockFeedback } from "../targets.js";
+import { isInsideWorldBounds } from "../terrain.js";
+import { setThumperActive } from "../thumper.js";
 import { aimAndGetMuzzle } from "./weapon-pose.js";
-import { broadcastWormRadio } from "./worm.js";
+import { broadcastWormRadio } from "../worm.js";
 
 const tempMaulaVelocity = new THREE.Vector3();
 const tempProjectileStart = new THREE.Vector3();

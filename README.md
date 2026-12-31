@@ -89,15 +89,19 @@ live in `client/race-hud.js`.
 - `server.js` runs the multiplayer game. `game-rules.js`, `race.js`, `vehicles.js`, `raptor-weapons.js`, `worms.js` and `worm-rules.js` hold its rules. Start it with `WORMS=4` (1 to 16, default 1) for several worms.
 - The page and server share the geography in `world.js` and `client/atlas.js` and the gameplay values in `tuning.js`.
 - `client/` is everything the browser runs. `main.js` builds the world in order and runs the
-  frame loop; each other file is one subject (`worm.js`, `lasgun.js`, `spice.js`, `hud.js`, ...).
+  frame loop. Feature modules handle individual systems.
   Online, `worm-fleet.js` keeps one record per worm the server reports, each with its own body,
   breach visuals and reins, and draws them all. The single-worm values the HUD, camera and riding
   code read (`worm`, `state.wormNet*`, `state.wormTarget`) follow the worm that matters to this
   player: the one they ride, else the one attacking or nearest them. Solo play has one worm.
   Shared live data is in `state.js`, and tunable numbers are in `config.js`.
-- `death.js` drops a dead figure as linked points under gravity; its `SOURCES` table sets the push for each cause of death. `lasgun-death.js` turns a body to ash, `client/effects/blood.js` marks a knife cut, and `blast.js` is area damage on this page.
-- `player-model.js` builds the figure from `head.js`, `arms.js` and `legs.js`; `weapon-models.js` is the guns. `arms.js` poses arms, hands and held weapons; `weapon-pose.js` feeds it the player's and other
-  players' actions. Where a hand holds each weapon is in `GRIPS` in `arms.js`.
+- `death.js` simulates falling bodies. `client/weapons/lasgun-death.js` turns a body to ash,
+  `client/effects/blood.js` marks a knife cut, and `blast.js` handles area damage.
+- `player-model.js` builds the figure from `head.js`, `arms.js` and `legs.js`. The `GRIPS`
+  table in `arms.js` defines where the hands hold each weapon.
+- `client/weapons/` groups handheld combat, trigger input and targeting. `weapon-models.js`
+  builds the guns and `weapon-pose.js` translates local and remote actions into poses for
+  `arms.js`. Aircraft weapons remain separate.
 - `client/audio/` contains the sound bank (`bank.js`), surface footsteps and directional worm audio. Recordings live in `assets/audio/`.
 - The server, release package and public route test include nested files under `client/`. Update explicit file paths in `test/api.cjs` when moving modules.
 - Modules other than `config.js`, `state.js` and `scratch.js` import each other in circles, so they

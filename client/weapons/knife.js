@@ -1,24 +1,24 @@
 // Weapon switching and knife combat.
 import * as THREE from "three";
-import { spillBlood } from "./effects/blood.js";
-import { raycastWorldCollision } from "./collision.js";
-import { CONFIG, randomRange } from "./config.js";
+import { spillBlood } from "../effects/blood.js";
+import { raycastWorldCollision } from "../collision.js";
+import { CONFIG, randomRange } from "../config.js";
 import { tryLasgunAttack } from "./lasgun.js";
 import {
   camera, climbing, controls, flight, knifeHitFX, player, raptorWeapons, scene, sfx, shieldedDummies, spaceSystem, thumper,
-} from "./main.js";
+} from "../main.js";
 import { getAllTrainingDummies, tryProjectileAttack } from "./maula.js";
-import { sendMoveUpdate } from "./multiplayer.js";
-import { emitNoiseImpulse } from "./noise.js";
-import { npcClearView, npcFacingPlayer, npcs } from "./npcs.js";
-import { tempKnifeDir, tempKnifeOffset, tempProjectileCenter, tempProjectileDelta } from "./scratch.js";
-import { cancelHarvest } from "./spice.js";
-import { glider, mp, remotePlayers, state, wormRide } from "./state.js";
-import { hitTarget } from "./targets.js";
-import { setThumperActive } from "./thumper.js";
+import { sendMoveUpdate } from "../multiplayer.js";
+import { emitNoiseImpulse } from "../noise.js";
+import { npcClearView, npcFacingPlayer, npcs } from "../npcs.js";
+import { tempKnifeDir, tempKnifeOffset, tempProjectileCenter, tempProjectileDelta } from "../scratch.js";
+import { cancelHarvest } from "../spice.js";
+import { glider, mp, remotePlayers, state, wormRide } from "../state.js";
+import { hitTarget } from "../targets.js";
+import { setThumperActive } from "../thumper.js";
 import { releaseTrigger } from "./trigger.js";
 import { setLauncherModel } from "./weapon-models.js";
-import { broadcastWormRadio } from "./worm.js";
+import { broadcastWormRadio } from "../worm.js";
 
 const tempProjectileClosest = new THREE.Vector3();
 const tempKnifeRayOrigin = new THREE.Vector3();

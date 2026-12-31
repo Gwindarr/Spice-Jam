@@ -5,7 +5,7 @@ import {
   MAX_SUN_INTENSITY, atomicFX, audioState, flight, player, raptorWeapons, sfx, shieldedDummies, sun,
 } from "./main.js";
 import { startDeath } from "./death.js";
-import { getAllTrainingDummies } from "./maula.js";
+import { getAllTrainingDummies } from "./weapons/maula.js";
 import { emitNoiseHotspot, emitNoiseImpulse } from "./noise.js";
 import { npcs } from "./npcs.js";
 import { respawnAtBase } from "./spawn.js";

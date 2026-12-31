@@ -1,9 +1,9 @@
 // A desktop hold repeats only the rifle press that started it. A draw-only
 // click, boarding, or switching weapons must not leave the trigger down.
-import { controls, flight } from "./main.js";
+import { controls, flight } from "../main.js";
 import { tryProjectileAttack } from "./maula.js";
-import { isHolstered } from "./movement.js";
-import { state } from "./state.js";
+import { isHolstered } from "../movement.js";
+import { state } from "../state.js";
 
 let held = false;
 

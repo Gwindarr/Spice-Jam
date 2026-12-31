@@ -5,12 +5,12 @@ import { pushKillFeedMessage, updatePlayerCount } from "./hud.js";
 import {
   MAP_SEED, camera, climbing, flight, harvester, homeDepot, patrol, player, scene, queryParams, raptorWeapons, sfx, spiceObjective, stormSystem, thumper,
 } from "./main.js";
-import { triggerKnifeImpact } from "./knife.js";
+import { triggerKnifeImpact } from "./weapons/knife.js";
 import { tempKnifeDir } from "./scratch.js";
 import { endDeath, startDeath } from "./death.js";
 import { spillBlood } from "./effects/blood.js";
 import { bodyCenter } from "./player-model.js";
-import { refillMaulaToFull } from "./maula.js";
+import { refillMaulaToFull } from "./weapons/maula.js";
 import { isHolstered } from "./movement.js";
 import {
   addRemotePlayer, removeRemotePlayer, spawnRemoteDart, updateRemoteCombatFx, updateRemotePlayers,

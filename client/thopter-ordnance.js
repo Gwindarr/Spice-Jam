@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { camera, craftFX, flight, player, scene, sfx, shieldedDummies } from "./main.js";
 import { clearPath, raycastWorldCollision } from "./collision.js";
-import { getAllTrainingDummies } from "./maula.js";
+import { getAllTrainingDummies } from "./weapons/maula.js";
 import { isHolstered } from "./movement.js";
 import { sendMoveUpdate } from "./multiplayer.js";
 import { emitNoiseImpulse } from "./noise.js";
@@ -16,8 +16,8 @@ import { hitTarget } from "./targets.js";
 import { blastPlayer, onlineBlast, wearBotShield } from "./blast.js";
 import { sampleGroundHeight } from "./terrain.js";
 import { CONFIG } from "./config.js";
-import { checkRifleSegment } from "./rifle-targets.js";
-import { noteRemoteShot } from "./weapon-pose.js";
+import { checkRifleSegment } from "./weapons/rifle-targets.js";
+import { noteRemoteShot } from "./weapons/weapon-pose.js";
 
 const kit = ThopterKit;
 const forward = new THREE.Vector3(0, 0, 1);

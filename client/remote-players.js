@@ -6,14 +6,14 @@ import { endDeath } from "./death.js";
 import { updatePlayerCount } from "./hud.js";
 import { createPlayer, flight, player, sandMaterial, scene, sfx, worldCollisionMesh } from "./main.js";
 import { isWormRider, riderMount } from "./worm-fleet.js";
-import { createMaulaProjectileMesh, maulaTrailGeo, maulaTrailMat, triggerMaulaDustPuff } from "./maula.js";
+import { createMaulaProjectileMesh, maulaTrailGeo, maulaTrailMat, triggerMaulaDustPuff } from "./weapons/maula.js";
 import { getPlayerAccentColor, sanitizePlayerName } from "./multiplayer.js";
 import { animateStride, applyClimbPose, applyHolster, setPlayerTeamColor, updateCrouch } from "./player-model.js";
 import { tempSupportNormal, tempUp, tempWormTarget } from "./scratch.js";
 import { disposeObject3D, setSpiceCargoVisual } from "./spice.js";
 import { pendingRemoteCarry, remoteDarts, remotePlayers, state } from "./state.js";
 import { sampleGroundHeight } from "./terrain.js";
-import { noteRemoteShot, updateRemoteArms } from "./weapon-pose.js";
+import { noteRemoteShot, updateRemoteArms } from "./weapons/weapon-pose.js";
 
 const remoteFxParts = {
   beamCoreGeo: new THREE.CylinderGeometry(0.05, 0.05, 1, 8),

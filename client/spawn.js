@@ -7,7 +7,7 @@ import { CONFIG } from "./config.js";
 import { endDeath } from "./death.js";
 import { syncMobileLookFromCamera } from "./input.js";
 import { camera, offlineTeam, operation, player, spiceObjective } from "./main.js";
-import { applyRespawnMaulaLoadout } from "./maula.js";
+import { applyRespawnMaulaLoadout } from "./weapons/maula.js";
 import { setSpiceCargoVisual } from "./spice.js";
 import { mp, state } from "./state.js";
 import { samplePlayerGroundHeight, updateTerrainTiles } from "./terrain.js";

@@ -3,10 +3,10 @@
 module.exports = async function checkWeaponFeedback() {
   const { player, camera, sfx, raptorWeapons, trainingDummy } = await import('/client/main.js');
   const { state, mp, remotePlayers, remoteDarts } = await import('/client/state.js');
-  const { equipWeapon } = await import('/client/knife.js');
-  const { updateMaulaCombat } = await import('/client/maula.js');
-  const { updatePlayerArms } = await import('/client/weapon-pose.js');
-  const { updateTrigger } = await import('/client/trigger.js');
+  const { equipWeapon } = await import('/client/weapons/knife.js');
+  const { updateMaulaCombat } = await import('/client/weapons/maula.js');
+  const { updatePlayerArms } = await import('/client/weapons/weapon-pose.js');
+  const { updateTrigger } = await import('/client/weapons/trigger.js');
   const { refreshHud } = await import('/client/hud.js');
   const { addRemotePlayer, spawnRemoteDart, updateRemoteCombatFx } = await import('/client/remote-players.js');
   const check = (ok, message) => { if (!ok) throw Error(message); };

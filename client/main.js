@@ -31,20 +31,20 @@ import {
 } from "./effects/fx.js";
 import { refreshDeathFeedback, refreshHud } from "./hud.js";
 import { bindEvents, clearMovementInput, createMobileControlsShim, initMobileControlScheme, syncMobileLookFromCamera } from "./input.js";
-import { createKnifeHitFX, updateKnifeCombat, updateKnifeHitFX } from "./knife.js";
+import { createKnifeHitFX, updateKnifeCombat, updateKnifeHitFX } from "./weapons/knife.js";
 import {
   createLasgunBeam, createLasgunRockFX, updateLasgunBeam, updateLasgunCombat, updateLasgunRockFX,
-} from "./lasgun.js";
-import { createMaulaDustFX, updateMaulaCombat, updateMaulaDustFX, updateMaulaProjectiles } from "./maula.js";
+} from "./weapons/lasgun.js";
+import { createMaulaDustFX, updateMaulaCombat, updateMaulaDustFX, updateMaulaProjectiles } from "./weapons/maula.js";
 import { updateMovement } from "./movement.js";
 import { initMultiplayer, sendMoveUpdate, tickMultiplayer } from "./multiplayer.js";
 import { emitNoiseHotspot, emitNoiseImpulse, updateNoiseHotspots, updateNoiseSystem } from "./noise.js";
 import { updateBlood } from "./effects/blood.js";
 import { updateDeaths } from "./death.js";
-import { updateLasgunDeaths } from "./lasgun-death.js";
+import { updateLasgunDeaths } from "./weapons/lasgun-death.js";
 import { createNpc, npcs, updateNpcs } from "./npcs.js";
 import { wreckBlast } from "./blast.js";
-import { updateTrigger } from "./trigger.js";
+import { updateTrigger } from "./weapons/trigger.js";
 import { createPlayerModels, updateCrouch } from "./player-model.js";
 import { CALADAN, caladan as planetCaladan, caladanFooting, onCaladan } from "./planets.js";
 import { createPortalSystem } from "./portal.js";
@@ -75,7 +75,7 @@ import {
 } from "./terrain.js";
 import { createThumper, updateThumper } from "./thumper.js";
 import { createRaptorWeapons } from "./raptor-weapons.js";
-import { updatePlayerArms } from "./weapon-pose.js";
+import { updatePlayerArms } from "./weapons/weapon-pose.js";
 import { createWormHazard, updateWormBreach } from "./worm-breach.js";
 import { createRideReins, updateWormRide } from "./worm-ride.js";
 import { updateWormActor, updateWormHiss, updateWormUiTimers } from "./worm.js";

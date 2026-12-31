@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { enableAudio } from "./audio/bank.js";
 import { CONFIG, IS_MOBILE, OPERATION, PAGE_PARAMS } from "./config.js";
 import { foldGlider, jumpFromWorm, openGlider } from "./glider.js";
-import { equipWeapon, tryPrimaryAttack } from "./knife.js";
+import { equipWeapon, tryPrimaryAttack } from "./weapons/knife.js";
 import { touchLook } from "./mobile-controls.js";
 import {
   CAMERA_BASE_FOV, camera, controls, blowingSand, dustFX, flight, mobileInput, player, portalSystem, postFX, raptorWeapons, renderer, sfx,
@@ -12,7 +12,7 @@ import {
 import { toggleShieldVisual } from "./shield.js";
 import { isNearDepot } from "./spice.js";
 import { glider, keyState, mp, state, ui, wormRide } from "./state.js";
-import { holdTrigger, releaseTrigger } from "./trigger.js";
+import { holdTrigger, releaseTrigger } from "./weapons/trigger.js";
 import { tryDeployThumper } from "./thumper.js";
 
 export function createMobileControlsShim() {

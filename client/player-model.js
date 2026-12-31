@@ -6,7 +6,7 @@ import { createArms, solveFigure } from "./arms.js";
 import { createHead } from "./head.js";
 import { contour } from "./figure-shape.js";
 import { createLegs, HIP_Y, SOLE, WAIST_Y } from "./legs.js";
-import { createLasgun, createMaulaPistol, createRifle, setLauncherModel } from "./weapon-models.js";
+import { createLasgun, createMaulaPistol, createRifle, setLauncherModel } from "./weapons/weapon-models.js";
 
 const _clothWindLocal = new THREE.Vector2();
 const _clothColor = new THREE.Color();

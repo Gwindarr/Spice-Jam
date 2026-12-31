@@ -4,8 +4,8 @@
 //
 // Positions are in the figure's own space: it faces +Z and its right hand is on the -X side.
 import * as THREE from "three";
-import { knifeTurn, poseBlade, updateKnifeTrail } from "./knife-motion.js";
-import { cycleLauncher } from "./launcher-model.js";
+import { knifeTurn, poseBlade, updateKnifeTrail } from "./weapons/knife-motion.js";
+import { cycleLauncher } from "./weapons/launcher-model.js";
 import { poseHead } from "./head.js";
 import { solveLegs } from "./legs.js";
 import { createLimbSkin, sweepLimb } from "./limb-skin.js";

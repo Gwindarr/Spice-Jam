@@ -234,7 +234,7 @@ const SHOTS = process.env.SHOTS;
 
     // Solo: a rocket's blast kills and throws the player; an exploding craft catches a training enemy; a knife draws blood.
     const area = await solo.evaluate(async spot => {
-      const t = __t, blast = await import('/client/blast.js'), knife = await import('/client/knife.js'), V = t.THREE.Vector3;
+      const t = __t, blast = await import('/client/blast.js'), knife = await import('/client/weapons/knife.js'), V = t.THREE.Vector3;
       const y = t.samplePlayerGroundHeight(spot.x, spot.z);
       const bot = t.npcs[0];
       t.death.endDeath(bot.root);

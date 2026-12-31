@@ -6,7 +6,7 @@ import { clearPath } from "./collision.js";
 import { CONFIG } from "./config.js";
 import { startDeath } from "./death.js";
 import { applyGliderPose } from "./glider-model.js";
-import { triggerKnifeImpact } from "./knife.js";
+import { triggerKnifeImpact } from "./weapons/knife.js";
 import { flight, player, sfx } from "./main.js";
 import { npcClearView, npcFacingPlayer } from "./npcs.js";
 import { animateStride, applyHolster, bodyCenter, updateCrouch } from "./player-model.js";

@@ -4,11 +4,11 @@
 import * as THREE from "three";
 import { getWorldCollisionHitNormal, raycastHull, raycastWorldCollision } from "./collision.js";
 import { CONFIG } from "./config.js";
-import { segmentHitsSphere } from "./knife.js";
+import { segmentHitsSphere } from "./weapons/knife.js";
 import {
   camera, controls, craftFX, dustFX, flight, player, scene, sfx, shieldedDummies, trainingDummy,
 } from "./main.js";
-import { triggerMaulaDustPuff } from "./maula.js";
+import { triggerMaulaDustPuff } from "./weapons/maula.js";
 import { sendMoveUpdate } from "./multiplayer.js";
 import { emitNoiseHotspot, emitNoiseImpulse } from "./noise.js";
 import { npcs } from "./npcs.js";

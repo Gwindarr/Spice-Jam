@@ -2,9 +2,9 @@
 // Sweep each segment of an accepted round once. Never send a hit to the
 // server or change its resolution of players, vehicles, or map geometry.
 import * as THREE from "three";
-import { bodyCenter } from "./player-model.js";
-import { remotePlayers } from "./state.js";
-import { sampleGroundHeight } from "./terrain.js";
+import { bodyCenter } from "../player-model.js";
+import { remotePlayers } from "../state.js";
+import { sampleGroundHeight } from "../terrain.js";
 
 export function checkRifleSegment(item, end, targets, obstacle) {
   const start = item.rifleStart;
