@@ -81,7 +81,7 @@ function buildHand(material, makeMesh, side) {
   return { hand, fingers, thumb };
 }
 
-function relaxHand(arm, amount) {
+export function relaxHand(arm, amount) {
   for (const finger of arm.fingers) finger.morphTargetInfluences[0] = amount;
   arm.thumb.rotation.z = lerp(0.9, -0.37, amount);
 }
@@ -97,7 +97,7 @@ export function createArms({ makeMesh, sleeve, forearm, plate, glove, weapons, c
     const bracer = makeMesh(new THREE.CylinderGeometry(0.191, 0.16, 0.29, 14, 1, true, -Math.PI * 0.42, Math.PI * 0.84), plateMaterial);
     const { hand, fingers, thumb } = buildHand(glove, makeMesh, side === "left" ? 1 : -1);
     rig.add(skin.group, bracer, hand);
-    arms[side] = { skin, bracer, hand, fingers, thumb, shoulder: new THREE.Vector3() };
+    arms[side] = { skin, bracer, hand, fingers, thumb, shoulder: vec(0, 0, 0), elbow: vec(0, 0, 0), wrist: vec(0, 0, 0) };
   }
   for (const weapon of Object.values(weapons)) rig.add(weapon);
   return {
@@ -143,13 +143,20 @@ function reach(arm, target, rod, pole) {
   arm.hand.quaternion.setFromRotationMatrix(tMatrix.makeBasis(tA, tB, tC.crossVectors(tA, tB)));
 
   tAxis.crossVectors(tReach, tPole).normalize();
-  sweepLimb(arm.skin, tShoulder, tElbow, tWrist, tAxis);
+  arm.elbow.copy(tElbow);
+  arm.wrist.copy(tWrist);
+  drawArm(arm, tAxis, tPole);
+}
 
+// Draws the sleeve and bracer from the arm's joints. `hinge` is the elbow's axis, square to the
+// arm, and `pole` is the way the elbow points. The caller places the hand.
+export function drawArm(arm, hinge, pole) {
+  sweepLimb(arm.skin, arm.shoulder, arm.elbow, arm.wrist, hinge);
   // Bracer over the outside of the forearm.
-  tA.subVectors(tElbow, tWrist).normalize();
-  tB.copy(tPole).addScaledVector(tA, -tA.dot(tPole)).normalize();
+  tA.subVectors(arm.elbow, arm.wrist).normalize();
+  tB.copy(pole).addScaledVector(tA, -tA.dot(pole)).normalize();
   arm.bracer.quaternion.setFromRotationMatrix(tMatrix.makeBasis(tC.crossVectors(tA, tB), tA, tB));
-  arm.bracer.position.lerpVectors(tElbow, tWrist, 0.475);
+  arm.bracer.position.lerpVectors(arm.elbow, arm.wrist, 0.475);
 }
 
 // Turns a weapon so its barrel or blade follows `direction`, then puts its grip at `hand`.
@@ -285,6 +292,7 @@ export function solveFigure(figure, glider) {
   const data = figure.userData;
   const state = data.armState;
   if (!state) return;
+  if (data.deathBody) return data.deathBody.pose(); // limp: death.js places every joint
   const spread = glider?.active ? glider.spread : 0;
   if (spread > 0) {
     data.legs[0].rotation.x = (0.46 + glider.bank * 0.24) * spread;

@@ -78,6 +78,7 @@ live in `client/race-hud.js`.
   code read (`worm`, `state.wormNet*`, `state.wormTarget`) follow the worm that matters to this
   player: the one they ride, else the one attacking or nearest them. Solo play has one worm.
   Shared live data is in `state.js`, and tunable numbers are in `config.js`.
+- `death.js` drops a dead figure as linked points under gravity; its `SOURCES` table sets the push for each cause of death. `lasgun-death.js` burns one away instead.
 - `player-model.js` builds the figure from `head.js`, `arms.js` and `legs.js`; `weapon-models.js` is the guns. `arms.js` poses arms, hands and held weapons; `weapon-pose.js` feeds it the player's and other
   players' actions. Where a hand holds each weapon is in `GRIPS` in `arms.js`.
 - A new file in `client/` is served, built and tested without being listed anywhere.
@@ -426,6 +427,7 @@ npm run test:arrakeen
 npm run test:caladan
 npm run test:traversal
 npm run test:play
+npm run test:death
 npm run test:operation
 npm run test:worms
 ```

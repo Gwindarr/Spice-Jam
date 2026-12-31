@@ -10,6 +10,7 @@ import { fallDamage } from "./climbing.js";
 import {
   carryOnRaptor, getPlayerSurfaceType, resolveDummyCollision, resolveRaptorCollisions, resolveRockCollisions, updateRaptorSupport,
 } from "./collision.js";
+import { startDeath } from "./death.js";
 import { CONFIG, IS_MOBILE, randomRange } from "./config.js";
 import { audioState, camera, climbing, controls, flight, harvester, mobileInput, offlineTeam, player, sietchDoors, spaceSystem, terrain } from "./main.js";
 import { updateCrouch } from "./player-model.js";
@@ -76,7 +77,7 @@ export function updateMovement(delta) {
 
   if (state.wormPhase === "devour" || state.wormPhase === "recover" || state.holtzmanDeathTimer > 0 || state.pvpDead) {
     foldGlider();
-    if (state.pvpDead && state.pvpDeathKind !== "lasgun") {
+    if (state.pvpDead && state.pvpDeathKind !== "lasgun" && !player.userData.deathBody) {
       state.pvpDeathPose = Math.min(1, state.pvpDeathPose + (delta / 0.55));
       const fall = state.pvpDeathPose * state.pvpDeathPose;
       player.rotation.x = -Math.min(Math.PI * 0.48, fall * (Math.PI * 0.5));
@@ -289,6 +290,7 @@ function finishMovement(delta, wasGrounded, lowering, runActive, crouchActive) {
           // Offline deaths share the short death pause that ends in a respawn at base.
           state.holtzmanDeathTimer = 2.0;
           state.deathByFall = true;
+          startDeath(player, "fall", { velocity });
           velocity.set(0, 0, 0);
         }
       }

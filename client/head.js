@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { contour } from "./figure-shape.js";
 
-const NECK = new THREE.Vector3(0, 1.717, 0.113); // relative to waist
+export const NECK = new THREE.Vector3(0, 1.717, 0.113); // relative to waist
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 
 // Hood outline from hem to crown: [height above the neck, radius across, radius front to back, shift back].

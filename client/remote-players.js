@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { getWorldCollisionHitNormal, raptorFootPosition, raycastWorldCollision } from "./collision.js";
 import { CONFIG } from "./config.js";
+import { endDeath } from "./death.js";
 import { updatePlayerCount } from "./hud.js";
 import { createPlayer, flight, sandMaterial, scene, worldCollisionMesh } from "./main.js";
 import { isWormRider, riderMount } from "./worm-fleet.js";
@@ -136,6 +137,7 @@ export function addRemotePlayer(data) {
 export function removeRemotePlayer(id) {
   const rp = remotePlayers.get(id);
   if (!rp) return;
+  endDeath(rp.mesh);
   scene.remove(rp.mesh);
   disposeObject3D(rp.mesh);
   if (rp.beamFx) scene.remove(rp.beamFx);
@@ -256,7 +258,7 @@ export function updateRemoteCombatFx(delta) {
 export function updateRemotePlayers(delta) {
   for (const [, rp] of remotePlayers) {
     if (rp.dead) {
-      if (rp.deathKind === "lasgun") continue;
+      if (rp.deathKind === "lasgun" || rp.mesh.userData.deathBody) continue;
       rp.deathTimer = (rp.deathTimer || 0) + delta;
       rp.mesh.rotation.x = Math.min(rp.deathTimer * 3, Math.PI / 2);
       rp.mesh.position.lerp(

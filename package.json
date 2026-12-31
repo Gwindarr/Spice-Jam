@@ -12,6 +12,7 @@
     "test:arrakeen": "node test/arrakeen.cjs",
     "test:atlas": "node test/atlas.cjs",
     "test:play": "node test/play.cjs",
+    "test:death": "node test/death.cjs",
     "test:operation": "node test/operation.cjs",
     "test:api": "node test/api.cjs",
     "package:api": "node deploy/package-api.cjs",

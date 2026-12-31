@@ -4,6 +4,7 @@ import { foldGlider } from "./glider.js";
 import { updateCameraRig } from "./camera.js";
 import { getPlayerSurfaceType } from "./collision.js";
 import { CONFIG } from "./config.js";
+import { endDeath } from "./death.js";
 import { syncMobileLookFromCamera } from "./input.js";
 import { camera, offlineTeam, operation, player, spiceObjective } from "./main.js";
 import { applyRespawnMaulaLoadout } from "./maula.js";
@@ -16,6 +17,7 @@ import { samplePlayerGroundHeight, updateTerrainTiles } from "./terrain.js";
 // Single respawn point for ALL deaths — same place as game start
 export function respawnAtBase(opts = {}) {
   foldGlider();
+  endDeath(player);
   state.lostWithCraft = false;
   const applyMaulaLoadout = opts.applyMaulaLoadout === true;
   const team = mp.team ?? offlineTeam;

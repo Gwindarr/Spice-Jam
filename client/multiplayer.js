@@ -5,6 +5,7 @@ import { pushKillFeedMessage, updatePlayerCount } from "./hud.js";
 import {
   MAP_SEED, camera, climbing, flight, harvester, homeDepot, patrol, player, scene, queryParams, raptorWeapons, sfx, spiceObjective, stormSystem, thumper,
 } from "./main.js";
+import { deathSources, endDeath, startDeath } from "./death.js";
 import { burnAway } from "./lasgun-death.js";
 import { refillMaulaToFull } from "./maula.js";
 import { isHolstered } from "./movement.js";
@@ -582,6 +583,9 @@ function connectMultiplayer(serverUrl) {
       state.pvpDead = true;
       state.pvpDeathKind = attackType;
       if (attackType === "lasgun") burnAway(player, scene);
+      else if (deathSources.has(attackType)) {
+        startDeath(player, attackType, { from: remotePlayers.get(killerId)?.mesh.position, velocity: player.userData.velocity });
+      }
       state.pvpDeathTimer = 3.0;
       state.pvpDeathPose = 0;
       broadcastWormRadio("You were killed!");
@@ -592,6 +596,13 @@ function connectMultiplayer(serverUrl) {
         rp.dead = true;
         rp.deathKind = attackType;
         if (attackType === "lasgun") burnAway(rp.mesh, scene);
+        else if (deathSources.has(attackType)) {
+          const speed = rp.walkSpeed ?? 0, yaw = rp.mesh.rotation.y;
+          startDeath(rp.mesh, attackType, {
+            from: killerId === socket.id ? player.position : killerId !== id ? remotePlayers.get(killerId)?.mesh.position : null,
+            velocity: { x: Math.sin(yaw) * speed, y: 0, z: Math.cos(yaw) * speed },
+          });
+        }
         rp.deathTimer = 0;
       }
       if (killerId === socket.id) {
@@ -627,6 +638,7 @@ function connectMultiplayer(serverUrl) {
   socket.on("playerRespawned", ({ newRound, id, spawn, protectedUntil, spiceCarry, worldTime, darts }) => {
     const rp = remotePlayers.get(id);
     if (rp) {
+      endDeath(rp.mesh);
       if (spawn && Number.isFinite(spawn.x) && Number.isFinite(spawn.z)) {
         rp.data.x = spawn.x;
         rp.data.z = spawn.z;

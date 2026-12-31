@@ -1,6 +1,7 @@
 // Things that take damage: training dummies, hit numbers and death visuals.
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
+import { endDeath, startDeath } from "./death.js";
 import { burnAway } from "./lasgun-death.js";
 import { triggerKnifeImpact } from "./knife.js";
 import { camera, scene, sfx, shieldedDummies, trainingDummy } from "./main.js";
@@ -301,6 +302,7 @@ function createAtomicDeathScorch(target) {
 function resetTargetDeathVisuals(target) {
   const root = getDeathVisualRoot(target);
   if (root) {
+    endDeath(root);
     root.visible = true;
     root.scale.set(1, 1, 1);
   }
@@ -368,7 +370,7 @@ export function updateDisintegration(target, delta) {
 }
 
 function killTarget(target, opts = {}) {
-  const deathKind = ["atomic", "worm", "lasgun"].includes(opts.deathKind)
+  const deathKind = ["atomic", "worm", "lasgun", "maula"].includes(opts.deathKind)
     ? opts.deathKind
     : "fall";
   target.dead = true;
@@ -383,6 +385,7 @@ function killTarget(target, opts = {}) {
   if (root?.userData?.spiceCargoMesh) root.userData.spiceCargoMesh.visible = false;
   if (root?.userData?.spiceGlowMesh) root.userData.spiceGlowMesh.visible = false;
   if (deathKind === "lasgun" && root) burnAway(root, scene);
+  if (deathKind === "maula" && root?.userData.armState) startDeath(root, "maula", { from: opts.deathOrigin });
   if (deathKind === "atomic") createAtomicDeathScorch(target);
   if (target.onKill) target.onKill({ deathKind });
 }

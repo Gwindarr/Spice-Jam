@@ -57,6 +57,7 @@ export function createNpc(spawnX, spawnZ, opts = {}) {
     spike.castShadow = CONFIG.shadowEnabled;
     spike.position.set(0, 4.72, -0.22 + i * 0.16);
     root.add(spike);
+    root.userData.head.attach(spike); // the crest turns and falls with the head
   }
 
   let shieldSphere = null;
@@ -281,6 +282,12 @@ export function updateNpcs(delta) {
     if (npc.dead) {
       if (npc.deathKind === "atomic" || npc.deathKind === "lasgun") {
         if (updateDisintegration(npc, delta)) respawnNpcAtRandom(npc);
+        continue;
+      }
+      if (npc.root.userData.deathBody) { // death.js moves the body
+        for (const mat of npc.flashMats) mat.emissiveIntensity = npc.hitFlash * 1.6;
+        npc.respawnTimer = Math.max(0, npc.respawnTimer - delta);
+        if (npc.respawnTimer <= 0) respawnNpcAtRandom(npc);
         continue;
       }
       npc.deadFallTimer = Math.min(1, npc.deadFallTimer + delta / 0.6);

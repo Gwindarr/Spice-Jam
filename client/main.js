@@ -39,6 +39,7 @@ import { createMaulaDustFX, updateMaulaCombat, updateMaulaDustFX, updateMaulaPro
 import { updateMovement } from "./movement.js";
 import { initMultiplayer, sendMoveUpdate, tickMultiplayer } from "./multiplayer.js";
 import { emitNoiseHotspot, emitNoiseImpulse, updateNoiseHotspots, updateNoiseSystem } from "./noise.js";
+import { updateDeaths } from "./death.js";
 import { updateLasgunDeaths } from "./lasgun-death.js";
 import { createNpc, npcs, updateNpcs } from "./npcs.js";
 import { createPlayerModels, updateCrouch } from "./player-model.js";
@@ -827,6 +828,7 @@ function animate() {
   updateDroppedSpice(delta);
   updateLasgunDeaths(delta);
   tickMultiplayer(delta);
+  updateDeaths(delta); // last word on a dead figure's joints
   updateCameraRig(delta);
   updateWormHiss();
   patrol.draw();

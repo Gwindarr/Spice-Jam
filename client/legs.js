@@ -59,7 +59,7 @@ export function createLegs({ makeMesh, trousers, sole }) {
     foot.add(strap);
     rig.add(skin.group, foot);
     hips.push(new THREE.Object3D());
-    legs.push({ side, skin, foot });
+    legs.push({ side, skin, foot, hip: vec(), knee: vec(), ankle: vec() }); // joints as last drawn
   }
   return { rig, hips, legs };
 }
@@ -88,6 +88,12 @@ function groundStep(leg, data) {
   leg.foot.rotation.set(pitch, leg.side * idle * 0.14, 0, "YXZ");
 }
 
+// Draws one leg from its joints. `hinge` is the knee's axis, square to the leg.
+export function drawLeg(leg, hinge) {
+  sweepLimb(leg.skin, leg.hip, leg.knee, leg.ankle, hinge);
+  leg.foot.position.copy(leg.ankle);
+}
+
 export function solveLegs(data) {
   const { legs, hips } = data.legRig;
   const climb = data.climbAmount ?? 0;
@@ -106,7 +112,9 @@ export function solveLegs(data) {
       ankle.set(0, -Math.cos(shin) * SHIN, -Math.sin(shin) * SHIN).add(knee);
       leg.foot.rotation.set(0.26 * (1 - climb), 0, 0);
     }
-    sweepLimb(leg.skin, hip, knee, ankle, HINGE);
-    leg.foot.position.copy(ankle);
+    leg.hip.copy(hip);
+    leg.knee.copy(knee);
+    leg.ankle.copy(ankle);
+    drawLeg(leg, HINGE);
   });
 }

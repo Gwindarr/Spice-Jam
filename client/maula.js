@@ -443,7 +443,7 @@ export function updateMaulaProjectiles(delta) {
             break;
           }
           const result = resolveImpactDamage(CONFIG.maulaImpactDamage, { headshot: true });
-          hitTarget(npc, 1.45, result.damage, { headshot: true });
+          hitTarget(npc, 1.45, result.damage, { headshot: true, deathKind: "maula", deathOrigin: player.position });
           if (!npc.dead) npc.poisonTimer = CONFIG.maulaPoisonDuration;
           broadcastWormRadio(`Maula headshot for ${result.damage}. Poison applied.`);
           sfx.hitSoft.play({ volumeMultiplier: 1.05, playbackRate: 0.92 });
@@ -460,7 +460,7 @@ export function updateMaulaProjectiles(delta) {
             break;
           }
           const result = resolveImpactDamage(CONFIG.maulaImpactDamage);
-          hitTarget(npc, result.isCritical ? 1.2 : 1, result.damage);
+          hitTarget(npc, result.isCritical ? 1.2 : 1, result.damage, { deathKind: "maula", deathOrigin: player.position });
           if (!npc.dead) npc.poisonTimer = CONFIG.maulaPoisonDuration;
           broadcastWormRadio(`Maula hit for ${result.damage}. Poison applied.`);
           sfx.hitSoft.play({ volumeMultiplier: 0.86, playbackRate: randomRange(0.98, 1.08) });
