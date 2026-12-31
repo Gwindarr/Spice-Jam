@@ -1607,17 +1607,21 @@ export function createBlowingSand(scene, { sheetCount = 68, moteCount = 210 } = 
   }
 
   function update(delta, {
-    centerX, centerZ, windX, windZ, gust, sunDir, sunColor, lightLevel, sampleGroundHeight, getSurfaceType,
+    centerX, centerZ, windX, windZ, gust, sunDir, sunColor, lightLevel, moonTint, moonlit = 0, sampleGroundHeight, getSurfaceType,
   }) {
     clock += delta;
     sheetUniforms.uTime.value = clock;
     sheetUniforms.uGust.value = gust;
     if (sunDir) sheetUniforms.uSunDir.value.copy(sunDir).normalize();
     sheetUniforms.uColor.value.setHex(0xe5b97d).lerp(sunColor, 0.22).multiplyScalar(lightLevel);
+    // Under the moons the drifting sand takes their colour instead of a dim orange.
+    if (moonTint) sheetUniforms.uColor.value.lerp(moonTint, moonlit);
     sheetUniforms.uLitColor.value.setHex(0xffe1aa).lerp(sunColor, 0.35).multiplyScalar(Math.min(1.15, lightLevel * 1.15));
+    if (moonTint) sheetUniforms.uLitColor.value.lerp(moonTint, moonlit);
 
     moteUniforms.uTime.value = clock;
     moteUniforms.uColor.value.setHex(0xf8dfb0).lerp(sunColor, 0.3).multiplyScalar(Math.min(1.1, lightLevel * 1.1));
+    if (moonTint) moteUniforms.uColor.value.lerp(moonTint, moonlit);
     moteUniforms.uAlpha.value = (0.38 + (gust * 0.32)) * THREE.MathUtils.clamp(lightLevel, 0.15, 1);
 
     const driftStep = delta * (0.7 + (gust * 0.9));

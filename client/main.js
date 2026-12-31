@@ -183,20 +183,11 @@ sun.shadow.normalBias = 0.6;
 scene.add(sun);
 scene.add(sun.target);
 
-export const moonLight = new THREE.DirectionalLight(0xb8c9ea, 0);
+// Night's key light. It shines from the brighter moon; its blue cast turns the sand silver.
+export const moonLight = new THREE.DirectionalLight(0x7096ff, 0);
 moonLight.castShadow = false;
 scene.add(moonLight);
 scene.add(moonLight.target);
-
-export const moonSurfaceLight = new THREE.DirectionalLight(0xfff1cf, 3.2);
-moonSurfaceLight.castShadow = false;
-moonSurfaceLight.layers.set(MOON_RENDER_LAYER);
-scene.add(moonSurfaceLight);
-scene.add(moonSurfaceLight.target);
-
-export const moonSurfaceFill = new THREE.HemisphereLight(0xdfe8ff, 0x4c3f35, 0.85);
-moonSurfaceFill.layers.set(MOON_RENDER_LAYER);
-scene.add(moonSurfaceFill);
 
 export const skyDome = createSkyDome();
 export const stars = createStarField();
