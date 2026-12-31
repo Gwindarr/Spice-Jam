@@ -527,8 +527,15 @@ animate();
     const above = await until(solo, 'the breach ends', s => s.worm !== 'breach' && s.worm !== 'warning');
     assert.deepEqual([above.piloting, above.hp, (await craftAt(solo, 0)).down], [true, 100, false], 'a high craft evades the worm');
 
-    await solo.evaluate(([x, z]) => { const t = window.__t; t.player.position.set(x, t.sampleGroundHeight(x, z), z); t.flight.crafts[0].mode = 'landed'; }, SAND);
+    await solo.evaluate(([x, z]) => {
+      const t = window.__t;
+      // Clear the previous worm before landing. Its retreat now kills on contact.
+      t.worm.state = 'off_map';
+      t.player.position.set(x, t.sampleGroundHeight(x, z), z);
+      t.flight.crafts[0].mode = 'landed';
+    }, SAND);
     await solo.waitForTimeout(300);
+    assert.equal((await read(solo)).hp, 100, 'alive on the sand before the second worm breaches');
     await callWorm(solo, ...SAND);
     await until(solo, 'the worm takes a landed pilot', s => !s.piloting && s.worm === 'devour');
     assert.deepEqual(await craftAt(solo, 0), { down: true, shown: false }, 'and the craft with them');
@@ -691,7 +698,8 @@ animate();
         camera.rotation.set(0, -Math.PI / 2, 0);
         worm.targetHotspot = null;
         state.wormTarget.set(x, 0, z);
-        Object.assign(state, { surfaceType: 'sand', spiceCarry: 0, wormPhase: 'warning', wormTimer: GameTuning.wormWarningDuration });
+        Object.assign(state, { playerHealth: 100, spawnProtectionTimer: 0, surfaceType: 'sand',
+          spiceCarry: 0, wormPhase: 'warning', wormTimer: GameTuning.wormWarningDuration });
         for (let frame = 0; frame < 8 * hz; frame++) {
           keyState.KeyW = keyState.ShiftLeft = frame / hz >= start;
           if (frame === Math.round(jump * hz)) player.userData.jumpBuffer = 0.14;

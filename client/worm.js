@@ -326,7 +326,7 @@ export function canWormTakePlayer() {
     && state.holtzmanDeathTimer <= 0 && !isLocalWormDeathPhase() && state.spawnProtectionTimer <= 0;
 }
 
-export function startWormCrush() {
+export function startWormCrush(aboard = flight.piloting) {
   state.wormCrushed = state.pvpDead = true;
   state.pvpDeathTimer = CONFIG.wormRespawnDelayDuration;
   state.playerHealth = state.spiceCarry = state.playerPoisonTimer = 0;
@@ -334,7 +334,12 @@ export function startWormCrush() {
   state.wormDevourStart.copy(player.position);
   cancelHarvest();
   setSpiceCargoVisual(player, false);
-  startDeath(player, "crush");
+  if (aboard) {
+    state.lostWithCraft = true;
+    flight.swallowed();
+  } else {
+    startDeath(player, "crush");
+  }
   player.userData.velocity.set(0, 0, 0);
 }
 

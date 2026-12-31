@@ -587,7 +587,7 @@ function connectMultiplayer(serverUrl) {
     const origin = from ?? (killerId === socket.id ? player.position : remotePlayers.get(killerId)?.mesh.position);
     if (id === socket.id) {
       if (killerId === "worm") {
-        if (attackType === "crush") startWormCrush();
+        if (attackType === "crush") startWormCrush(aboard);
         return; // a bite waits for wormDevourStart
       }
       // Server broadcasts spiceDrop to all clients — don't spawn locally
