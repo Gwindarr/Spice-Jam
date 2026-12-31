@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { getWorldCollisionHitNormal, raycastWorldCollision } from "./collision.js";
 import { CONFIG, randomRange } from "./config.js";
+import { glowSprite } from "./glow.js";
 import { segmentHitsSphere } from "./knife.js";
 import {
   audioState, camera, controls, flight, lasgunBeam, lasgunRockFX, player, scene, sfx,
@@ -515,9 +516,13 @@ export function updateLasgunCombat(delta) {
     ? Math.sin(spinUpProgress * Math.PI)
     : 0;
 
+  if (state.equippedWeapon !== "lasgun" || isHolstered() || flight.piloting) {
+    state.lasgunBeamTimer = state.lasgunSpinUpTimer = state.lasgunFovPunchTimer = 0;
+  }
   const beamVisible = state.lasgunBeamTimer > 0;
   lasgunBeam.group.visible = beamVisible;
   if (beamVisible) {
+    if (!state.lasgunFiring) player.userData.lasgunMuzzle.getWorldPosition(state.lasgunBeamStart);
     tempProjectileDelta.subVectors(state.lasgunBeamEnd, state.lasgunBeamStart);
     const length = Math.max(0.001, tempProjectileDelta.length());
     lasgunBeam.group.position.copy(state.lasgunBeamStart);
@@ -540,15 +545,15 @@ export function updateLasgunCombat(delta) {
     lasgunBeam.glow.scale.set(throbGlow, length, throbGlow);
     lasgunBeam.flash.position.set(0, 0, 0);
     // Spin-up swell — punches the muzzle flash size and brightness mid-curve
-    lasgunBeam.flash.scale.setScalar(1 + spinUpSwell * 1.8);
+    lasgunBeam.flash.scale.setScalar(1 + spinUpSwell * .85);
     const alpha = state.lasgunFiring ? 1.0 : (state.lasgunBeamTimer / CONFIG.lasgunBeamDuration);
-    lasgunBeam.core.material.opacity = 0.2 + (alpha * 0.72);
-    lasgunBeam.glow.material.opacity = 0.08 + (alpha * 0.24);
-    lasgunBeam.flash.material.opacity = 0.18 + (alpha * 0.5) + (spinUpSwell * 0.4);
+    lasgunBeam.core.material.opacity = alpha * .92;
+    lasgunBeam.glow.material.opacity = alpha * .32;
+    lasgunBeam.flash.material.opacity = alpha * (.84 + spinUpSwell * .16);
     // Impact-end glow — sits where the beam meets the rock, scale-pulses
     const impactPulse = 1 + Math.sin(state.elapsed * 18) * 0.18;
     lasgunBeam.impactFlash.position.set(0, length, 0);
-    lasgunBeam.impactFlash.scale.setScalar(impactPulse);
+    lasgunBeam.impactFlash.scale.setScalar(impactPulse * 1.65);
     lasgunBeam.impactFlash.material.opacity = alpha * 0.95;
     // Dynamic lights — muzzle pegged at start, impact pegged at far end,
     // both with high-frequency intensity flicker for live-energy feel.
@@ -704,31 +709,9 @@ export function createLasgunBeam() {
   );
   group.add(glow);
 
-  const flash = new THREE.Mesh(
-    new THREE.SphereGeometry(0.18, 8, 8),
-    new THREE.MeshBasicMaterial({
-      color: 0xc9fbff,
-      transparent: true,
-      opacity: 0.72,
-      depthWrite: false,
-    })
-  );
-  group.add(flash);
-
-  // Impact-end glow — repositioned each frame to (0, length, 0). Brighter
-  // and slightly larger than the muzzle flash so the impact reads as the
-  // hot spot of the beam.
-  const impactFlash = new THREE.Mesh(
-    new THREE.SphereGeometry(0.32, 10, 10),
-    new THREE.MeshBasicMaterial({
-      color: 0xddfaff,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    })
-  );
-  group.add(impactFlash);
+  const flash = glowSprite(0x9cf2ff);
+  const impactFlash = glowSprite(0xddfaff);
+  group.add(flash, impactFlash);
 
   // Dynamic lights — cyan glow at the muzzle and at the impact point.
   // Intensity is driven each frame by updateLasgunCombat from the beam alpha.

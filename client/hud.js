@@ -27,7 +27,7 @@ export function pushKillFeedMessage(message) {
   setTimeout(() => row.remove(), 3920);
 }
 
-export function refreshHud() {
+export function refreshHud(delta = 0) {
   const onCliff = player.userData.cliff === "grip" && climbing.state.mode === "hands";
   ui.reticle.hidden = onCliff || glider.active || flight.piloting;
   ui.ridgeHud.hidden = !glider.active || glider.ridgeLift < 0.1 || state.paused;
@@ -36,9 +36,9 @@ export function refreshHud() {
     ui.ridgeValue.textContent = (climb > 0 ? "+" : "") + climb.toFixed(1) + " m/s";
     ui.ridgeHud.style.setProperty("--lift", glider.ridgeLift / MAX_RIDGE_LIFT);
   }
-  // Tick hit marker — set to 0.18 by triggerHitFeedback, decays each frame
+  // Hit durations are in simulation seconds, including on high-refresh displays.
   if (state.hitMarkerTimer > 0) {
-    state.hitMarkerTimer = Math.max(0, state.hitMarkerTimer - 0.016);
+    state.hitMarkerTimer = Math.max(0, state.hitMarkerTimer - delta);
     ui.hitMarker.style.opacity = state.hitMarkerTimer > 0 ? "1" : "0";
   } else if (ui.hitMarker.style.opacity !== "0") {
     ui.hitMarker.style.opacity = "0";
@@ -125,13 +125,8 @@ export function refreshHud() {
     ui.hudWeapon.textContent = flight.passenger ? "Passenger" : craft ? "Guns " + craft.ammo : flight.pilot.label;
   } else if (state.equippedWeapon === "maula") {
     const maulaTotal = state.maulaReserveAmmo + (state.maulaLoaded ? 1 : 0);
-    if (state.maulaReloadTimer > 0) {
-      ui.hudWeapon.textContent = `Darts — loading...`;
-    } else if (maulaTotal === 0) {
-      ui.hudWeapon.textContent = `Darts — empty`;
-    } else {
-      ui.hudWeapon.textContent = `Darts ${maulaTotal}/${CONFIG.maulaMaxDarts}`;
-    }
+    // The RLD meter already shows progress. Keep the count visible during the cycle.
+    ui.hudWeapon.textContent = maulaTotal ? `Darts ${maulaTotal}/${CONFIG.maulaMaxDarts}` : "Darts empty";
   } else if (state.equippedWeapon === "lasgun") {
     ui.hudWeapon.textContent = "Lasgun";
   } else if (state.equippedWeapon === "rifle") {

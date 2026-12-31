@@ -51,7 +51,7 @@ export function applyRespawnMaulaLoadout() {
   state.maulaReserveAmmo = 0;
   state.maulaReloadTimer = 0;
   state.maulaCooldown = 0;
-  state.maulaFireTimer = 0;
+  player.userData.armState.shotWeapon = null;
 }
 
 let maulaDartParts = null;
@@ -216,7 +216,6 @@ export function tryProjectileAttack() {
       state.rifleAmmo--;
       state.nextRifleAt = performance.now() + ThopterKit.rifle.interval * 1000 + 25; // a little over the server's own count
     }
-    state.maulaFireTimer = CONFIG.maulaFireDuration;
     raptorWeapons.ordnance.fireOnFoot(tempMaulaOrigin, strikeDir, launcher ? state.launcher.kind : "rifle");
     emitNoiseImpulse(launcher ? .65 : .25);
     return true;
@@ -224,10 +223,8 @@ export function tryProjectileAttack() {
   spawnMaulaProjectile(tempMaulaOrigin, strikeDir);
   state.maulaLoaded = false;
   state.maulaCooldown = CONFIG.maulaCooldown;
-  state.maulaFireTimer = CONFIG.maulaFireDuration;
   if (state.maulaReserveAmmo > 0) {
     state.maulaReloadTimer = CONFIG.maulaReloadDuration;
-    sfx.maulaReload.play({});
   }
   sfx.maulaFire.play({});
   emitNoiseImpulse(CONFIG.maulaFireNoiseImpulse);
@@ -261,11 +258,13 @@ export function updateMaulaCombat(delta) {
   if (state.maulaCooldown > 0) {
     state.maulaCooldown = Math.max(0, state.maulaCooldown - delta);
   }
-  if (state.maulaFireTimer > 0) {
-    state.maulaFireTimer = Math.max(0, state.maulaFireTimer - delta);
-  }
   if (state.maulaReloadTimer > 0) {
-    state.maulaReloadTimer = Math.max(0, state.maulaReloadTimer - delta);
+    // Cue the slide when the support hand reaches the chamber. Using game
+    // time keeps the cue in sync across pause and interrupted reloads.
+    const rackAt = CONFIG.maulaReloadDuration * .64;
+    const previous = state.maulaReloadTimer;
+    state.maulaReloadTimer = Math.max(0, previous - delta);
+    if (previous > rackAt && state.maulaReloadTimer <= rackAt) sfx.maulaReload.play();
     if (state.maulaReloadTimer === 0 && state.maulaReserveAmmo > 0) {
       state.maulaLoaded = true;
       state.maulaReserveAmmo = Math.max(0, state.maulaReserveAmmo - 1);
@@ -274,8 +273,6 @@ export function updateMaulaCombat(delta) {
   }
 
   player.userData.maulaRoot.visible = state.equippedWeapon === "maula";
-  const muzzleLight = player.userData.maulaMuzzleLight;
-  if (muzzleLight) muzzleLight.intensity = Math.pow(state.maulaFireTimer / CONFIG.maulaFireDuration, 0.7) * 7;
 }
 
 export function updateMaulaProjectiles(delta) {

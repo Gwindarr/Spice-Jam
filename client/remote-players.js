@@ -4,7 +4,7 @@ import { getWorldCollisionHitNormal, raptorFootPosition, raycastWorldCollision }
 import { CONFIG } from "./config.js";
 import { endDeath } from "./death.js";
 import { updatePlayerCount } from "./hud.js";
-import { createPlayer, flight, sandMaterial, scene, worldCollisionMesh } from "./main.js";
+import { createPlayer, flight, player, sandMaterial, scene, sfx, worldCollisionMesh } from "./main.js";
 import { isWormRider, riderMount } from "./worm-fleet.js";
 import { createMaulaProjectileMesh, maulaTrailGeo, maulaTrailMat, triggerMaulaDustPuff } from "./maula.js";
 import { getPlayerAccentColor, sanitizePlayerName } from "./multiplayer.js";
@@ -148,15 +148,20 @@ export function removeRemotePlayer(id) {
 }
 
 // ── Other players' darts, lasgun beams and thumpers (visual only; the server resolves hits) ──
+function nearbyShot(sound, origin, range) {
+  const distance = origin.distanceTo(player.position);
+  if (distance < range) sound.play({ volumeMultiplier: .78 * (1 - distance / range) });
+}
+
 export function spawnRemoteDart({ id, darts, x, y, z, direction }) {
   if (![x, y, z, direction?.x, direction?.y, direction?.z].every(Number.isFinite)) return;
   const dir = tempRemoteFxA.set(direction.x, direction.y, direction.z).normalize();
   const mesh = createMaulaProjectileMesh();
   const shooter = remotePlayers.get(id);
   if (shooter) {
-    noteRemoteShot(shooter, darts);
-    shooter.mesh.userData.maulaMuzzle.getWorldPosition(mesh.position);
+    noteRemoteShot(shooter, "maula", dir, mesh.position, darts);
   } else mesh.position.set(x, y + 3.3, z).addScaledVector(dir, 1.1);
+  nearbyShot(sfx.maulaFire, mesh.position, 75);
   const velocity = dir.clone().multiplyScalar(CONFIG.maulaProjectileSpeed);
   mesh.quaternion.setFromUnitVectors(tempUp, dir);
   const trailMesh = new THREE.Mesh(maulaTrailGeo, maulaTrailMat);
@@ -225,10 +230,11 @@ export function updateRemoteCombatFx(delta) {
 
   for (const [, rp] of remotePlayers) {
     const end = rp.data.beamEnd;
-    const firing = !rp.dead && end && [end.x, end.y, end.z].every(Number.isFinite);
+    const firing = !rp.dead && rp.data.equipped === "lasgun" && !rp.data.holstered && end && [end.x, end.y, end.z].every(Number.isFinite);
     if (firing) {
-      rp.beamFx ??= createRemoteBeamFx();
       const start = rp.mesh.userData.lasgunMuzzle.getWorldPosition(tempRemoteFxA);
+      if (!rp.beamFx?.visible) nearbyShot(sfx.lasgunFire, start, 110);
+      rp.beamFx ??= createRemoteBeamFx();
       const dir = tempRemoteFxB.set(end.x, end.y, end.z).sub(start);
       const length = Math.max(0.001, dir.length());
       rp.beamFx.position.copy(start);

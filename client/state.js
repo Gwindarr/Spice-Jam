@@ -106,7 +106,6 @@ export const state = {
   rockets: 0,
   nextRocketAt: 0,
   maulaCooldown: 0,
-  maulaFireTimer: 0,
   maulaReloadTimer: 0,
   maulaLoaded: true,
   maulaReserveAmmo: CONFIG.maulaMaxDarts - 1,

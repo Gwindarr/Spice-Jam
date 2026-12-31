@@ -16,6 +16,7 @@ import { cancelHarvest } from "./spice.js";
 import { glider, mp, remotePlayers, state, wormRide } from "./state.js";
 import { hitTarget } from "./targets.js";
 import { setThumperActive } from "./thumper.js";
+import { releaseTrigger } from "./trigger.js";
 import { setLauncherModel } from "./weapon-models.js";
 import { broadcastWormRadio } from "./worm.js";
 
@@ -103,11 +104,12 @@ export function equipWeapon(weapon) {
     state.maulaReloadTimer = 0;
   }
 
+  releaseTrigger();
   state.equippedWeapon = weapon;
   mp.emit("equipWeapon", { weapon });
   state.knifeTimer = 0;
   state.knifeHasHit = false;
-  state.maulaFireTimer = 0;
+  player.userData.armState.shotWeapon = null;
   state.lasgunFireTimer = 0;
   if (
     weapon === "maula" &&
