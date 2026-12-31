@@ -2,10 +2,10 @@
 import * as THREE from "three";
 import { CONFIG, IS_MOBILE } from "./config.js";
 import { camera, climbing, flight, homeDepot, operation, player, raptorWeapons, spiceObjective, thumper, updateRaceHud } from "./main.js";
-import { canGlide } from "./glider.js";
+import { canGlide } from "./player/glider.js";
 import { npcKnifeHint } from "./weapons/knife.js";
 import { MAX_RIDGE_LIFT } from "./ridge-lift.js";
-import { getClimbStyle, isHolstered } from "./movement.js";
+import { getClimbStyle, isHolstered } from "./player/movement.js";
 import { getSynchronizedWorldTimeSeconds } from "./multiplayer.js";
 import { CALADAN, caladan, inCaladanWater } from "./planets.js";
 import { getShieldHotspotStrength, isShieldOperational } from "./shield.js";

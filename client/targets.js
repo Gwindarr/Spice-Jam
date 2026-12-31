@@ -1,7 +1,7 @@
 // Things that take damage: training dummies, hit numbers and death visuals.
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
-import { endDeath, startDeath } from "./death.js";
+import { endDeath, startDeath } from "./player/death.js";
 import { burnAway } from "./weapons/lasgun-death.js";
 import { triggerKnifeImpact } from "./weapons/knife.js";
 import { camera, scene, sfx, shieldedDummies, trainingDummy } from "./main.js";

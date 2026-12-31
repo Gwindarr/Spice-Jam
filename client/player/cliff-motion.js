@@ -3,8 +3,8 @@
 // snap or the buried-player correction can turn it into a walking surface.
 import * as THREE from "three";
 import { CLIMB } from "./climbing.js";
-import { CONFIG } from "./config.js";
-import { wallHeight } from "./sietch-site.js";
+import { CONFIG } from "../config.js";
+import { wallHeight } from "../sietch-site.js";
 
 const surface = {};
 const face = new THREE.Vector3();

@@ -1,7 +1,7 @@
 // Blast damage on this page: craft blowing up, and what blasts do to bots and their shields.
 // Online, the server works out players and craft (server.js, raptor-weapons.js) from the same numbers.
 import { clearPath } from "./collision.js";
-import { startDeath } from "./death.js";
+import { startDeath } from "./player/death.js";
 import { flight, player, sfx, shieldedDummies } from "./main.js";
 import { getAllTrainingDummies } from "./weapons/maula.js";
 import { npcs } from "./npcs.js";

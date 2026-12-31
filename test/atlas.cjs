@@ -11,9 +11,9 @@ const World = require('../world');
 async function checkDescent(page) {
   const runs = await page.evaluate(async () => {
     const { player, camera, climbing } = await import('/client/main.js');
-    const { updateMovement } = await import('/client/movement.js');
+    const { updateMovement } = await import('/client/player/movement.js');
     const { keyState, state } = await import('/client/state.js');
-    const { renderCamera, updateCameraRig } = await import('/client/camera.js');
+    const { renderCamera, updateCameraRig } = await import('/client/player/camera.js');
     const { position, userData } = player;
     const rim = position.clone(), yaw = camera.rotation.y;
     const results = [];
@@ -119,7 +119,7 @@ async function checkSietch(page) {
     const { state, keyState } = await import('/client/state.js');
     const { DOORS } = await import('/client/sietch-site.js');
     const { sampleGroundHeight } = await import('/client/terrain.js');
-    const { updateMovement } = await import('/client/movement.js');
+    const { updateMovement } = await import('/client/player/movement.js');
     const { position, userData } = player;
     const rim = position.clone(), yaw = camera.rotation.y;
     const site = terrain.overlook.site;
@@ -239,7 +239,7 @@ async function checkGlider(page) {
   const flights = await page.evaluate(async () => {
     const { player, camera, climbing, terrain, sandMaterial, scene } = await import('/client/main.js');
     const { MAX_RIDGE_LIFT, sampleRidgeLift } = await import('/client/ridge-lift.js');
-    const { updateMovement, isHolstered } = await import('/client/movement.js');
+    const { updateMovement, isHolstered } = await import('/client/player/movement.js');
     const { glider, state, ui } = await import('/client/state.js');
     const { refreshHud } = await import('/client/hud.js');
     const { tryPrimaryAttack } = await import('/client/weapons/knife.js');

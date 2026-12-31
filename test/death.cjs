@@ -49,7 +49,7 @@ const SHOTS = process.env.SHOTS;
       await page.waitForFunction(() => window.__t);
       await page.locator('#overlayCta').click();
       await page.waitForFunction(() => window.__t.controls.isLocked);
-      await page.evaluate(async () => { __t.death = await import('/client/death.js'); __t.collision = await import('/client/collision.js'); __t.terrain = await import('/client/terrain.js'); });
+      await page.evaluate(async () => { __t.death = await import('/client/player/death.js'); __t.collision = await import('/client/collision.js'); __t.terrain = await import('/client/terrain.js'); });
       return page;
     }
 

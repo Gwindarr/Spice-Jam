@@ -247,8 +247,8 @@ async function checkTraversal() {
     // Exercise the same joints through a stride and sharp aim changes.
     await page.evaluate(async () => {
       const { player, THREE } = window.game;
-      const { animateStride } = await import('/client/player-model.js');
-      const { advanceArms, solveFigure } = await import('/client/arms.js');
+      const { animateStride } = await import('/client/player/player-model.js');
+      const { advanceArms, solveFigure } = await import('/client/player/arms.js');
       const d = player.userData, { arms, weapons } = d.armState;
       const aim = new THREE.Vector3(), local = new THREE.Vector3();
       player.position.set(0, 0, 0);
@@ -294,8 +294,8 @@ async function checkTraversal() {
     await page.evaluate(async () => {
       const { player, THREE } = window.game;
       const { CONFIG } = await import('/client/config.js');
-      const { animateStride } = await import('/client/player-model.js');
-      const { advanceArms, solveFigure } = await import('/client/arms.js');
+      const { animateStride } = await import('/client/player/player-model.js');
+      const { advanceArms, solveFigure } = await import('/client/player/arms.js');
       const { swingPhase } = await import('/client/weapons/weapon-pose.js');
       const { weapons: { knife }, arms: { right } } = player.userData.armState;
       const tip = new THREE.Vector3(), previous = new THREE.Vector3();

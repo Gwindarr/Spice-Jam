@@ -10,7 +10,7 @@ import {
 } from "../main.js";
 import { emitNoiseImpulse } from "../noise.js";
 import { npcs } from "../npcs.js";
-import { bodyCenter } from "../player-model.js";
+import { bodyCenter } from "../player/player-model.js";
 import {
   tempForward, tempKnifeDir, tempKnifeOffset, tempLasgunAimPoint, tempMaulaOrigin,
   tempProjectileCenter, tempProjectileDelta, tempSupportNormal, tempUp,

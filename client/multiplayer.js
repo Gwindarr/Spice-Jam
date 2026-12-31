@@ -7,17 +7,17 @@ import {
 } from "./main.js";
 import { triggerKnifeImpact } from "./weapons/knife.js";
 import { tempKnifeDir } from "./scratch.js";
-import { endDeath, startDeath } from "./death.js";
+import { endDeath, startDeath } from "./player/death.js";
 import { spillBlood } from "./effects/blood.js";
-import { bodyCenter } from "./player-model.js";
+import { bodyCenter } from "./player/player-model.js";
 import { refillMaulaToFull } from "./weapons/maula.js";
-import { isHolstered } from "./movement.js";
+import { isHolstered } from "./player/movement.js";
 import {
   addRemotePlayer, removeRemotePlayer, spawnRemoteDart, updateRemoteCombatFx, updateRemotePlayers,
 } from "./remote-players.js";
 import { rememberServerSeed, stripSeedFromUrl } from "./seed.js";
 import { isShieldOperational, showReaction } from "./shield.js";
-import { respawnAtBase } from "./spawn.js";
+import { respawnAtBase } from "./player/spawn.js";
 import {
   applyNetworkSpiceNodeState, cancelHarvest, droppedSpicePickups, removeDropById, setDropAmountById,
   setSpiceCargoVisual, setSpiceNodeActive, spawnDroppedSpice, triggerSpicePickupNumber, showCargoDelivery,

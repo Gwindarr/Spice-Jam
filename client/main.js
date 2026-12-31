@@ -2,7 +2,7 @@
 // other modules. Startup order matters here: the map is drawn from one shared random sequence.
 import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
-import { guardLook } from "./look-guard.js";
+import { guardLook } from "./player/look-guard.js";
 import { createAdminPanel } from "./admin.js";
 import { createStormSystem } from "./storm.js";
 import { createHarvester } from "./harvester.js";
@@ -10,9 +10,9 @@ import { insideFloor } from "./sietch-site.js";
 import { buildArrakeen } from "./arrakeen-view.js";
 import { createAtomicFX } from "./effects/atomic-fx.js";
 import { createSfxBank } from "./audio/bank.js";
-import { renderCamera, updateCameraRig } from "./camera.js";
+import { renderCamera, updateCameraRig } from "./player/camera.js";
 import { createCraftFX } from "./effects/craft-fx.js";
-import { createClimbing } from "./climbing.js";
+import { createClimbing } from "./player/climbing.js";
 import {
   buildRockInstances, generateCollisionBVH, getPlayerSurfaceType, getWorldCollisionHitNormal, raycastWorldCollision,
   resolveRockCollisions,
@@ -21,7 +21,7 @@ import { CONFIG, DAY_NIGHT_KEYS, IS_MOBILE, MOON_RENDER_LAYER, OPERATION, PAGE_P
 import { buildSettlements, safra, safraPad, sites } from "./strongholds.js";
 import { createOperation } from "./operation.js";
 import { updateDesertFX } from "./effects/desert-fx.js";
-import { foldGlider } from "./glider.js";
+import { foldGlider } from "./player/glider.js";
 import { createFlight } from "./flight.js";
 import { createPatrolView } from "./patrol-view.js";
 import { flightInput } from "./flight-motion.js";
@@ -30,22 +30,22 @@ import {
   createWormMaterials, installAtmosphere,
 } from "./effects/fx.js";
 import { refreshDeathFeedback, refreshHud } from "./hud.js";
-import { bindEvents, clearMovementInput, createMobileControlsShim, initMobileControlScheme, syncMobileLookFromCamera } from "./input.js";
+import { bindEvents, clearMovementInput, createMobileControlsShim, initMobileControlScheme, syncMobileLookFromCamera } from "./player/input.js";
 import { createKnifeHitFX, updateKnifeCombat, updateKnifeHitFX } from "./weapons/knife.js";
 import {
   createLasgunBeam, createLasgunRockFX, updateLasgunBeam, updateLasgunCombat, updateLasgunRockFX,
 } from "./weapons/lasgun.js";
 import { createMaulaDustFX, updateMaulaCombat, updateMaulaDustFX, updateMaulaProjectiles } from "./weapons/maula.js";
-import { updateMovement } from "./movement.js";
+import { updateMovement } from "./player/movement.js";
 import { initMultiplayer, sendMoveUpdate, tickMultiplayer } from "./multiplayer.js";
 import { emitNoiseHotspot, emitNoiseImpulse, updateNoiseHotspots, updateNoiseSystem } from "./noise.js";
 import { updateBlood } from "./effects/blood.js";
-import { updateDeaths } from "./death.js";
+import { updateDeaths } from "./player/death.js";
 import { updateLasgunDeaths } from "./weapons/lasgun-death.js";
 import { createNpc, npcs, updateNpcs } from "./npcs.js";
 import { wreckBlast } from "./blast.js";
 import { updateTrigger } from "./weapons/trigger.js";
-import { createPlayerModels, updateCrouch } from "./player-model.js";
+import { createPlayerModels, updateCrouch } from "./player/player-model.js";
 import { CALADAN, caladan as planetCaladan, caladanFooting, onCaladan } from "./planets.js";
 import { createPortalSystem } from "./portal.js";
 import { createRaceHud } from "./race-hud.js";
@@ -63,7 +63,7 @@ import {
 } from "./signs.js";
 import { createSkyDome, createStarField, updateDayNight } from "./effects/sky.js";
 import { createSpaceSystem } from "./space.js";
-import { placePlayerOnGround } from "./spawn.js";
+import { placePlayerOnGround } from "./player/spawn.js";
 import {
   cancelHarvest, createSpiceDepot, createSpiceObjective, updateDroppedSpice, updatePlumeEvent,
   updateSpiceObjective, loadSoloCargo, setSpiceNodeActive, spillSoloCargo,

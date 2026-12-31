@@ -95,9 +95,10 @@ live in `client/race-hud.js`.
   code read (`worm`, `state.wormNet*`, `state.wormTarget`) follow the worm that matters to this
   player: the one they ride, else the one attacking or nearest them. Solo play has one worm.
   Shared live data is in `state.js`, and tunable numbers are in `config.js`.
-- `death.js` simulates falling bodies. `client/weapons/lasgun-death.js` turns a body to ash,
+- `client/player/death.js` simulates falling bodies. `client/weapons/lasgun-death.js` turns a body to ash,
   `client/effects/blood.js` marks a knife cut, and `blast.js` handles area damage.
-- `player-model.js` builds the figure from `head.js`, `arms.js` and `legs.js`. The `GRIPS`
+- `client/player/` owns controls, camera, movement, climbing, gliding and spawning.
+  `player-model.js` builds the figure from `head.js`, `arms.js` and `legs.js`. The `GRIPS`
   table in `arms.js` defines where the hands hold each weapon.
 - `client/weapons/` groups handheld combat, trigger input and targeting. `weapon-models.js`
   builds the guns and `weapon-pose.js` translates local and remote actions into poses for

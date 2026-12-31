@@ -4,11 +4,11 @@ import { CONFIG } from "./config.js";
 import {
   MAX_SUN_INTENSITY, atomicFX, audioState, flight, player, raptorWeapons, sfx, shieldedDummies, sun,
 } from "./main.js";
-import { startDeath } from "./death.js";
+import { startDeath } from "./player/death.js";
 import { getAllTrainingDummies } from "./weapons/maula.js";
 import { emitNoiseHotspot, emitNoiseImpulse } from "./noise.js";
 import { npcs } from "./npcs.js";
-import { respawnAtBase } from "./spawn.js";
+import { respawnAtBase } from "./player/spawn.js";
 import { glider, mp, state } from "./state.js";
 import { hitTarget, killHazardTarget } from "./targets.js";
 import { getSurfaceType, isInsideStartMesaSafeZone } from "./terrain.js";

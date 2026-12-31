@@ -233,7 +233,7 @@ function visible(terrain, a, b) {
   return true;
 }
 
-// Damage for hitting the ground at `speed`. The page (client/climbing.js) works it out the same way.
+// Damage for hitting the ground at `speed`. The page (client/player/climbing.js) works it out the same way.
 // Damage to a craft that flies into rock at this closing speed.
 function crashDamage(speed) {
   if (!finite(speed) || speed <= Tuning.raptorCrashSafeSpeed) return 0;

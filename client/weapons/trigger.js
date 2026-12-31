@@ -2,7 +2,7 @@
 // click, boarding, or switching weapons must not leave the trigger down.
 import { controls, flight } from "../main.js";
 import { tryProjectileAttack } from "./maula.js";
-import { isHolstered } from "../movement.js";
+import { isHolstered } from "../player/movement.js";
 import { state } from "../state.js";
 
 let held = false;

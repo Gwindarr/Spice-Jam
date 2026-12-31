@@ -9,11 +9,11 @@ import {
   shieldedDummies, thumper,
 } from "../main.js";
 import { getAllTrainingDummies } from "./maula.js";
-import { isHolstered } from "../movement.js";
+import { isHolstered } from "../player/movement.js";
 import { sendMoveUpdate } from "../multiplayer.js";
 import { emitNoiseImpulse } from "../noise.js";
 import { npcs } from "../npcs.js";
-import { bodyCenter } from "../player-model.js";
+import { bodyCenter } from "../player/player-model.js";
 import {
   tempForward, tempKnifeDir, tempKnifeOffset, tempLasgunAimPoint, tempMaulaOrigin,
   tempProjectileCenter, tempProjectileDelta, tempSupportNormal, tempUp,

@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { clearPath, intersectWorldCapsule } from "./collision.js";
 import { CONFIG } from "./config.js";
 import { camera, createPlayer, flight, player, scene } from "./main.js";
-import { bodyCenter } from "./player-model.js";
+import { bodyCenter } from "./player/player-model.js";
 import { tempCapsuleHit, tempPlayerCapsule } from "./scratch.js";
 import { spawnDroppedSpice } from "./spice.js";
 import { mp, state } from "./state.js";

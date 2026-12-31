@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 
 test('a single huge mouse reading is dropped, and a real flick is kept', async () => {
   // The client files are ES modules in a CommonJS package, so load the source directly.
-  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../client/look-guard.js'), 'utf8');
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../client/player/look-guard.js'), 'utf8');
   const { createLookFilter } = await import('data:text/javascript,' + encodeURIComponent(source));
   let spike = createLookFilter();
   // Aiming steadily, then a click reports a false jump down the screen.

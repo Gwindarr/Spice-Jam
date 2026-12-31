@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { aircraft } from "./aircraft.js";
 import { flightInput } from "./flight-motion.js";
-import { createMoveStick, touchLook } from "./mobile-controls.js";
+import { createMoveStick, touchLook } from "./player/mobile-controls.js";
 import { createCaladanFlight } from "./caladan-flight.js";
 import { playFoldspaceChord } from "./space.js";
 import { raids } from "./caladan-patrol.js";

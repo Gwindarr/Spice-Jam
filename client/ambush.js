@@ -1,11 +1,11 @@
 // Solo harvest escort. Choose positions on the actual dunes and cliffs of
 // this seed. Only exposed fighters enter the shared combat target list.
 import * as THREE from "three";
-import { advanceArms, solveFigure } from "./arms.js";
+import { advanceArms, solveFigure } from "./player/arms.js";
 import { clearPath } from "./collision.js";
-import { applyGliderPose } from "./glider-model.js";
+import { applyGliderPose } from "./player/glider-model.js";
 import { createNpc, npcs } from "./npcs.js";
-import { animateStride, applyHolster, updateCrouch } from "./player-model.js";
+import { animateStride, applyHolster, updateCrouch } from "./player/player-model.js";
 import { advanceToPost, createRaiderCombat, exposedPlayer } from "./raider.js";
 import { createSquad } from "./squad.js";
 import { resetDamageableTargetState } from "./targets.js";

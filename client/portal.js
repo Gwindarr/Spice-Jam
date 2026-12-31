@@ -1,6 +1,6 @@
 // Portals to and from other games.
 import * as THREE from "three";
-import { updateCameraRig } from "./camera.js";
+import { updateCameraRig } from "./player/camera.js";
 import { CONFIG, randomRange } from "./config.js";
 import { camera, controls, player, portalInboundParams, rng, scene, spiceDepot } from "./main.js";
 import { getPreferredPlayerName } from "./multiplayer.js";
