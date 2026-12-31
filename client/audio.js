@@ -110,6 +110,9 @@ export function createSfxBank() {
     // The 112 ms report and 77 ms impact decay within one 125 ms firing interval.
     raptorGun: createAudioEffect("assets/audio/raptor/cannon.wav", { volume: 0.77, poolSize: 4, varyPitch: true, playbackRateMin: 0.925, playbackRateMax: 0.995 }),
     rifleFire: createAudioEffect("assets/audio/custom/rifle-fire.wav", { volume: 0.68, poolSize: 4, varyPitch: true, playbackRateMin: 0.96, playbackRateMax: 1.04 }),
+    lanceFire: createAudioEffect("assets/audio/custom/lance-fire.wav", { volume: .77, poolSize: 3, varyPitch: true, playbackRateMin: .98, playbackRateMax: 1.03 }),
+    hammerFire: createAudioEffect("assets/audio/custom/hammer-fire.wav", { volume: .65, poolSize: 3, varyPitch: true, playbackRateMin: .97, playbackRateMax: 1.02 }),
+    rocketImpact: createAudioEffect("assets/audio/custom/rocket-impact.wav", { volume: .81, poolSize: 3, varyPitch: true, playbackRateMin: .95, playbackRateMax: 1.04 }),
     rocket: createAudioEffect("assets/audio/custom/rocket-launch.wav", { volume: 0.8, poolSize: 3, varyPitch: true, playbackRateMin: 0.89, playbackRateMax: 0.98 }),
     rocketBurst: createAudioEffect("assets/audio/raptor/detonation.mp3", { volume: 0.58, poolSize: 3, varyPitch: true, playbackRateMin: 1.42, playbackRateMax: 1.6 }),
     armorHit: createAudioEffect("assets/audio/raptor/armor.wav", { volume: 0.70, poolSize: 4, varyPitch: true, playbackRateMin: 0.87, playbackRateMax: 1.00 }),

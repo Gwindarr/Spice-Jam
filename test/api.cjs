@@ -31,8 +31,9 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       'client/caladan-convoy.js','client/caladan-convoy-run.js',
       'client/thopter-ordnance.js','client/terrain.js','client/strongholds.js',
       'client/hud.js','client/state.js','client/movement.js','client/spawn.js',
-      'client/arms.js','client/weapon-pose.js','client/knife-motion.js',
+      'client/arms.js','client/launcher-model.js','client/weapon-parts.js','client/rifle-targets.js','client/weapon-pose.js','client/knife-motion.js',
       'client/player-model.js','client/weapon-models.js','client/maula.js','client/trigger.js','client/lasgun.js','client/glow.js','client/camera.js',
+      'assets/audio/custom/lance-fire.wav','assets/audio/custom/hammer-fire.wav','assets/audio/custom/rocket-impact.wav',
       'assets/audio/custom/knife-swing.wav','assets/audio/custom/rifle-fire.wav','assets/audio/custom/rocket-launch.wav',
       'assets/audio/custom/maula-rack.wav','assets/audio/custom/maula-ready.wav',
       'client/death.js','client/blood.js','client/lasgun-death.js','client/worm.js','client/remote-players.js',
@@ -170,7 +171,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
     await page.locator('#overlayCta').click();
     await page.waitForFunction(() => document.pointerLockElement);
     await page.evaluate(require('./weapon-feedback.cjs'));
-    console.log('Trigger, recoil, reload, hit timing and simulated multiplayer feedback passed');
+    console.log('Trigger, recoil, reload, hit timing, batched rifle damage and simulated multiplayer feedback passed');
     assert.deepEqual(errors,[]);
     console.log('Both factions, team switch, clean pause, resume and multiplayer passed',fleet);
   } finally { await browser.close(); }

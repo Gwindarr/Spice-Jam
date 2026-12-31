@@ -650,7 +650,7 @@ touch aim stick and release. Deposit spice or respawn to refill. In solo,
 
 | Weapon | Rounds | Time between shots | Unshielded person | Vehicle field | Hull |
 |---|---:|---:|---:|---:|---:|
-| Rifle (**4**) | 32 | 0.36 s | 45 | 12 | 8 |
+| Rifle (**4**) | 32 | 0.265 s | 45 | 12 | 8 |
 | Fremen Lance (**5**) | 4 | 1.35 s | 76 | 72 | 72 |
 | Harkonnen Hammer (**5**) | 3 | 2.2 s | 92 | 100 | 100 |
 

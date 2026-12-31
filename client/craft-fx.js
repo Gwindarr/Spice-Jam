@@ -281,6 +281,12 @@ export function createCraftFX({ scene, camera, dustFX, noise, groundAt }) {
       puff(point, 7.8 * size, 0.105, 2.7, 1, 0);
       puff(point, 3 * size, 0.34, 0, 0.24, 3);
     },
+    rifleHit(point) {
+      // A brief fleck of dust, sized for a person rather than a hull.
+      flash(point, 26, 6);
+      puff(point, 1.4, .13, .9, .72, 1);
+      puff(point, 1.9, .26, .06, .36, 1.8);
+    },
     impact(point, direction, armor) {
       flash(point, armor ? 460 : 190);
       puff(point, armor ? 11 : 6, 0.16, 1.95, 1, 2);

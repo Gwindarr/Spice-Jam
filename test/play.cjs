@@ -675,7 +675,9 @@ animate();
     await solo.context().close();
 
     // ── Two connected players ──
-    const a = await open(''), b = await open('');
+    const a = await open('');
+    await require('./online-rifle.cjs')(a);
+    const b = await open('');
     for (const page of [a, b]) {
       await page.waitForFunction(() => window.__t.mp.connected);
       // Online, every Fremen carries the wing and no Harkonnen does.

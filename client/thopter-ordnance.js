@@ -16,6 +16,7 @@ import { hitTarget } from "./targets.js";
 import { blastPlayer, onlineBlast, wearBotShield } from "./blast.js";
 import { sampleGroundHeight } from "./terrain.js";
 import { CONFIG } from "./config.js";
+import { checkRifleSegment } from "./rifle-targets.js";
 import { noteRemoteShot } from "./weapon-pose.js";
 
 const kit = ThopterKit;
@@ -23,14 +24,14 @@ const forward = new THREE.Vector3(0, 0, 1);
 const v = new THREE.Vector3(), dir = new THREE.Vector3();
 const rock = (p, d, max) => raycastWorldCollision(v.copy(p), dir.copy(d), max)?.distance;
 
-function targets() {
+function targets(includeBots = !mp.connected) {
   const list = [];
   for (const c of flight.combatants) {
     if (c.down) continue;
     const g = c.model.group;
     list.push({ id: c.id, hull: c, x: g.position.x, y: g.position.y, z: g.position.z, yaw: g.rotation.y });
   }
-  if (!mp.connected) {
+  if (includeBots) {
     for (const dummy of [...getAllTrainingDummies(), ...shieldedDummies, ...npcs]) {
       if (!dummy || dummy.dead) continue;
       dummy.targetPivot.getWorldPosition(v);
@@ -275,7 +276,7 @@ export function createOrdnance() {
       craftFX.muzzle(point, false, .16);
     } else {
       const heavy = kind === "hammer";
-      sfx.rocket.play({ volumeMultiplier, playbackRate: heavy ? .78 : 1.08 });
+      (heavy ? sfx.hammerFire : sfx.lanceFire).play({ volumeMultiplier });
       craftFX.muzzle(point, local, heavy ? .46 : .32);
       if (local) craftFX.shock(heavy ? .39 : .21);
     }
@@ -318,7 +319,9 @@ export function createOrdnance() {
       if (handheld) mesh.visible = false;
       scene.add(mesh);
     }
-    active.set(p.id, { p, start, mesh, trail: 0, beacon: mesh?.getObjectByName("Beacon") });
+    const rifleStart = mp.connected && !silent && p.kind === "rifle" && mp.socket && p.owner === mp.socket.id
+      ? start.clone() : null;
+    active.set(p.id, { p, start, mesh, rifleStart, trail: 0, beacon: mesh?.getObjectByName("Beacon") });
     if (silent) return;
     const volumeMultiplier = Math.min(1, 150 / (40 + camera.position.distanceTo(start)));
     if (p.kind === "lasgun") {
@@ -343,14 +346,31 @@ export function createOrdnance() {
     if (p.kind !== "mine") craftFX.muzzle(start, flight.pilot?.id === p.source);
   }
 
+  function checkPracticeHit(item, end) {
+    const result = checkRifleSegment(item, end, targets(true), rock);
+    if (!result) return false;
+    const { round, hit } = result;
+    finishImpact(item, { ...round, hit: hit.id });
+    damage(round, hit, [hit]);
+    return true;
+  }
+
   function impact(data) {
     const item = active.get(data.id);
     if (!item) return;
+    // A close impact can arrive in the same socket batch as its launch,
+    // before animation has had a chance to advance the round.
+    if (item.rifleStart && Number.isFinite(data.x) && checkPracticeHit(item, data)) return;
+    finishImpact(item, data);
+  }
+
+  function finishImpact(item, data) {
     const { start, p, mesh } = item;
     active.delete(data.id);
     mesh?.removeFromParent();
     if (data.expired) return;
     const point = new THREE.Vector3().copy(data);
+    const hull = data.hit && flight.combatants.some(c => c.id === data.hit);
     onlineBlast(point, p.kind);
     if (data.hit && (flight.pilot?.id === p.source || p.owner === (mp.socket?.id ?? "local"))) state.hitMarkerTimer = 0.15;
     if (p.kind === "lasgun") {
@@ -361,19 +381,22 @@ export function createOrdnance() {
       scene.add(pulse);
       beams.push({ pulse, age: 0 });
       if (data.hit || data.blocked) craftFX.impact(point, dir.negate(), Boolean(data.hit));
+    } else if (p.kind === "rifle" && data.hit && !hull) {
+      craftFX.rifleHit(point);
+      sfx.hitSoft.play({ volumeMultiplier: Math.min(1, 85 / (40 + camera.position.distanceTo(point))) });
     } else if (kit.projectiles[p.kind].gravity) {
       craftFX.impact(point, dir.copy(p.d).normalize().negate(), Boolean(data.hit));
       if (data.hit) sfx.armorHit.play({ volumeMultiplier: Math.min(.85, 130 / (40 + camera.position.distanceTo(point))) });
     } else {
       const range = camera.position.distanceTo(point);
-      const hull = data.hit && flight.combatants.some(c => c.id === data.hit);
       if (hull) {
         craftFX.rocketHit(point);
         sfx.craftBlast.play({ volumeMultiplier: Math.min(.8, 170 / (40 + range)), playbackRate: 1.25 });
         sfx.armorHit.play({ volumeMultiplier: Math.min(1, 160 / (40 + range)), playbackRate: .7 });
       } else {
         craftFX.burst(point);
-        sfx.rocketBurst.play({ volumeMultiplier: Math.min(1, 190 / (35 + range)) });
+        const sound = p.kind === "lance" || p.kind === "hammer" ? sfx.rocketImpact : sfx.rocketBurst;
+        sound.play({ volumeMultiplier: Math.min(1, 190 / (35 + range)) });
       }
     }
   }
@@ -411,6 +434,7 @@ export function createOrdnance() {
       if (mp.connected) {
         // The hit and its exact position arrive separately from the server.
         if (p.kind !== "lasgun") kit.advance(p, dt, list);
+        if (item.rifleStart && checkPracticeHit(item, p)) continue;
         item.waited = (item.waited ?? 0) + dt;
         if (item.waited > kit.projectiles[p.kind].life + 2) { impact({ id: p.id, expired: true }); continue; }
       } else {

@@ -5,6 +5,7 @@
 // Positions are in the figure's own space: it faces +Z and its right hand is on the -X side.
 import * as THREE from "three";
 import { knifeTurn, poseBlade, updateKnifeTrail } from "./knife-motion.js";
+import { cycleLauncher } from "./launcher-model.js";
 import { poseHead } from "./head.js";
 import { solveLegs } from "./legs.js";
 import { createLimbSkin, sweepLimb } from "./limb-skin.js";
@@ -258,10 +259,18 @@ function poseLongGun(state) {
   // Butt in the right shoulder, both hands on, chest turned side-on.
   const weapon = state.weapons[state.weapon];
   const shoulderFired = state.weapon === "launcher";
-  if (shoulderFired) tGrip.set(-.73, 3.62, .02);
+  if (shoulderFired) tGrip.set(-.88, 3.62, .02);
   else tGrip.set(-0.56, lerp(2.95, 3.29, state.raise), 0.15);
   aimFrom(state, tGrip, tRod);
   carry(state, tRod);
+  if (shoulderFired) {
+    // Present the split rails clear of the head at rest. The aim pose
+    // and launch point still track the crosshair as soon as we fire.
+    tRod.x -= .26 * (1 - state.raise);
+    tRod.y += .24 * (1 - state.raise);
+    tRod.normalize();
+    cycleLauncher(weapon, state.recoil);
+  }
   tGrip.y -= .46 * state.draw;
   tRod.y -= .7 * state.draw;
   // Move both grips with the stock and lift the muzzle in the plane of
