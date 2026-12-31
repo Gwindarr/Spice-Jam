@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 
 module.exports = async function onlineRifle(page) {
-  await page.waitForFunction(() => window.__t.mp.connected && __t.controls.isLocked);
+  await page.waitForFunction(() => window.__t.mp.connected && __t.mp.team && __t.controls.isLocked);
   await page.evaluate(async () => {
     const { shieldedDummies } = await import('/client/main.js');
     const { trainingDummy, npcs, player, samplePlayerGroundHeight, mp } = __t;

@@ -720,8 +720,10 @@ animate();
     const a = await open('');
     await require('./online-rifle.cjs')(a);
     const b = await open('');
+    // Socket.IO connects before the welcome packet assigns a team and home aircraft.
+    const joined = () => window.__t.mp.connected && Boolean(window.__t.mp.team);
     for (const page of [a, b]) {
-      await page.waitForFunction(() => window.__t.mp.connected);
+      await page.waitForFunction(joined);
       // Online, every Fremen carries the wing and no Harkonnen does.
       await page.waitForFunction(() => window.__t.glider.enabled === (window.__t.mp.team === 'fremen'));
       await page.evaluate(() => { window.__corrections = 0; window.__t.mp.socket.on('positionCorrection', () => { window.__corrections++; }); });
@@ -785,7 +787,7 @@ animate();
     // Drop onto the roof before A boards, then watch the same takeoff from
     // the roof, the cockpit and the other team's base.
     const walker = await open('');
-    await walker.waitForFunction(() => window.__t.mp.connected);
+    await walker.waitForFunction(joined);
     await Promise.all([walkToCraft(a), walkToCraft(walker)]);
     await walker.waitForTimeout(500);
     const walkerId = await walker.evaluate(() => {
@@ -850,7 +852,7 @@ animate();
     await walkToCraft(a);
     await tap(a, 'KeyE');
     await until(a, 'A boards again', s => s.piloting);
-    await a.evaluate(() => window.__t.mp.socket.emit('raptorCrash', { speed: 95 }));
+    await a.evaluate(() => window.__t.mp.socket.emit('raptorCrash', { speed: ThopterKit.frames.raptor.boost }));
     await until(a, 'the crash kills A', s => !s.piloting && s.hp === 0);
     assert.deepEqual([await teamCraft(a, teamA), await teamCraft(b, teamA)], [{ down: true, shown: false }, { down: true, shown: false }]);
     await until(a, 'A respawns', s => s.hp === 100 && !s.piloting);
