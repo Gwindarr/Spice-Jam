@@ -164,7 +164,8 @@ function world(count) {
     count, seed: 11259375, terrain, players, noiseHotspots: [], nodes: () => [],
     emit: (name, data) => events.push({ name, data }), surfaceAt: () => 'sand', worldTime: () => now,
     movedPayload: p => p, spiceCarry: () => 0, maxRunSpeed: 27, respawnSeconds: 32,
-    isSpawnProtected: () => false, consumeThumper: () => {}, strikeCraft: () => {}, killPlayer: () => {},
+    isSpawnProtected: () => false, consumeThumper: () => {}, strikeCraft: () => {},
+    killPlayer: player => { player.health = 0; },
   });
   const place = (w, x, z, vx, vz, state) => {
     Object.assign(w.worm, { state, phase: 'idle' });
@@ -180,6 +181,42 @@ function world(count) {
   const gap = (a, b) => R.contact(a.body(), b.body(), Tuning).gap;
   return { worms, events, players, place, rider, tick, gap };
 }
+
+test('sand pulls hardest near the center and only while the worm is coming up', () => {
+  const { worms } = world(3);
+  const [standard, small, large] = worms.all;
+  const runner = { x: 48, z: 0, surfaceType: 'sand' };
+  function warn(w) {
+    Object.assign(w.worm, { phase: 'warning', timer: 0.5 });
+    Object.assign(w.worm.target, { x: 0, z: 0 });
+  }
+  assert.equal(worms.sandFlow(runner), null);
+  warn(standard);
+  const speed = worms.sandFlow(runner).speed;
+  assert.ok(speed > 0 && speed < Tuning.playerSpeed * Tuning.playerRunMultiplier);
+  assert.ok(worms.sandFlow({ ...runner, x: 5 }).speed > Tuning.playerSpeed * Tuning.playerRunMultiplier);
+  assert.equal(worms.sandFlow({ ...runner, surfaceType: 'rock' }), null);
+  assert.equal(worms.sandFlow({ ...runner, x: Tuning.wormPullRadius }), null);
+  warn(small);
+  assert.equal(worms.sandFlow(runner).speed, speed, 'overlapping currents do not stack');
+  warn(large);
+  assert.equal(worms.sandFlow(runner).target, large.worm.target);
+  assert.ok(worms.sandFlow(runner).speed > speed);
+});
+
+test('a larger worm can catch a runner that would clear a smaller mouth', () => {
+  for (const id of [1, 2]) {
+    const { worms, players, events, tick } = world(3);
+    const w = worms.all[id];
+    const player = { id: 'runner', surfaceType: 'sand', health: 100, x: 36, z: 0 };
+    players.set(player.id, player);
+    Object.assign(w.worm.target, { x: 0, z: 0 });
+    Object.assign(w.worm, { phase: 'breach', timer: Tuning.wormBreachDuration - Tuning.wormStrikeDelay - 0.01 });
+    tick();
+    assert.equal(events.find(e => e.name === 'wormStrike').data.radius, Tuning.wormKillRadius * w.size);
+    assert.equal(player.health === 0, id === 2);
+  }
+});
 
 test('devour snapshots each victim and the mouth of the striking worm', () => {
   const { worms, events } = world(2);

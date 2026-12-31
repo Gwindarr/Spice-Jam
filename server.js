@@ -1125,8 +1125,8 @@ io.on("connection", (socket) => {
     if (p.vehicle && !Rules.RAPTOR_MODES.has(data?.vehicleMode)) return;
     // Someone on the harvester's deck is carried along with it.
     const riding = harvester && Number.isFinite(data?.x) && Harvester.aboard(harvester, data.x, data.z, 6);
-    const pullSpeed = (worms.pulls(p) ? 22 : 0) + (riding ? Harvester.SPEED + 2 : 0);
-    if (!Rules.move(p, data, terrain, Date.now(), pullSpeed, vehicles.crafts)) {
+    const deckSpeed = riding ? Harvester.SPEED + 2 : 0;
+    if (!Rules.move(p, data, terrain, Date.now(), deckSpeed, vehicles.crafts, worms.sandFlow(p))) {
       if (!p.lastCorrectionAt || Date.now() - p.lastCorrectionAt > 200) {
         p.lastCorrectionAt = Date.now();
         socket.emit("positionCorrection", { x: p.x, y: p.y, z: p.z });

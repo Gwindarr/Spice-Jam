@@ -441,6 +441,18 @@ function createRockPatches() {
     }
     return nodes;
   }
+  // Inward speed of the sand underfoot. The warning builds to a collapse, then
+  // the sand settles as the worm leaves. A jump carries the runner over the flow.
+  function wormSandSpeed(distance, size, phase, timer, tuning) {
+    const edge = tuning.wormPullRadius * size;
+    if (distance >= edge || (phase !== "warning" && phase !== "breach")) return 0;
+    const afterStrike = tuning.wormBreachDuration - tuning.wormStrikeDelay - tuning.wormStrikeWindow;
+    const strength = phase === "warning"
+      ? tuning.wormPullWarningStrength * Math.min(1, 1.25 - timer / tuning.wormWarningDuration)
+      : tuning.wormPullBreachStrength * Math.min(1, timer / afterStrike);
+    return strength * Math.sqrt(size) * (1 - distance / edge);
+  }
+
   // How the worm comes up at a target moving at `speed`; roll and roll2 are random numbers in 0..1.
   // A "lunge" leads a runner (wormLeadPoint); "rise" and "gulp" settle on a spot early.
   function wormAttackStyle(speed, roll, roll2, tuning) {
@@ -483,5 +495,5 @@ function createRockPatches() {
     if (lead > maxLead) { lx *= maxLead / lead; lz *= maxLead / lead; }
     return { x: target.x + lx, z: target.z + lz };
   }
-  return {Atlas, CONFIG, isBedrock, isOnBasePlatform, wormAttackStyle, wormLeadPoint, wormRideSpeed, stepWormRide, wormEnergyDrain, wormTire, wormFeed, RAPTOR_PADS, aircraftPads, craftWeapons, HEIGHLINER, heighlinerDeckHeight, heighlinerFloor, isOnHeighlinerDeck, isInsideHeighliner, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
+  return {Atlas, CONFIG, isBedrock, isOnBasePlatform, wormSandSpeed, wormAttackStyle, wormLeadPoint, wormRideSpeed, stepWormRide, wormEnergyDrain, wormTire, wormFeed, RAPTOR_PADS, aircraftPads, craftWeapons, HEIGHLINER, heighlinerDeckHeight, heighlinerFloor, isOnHeighlinerDeck, isInsideHeighliner, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
 });

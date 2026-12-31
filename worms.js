@@ -46,9 +46,6 @@ const WORM_CFG = {
   leadDistance: Tuning.wormLeadDistance,
   targetTrackSharpness: 4.6,
   targetLockProgress: Tuning.wormTargetLockProgress, // after this share of the warning the circle stops moving
-  pullRadius: Tuning.wormPullRadius,
-  pullWarningStrength: Tuning.wormPullWarningStrength,
-  pullBreachStrength: Tuning.wormPullBreachStrength,
   shieldHotspotBonus: Tuning.shieldHotspotBonus,
   maxNoiseHotspots: 32,
 };
@@ -477,7 +474,7 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
         id: worm.strikeId,
         x: worm.target.x,
         z: worm.target.z,
-        radius: WORM_CFG.killRadius,
+        radius: WORM_CFG.killRadius * size,
         deathKind: "worm",
         worldTime: getWorldTimeSeconds(),
       });
@@ -733,7 +730,7 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
     	    if (strikeActive || mawActive) {
     	      if (strikeActive) emitWormStrikeEvent();
     	      const victims = [];
-          const killRadius = strikeActive ? WORM_CFG.killRadius : WORM_CFG.mawRadius;
+          const killRadius = (strikeActive ? WORM_CFG.killRadius : WORM_CFG.mawRadius) * size;
           const killR2 = killRadius * killRadius;
           strikeCraft(worm.target, killRadius, (x, z) => surfaceAt(x, z) === "sand", strikeActive);
           for (const p of players.values()) {
@@ -980,9 +977,17 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
     drop(playerId, reason) { driving(playerId)?.endRide(reason); },
     // A lure (thumper, shield blast) wakes the worm whose range it is in.
     alert(target, wake = false) { all[WormRules.rangeAt(ranges, target.x, target.z)].alert(target, wake); },
-    // A worm coming up pulls whoever stands near its mouth toward it.
-    pulls(player) {
-      return all.some(w => ["warning", "breach"].includes(w.worm.phase) && Rules.distance(player, w.worm.target) < WORM_CFG.pullRadius);
+    // Overlapping funnels use the strongest current, never the sum of two pulls.
+    sandFlow(player) {
+      if (player.surfaceType !== "sand" || player.vehicle) return null;
+      let flow = null;
+      for (const { worm, size } of all) {
+        if (worm.phase !== "warning" && worm.phase !== "breach") continue;
+        const distance = Rules.distance(player, worm.target);
+        const speed = World.wormSandSpeed(distance, size, worm.phase, worm.timer, Tuning);
+        if (speed > (flow?.speed ?? 0)) flow = { target: worm.target, speed };
+      }
+      return flow;
     },
     threatens(player, radius) {
       const near = point => point && dist2(player.x, player.z, point.x, point.z) <= radius * radius;

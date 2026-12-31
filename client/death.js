@@ -28,7 +28,7 @@ const SOURCES = {
   atomic: { away: true, shoulders: 34, hips: 34, head: 34, twist: 4, lift: 17, drop: 0, carry: 0.3, hold: 0, tone: 0.1, thrown: true, spin: 6, burn: 0.38 },
   lasgun: { away: true, shoulders: 5, hips: 1, head: 6, twist: 3, lift: 0, drop: 0, carry: 0.5, hold: 0.18, tone: 0.5, burn: 0.34 },
   storm: { away: false, shoulders: 15, hips: 9, head: 13, twist: 5, lift: 5, drop: 0, carry: 0.6, hold: 0.1, tone: 0.3, wind: 34 },
-  worm: { away: false, shoulders: 0, hips: 0, head: 0, twist: 3, lift: 84, drop: 0, carry: 0, hold: 0, tone: 0.2, thrown: true, spin: 4, swallow: true },
+  worm: { away: false, shoulders: 1, hips: 4, head: 0, twist: 1, lift: 0, drop: 0, carry: 0, hold: 0, tone: 0.12, thrown: true, spin: -2, swallow: true },
   maula: { away: true, shoulders: 13, hips: 5, head: 7, twist: 5, lift: 2, drop: 0, carry: 0.6, hold: 0.32, tone: 0.3 },
   fall: { away: false, shoulders: 6, hips: 1, head: 8, twist: 2, lift: 0, drop: 20, carry: 0.7, hold: 0.16, tone: 0.3 },
 };
@@ -38,7 +38,6 @@ const NAMES = {
   fire: "blast", crash: "blast", ram: "blast", atomic_holtzman: "atomic",
 };
 const WIND_SECONDS = 2.2;
-const SWALLOW_SECONDS = 2.6; // thrown clear of the jaws, then down into them
 
 // Left is the figure's +X. The last two are the ends of the dropped weapon.
 const HEAD = 0, SL = 1, SR = 2, HL = 3, HR = 4, PACK = 5, EL = 6, ER = 7, WL = 8, WR = 9,
@@ -155,6 +154,11 @@ function createBody(figure, how, from, velocity, way) {
   const push = vec();
   if (way) push.set(way.x, 0, way.z);
   else if (how.away && from) push.subVectors(figure.position, from).setY(0);
+  else if (how.swallow && from) push.subVectors(from, figure.position).setY(0);
+  // Farther out, the body slides on the collapsing slope before the ground gives way.
+  // Over the center it falls straight in. Snapshot the mouth before the worm moves.
+  const slide = how.swallow ? push.length() / CONFIG.wormPullBreachStrength : 0;
+  const lipY = how.swallow ? samplePlayerGroundHeight(figure.position.x, figure.position.z, figure.position.y) : 0;
   if (push.lengthSq() < 0.01) push.copy(facing).multiplyScalar(how.away ? -1 : 1);
   push.normalize();
   const speed = p.map(() => vec((velocity?.x ?? 0) * how.carry, Math.min(0, velocity?.y ?? 0) - how.drop, (velocity?.z ?? 0) * how.carry));
@@ -171,10 +175,6 @@ function createBody(figure, how, from, velocity, way) {
     const middle = vec().addVectors(p[HL], p[HR]).multiplyScalar(0.5);
     const axis = vec().crossVectors(UP, push).multiplyScalar(-how.spin);
     p.forEach((point, i) => { if (i < GA) speed[i].add(tB.crossVectors(axis, tA.subVectors(point, middle))); });
-  }
-  if (how.swallow && from) {
-    tA.subVectors(from, figure.position).setY(0).divideScalar(SWALLOW_SECONDS);
-    for (const v of speed) v.add(tA);
   }
   if (weapon) for (const index of [GA, GB]) speed[index].multiplyScalar(0.5).addScaledVector(push, how.shoulders * 0.4).y = 5;
   const before = p.map((point, i) => point.clone().addScaledVector(speed[i], -STEP));
@@ -244,6 +244,16 @@ function createBody(figure, how, from, velocity, way) {
   function step() {
     age += STEP;
     if (puffed) rest += STEP;
+    if (how.swallow) {
+      // Carry the sand and everything on it together, without flinging the body
+      // across the other side once it reaches the opening.
+      const advance = Math.min(STEP, Math.max(0, slide - age + STEP)) * CONFIG.wormPullBreachStrength * 0.8;
+      for (let i = 0; i < count; i++) {
+        p[i].addScaledVector(push, advance);
+        before[i].addScaledVector(push, advance);
+        ground[i] = age < slide ? lipY - 9 * age * age : -Infinity;
+      }
+    }
     const drag = rest < 1 ? 0.996 : Math.max(0.6, 0.98 - (rest - 1) * 0.15); // the sand packs around a body that has lain a while
     const fall = CONFIG.playerGravity * STEP * STEP;
     for (let i = 0; i < count; i += 1) {
@@ -303,7 +313,7 @@ function createBody(figure, how, from, velocity, way) {
 
   // Ground under each point, and rock faces crossed since the last frame.
   function feelGround() {
-    if (how.swallow) return; // the mouth is all there is under it
+    if (how.swallow) return; // the moving surface is handled in step()
     for (let i = 0; i < count; i += 1) {
       tA.subVectors(p[i], last[i]);
       const length = tA.length();
@@ -358,12 +368,13 @@ function createBody(figure, how, from, velocity, way) {
         watched = 0;
       }
       // The camera and name follow the body.
-      figure.position.set(hipMid.x, Math.max(samplePlayerGroundHeight(hipMid.x, hipMid.z, hipMid.y - 0.3), hipMid.y - STAND), hipMid.z);
+      const floor = how.swallow ? -Infinity : samplePlayerGroundHeight(hipMid.x, hipMid.z, hipMid.y - 0.3);
+      figure.position.set(hipMid.x, Math.max(floor, hipMid.y - STAND), hipMid.z);
       figure.rotation.set(0, figure.rotation.y, 0);
     }
     solveFigure(figure);
     if (age > how.burn) { burnAway(figure, scene); vanish(); }
-    else if (how.swallow && age > SWALLOW_SECONDS) vanish();
+    else if (how.swallow && figure.position.y < lipY - 6) vanish();
   }
 
   // Axis square to a limb, from its bend when it has one and `side` when it is straight.

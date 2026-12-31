@@ -107,9 +107,10 @@
     wormChaseTrack: 7,            // how tightly the circle follows the aim point
     wormChaseLeadExtra: 0.3,      // extra seconds of lead beyond the time left to the strike
     wormChaseLeadMax: 45,
-    wormPullRadius: 18.5,
-    wormPullWarningStrength: 10,
-    wormPullBreachStrength: 22,
+    // Collapsing sand, in world units and units per second at the center.
+    wormPullRadius: 90,
+    wormPullWarningStrength: 46,
+    wormPullBreachStrength: 54,
     // Worm: riding
     wormMountRange: 60,
     wormMountBodyRange: 56,

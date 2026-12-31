@@ -344,20 +344,21 @@ const SHOTS = process.env.SHOTS;
       const premature = Boolean(f.userData.deathBody);
       emit('wormDevourStart', { victimId, wormId: 0, start: { x, y, z, rotY: 0 }, target: { x: x + 10, z } });
       const start = [f.position.x - x, f.position.y - y, f.position.z - z, f.rotation.y];
-      for (let i = 0; i < 150; i++) t.death.updateDeaths(1 / 60);
-      const travel = f.position.x - x, visible = f.visible;
-      for (let i = 0; i < 8; i++) t.death.updateDeaths(1 / 60);
-      return { premature, start, travel, visible, swallowed: f.userData.deathBody.gone && !f.visible,
+      for (let i = 0; i < 15; i++) t.death.updateDeaths(1 / 60);
+      const travel = f.position.x - x, visible = f.visible, height = f.position.y - y;
+      for (let i = 0; i < 75; i++) t.death.updateDeaths(1 / 60);
+      return { premature, start, travel, visible, height, swallowed: f.userData.deathBody.gone && !f.visible,
         devourCamera: t.state.wormPhase === 'devour' };
     }, ids.b);
     const [observer, victim] = await Promise.all([devour(a), devour(b)]);
     console.log('online worm', JSON.stringify({ observer, victim }));
     for (const view of [observer, victim]) {
       assert.equal(view.premature, false, 'wait for the mouth coordinates');
-      assert.deepEqual(view.start, [0, 0, 0, 0], 'launch from the server position and facing');
+      assert.deepEqual(view.start, [0, 0, 0, 0], 'start at the server position and facing');
+      assert.ok(view.height < 0, 'the ground gives way under the victim');
       assert.ok(view.travel > 3 && view.visible && view.swallowed, 'move toward the mouth, then disappear');
     }
-    assert.ok(Math.abs(observer.travel - victim.travel) < 0.5, 'both pages show the same throw');
+    assert.ok(Math.abs(observer.travel - victim.travel) < 0.5, 'both pages show the same slide');
     assert.equal(observer.devourCamera, false);
     assert.equal(victim.devourCamera, true);
     assert.deepEqual(errors, []);

@@ -10,7 +10,7 @@ import { sampleGroundHeight, smoothstep } from "./terrain.js";
 import { setThumperActive } from "./thumper.js";
 import { mirrorFocusWorm, refocusWorms, wormRecords } from "./worm-fleet.js";
 import {
-  anchorWormAtStrikeTarget, applyWormPull, beginDevour, beginRecoverFromDevour, broadcastWormRadio,
+  anchorWormAtStrikeTarget, beginDevour, beginRecoverFromDevour, broadcastWormRadio,
   finishDevour, getWormThreatFactor,
   isLocalWormDeathPhase, startWormRetreat, updateTrackedWormTarget, wormProximity,
 } from "./worm.js";
@@ -238,12 +238,13 @@ function updateWormMawPose(wormHazard, breachStyle, target, delta, openAmount, s
   }
 }
 
-// One worm as the server reports it: warning ring, hole, mouth and pull, at that worm's own
+// One worm as the server reports it: warning ring, hole and mouth at that worm's own
 // strike point. Returns how hard it wants the camera shaken, and how fast to get there.
 function presentNetWorm(r, delta) {
   let want = 0, rate = 7;
   const shake = (amount, speed) => { want = amount; rate = speed; return { want, rate }; };
   const hz = r.hazard, st = r.style, tg = r.target;
+  const killRadius = CONFIG.wormKillRadius * r.size, pullRadius = CONFIG.wormPullRadius * r.size;
   // The worm that has this player shows the player's own devour and recover timing.
   const localDeathPhase = isLocalWormDeathPhase() && state.wormDevourId === r.id;
   const wormPhase = localDeathPhase ? state.wormPhase : r.phase;
@@ -270,7 +271,7 @@ function presentNetWorm(r, delta) {
       0,
       1
     ));
-    const holeRadius = CONFIG.wormKillRadius * (1.02 + (sink * 0.23));
+    const holeRadius = killRadius * (1.02 + (sink * 0.23));
     if (localDeathPhase) {
       tempDevourTarget.set(
         tg.x,
@@ -284,11 +285,11 @@ function presentNetWorm(r, delta) {
     shake(wormProximity(tg) * CONFIG.wormShakeBreach * 1.15, 11);
 
     hz.warningShadow.material.opacity = 0.12 * (1 - sink);
-    hz.warningShadow.scale.setScalar(CONFIG.wormKillRadius * (1.1 + (sink * 0.35)));
+    hz.warningShadow.scale.setScalar(killRadius * (1.1 + (sink * 0.35)));
     hz.warningRing.material.opacity = 0.16 * (1 - sink);
-    hz.warningRing.scale.setScalar(CONFIG.wormKillRadius * (1.2 + (sink * 0.8)));
+    hz.warningRing.scale.setScalar(killRadius * (1.2 + (sink * 0.8)));
     hz.rippleRing.material.opacity = 0.34 * (1 - sink);
-    hz.rippleRing.scale.setScalar(CONFIG.wormKillRadius * (1.1 + (sink * 1.2)));
+    hz.rippleRing.scale.setScalar(killRadius * (1.1 + (sink * 1.2)));
     hz.vortexOuter.material.opacity = 0.24 * (1 - sink);
     hz.vortexOuter.scale.set(holeRadius * 1.36, 1, holeRadius * 1.02);
     hz.vortexOuter.rotation.y = state.elapsed * 0.85;
@@ -322,7 +323,7 @@ function presentNetWorm(r, delta) {
 
   if (wormPhase === "recover") {
     const progress = 1 - (wormTimer / CONFIG.wormRespawnDelayDuration);
-    const holeRadius = CONFIG.wormKillRadius * (1.18 + (progress * 0.24));
+    const holeRadius = killRadius * (1.18 + (progress * 0.24));
     if (localDeathPhase) {
       player.userData.velocity.set(0, 0, 0);
       player.userData.grounded = false;
@@ -331,7 +332,7 @@ function presentNetWorm(r, delta) {
     hz.warningShadow.material.opacity = 0;
     hz.warningRing.material.opacity = 0;
     hz.rippleRing.material.opacity = 0.18 * (1 - progress);
-    hz.rippleRing.scale.setScalar(CONFIG.wormKillRadius * (1.6 + (progress * 1.1)));
+    hz.rippleRing.scale.setScalar(killRadius * (1.6 + (progress * 1.1)));
     hz.vortexOuter.material.opacity = 0.16 * (1 - progress);
     hz.vortexOuter.scale.set(holeRadius * 1.34, 1, holeRadius);
     hz.vortexOuter.rotation.y = state.elapsed * 0.72;
@@ -362,23 +363,21 @@ function presentNetWorm(r, delta) {
   if (wormPhase === "warning") {
     state.signLevel = Math.max(
       state.signLevel,
-      CONFIG.wormWarningSignFloor * getWormThreatFactor(CONFIG.wormWarningRadius, tg)
+      CONFIG.wormWarningSignFloor * getWormThreatFactor(pullRadius, tg)
     );
     const progress = 1 - (wormTimer / CONFIG.wormWarningDuration);
     const pulse = 0.5 + (0.5 * Math.sin(state.elapsed * 15));
     const ripple = (progress * 1.7) % 1;
     const holeOpen = smoothstep(THREE.MathUtils.clamp((progress - 0.16) / 0.62, 0, 1));
-    const holeRadius = CONFIG.wormKillRadius * (0.34 + (holeOpen * 0.76));
+    const holeRadius = killRadius * (0.34 + (holeOpen * 0.76));
     const dustWake = THREE.MathUtils.clamp((holeOpen - 0.3) / 0.7, 0, 1);
 
-    applyWormPull(delta, CONFIG.wormPullWarningStrength * holeOpen, tg);
-
     hz.warningShadow.material.opacity = 0.14 + (pulse * 0.08);
-    hz.warningShadow.scale.setScalar(CONFIG.wormWarningRadius * (0.96 + (pulse * 0.04)));
+    hz.warningShadow.scale.setScalar(pullRadius * (0.96 + (pulse * 0.04)));
     hz.warningRing.material.opacity = 0.34 + (pulse * 0.18);
-    hz.warningRing.scale.setScalar(CONFIG.wormWarningRadius * (0.92 + (pulse * 0.12)));
+    hz.warningRing.scale.setScalar(pullRadius);
     hz.rippleRing.material.opacity = 0.26 * (1 - ripple);
-    hz.rippleRing.scale.setScalar((CONFIG.wormWarningRadius * 0.45) + (ripple * CONFIG.wormWarningRadius));
+    hz.rippleRing.scale.setScalar(THREE.MathUtils.lerp(pullRadius, killRadius, ripple));
     hz.vortexOuter.material.opacity = (0.08 + (pulse * 0.05)) * dustWake;
     hz.vortexOuter.scale.set(
       holeRadius * (1.2 + (ripple * 0.12)),
@@ -413,23 +412,21 @@ function presentNetWorm(r, delta) {
   const breachProgress = THREE.MathUtils.clamp(breachElapsed / CONFIG.wormBreachDuration, 0, 1);
   state.signLevel = Math.max(
     state.signLevel,
-    CONFIG.wormWarningSignFloor * getWormThreatFactor(CONFIG.wormWarningRadius, tg)
+    CONFIG.wormWarningSignFloor * getWormThreatFactor(pullRadius, tg)
   );
   const strikeActive = breachElapsed >= CONFIG.wormStrikeDelay
     && breachElapsed <= (CONFIG.wormStrikeDelay + CONFIG.wormStrikeWindow);
   const rise = smoothstep(THREE.MathUtils.clamp(breachProgress / 0.42, 0, 1));
   const settle = 1 - (smoothstep(THREE.MathUtils.clamp((breachProgress - 0.72) / 0.28, 0, 1)) * 0.24);
   const emerge = rise * settle;
-  const holeRadius = CONFIG.wormKillRadius * (0.96 + (breachProgress * 0.29));
-
-  applyWormPull(delta, CONFIG.wormPullBreachStrength * (0.45 + (emerge * 0.55)), tg);
+  const holeRadius = killRadius * (0.96 + (breachProgress * 0.29));
 
   hz.warningShadow.material.opacity = 0.18 * (1 - breachProgress);
-  hz.warningShadow.scale.setScalar(CONFIG.wormKillRadius * (1.05 + (breachProgress * 0.5)));
+  hz.warningShadow.scale.setScalar(killRadius * (1.05 + (breachProgress * 0.5)));
   hz.warningRing.material.opacity = 0.42 * (1 - breachProgress);
-  hz.warningRing.scale.setScalar(CONFIG.wormKillRadius * (1 + (breachProgress * 1.5)));
+  hz.warningRing.scale.setScalar(pullRadius);
   hz.rippleRing.material.opacity = 0.5 * (1 - breachProgress);
-  hz.rippleRing.scale.setScalar(CONFIG.wormKillRadius * (0.8 + (breachProgress * 2.4)));
+  hz.rippleRing.scale.setScalar(killRadius * (0.8 + (breachProgress * 2.4)));
   hz.vortexOuter.material.opacity = 0.24 * (1 - (breachProgress * 0.2));
   hz.vortexOuter.scale.set(
     holeRadius * (1.32 + (breachProgress * 0.06)),
@@ -469,7 +466,7 @@ function presentNetWorm(r, delta) {
     if (thumper.active) {
       const tdx = thumper.group.position.x - tg.x;
       const tdz = thumper.group.position.z - tg.z;
-      if ((tdx * tdx) + (tdz * tdz) <= CONFIG.wormKillRadius * CONFIG.wormKillRadius) {
+      if ((tdx * tdx) + (tdz * tdz) <= killRadius * killRadius) {
         setThumperActive(false);
         broadcastWormRadio("Worm consumed the thumper.");
       }
@@ -625,7 +622,7 @@ export function updateWormBreach(delta) {
   if (state.wormPhase === "warning") {
     state.signLevel = Math.max(
       state.signLevel,
-      CONFIG.wormWarningSignFloor * getWormThreatFactor(CONFIG.wormWarningRadius)
+      CONFIG.wormWarningSignFloor * getWormThreatFactor(CONFIG.wormPullRadius)
     );
     const progress = 1 - (state.wormTimer / CONFIG.wormWarningDuration);
     const pulse = 0.5 + (0.5 * Math.sin(state.elapsed * 15));
@@ -635,14 +632,14 @@ export function updateWormBreach(delta) {
     const dustWake = THREE.MathUtils.clamp((holeOpen - 0.3) / 0.7, 0, 1);
 
     updateTrackedWormTarget(delta, progress);
-    applyWormPull(delta, CONFIG.wormPullWarningStrength * holeOpen);
+    wormHazard.group.position.copy(state.wormTarget);
 
     wormHazard.warningShadow.material.opacity = 0.14 + (pulse * 0.08);
-    wormHazard.warningShadow.scale.setScalar(CONFIG.wormWarningRadius * (0.96 + (pulse * 0.04)));
+    wormHazard.warningShadow.scale.setScalar(CONFIG.wormPullRadius * (0.96 + (pulse * 0.04)));
     wormHazard.warningRing.material.opacity = 0.34 + (pulse * 0.18);
-    wormHazard.warningRing.scale.setScalar(CONFIG.wormWarningRadius * (0.92 + (pulse * 0.12)));
+    wormHazard.warningRing.scale.setScalar(CONFIG.wormPullRadius);
     wormHazard.rippleRing.material.opacity = 0.26 * (1 - ripple);
-    wormHazard.rippleRing.scale.setScalar((CONFIG.wormWarningRadius * 0.45) + (ripple * CONFIG.wormWarningRadius));
+    wormHazard.rippleRing.scale.setScalar(THREE.MathUtils.lerp(CONFIG.wormPullRadius, CONFIG.wormKillRadius, ripple));
     wormHazard.vortexOuter.material.opacity = (0.08 + (pulse * 0.05)) * dustWake;
     wormHazard.vortexOuter.scale.set(
       holeRadius * (1.2 + (ripple * 0.12)),
@@ -685,7 +682,7 @@ export function updateWormBreach(delta) {
   const breachProgress = THREE.MathUtils.clamp(breachElapsed / CONFIG.wormBreachDuration, 0, 1);
   state.signLevel = Math.max(
     state.signLevel,
-    CONFIG.wormWarningSignFloor * getWormThreatFactor(CONFIG.wormWarningRadius)
+    CONFIG.wormWarningSignFloor * getWormThreatFactor(CONFIG.wormPullRadius)
   );
   const strikeActive = breachElapsed >= CONFIG.wormStrikeDelay
     && breachElapsed <= (CONFIG.wormStrikeDelay + CONFIG.wormStrikeWindow);
@@ -694,12 +691,10 @@ export function updateWormBreach(delta) {
   const emerge = rise * settle;
   const holeRadius = CONFIG.wormKillRadius * (0.96 + (breachProgress * 0.29));
 
-  applyWormPull(delta, CONFIG.wormPullBreachStrength * (0.45 + (emerge * 0.55)));
-
   wormHazard.warningShadow.material.opacity = 0.18 * (1 - breachProgress);
   wormHazard.warningShadow.scale.setScalar(CONFIG.wormKillRadius * (1.05 + (breachProgress * 0.5)));
   wormHazard.warningRing.material.opacity = 0.42 * (1 - breachProgress);
-  wormHazard.warningRing.scale.setScalar(CONFIG.wormKillRadius * (1 + (breachProgress * 1.5)));
+  wormHazard.warningRing.scale.setScalar(CONFIG.wormPullRadius);
   wormHazard.rippleRing.material.opacity = 0.5 * (1 - breachProgress);
   wormHazard.rippleRing.scale.setScalar(CONFIG.wormKillRadius * (0.8 + (breachProgress * 2.4)));
   wormHazard.vortexOuter.material.opacity = 0.24 * (1 - (breachProgress * 0.2));
