@@ -11,12 +11,12 @@ import { respawnAtBase } from "./spawn.js";
 import { glider, mp, state } from "./state.js";
 import { hitTarget, killHazardTarget } from "./targets.js";
 import { getSurfaceType, isInsideStartMesaSafeZone } from "./terrain.js";
-import { broadcastWormRadio } from "./worm.js";
+import { broadcastWormRadio, isLocalWormDeathPhase } from "./worm.js";
 
 export function isShieldOperational() {
   return state.shieldActive
     && state.shieldCharge > 0.001
-    && state.wormPhase === "idle";
+    && !isLocalWormDeathPhase();
 }
 
 function getShieldRechargeFactor() {
@@ -236,7 +236,7 @@ export function showReaction({ outcome, points }, ours) {
     }
     const aboard = flight.piloting;
     flight.blast(points);
-    if (!aboard) {
+    if (!aboard && state.playerHealth > 0 && state.holtzmanDeathTimer <= 0) {
       const amount = ThopterKit.reactionDamage(player.position, points);
       state.playerHealth = Math.max(0, state.playerHealth - amount);
       if (!state.playerHealth) {

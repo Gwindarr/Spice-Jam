@@ -220,7 +220,22 @@ export function refreshHud() {
   ui.wormFill.style.backgroundColor = `hsl(${wormHue}, 92%, 52%)`;
   const knifeHint = state.equippedWeapon === "knife" && !flight.piloting && !isHolstered()
     && state.playerHealth > 0 && !state.pvpDead && npcKnifeHint();
-  if (state.lasgunReport && performance.now() < state.lasgunLockUntil + 850) {
+  // Warn on the approach, before a pilot commits to landing. Use the same
+  // phase clock and changing kill radius as the actual strike.
+  const lowFlight = flight.piloting && state.surfaceType === "air"
+    && player.position.y - state.wormTarget.y < CONFIG.raptorWormReach + 30;
+  const alert = (wormPhase === "warning" || wormPhase === "breach")
+    && strikeDistance <= CONFIG.wormWarningRadius && (state.surfaceType === "sand" || lowFlight)
+    && !wormRide.active && !state.pvpDead && state.playerHealth > 0 && state.holtzmanDeathTimer <= 0;
+  ui.hudStatus.classList.toggle("worm-alert", alert);
+  if (alert) {
+    const until = getDisplayedWormTimer() + CONFIG.wormStrikeDelay
+      - (wormPhase === "breach" ? CONFIG.wormBreachDuration : 0);
+    const radius = until < -CONFIG.wormStrikeWindow ? CONFIG.wormMawRadius : CONFIG.wormKillRadius;
+    const action = lowFlight ? "Stay high" : strikeDistance > radius ? "Stay clear"
+      : flight.piloting ? "Climb!" : "Run!";
+    ui.hudStatus.textContent = (until > 0 ? "Worm strike in " + until.toFixed(1) + "s" : "Worm breach") + " · " + action;
+  } else if (state.lasgunReport && performance.now() < state.lasgunLockUntil + 850) {
     ui.hudStatus.textContent = state.lasgunReport;
   } else if (craft) {
     const field = ThopterKit.field;
@@ -259,13 +274,6 @@ export function refreshHud() {
     ui.hudStatus.textContent = `The worm is leaving · run to it and press E to ride · ${wormRide.chase}m`;
   } else if (wormRide.noteTimer > 0) {
     ui.hudStatus.textContent = wormRide.note;
-  } else if (["warning", "breach", "devour"].includes(wormPhase) && strikeDistance <= CONFIG.wormWarningRadius && state.surfaceType === "sand") {
-    const maw = wormPhase === "breach" && CONFIG.wormBreachDuration - getDisplayedWormTimer()
-      > CONFIG.wormStrikeDelay + CONFIG.wormStrikeWindow;
-    const radius = maw ? CONFIG.wormMawRadius : CONFIG.wormKillRadius;
-    ui.hudStatus.textContent = strikeDistance <= radius
-      ? (maw ? "Inside the maw · run!" : "Worm strike · run!")
-      : (maw ? "Watch for the retreat" : "Worm nearby · stay clear");
   } else if (knifeHint) {
     ui.hudStatus.textContent = knifeHint;
   } else if (canGlide(true)) {

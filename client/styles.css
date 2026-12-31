@@ -270,6 +270,25 @@ body.spice-mobile-ui #vehicleShield:not([hidden]) {
   color: #dec7a0;
 }
 
+#playerHud #hudStatus.worm-alert {
+  position: fixed;
+  top: 34%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  width: max-content;
+  max-width: 94vw;
+  padding: 8px 14px;
+  background: rgba(58, 16, 6, 0.93);
+  border-block: 2px solid #ff9954;
+  color: #fff3da;
+  text-align: center;
+  font-size: clamp(14px, 1.4vw, 19px);
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
 #ridgeHud:not([hidden]) {
   position: fixed;
   z-index: 12;

@@ -295,8 +295,14 @@ export function updateTrackedWormTarget(delta, progress) {
   state.wormTarget.z = THREE.MathUtils.damp(state.wormTarget.z, worm.targetHotspot.z, trackStrength, delta);
 }
 
+// A breach continues around a fallen player, but cannot take over their respawn.
+export function canWormTakePlayer() {
+  return state.surfaceType === "sand" && state.playerHealth > 0
+    && !state.pvpDead && state.holtzmanDeathTimer <= 0 && !isLocalWormDeathPhase();
+}
+
 export function applyWormPull(delta, strength, target = state.wormTarget) {
-  if (state.surfaceType !== "sand" || strength <= 0) return;
+  if (!canWormTakePlayer() || strength <= 0) return;
 
   tempWormPull.set(
     target.x - player.position.x,
@@ -452,6 +458,7 @@ export function updateWormActor(delta) {
 }
 
 export function beginDevour() {
+  state.playerHealth = 0;
   state.wormDevourStart.copy(player.position);
   player.userData.velocity.set(0, 0, 0);
   player.userData.grounded = false;
