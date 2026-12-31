@@ -72,19 +72,30 @@ test('combat rejects invented types, long-range knives, dead attackers, and cool
   assert.equal(Rules.hit(a,b,'knife',terrain,3000),0);
 });
 
-test('knife partially penetrates shields, drains shield charge until collapse, and rate-limits swing events', () => {
+test('each valid knife strike rolls once and leaves even a low shield untouched', () => {
   const a = player(), b = player('b', BASE.x, BASE.z + 4);
   assert.equal(Rules.shield(b, true, 2000), true);
-  assert.equal(Rules.hit(a, b, 'knife', terrain, 2000), 15);
-  assert.equal(b.shieldActive, true);
-  assert.ok(b.shieldCharge < 0.7);
-  assert.equal(Rules.hit(a, b, 'knife', terrain, 2500), 15);
-  assert.equal(b.shieldActive, true);
-  assert.equal(Rules.hit(a, b, 'knife', terrain, 3000), 15);
-  assert.equal(b.shieldCharge, 0);
-  assert.equal(b.shieldActive, false, 'third stab collapses the shield');
-  assert.equal(Rules.hit(a, b, 'knife', terrain, 3500), 25, 'unshielded follow-up deals full damage');
+  const noRoll = () => assert.fail('unexpected penetration roll');
+  let now = 2000;
+  for (const charge of [1, .03]) {
+    b.shieldCharge = charge;
+    for (const roll of [1 / 3, 0, .99, .33]) {
+      const before = { ...b };
+      let calls = 0;
+      const amount = Rules.hit(a, b, 'knife', terrain, now, () => { calls++; return roll; });
+      assert.equal(amount, roll < 1 / 3 ? 15 : 0);
+      assert.equal(calls, 1);
+      assert.deepEqual(b, before);
+      assert.equal(Rules.hit(a, b, 'knife', terrain, now + 1, noRoll), 0, 'a block consumes cooldown too');
+      now += 500;
+    }
+  }
+  b.shieldActive = false;
+  assert.equal(Rules.hit(a, b, 'knife', terrain, now, noRoll), 25);
+});
 
+test('knife swing events are rate limited', () => {
+  const a = player();
   assert.equal(Rules.fireKnife(a, { weapon: 'knife', rotY: 1.2 }, 4000), true);
   assert.equal(a.rotY, 1.2);
   assert.equal(Rules.fireKnife(a, { weapon: 'knife', rotY: 0.4 }, 4100), false);

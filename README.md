@@ -92,4 +92,12 @@ in offline play only. Multiplayer atomic damage requires a validated hit on a sh
 player; local training explosions remain visual. PvP drops, patch harvesting, banking,
 and worm interactions remain shared.
 
+### Crysknife and personal shields
+
+Each landed strike against an active personal shield has a one-in-three chance
+to deal 15 health damage. A block deals zero. Neither outcome consumes shield
+charge or delays recharge. The battery still drains with time. Unshielded hits
+retain their usual damage. The server rolls once per valid PvP hit. Practice
+targets use the same rule from `knife-rules.js`.
+
 See [Vultr deployment](deploy/README.md) for the service layout and rollback procedure.

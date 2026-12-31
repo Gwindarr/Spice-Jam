@@ -1,6 +1,6 @@
 const World = require('./world');
+const Knife = require('./knife-rules');
 const WEAPONS = new Set(['knife', 'maula', 'lasgun']);
-const KNIFE_DAMAGE = 25, KNIFE_SHIELDED_DAMAGE = 15, KNIFE_SHIELD_DRAIN = 0.35;
 const WORLD_EDGE = (World.CONFIG.worldSize * 0.5) - 10;
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const finite = value => typeof value === 'number' && Number.isFinite(value);
@@ -119,7 +119,7 @@ function fireDart(player, data, now = Date.now()) {
   return true;
 }
 
-function hit(player, target, type, terrain, now = Date.now()) {
+function hit(player, target, type, terrain, now = Date.now(), random = Math.random) {
   if (!player || !target || player.id === target.id || player.health <= 0 || target.health <= 0) return 0;
   if (type === 'maula') {
     const shot = player.shot;
@@ -141,14 +141,7 @@ function hit(player, target, type, terrain, now = Date.now()) {
     if (range > 7 || Math.abs(player.y - target.y) > 6 || facing < range * Math.cos(50 * Math.PI / 180)
         || now - player.lastKnifeAt < 460) return 0;
     player.lastKnifeAt = now;
-    if (target.shieldActive && finite(target.shieldUpdatedAt)) shield(target, true, now);
-    if (target.shieldActive) {
-      const charge = finite(target.shieldCharge) ? target.shieldCharge : 1;
-      target.shieldCharge = Math.max(0, charge - KNIFE_SHIELD_DRAIN);
-      target.shieldActive = target.shieldCharge > 0;
-      return KNIFE_SHIELDED_DAMAGE;
-    }
-    return KNIFE_DAMAGE;
+    return target.shieldActive ? Knife.shieldedDamage(random) : Knife.damage;
   }
   if (range > 505 || (range > 10 && facing < range * Math.cos(20 * Math.PI / 180))) return 0;
   const elapsed = Math.min(.1, Math.max(0, (now - player.lastLaserAt) / 1000));
@@ -162,6 +155,6 @@ function hit(player, target, type, terrain, now = Date.now()) {
 
 module.exports = {
   record, finite, WEAPONS,
-  KNIFE_DAMAGE, KNIFE_SHIELDED_DAMAGE, KNIFE_SHIELD_DRAIN,
+  KNIFE_DAMAGE: Knife.damage, KNIFE_SHIELDED_DAMAGE: Knife.pierceDamage,
   distance, reset, move, visible, fireKnife, fireDart, hit, shield, noiseFloor,
 };

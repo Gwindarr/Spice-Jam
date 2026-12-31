@@ -13,8 +13,9 @@ const event = (s, name) => new Promise((resolve, reject) => {
   const timer=setTimeout(()=>reject(new Error(`Timed out waiting for ${name}`)),5000);
   s.once(name, data=>{clearTimeout(timer);resolve(data);});
 });
-async function fixture(t, clock = false) {
+async function fixture(t, clock = false, knifeRolls = false) {
   const args = clock ? ['--require', './test/advance-clock.cjs', 'server.js'] : ['server.js'];
+  if (knifeRolls) args.unshift('--require', './test/knife-rolls.cjs');
   const child=spawn(process.execPath,args, {
     cwd:path.resolve(__dirname,'..'),env:{...process.env,PORT:'0',MAP_SEED:'11259375'},
     stdio: clock ? ['ignore','pipe','pipe','ipc'] : 'pipe',
@@ -41,7 +42,7 @@ function request(port,url) {
 
 test('public routes work; dotfiles, source, raw/encoded traversal and symlink escape do not', async t=>{
   const f=await fixture(t);
-  for(const url of ['/','/world.js','/fx.js','/rocks.js','/scenery.js','/climbing.js','/player-model.js','/mobile-controls.js','/race-hud.js','/footsteps.js','/worm-sound.js','/vendor/socket.io.min.js','/vendor/three/three.core.js','/vendor/three/three.module.js','/vendor/three-mesh-bvh/index.module.js']) assert.equal((await request(f.port,url)).status,200,url);
+  for(const url of ['/','/world.js','/knife-rules.js','/fx.js','/rocks.js','/scenery.js','/climbing.js','/player-model.js','/mobile-controls.js','/race-hud.js','/footsteps.js','/worm-sound.js','/vendor/socket.io.min.js','/vendor/three/three.core.js','/vendor/three/three.module.js','/vendor/three-mesh-bvh/index.module.js']) assert.equal((await request(f.port,url)).status,200,url);
   for(const url of ['/.git/HEAD','/.env','/server.js','/race.js','/package.json','/review/server-checks.json','/missing.js','/../server.js','/%2e%2e/server.js','/assets/%2e%2e/server.js','/assets/..%5cserver.js']) {
     assert.equal((await request(f.port,url)).status,404,url);
   }
@@ -140,14 +141,14 @@ test('a quick reconnect with the same session keeps position and carried spice',
 });
 
 test('a player cannot detonate their own shield, and leaving while in danger forfeits the restore', {timeout:20000}, async t=>{
-  const f=await fixture(t);const a=await f.connect();await f.connect(); // the second joins the other team, at the far base
+  const f=await fixture(t,false,true);const a=await f.connect();await f.connect(); // the second joins the other team, at the far base
   const b=await f.connect({playerToken:'danger-test-token'});assert.equal(b.w.team,a.w.team);
   const kills=[];b.s.on('playerKilled',k=>kills.push(k));await delay(1100);
   const apos={...a.w.spawn,y:World.groundHeight(terrain,a.w.spawn.x,a.w.spawn.z),rotY:0};
   a.s.emit('move',{...apos,equipped:'lasgun',shieldActive:true});await delay(100);
   a.s.emit('holtzmanDetonation',{x:apos.x,z:apos.z,targetId:a.w.id});await delay(300);
   assert.deepEqual(kills,[],'self-targeted atomic rejected');
-  // Stand b just in front of a, knife b, then b drops: the 75-health state must not be restored.
+  // Stand b just in front of a. Exercise a block, a penetration and an unshielded hit.
   let bpos={...b.w.spawn};const dest={x:apos.x,z:apos.z+3};
   while(Math.hypot(bpos.x-dest.x,bpos.z-dest.z)>.1){
     await delay(100);const d=Math.hypot(bpos.x-dest.x,bpos.z-dest.z),step=Math.min(2.3,d);
@@ -156,11 +157,17 @@ test('a player cannot detonate their own shield, and leaving while in danger for
   }
   a.s.emit('move',{...apos,equipped:'knife',shieldActive:false});await delay(150);
   b.s.emit('move',{...bpos,y:World.groundHeight(terrain,bpos.x,bpos.z),rotY:0,equipped:'knife',shieldActive:true});await delay(100);
+  const blocked=event(a.s,'shieldBlocked');
+  a.s.emit('hitPlayer',{targetId:b.w.id,attackType:'knife',shieldPierced:true,damage:100});
+  assert.deepEqual(await blocked, {targetId:b.w.id,attackType:'knife'});
+  await delay(500);
   const pierced=event(b.s,'playerDamaged');a.s.emit('hitPlayer',{targetId:b.w.id,attackType:'knife'});
   const piercedHit = await pierced;
   assert.equal(piercedHit.health,85);
   assert.equal(piercedHit.damage,15);
   assert.equal(piercedHit.shieldPierced,true);
+  assert.equal(piercedHit.shieldCharge,undefined);
+  assert.equal(piercedHit.shieldActive,undefined);
   await delay(500);
   b.s.emit('move',{...bpos,y:World.groundHeight(terrain,bpos.x,bpos.z),rotY:0,equipped:'knife',shieldActive:false});await delay(100);
   const hit=event(b.s,'playerDamaged');a.s.emit('hitPlayer',{targetId:b.w.id,attackType:'knife'});

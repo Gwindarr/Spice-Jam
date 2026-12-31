@@ -897,6 +897,7 @@
   <!-- Server -->
   <script>window.SERVER_URL = "https://api.bananatriangles.com";</script>
   <script src="world.js"></script>
+  <script src="knife-rules.js"></script>
   <!-- Socket.io client — loaded before the module script so `io` is global -->
   <script defer src="vendor/socket.io.min.js"></script>
 
@@ -1063,9 +1064,7 @@
 	      knifeCooldown: 0.48,
 	      knifeSwingNoiseImpulse: 0.08,
 	      knifeHitNoiseImpulse: 0.16,
-	      knifeDamage: 25,
-	      knifeShieldedDamage: 15,
-	      knifeShieldDrain: 0.35,
+	      knifeDamage: KnifeRules.damage,
 	      knifeThumperHitRadius: 1.8,
 	      trainingDummyHitRadius: 1.35,
 	      trainingDummyHeadRadius: 0.26,
@@ -2779,25 +2778,12 @@
     }
 
 	    function applyLocalShieldedKnifeHit(target, impactPos, strikeDir) {
-	      const result = resolveImpactDamage(CONFIG.knifeShieldedDamage);
-	      target.shieldHitFlash = Math.max(target.shieldHitFlash ?? 0, 1.0);
-	      target.shieldLastHitAt = state.elapsed;
-	      const nextCharge = Math.max(0, (target.shieldCharge ?? 1) - CONFIG.knifeShieldDrain);
-	      target.shieldCharge = nextCharge;
-	      if (nextCharge <= 0.001) {
-	        target.shieldCharge = 0;
-	        target.shieldActive = false;
-	        if (target.shieldSphere) target.shieldSphere.visible = false;
-	        sfx.shieldToggle.play({ volumeMultiplier: 0.95, playbackRate: 0.8 });
-	        broadcastWormRadio("Crysknife collapsed the Holtzman shield!");
-	      } else {
-	        sfx.shieldToggle.play({ volumeMultiplier: 0.72, playbackRate: 1.34 });
-	      }
-	      hitTarget(target, result.isCritical ? 1.15 : 0.9, result.damage, {
-	        bypassShield: true,
-	        headshot: result.isCritical,
-	      });
-	      triggerKnifeImpact(impactPos, strikeDir, { shieldPierced: true });
+	      const damage = KnifeRules.shieldedDamage();
+	      target.shieldHitFlash = 1;
+	      sfx.shieldToggle.play({ volumeMultiplier: 0.72, playbackRate: 1.34 });
+	      if (damage) hitTarget(target, 0.9, damage, { bypassShield: true });
+	      triggerKnifeImpact(impactPos, strikeDir, { shielded: true, blocked: !damage });
+	      return damage;
 	    }
 
 	    function performKnifeHit() {
@@ -2856,6 +2842,7 @@
 
 	      const hit = Boolean(best);
 	      if (best) {
+	        let playImpact = true;
 	        if (best.kind === "remote") {
 	          const rp = best.target;
 	          if (best.distance > 0.01 && best.distance <= 0.35) {
@@ -2868,18 +2855,13 @@
 	          }
 	          sendMoveUpdate();
 	          mp.emit("hitPlayer", { targetId: rp.data.id, attackType: "knife" });
-	          if (rp.data.shieldActive) {
-	            rp.hitFlash = Math.max(rp.hitFlash || 0, 0.55);
-	            rp._shieldBlockFlash = Math.max(rp._shieldBlockFlash || 0, 1.0);
-	            sfx.shieldToggle.play({ volumeMultiplier: 0.78, playbackRate: 1.32 });
-	            triggerKnifeImpact(best.impactPos, strikeDir, { shieldPierced: true });
-	          } else {
-	            triggerKnifeImpact(best.impactPos, strikeDir);
-	          }
+	          // The server confirms whether the blade reached the player.
+	          playImpact = !rp.data.shieldActive;
+	          if (playImpact) triggerKnifeImpact(best.impactPos, strikeDir);
 	        } else if (best.kind === "npc" || best.kind === "dummy") {
 	          const target = best.target;
 	          if (target.shieldActive) {
-	            applyLocalShieldedKnifeHit(target, best.impactPos, strikeDir);
+	            playImpact = applyLocalShieldedKnifeHit(target, best.impactPos, strikeDir) > 0;
 	          } else {
 	            const result = resolveImpactDamage(CONFIG.knifeDamage);
 	            hitTarget(target, result.isCritical ? 1.25 : 1, result.damage, {
@@ -2893,7 +2875,9 @@
 	          triggerKnifeImpact(best.impactPos, strikeDir);
 	        }
 
-	        sfx.hitSoft.play({ volumeMultiplier: 0.96, playbackRate: randomRange(0.94, 1.04) });
+	        if (playImpact) {
+	          sfx.hitSoft.play({ volumeMultiplier: 0.96, playbackRate: randomRange(0.94, 1.04) });
+	        }
 	      }
 
 	      emitNoiseImpulse(hit ? CONFIG.knifeHitNoiseImpulse : CONFIG.knifeSwingNoiseImpulse);
@@ -3799,13 +3783,13 @@
 	      sl.mesh.visible = true;
 	    }
 
-	    function triggerKnifeImpact(pos, strikeDir, { shieldPierced = false } = {}) {
+	    function triggerKnifeImpact(pos, strikeDir, { shielded = false, blocked = false } = {}) {
 	      const fx = knifeHitFX;
-	      const count = shieldPierced ? 10 : 7;
+	      const count = blocked ? 6 : shielded ? 10 : 7;
 	      for (let i = 0; i < count; i += 1) {
 	        const p = fx.particles[fx._pi % fx.particles.length];
 	        fx._pi++;
-	        const isShieldSpark = shieldPierced && i < 6;
+	        const isShieldSpark = shielded && i < 6;
 	        p.mat.color.setHex(isShieldSpark ? 0x6ee7ff : 0xb84428);
 	        p.gravity = isShieldSpark ? 4 : 14;
 	        p.mesh.position.copy(pos);
@@ -3820,10 +3804,10 @@
 	      }
 	      const fl = fx.flashes[fx._fi % fx.flashes.length];
 	      fx._fi++;
-	      fl.mat.color.setHex(shieldPierced ? 0x66ddff : 0xff6633);
+	      fl.mat.color.setHex(shielded ? 0x66ddff : 0xff6633);
 	      fl.mesh.position.copy(pos);
-	      fl.mesh.scale.setScalar(shieldPierced ? 0.55 : 0.4);
-	      fl.mat.opacity = shieldPierced ? 0.92 : 0.85;
+	      fl.mesh.scale.setScalar(shielded ? 0.55 : 0.4);
+	      fl.mat.opacity = shielded ? 0.92 : 0.85;
 	      fl.timer = 0.1;
 	      fl.mesh.visible = true;
 	    }
@@ -6937,7 +6921,7 @@
       rp._shieldBlockFlash = Math.max(rp._shieldBlockFlash || 0, 1.0);
       sfx.shieldToggle.play({ volumeMultiplier: 1.05, playbackRate: 1.28 });
       if (impactPos) {
-        triggerKnifeImpact(impactPos, tempKnifeDir.set(0, 1, 0));
+        triggerKnifeImpact(impactPos, tempKnifeDir.set(0, 1, 0), { shielded: true, blocked: true });
       }
     }
 
@@ -12125,25 +12109,13 @@
         triggerHoltzmanDetonation(pos, { emitWormHotspot: false, emitNetwork: false });
       });
 
-      socket.on("playerDamaged", ({ id, health, attackerId, attackType, damage, shieldPierced, shieldActive, shieldCharge }) => {
+      socket.on("playerDamaged", ({ id, health, attackerId, attackType, damage, shieldPierced }) => {
         if (id === socket.id) {
           const prevHealth = state.playerHealth;
           state.playerHealth = health;
           if (shieldPierced) {
             state.shieldFlash = 1;
-            if (Number.isFinite(Number(shieldCharge))) {
-              state.shieldCharge = Math.max(0, Math.min(state.shieldCharge, Number(shieldCharge)));
-            } else {
-              state.shieldCharge = Math.max(0, state.shieldCharge - CONFIG.knifeShieldDrain);
-            }
-            if (shieldActive === false || state.shieldCharge <= 0.001) {
-              state.shieldCharge = 0;
-              state.shieldActive = false;
-              broadcastWormRadio("Crysknife collapsed your shield!");
-              sfx.shieldToggle.play({ volumeMultiplier: 0.95, playbackRate: 0.8 });
-            } else {
-              sfx.shieldToggle.play({ volumeMultiplier: 0.78, playbackRate: 1.32 });
-            }
+            sfx.shieldToggle.play({ volumeMultiplier: 0.78, playbackRate: 1.32 });
           }
           const tookDamage = prevHealth - health;
           if (tookDamage > 0) {
@@ -12165,7 +12137,11 @@
             rp.hitFlash = 1.0;
             if (shieldPierced) {
               rp._shieldBlockFlash = Math.max(rp._shieldBlockFlash || 0, 1.0);
-              if (typeof shieldActive === "boolean") rp.data.shieldActive = shieldActive;
+              if (attackerId === socket.id) {
+                tempKnifeAimCenter.copy(rp.mesh.position).y += 2.3;
+                triggerKnifeImpact(tempKnifeAimCenter, tempKnifeDir.set(0, 1, 0), { shielded: true });
+                sfx.hitSoft.play({});
+              }
             }
             // Keep local impact effects immediate. Only count damage accepted by the server.
             const confirmed = damage ?? dealtDamage;
@@ -12231,10 +12207,13 @@
         if (rp) rp.poisonTimer = Number.isFinite(seconds) ? Math.max(0, seconds) : CONFIG.maulaPoisonDuration;
       });
 
-      socket.on("shieldBlocked", ({ targetId }) => {
+      socket.on("shieldBlocked", ({ targetId, attackType }) => {
         const rp = remotePlayers.get(targetId);
-        if (rp) triggerRemoteShieldBlockFeedback(rp, rp.mesh.position);
-        else sfx.shieldToggle.play({ volumeMultiplier: 1.05, playbackRate: 1.28 });
+        if (rp) {
+          tempKnifeAimCenter.copy(rp.mesh.position);
+          if (attackType === "knife") tempKnifeAimCenter.y += 2.3;
+          triggerRemoteShieldBlockFeedback(rp, tempKnifeAimCenter);
+        } else sfx.shieldToggle.play({ volumeMultiplier: 1.05, playbackRate: 1.28 });
       });
 
 	      socket.on("playerRespawned", ({ newRound, id, spawn, protectedUntil, spiceCarry, worldTime, darts }) => {

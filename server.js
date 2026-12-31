@@ -1217,8 +1217,13 @@ setInterval(() => {
 }, TICK_MS);
 
 setInterval(() => {
+  const now = Date.now();
   for (const p of players.values()) {
-    if (p.thumperActive && Date.now() >= p.thumperUntil) { p.thumperActive = false; p.thumperSignal = 0; }
+    // Personal fields must also run down between movement updates.
+    if (p.shieldActive && !Rules.shield(p, true, now)) {
+      io.emit("playerMoved", movedPayload(p));
+    }
+    if (p.thumperActive && now >= p.thumperUntil) { p.thumperActive = false; p.thumperSignal = 0; }
   }
   tickRace();
   tickWorm(WORM_TICK_MS / 1000);
@@ -1719,21 +1724,21 @@ io.on("connection", (socket) => {
   function handleHit({ targetId, attackType }) {
     const attacker = players.get(socket.id);
     const target = players.get(targetId);
-    const wasShielded = Boolean(target?.shieldActive);
+    const lastKnifeAt = attacker?.lastKnifeAt;
     const damage = Rules.hit(attacker, target, attackType, terrain);
-    if (!damage) return;
+    if (!damage) {
+      // Only a valid strike consumes the cooldown. A shield block still counts.
+      if (attackType === "knife" && attacker?.lastKnifeAt !== lastKnifeAt) {
+        socket.emit("shieldBlocked", { targetId, attackType });
+      }
+      return;
+    }
     if (attackType === "lasgun" && target.shieldActive) {
       socket.emit("shieldBlocked", { targetId, attackType });
       return;
     }
-    const shieldPierced = attackType === "knife" && wasShielded;
-    const extra = shieldPierced
-      ? { shieldPierced: true, shieldActive: Boolean(target.shieldActive), shieldCharge: target.shieldCharge }
-      : null;
+    const extra = attackType === "knife" && target.shieldActive ? { shieldPierced: true } : null;
     if (!applyPlayerDamage(targetId, damage, socket.id, attackType, extra)) return;
-    if (shieldPierced && !target.shieldActive && target.health > 0) {
-      io.emit("playerMoved", movedPayload(target));
-    }
     if (attackType === "maula" && target.health > 0 && !target.shieldActive) {
       target.poisonTimer = POISON_DURATION;
       target.poisonAttackerId = socket.id;

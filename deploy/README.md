@@ -9,7 +9,7 @@ The `spice-jam` systemd service runs as the dedicated `spice-jam` user, using
 filesystem view and cannot access home directories. Its definition is in
 [`spice-jam.service`](spice-jam.service).
 
-Each release contains `server.js`, `game-rules.js`, `race.js`, `static-files.js`, `world.js`,
+Each release contains `server.js`, `game-rules.js`, `knife-rules.js`, `race.js`, `static-files.js`, `world.js`,
 `index.html`, `mobile-controls.js`, `fx.js`, `rocks.js`, `scenery.js`, `climbing.js`, `player-model.js`, `race-hud.js`, `footsteps.js`, `worm-sound.js`, the package files, `vendor/`, and `assets/`.
 Install locked runtime dependencies in the release with `npm ci --omit=dev` before
 switching the symlink. Keep releases root-owned and readable by the service user.
