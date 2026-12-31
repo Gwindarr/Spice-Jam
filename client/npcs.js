@@ -9,7 +9,7 @@ import { spawnDroppedSpice } from "./spice.js";
 import { mp, state } from "./state.js";
 import { hitTarget, resetDamageableTargetState } from "./targets.js";
 import { samplePlayerGroundHeight } from "./terrain.js";
-import { broadcastWormRadio } from "./worm.js";
+import { broadcastWormRadio } from "./worms/worm.js";
 
 export const npcs = [];
 

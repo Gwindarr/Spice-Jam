@@ -90,6 +90,7 @@ live in `client/race-hud.js`.
 - The page and server share the geography in `world.js` and `client/atlas.js` and the gameplay values in `tuning.js`.
 - `client/` is everything the browser runs. `main.js` builds the world in order and runs the
   frame loop. Feature modules handle individual systems.
+- `client/worms/` handles worm behavior, breaches, riding, sand funnels, noise and thumpers.
   Online, `worm-fleet.js` keeps one record per worm the server reports, each with its own body,
   breach visuals and reins, and draws them all. The single-worm values the HUD, camera and riding
   code read (`worm`, `state.wormNet*`, `state.wormTarget`) follow the worm that matters to this

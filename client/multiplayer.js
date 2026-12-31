@@ -25,13 +25,13 @@ import {
 import { glider, mp, pendingRemoteCarry, remotePlayers, state, ui, wormRide } from "./state.js";
 import { triggerDamageNumberAtPosition, triggerRemoteShieldBlockFeedback } from "./targets.js";
 import { sampleGroundHeight } from "./terrain.js";
-import { setThumperActive } from "./thumper.js";
-import { applyNetworkWormJolt, applyNetworkWormRide, applyNetworkWorms, resetWormList } from "./worm-fleet.js";
-import { noteWormFed, stopLocalRide } from "./worm-ride.js";
+import { setThumperActive } from "./worms/thumper.js";
+import { applyNetworkWormJolt, applyNetworkWormRide, applyNetworkWorms, resetWormList } from "./worms/worm-fleet.js";
+import { noteWormFed, stopLocalRide } from "./worms/worm-ride.js";
 import {
   applyNetworkWormState, applyNetworkWormStrike, broadcastWormRadio, isLocalWormDeathPhase,
   startNetworkWormDevour,
-} from "./worm.js";
+} from "./worms/worm.js";
 
 export function getSynchronizedWorldTimeSeconds() {
   if (mp.connected && state.serverWorldTimeBase !== null) {

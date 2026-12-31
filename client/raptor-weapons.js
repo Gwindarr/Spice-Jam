@@ -10,13 +10,13 @@ import {
 } from "./main.js";
 import { triggerMaulaDustPuff } from "./weapons/maula.js";
 import { sendMoveUpdate } from "./multiplayer.js";
-import { emitNoiseHotspot, emitNoiseImpulse } from "./noise.js";
+import { emitNoiseHotspot, emitNoiseImpulse } from "./worms/noise.js";
 import { npcs } from "./npcs.js";
 import { mp, remotePlayers, state, ui } from "./state.js";
 import { hitTarget, triggerRemoteShieldBlockFeedback } from "./targets.js";
 import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "./terrain.js";
 import { createOrdnance } from "./thopter-ordnance.js";
-import { plantThumper } from "./thumper.js";
+import { plantThumper } from "./worms/thumper.js";
 
 const MAX_DARTS = 80;
 const TRACER = 23;            // length of a dart's streak

@@ -5,7 +5,7 @@ import { CONFIG } from "./config.js";
 import { endDeath } from "./player/death.js";
 import { updatePlayerCount } from "./hud.js";
 import { createPlayer, flight, player, sandMaterial, scene, sfx, worldCollisionMesh } from "./main.js";
-import { isWormRider, riderMount } from "./worm-fleet.js";
+import { isWormRider, riderMount } from "./worms/worm-fleet.js";
 import { createMaulaProjectileMesh, maulaTrailGeo, maulaTrailMat, triggerMaulaDustPuff } from "./weapons/maula.js";
 import { getPlayerAccentColor, sanitizePlayerName } from "./multiplayer.js";
 import { animateStride, applyClimbPose, applyHolster, setPlayerTeamColor, updateCrouch } from "./player/player-model.js";

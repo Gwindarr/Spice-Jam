@@ -264,7 +264,7 @@ const SHOTS = process.env.SHOTS;
 
     // Solo: the worm takes the player, who comes back whole.
     await solo.evaluate(async spot => {
-      const t = __t, worm = await import('/client/worm.js');
+      const t = __t, worm = await import('/client/worms/worm.js');
       window.__shot = null;
       for (let i = 0; i < 400 && t.state.holtzmanDeathTimer > 0; i += 1) t.animate();
       t.player.position.set(spot.x, t.samplePlayerGroundHeight(spot.x, spot.z), spot.z);

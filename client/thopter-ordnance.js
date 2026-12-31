@@ -6,7 +6,7 @@ import { clearPath, raycastWorldCollision } from "./collision.js";
 import { getAllTrainingDummies } from "./weapons/maula.js";
 import { isHolstered } from "./player/movement.js";
 import { sendMoveUpdate } from "./multiplayer.js";
-import { emitNoiseImpulse } from "./noise.js";
+import { emitNoiseImpulse } from "./worms/noise.js";
 import { npcs } from "./npcs.js";
 import { bodyCenter } from "./player/player-model.js";
 import { exposedPlayer, raiderHit } from "./raider.js";

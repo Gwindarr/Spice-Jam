@@ -11,7 +11,7 @@ import {
 import { getAllTrainingDummies } from "./maula.js";
 import { isHolstered } from "../player/movement.js";
 import { sendMoveUpdate } from "../multiplayer.js";
-import { emitNoiseImpulse } from "../noise.js";
+import { emitNoiseImpulse } from "../worms/noise.js";
 import { npcs } from "../npcs.js";
 import { bodyCenter } from "../player/player-model.js";
 import {
@@ -23,9 +23,9 @@ import { cancelHarvest } from "../spice.js";
 import { mp, remotePlayers, state } from "../state.js";
 import { hitTarget, triggerRemoteShieldBlockFeedback } from "../targets.js";
 import { sampleGroundHeight } from "../terrain.js";
-import { setThumperActive } from "../thumper.js";
+import { setThumperActive } from "../worms/thumper.js";
 import { aimAndGetMuzzle } from "./weapon-pose.js";
-import { broadcastWormRadio } from "../worm.js";
+import { broadcastWormRadio } from "../worms/worm.js";
 
 const tempLasgunImpact = new THREE.Vector3();
 const tempLasgunEnd = new THREE.Vector3();

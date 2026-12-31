@@ -43,7 +43,7 @@ animate();
         const response = await route.fetch();
         const body = await response.text();
         assert.ok(body.includes('\nanimate();\n'), 'startup hook');
-        await route.fulfill({ response, body: 'import * as __fleet from "./worm-fleet.js";\n' + body.replace('\nanimate();\n', () => HOOK) });
+        await route.fulfill({ response, body: 'import * as __fleet from "./worms/worm-fleet.js";\n' + body.replace('\nanimate();\n', () => HOOK) });
       });
       await page.goto(base + '/?seed=abcdef', { waitUntil: 'load' });
       await page.waitForFunction(() => window.__w?.mp.connected);

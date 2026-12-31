@@ -3,13 +3,13 @@
 // wormRide.riderId) follow the "focus" worm: the one this player rides, is being eaten by, or is
 // otherwise closest to trouble with. Solo play has one worm and only ever uses the first record.
 import * as THREE from "three";
-import { CONFIG, IS_MOBILE } from "./config.js";
-import { createWormBody } from "./effects/fx.js";
-import { breachStyle, dustFX, player, rideReins, scene, sfx, wormBody, wormHazard, wormMaterials } from "./main.js";
+import { CONFIG, IS_MOBILE } from "../config.js";
+import { createWormBody } from "../effects/fx.js";
+import { breachStyle, dustFX, player, rideReins, scene, sfx, wormBody, wormHazard, wormMaterials } from "../main.js";
 import { emitNoiseImpulse } from "./noise.js";
 import { drawSandFlow } from "./sand-funnel.js";
-import { glider, mp, state, worm, wormRide } from "./state.js";
-import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "./terrain.js";
+import { glider, mp, state, worm, wormRide } from "../state.js";
+import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "../terrain.js";
 import { createWormHazard } from "./worm-breach.js";
 import { startLocalRide, stopLocalRide } from "./worm-ride.js";
 import { broadcastWormRadio, isLocalWormDeathPhase, wormNetTarget, wormProximity } from "./worm.js";

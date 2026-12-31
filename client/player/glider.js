@@ -6,7 +6,7 @@ import { camera, climbing, controls, flight, mobileInput, player, sandMaterial, 
 import { glider, keyState, mp, state, wormRide } from "../state.js";
 import { sampleGroundHeight, samplePlayerGroundHeight } from "../terrain.js";
 import { MAX_RIDGE_LIFT, sampleRidgeLift } from "../ridge-lift.js";
-import { releaseForGlide } from "../worm-ride.js";
+import { releaseForGlide } from "../worms/worm-ride.js";
 
 const takeoffDirection = new Vector3();
 const CRUISE = 35;

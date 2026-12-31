@@ -8,7 +8,7 @@ import {
   camera, controls, flight, maulaDustFX, player, raptorWeapons, scene, sfx, shieldedDummies, thumper,
   trainingDummy, worldCollisionMesh,
 } from "../main.js";
-import { emitNoiseImpulse } from "../noise.js";
+import { emitNoiseImpulse } from "../worms/noise.js";
 import { npcs } from "../npcs.js";
 import { bodyCenter } from "../player/player-model.js";
 import {
@@ -19,9 +19,9 @@ import { cancelHarvest } from "../spice.js";
 import { maulaProjectiles, mp, remotePlayers, state } from "../state.js";
 import { hitTarget, triggerRemoteShieldBlockFeedback } from "../targets.js";
 import { isInsideWorldBounds } from "../terrain.js";
-import { setThumperActive } from "../thumper.js";
+import { setThumperActive } from "../worms/thumper.js";
 import { aimAndGetMuzzle } from "./weapon-pose.js";
-import { broadcastWormRadio } from "../worm.js";
+import { broadcastWormRadio } from "../worms/worm.js";
 
 const tempMaulaVelocity = new THREE.Vector3();
 const tempProjectileStart = new THREE.Vector3();

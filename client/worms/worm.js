@@ -1,16 +1,16 @@
 // The worm's behaviour: hunting, warning, devouring, and following the server's worm online.
 import * as THREE from "three";
-import { CONFIG, randomRange } from "./config.js";
-import { startDeath } from "./player/death.js";
-import { breachStyle, camera, flight, player, rng, sfx, wormHazard } from "./main.js";
+import { CONFIG, randomRange } from "../config.js";
+import { startDeath } from "../player/death.js";
+import { breachStyle, camera, flight, player, rng, sfx, wormHazard } from "../main.js";
 import { sampleStrongestNoiseHotspot } from "./noise.js";
-import { tempClusterCenter, tempWormTarget } from "./scratch.js";
-import { isShieldOperational } from "./shield.js";
-import { respawnAtBase } from "./player/spawn.js";
-import { cancelHarvest, setSpiceCargoVisual } from "./spice.js";
-import { mp, state, worm, wormRide } from "./state.js";
-import { killTargetsInRadius } from "./targets.js";
-import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight, smoothstep } from "./terrain.js";
+import { tempClusterCenter, tempWormTarget } from "../scratch.js";
+import { isShieldOperational } from "../shield.js";
+import { respawnAtBase } from "../player/spawn.js";
+import { cancelHarvest, setSpiceCargoVisual } from "../spice.js";
+import { mp, state, worm, wormRide } from "../state.js";
+import { killTargetsInRadius } from "../targets.js";
+import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight, smoothstep } from "../terrain.js";
 import { applyNetworkWorm, wormRecord } from "./worm-fleet.js";
 
 const tempWormPull = new THREE.Vector3();

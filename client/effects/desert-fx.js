@@ -12,8 +12,8 @@ import { solveFigure } from "../player/arms.js";
 import { animateStride, applyClimbPose, applyHolster } from "../player/player-model.js";
 import { glider, mp, remotePlayers, state, wormRide } from "../state.js";
 import { getSurfaceType, sampleGroundHeight } from "../terrain.js";
-import { drawWorms, isWormRider } from "../worm-fleet.js";
-import { updateRidePose } from "../worm-ride.js";
+import { drawWorms, isWormRider } from "../worms/worm-fleet.js";
+import { updateRidePose } from "../worms/worm-ride.js";
 
 // Prevailing wind: sand veils, crest spray, cloak sway and dust all move this way.
 const WIND = new THREE.Vector2(0.92, 0.39).normalize();

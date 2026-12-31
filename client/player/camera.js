@@ -4,7 +4,7 @@ import { raptorObstruction, raycastWorldCollision } from "../collision.js";
 import { CONFIG } from "../config.js";
 import { chaseView } from "../flight-camera.js";
 import { CAMERA_BASE_FOV, camera, climbing, craftFX, flight, harvester, player } from "../main.js";
-import { wormTopAt } from "../worm-fleet.js";
+import { wormTopAt } from "../worms/worm-fleet.js";
 import { tempForward, tempRight, tempUp } from "../scratch.js";
 import { glider, state, worm, wormRide } from "../state.js";
 import { sampleGroundHeight, smoothstep } from "../terrain.js";

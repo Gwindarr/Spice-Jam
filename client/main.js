@@ -38,7 +38,7 @@ import {
 import { createMaulaDustFX, updateMaulaCombat, updateMaulaDustFX, updateMaulaProjectiles } from "./weapons/maula.js";
 import { updateMovement } from "./player/movement.js";
 import { initMultiplayer, sendMoveUpdate, tickMultiplayer } from "./multiplayer.js";
-import { emitNoiseHotspot, emitNoiseImpulse, updateNoiseHotspots, updateNoiseSystem } from "./noise.js";
+import { emitNoiseHotspot, emitNoiseImpulse, updateNoiseHotspots, updateNoiseSystem } from "./worms/noise.js";
 import { updateBlood } from "./effects/blood.js";
 import { updateDeaths } from "./player/death.js";
 import { updateLasgunDeaths } from "./weapons/lasgun-death.js";
@@ -73,12 +73,12 @@ import { createTrainingDummy, updateShieldedDummy, updateTrainingDummy } from ".
 import {
   createTerrain, getSurfaceType, invalidateTerrainTiles, isTerrainVisibleAt, sampleGroundHeight, samplePlayerGroundHeight, setTerrainVisible, updateTerrainTiles,
 } from "./terrain.js";
-import { createThumper, updateThumper } from "./thumper.js";
+import { createThumper, updateThumper } from "./worms/thumper.js";
 import { createRaptorWeapons } from "./raptor-weapons.js";
 import { updatePlayerArms } from "./weapons/weapon-pose.js";
-import { createWormHazard, updateWormBreach } from "./worm-breach.js";
-import { createRideReins, updateWormRide } from "./worm-ride.js";
-import { updateWormActor, updateWormHiss, updateWormUiTimers } from "./worm.js";
+import { createWormHazard, updateWormBreach } from "./worms/worm-breach.js";
+import { createRideReins, updateWormRide } from "./worms/worm-ride.js";
+import { updateWormActor, updateWormHiss, updateWormUiTimers } from "./worms/worm.js";
 
 if (location.protocol === "file:") {
   console.warn("Run npm start and open http://localhost:3001 to play.");

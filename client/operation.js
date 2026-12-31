@@ -5,7 +5,7 @@ import { buildMachinery, buildWreck, safra, safraPad, watch, well, cut } from ".
 import { isTerrainVisibleAt } from "./terrain.js";
 import { IS_MOBILE } from "./config.js";
 import { createAmbush } from "./ambush.js";
-import { emitNoiseHotspot } from "./noise.js";
+import { emitNoiseHotspot } from "./worms/noise.js";
 
 const range = (a,b) => Math.hypot(a.x - b.x, a.z - b.z);
 const percent = c => Math.ceil(c.health * 100 / c.frame.hp);

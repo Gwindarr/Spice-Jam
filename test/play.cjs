@@ -164,7 +164,7 @@ animate();
     // point along the moving plate until the bend reaches them.
     const turn = await solo.evaluate(async () => {
       const { player, camera, worm, wormBody, rideReins, THREE } = __t;
-      const { startLocalRide, stopLocalRide, updateWormRide, updateRidePose } = await import('/client/worm-ride.js');
+      const { startLocalRide, stopLocalRide, updateWormRide, updateRidePose } = await import('/client/worms/worm-ride.js');
       worm.state = 'ridden';
       worm.rideTime = 0;
       worm.position.set(-450, 0, -450);
@@ -698,7 +698,7 @@ animate();
       const { player, state, camera, worm, samplePlayerGroundHeight } = window.__t;
       const { keyState } = await import('/client/state.js');
       const { updateMovement } = await import('/client/player/movement.js');
-      const { updateWormBreach } = await import('/client/worm-breach.js');
+      const { updateWormBreach } = await import('/client/worms/worm-breach.js');
       const { endDeath } = await import('/client/player/death.js');
       function run(distance, start, jump, hz) {
         const x = -890, z = -1100;

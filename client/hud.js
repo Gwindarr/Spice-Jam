@@ -11,9 +11,9 @@ import { CALADAN, caladan, inCaladanWater } from "./planets.js";
 import { getShieldHotspotStrength, isShieldOperational } from "./shield.js";
 import { formatCycleTime } from "./effects/sky.js";
 import { glider, keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";
-import { ridingTowardRock } from "./worm-ride.js";
-import { focusWorm } from "./worm-fleet.js";
-import { getDisplayedWormPhase, getDisplayedWormTimer, wormProximity } from "./worm.js";
+import { ridingTowardRock } from "./worms/worm-ride.js";
+import { focusWorm } from "./worms/worm-fleet.js";
+import { getDisplayedWormPhase, getDisplayedWormTimer, wormProximity } from "./worms/worm.js";
 
 export function pushKillFeedMessage(message) {
   if (!ui.killFeed || !message) return;

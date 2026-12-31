@@ -6,12 +6,12 @@ import {
   offlineTeam, spiceObjective,
 } from "./main.js";
 import { refillMaulaToFull } from "./weapons/maula.js";
-import { emitNoiseHotspot, emitNoiseImpulse } from "./noise.js";
+import { emitNoiseHotspot, emitNoiseImpulse } from "./worms/noise.js";
 import { mulberry32 } from "./seed.js";
 import { createBankLabel, createHintLabel } from "./signs.js";
 import { glider, keyState, mp, state, ui, wormRide } from "./state.js";
 import { getSurfaceType, sampleGroundHeight, samplePlayerGroundHeight } from "./terrain.js";
-import { broadcastWormRadio } from "./worm.js";
+import { broadcastWormRadio } from "./worms/worm.js";
 
 // Must be initialized before createSpiceObjective so the initial plume event can fire
 var plumeEventState = { active: false, elapsed: 0, burstRing: null, dustPuffs: [], coreNode: null };
