@@ -110,7 +110,7 @@ function hullContact(player, data, crafts) {
   return { id, x, y, z };
 }
 
-function move(player, data, terrain, now = Date.now(), pullSpeed = 0, crafts = []) {
+function move(player, data, terrain, now = Date.now(), deckSpeed = 0, crafts = [], sandFlow = null) {
   if (!record(data) || !['x', 'y', 'z', 'rotY'].every(k => finite(data[k]))
       || !WEAPONS.has(data.equipped) || player.health <= 0
       || Math.abs(data.x) > WORLD_EDGE || Math.abs(data.z) > WORLD_EDGE) return false;
@@ -181,12 +181,18 @@ function move(player, data, terrain, now = Date.now(), pullSpeed = 0, crafts = [
       }
     }
   }
-  const speed = limit + pullSpeed;
+  const speed = limit + deckSpeed;
   const available = Math.min(3 + speed * 0.35, player.moveBudget + dt * speed);
   // Only a server-confirmed missile can extend the flight budget. Discount
   // at most the displacement along this hit, without granting sideways speed.
   const kick = craft?.kick && Kit.stepKick(craft, dt);
   let travelled = distance(player, data);
+  // Only the approach to the mouth can be carried by the sand. Never bank
+  // extra speed to run away from the worm or carry it through the center.
+  if (sandFlow) {
+    const inward = distance(player, sandFlow.target) - distance(data, sandFlow.target);
+    travelled -= Math.max(0, Math.min(inward, sandFlow.speed * Math.min(dt, 0.35)));
+  }
   if (kick && travelled > 0) {
     const projection = ((data.x - player.x) * kick.dx + (data.z - player.z) * kick.dz) / travelled;
     travelled -= Math.max(0, Math.min(travelled, projection));

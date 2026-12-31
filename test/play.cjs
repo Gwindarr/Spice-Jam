@@ -674,6 +674,45 @@ animate();
     assert.deepEqual(pressure, { early: { fronts: 2, reports: 0 }, reports: [1.5], smoke: true, clear: true });
     await solo.context().close();
 
+    // Same open dune and sprint timing. A running jump can clear the sliding sand.
+    const sand = await open('&solo&sandbox');
+    const escapes = await sand.evaluate(async () => {
+      const { player, state, camera, worm, samplePlayerGroundHeight } = window.__t;
+      const { keyState } = await import('/client/state.js');
+      const { updateMovement } = await import('/client/movement.js');
+      const { updateWormBreach } = await import('/client/worm-breach.js');
+      const { endDeath } = await import('/client/death.js');
+      function run(distance, start, jump, hz) {
+        const x = -890, z = -1100;
+        endDeath(player);
+        player.position.set(x + distance, samplePlayerGroundHeight(x + distance, z), z);
+        player.userData.velocity.set(0, 0, 0);
+        Object.assign(player.userData, { grounded: true, jumpBuffer: 0 });
+        camera.rotation.set(0, -Math.PI / 2, 0);
+        worm.targetHotspot = null;
+        state.wormTarget.set(x, 0, z);
+        Object.assign(state, { surfaceType: 'sand', spiceCarry: 0, wormPhase: 'warning', wormTimer: GameTuning.wormWarningDuration });
+        for (let frame = 0; frame < 8 * hz; frame++) {
+          keyState.KeyW = keyState.ShiftLeft = frame / hz >= start;
+          if (frame === Math.round(jump * hz)) player.userData.jumpBuffer = 0.14;
+          updateMovement(1 / hz);
+          updateWormBreach(1 / hz);
+          if (state.wormPhase === 'devour' || state.wormPhase === 'idle') return state.wormPhase;
+        }
+        throw Error('Breach did not finish');
+      }
+      const results = [30, 60, 120].map(hz => ({
+        hz, center: run(0, 0, 0.6, hz), edge: run(78, 1.4, -1, hz),
+        late: run(51, 1.4, -1, hz), leap: run(51, 1.4, 2.3, hz),
+      }));
+      keyState.KeyW = keyState.ShiftLeft = false;
+      return results;
+    });
+    await sand.context().close();
+    for (const { hz, ...result } of escapes) {
+      assert.deepEqual(result, { center: 'devour', edge: 'idle', late: 'devour', leap: 'idle' }, 'running jump at ' + hz + ' fps');
+    }
+
     // ── Two connected players ──
     const a = await open(''), b = await open('');
     for (const page of [a, b]) {

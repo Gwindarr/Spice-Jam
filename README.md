@@ -414,6 +414,11 @@ runner until just before it comes up (`wormChase*` in `tuning.js`); otherwise it
 a spot early and rises there. The server owns the ride (`wormMount`, `wormSteer`,
 `wormDismount`); offline play runs the same rules in the page.
 
+The sand starts flowing inward during the warning. A standard worm pulls from 90 world
+units out and strikes within 36. Both radii scale with its size. Sprint away early and
+jump while moving to clear the fastest sand. A jump over the mouth can still get you
+swallowed. Rock and the decks of vehicles are out of the current.
+
 ## Controls across modes
 
 One rule for everything ridden or flown: the view points where you go, up and down included.

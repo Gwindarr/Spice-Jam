@@ -502,7 +502,7 @@ function connectMultiplayer(serverUrl) {
     if (!local && (!rp?.dead || rp.lost || rp.deathKind !== "worm")) return;
 
     // A spectator's interpolated position can trail a running victim by several metres.
-    // Launch both bodies from the strike position. Only the victim gets the devour camera.
+    // Start both bodies at the strike position. Only the victim gets the devour camera.
     const figure = local ? player : rp.mesh;
     const { start, target } = data;
     if (start && [start.x, start.y, start.z].every(Number.isFinite)) {

@@ -15,6 +15,7 @@ import { CONFIG, IS_MOBILE, randomRange } from "./config.js";
 import { audioState, camera, climbing, controls, flight, harvester, mobileInput, offlineTeam, player, sietchDoors, spaceSystem, terrain } from "./main.js";
 import { updateCrouch } from "./player-model.js";
 import { emitNoiseImpulse, updateNoiseSystem } from "./noise.js";
+import { carryOnSand } from "./sand-funnel.js";
 import { tempForward, tempRight, tempUp } from "./scratch.js";
 import { glider, keyState, mp, state, wormRide } from "./state.js";
 import { samplePlayerGroundHeight, sampleSlopeFactor } from "./terrain.js";
@@ -230,6 +231,7 @@ function finishMovement(delta, wasGrounded, lowering, runActive, crouchActive) {
   carryOnRaptor(harvester.hullsWith(flight.solids), delta);
   stepStart.copy(player.position);
   player.position.addScaledVector(velocity, delta);
+  carryOnSand(delta); // before rock, hull and ground collision
 
   const overseas = onCaladan(stepStart.x, stepStart.z);
   if (overseas) {

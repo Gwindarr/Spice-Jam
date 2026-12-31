@@ -100,7 +100,7 @@ function updateDevourCamera(delta) {
     state.wormTarget.y + height,
     state.wormTarget.z + (Math.sin(orbitAngle) * distance)
   );
-  // While the body is in the air, look down past it into the open mouth.
+  // Follow the slide into the mouth before pulling out to reveal the worm.
   const body = player.userData.deathBody;
   if (body && !body.gone) {
     tempCameraLook.copy(player.position).y += 1;

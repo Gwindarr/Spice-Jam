@@ -12,6 +12,7 @@ import { getShieldHotspotStrength, isShieldOperational } from "./shield.js";
 import { formatCycleTime } from "./sky.js";
 import { glider, keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";
 import { ridingTowardRock } from "./worm-ride.js";
+import { focusWorm } from "./worm-fleet.js";
 import { getDisplayedWormPhase, getDisplayedWormTimer, wormProximity } from "./worm.js";
 
 export function pushKillFeedMessage(message) {
@@ -80,6 +81,7 @@ export function refreshHud(delta = 0) {
     : 0;
   const wormPhase = getDisplayedWormPhase();
   const strikeDistance = Math.hypot(player.position.x - state.wormTarget.x, player.position.z - state.wormTarget.z);
+  const wormSize = mp.connected ? focusWorm().size : 1;
   const wormMeter = wormPhase !== "idle"
     ? wormProximity()
     : Math.max(state.signLevel, worm.noisePressure * wormProximity(worm.targetHotspot || worm.position), thumperStrength, shieldMeter);
@@ -261,13 +263,13 @@ export function refreshHud(delta = 0) {
     ui.hudStatus.textContent = `The worm is leaving · run to it and press E to ride · ${wormRide.chase}m`;
   } else if (wormRide.noteTimer > 0) {
     ui.hudStatus.textContent = wormRide.note;
-  } else if (["warning", "breach", "devour"].includes(wormPhase) && strikeDistance <= CONFIG.wormWarningRadius && state.surfaceType === "sand") {
+  } else if (["warning", "breach"].includes(wormPhase) && strikeDistance < CONFIG.wormPullRadius * wormSize && state.surfaceType === "sand") {
     const maw = wormPhase === "breach" && CONFIG.wormBreachDuration - getDisplayedWormTimer()
       > CONFIG.wormStrikeDelay + CONFIG.wormStrikeWindow;
-    const radius = maw ? CONFIG.wormMawRadius : CONFIG.wormKillRadius;
+    const radius = (maw ? CONFIG.wormMawRadius : CONFIG.wormKillRadius) * wormSize;
     ui.hudStatus.textContent = strikeDistance <= radius
       ? (maw ? "Inside the maw · run!" : "Worm strike · run!")
-      : (maw ? "Watch for the retreat" : "Worm nearby · stay clear");
+      : "Sand collapsing · sprint and jump away";
   } else if (knifeHint) {
     ui.hudStatus.textContent = knifeHint;
   } else if (canGlide(true)) {

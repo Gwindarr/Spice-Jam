@@ -36,6 +36,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       'assets/audio/custom/knife-swing.wav','assets/audio/custom/rifle-fire.wav','assets/audio/custom/rocket-launch.wav',
       'assets/audio/custom/maula-rack.wav','assets/audio/custom/maula-ready.wav',
       'client/death.js','client/blood.js','client/lasgun-death.js','client/worm.js','client/remote-players.js',
+      'client/sand-funnel.js','client/worm-breach.js','client/worm-fleet.js',
       'tuning.js','client/knife.js','client/targets.js','client/multiplayer.js',
       'client/thopter-kit.js','client/atomic-fx.js','client/craft-fx.js','client/atlas.js',
       'client/caladan.js','assets/sandcomb.js','harvester.js','world.js']) {

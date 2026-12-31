@@ -264,7 +264,7 @@ function beginWormWarning() {
   sfx.wormWarning.play({ volumeMultiplier: wormProximity() });
   state.signLevel = Math.max(
     state.signLevel,
-    CONFIG.wormWarningSignFloor * getWormThreatFactor(CONFIG.wormWarningRadius)
+    CONFIG.wormWarningSignFloor * getWormThreatFactor(CONFIG.wormPullRadius)
   );
   worm.noisePressure *= 0.72;
 }
@@ -294,26 +294,6 @@ export function updateTrackedWormTarget(delta, progress) {
     * (1 - (progress / CONFIG.wormTargetLockProgress));
   state.wormTarget.x = THREE.MathUtils.damp(state.wormTarget.x, worm.targetHotspot.x, trackStrength, delta);
   state.wormTarget.z = THREE.MathUtils.damp(state.wormTarget.z, worm.targetHotspot.z, trackStrength, delta);
-}
-
-export function applyWormPull(delta, strength, target = state.wormTarget) {
-  if (state.surfaceType !== "sand" || strength <= 0) return;
-
-  tempWormPull.set(
-    target.x - player.position.x,
-    0,
-    target.z - player.position.z
-  );
-  const distance = tempWormPull.length();
-  if (distance < 0.001 || distance >= CONFIG.wormPullRadius) return;
-
-  const pullFalloff = 1 - (distance / CONFIG.wormPullRadius);
-  const pullStrength = strength * pullFalloff * pullFalloff;
-  tempWormPull.divideScalar(distance);
-  player.userData.velocity.x += tempWormPull.x * pullStrength * delta;
-  player.userData.velocity.z += tempWormPull.z * pullStrength * delta;
-  player.position.x += tempWormPull.x * pullStrength * delta * 0.18;
-  player.position.z += tempWormPull.z * pullStrength * delta * 0.18;
 }
 
 export function updateWormUiTimers(delta) {

@@ -7,6 +7,7 @@ import { CONFIG, IS_MOBILE } from "./config.js";
 import { createWormBody } from "./fx.js";
 import { breachStyle, dustFX, player, rideReins, scene, sfx, wormBody, wormHazard, wormMaterials } from "./main.js";
 import { emitNoiseImpulse } from "./noise.js";
+import { drawSandFlow } from "./sand-funnel.js";
 import { glider, mp, state, worm, wormRide } from "./state.js";
 import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "./terrain.js";
 import { createWormHazard } from "./worm-breach.js";
@@ -60,10 +61,10 @@ function removeRecord(r) {
   if (focus === r) focus = null;
 }
 
-export function wormRecord(id = 0, size = 1) {
+export function wormRecord(id = 0, size) {
   let r = records.get(id);
-  if (r && id !== 0 && Math.abs(r.size - size) > 0.001) { removeRecord(r); r = null; }
-  if (!r) { r = createRecord(id, size); records.set(id, r); }
+  if (r && id !== 0 && size != null && Math.abs(r.size - size) > 0.001) { removeRecord(r); r = null; }
+  if (!r) { r = createRecord(id, size ?? 1); records.set(id, r); }
   return r;
 }
 
@@ -380,6 +381,7 @@ export function drawWorms(delta) {
       const holeRadius = Math.max(8, hazard.holeDisk.scale.x);
       const count = Math.min(14, Math.floor((intensity * 190 * delta) + Math.random()));
       const origin = hazard.group.position;
+      drawSandFlow(origin, r.size, wormPhase, online ? r.timer : state.wormTimer, delta);
       for (let i = 0; i < count; i += 1) {
         const angle = Math.random() * Math.PI * 2;
         const radius = holeRadius * (0.72 + (Math.random() * 0.4));

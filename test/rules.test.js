@@ -12,6 +12,18 @@ function player(id = 'a', x = BASE.x, z = BASE.z) {
   return p;
 }
 
+test('moving sand can carry someone inward but cannot accelerate an escape', () => {
+  const p = player('runner', -840, -1100);
+  const flow = { target: { x: -890, z: -1100 }, speed: 24 };
+  const move = (dx, dz, sand) => Rules.move({ ...p, moveBudget: 0 },
+    { ...p, x: p.x + dx, z: p.z + dz }, terrain, 1100, 0, [], sand);
+  assert.equal(move(-4, 0, null), false);
+  assert.equal(move(-4, 0, flow), true);
+  assert.equal(move(4, 0, flow), false);
+  assert.equal(move(0, 4, flow), false);
+  assert.equal(move(-8, 0, flow), false);
+});
+
 test('map generation gives distinct, reachable sand patches across seeds', () => {
   for (const seed of [0, 1, 0xabcdef, 0xffffff, 0x758d98]) {
     const t = World.createTerrain(seed), nodes = World.initialNodes(seed, t);
