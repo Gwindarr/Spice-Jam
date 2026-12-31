@@ -25,9 +25,8 @@ export function raiderHit(kind, amount) {
     state.shieldFlash = 1;
     sfx.shieldToggle.play({volumeMultiplier: .72, playbackRate: 1.32});
     if (kind !== "knife") return;
-    state.shieldCharge = Math.max(0, state.shieldCharge - CONFIG.knifeShieldDrain);
-    if (state.shieldCharge <= .001) state.shieldActive = false;
-    amount = CONFIG.knifeShieldedDamage;
+    amount = CONFIG.shieldedKnifeDamage();
+    if (!amount) return 0;
   }
   state.playerHealth = Math.max(0, state.playerHealth - amount);
   state.damageFlashTimer = state.directHitNoticeTimer = .24;
@@ -37,6 +36,7 @@ export function raiderHit(kind, amount) {
     state.holtzmanDeathTimer = 2;
     player.userData.velocity.set(0, 0, 0);
   }
+  return amount;
 }
 
 const start = new THREE.Vector3(), end = new THREE.Vector3();
@@ -232,8 +232,9 @@ export function createRaiderCombat(f, ordnance, report) {
       if (blade) {
         cooldown = 1.05;
         if (aligned && reach && npcClearView(npc)) {
-          triggerKnifeImpact(bodyCenter(player, aim), dir.set(sin, 0, cos), {shieldPierced: isShieldOperational()});
-          raiderHit("knife", CONFIG.knifeDamage);
+          const shielded = isShieldOperational();
+          const damage = raiderHit("knife", CONFIG.knifeDamage);
+          triggerKnifeImpact(bodyCenter(player, aim), dir.set(sin, 0, cos), { shielded, blocked: shielded && !damage });
         }
       } else {
         cooldown = 1.25;

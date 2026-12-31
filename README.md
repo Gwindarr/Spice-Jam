@@ -621,8 +621,11 @@ alerts the bot immediately. Once alerted, it keeps track of you within
 10 m in the open, even behind it. Break contact and stay quiet for 10 seconds
 to get another opening.
 
-This is local to the training bots. Against another player the server awards
-25 damage for a valid knife hit from any direction. Shields still block the blade.
+Backstabs apply only to bots. Against an unshielded player, a valid knife
+hit from any direction deals 25 damage. Each strike against an active personal
+shield has a one-in-three chance to deal 15 health damage. A block deals zero.
+Neither outcome uses shield charge or delays recharge. This also applies to
+raiders attacking the player. The server rolls once per valid PvP hit.
 
 #### Fighting aircraft on foot
 

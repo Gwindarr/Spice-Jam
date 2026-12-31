@@ -173,25 +173,13 @@ export function npcKnifeHint() {
 }
 
 function applyLocalShieldedKnifeHit(target, impactPos, strikeDir) {
-  const result = resolveImpactDamage(CONFIG.knifeShieldedDamage);
-  target.shieldHitFlash = Math.max(target.shieldHitFlash ?? 0, 1.0);
-  target.shieldLastHitAt = state.elapsed;
-  const nextCharge = Math.max(0, (target.shieldCharge ?? 1) - CONFIG.knifeShieldDrain);
-  target.shieldCharge = nextCharge;
-  if (nextCharge <= 0.001) {
-    target.shieldCharge = 0;
-    target.shieldActive = false;
-    if (target.shieldSphere) target.shieldSphere.visible = false;
-    sfx.shieldToggle.play({ volumeMultiplier: 0.95, playbackRate: 0.8 });
-    broadcastWormRadio("Crysknife collapsed the Holtzman shield!");
-  } else {
-    sfx.shieldToggle.play({ volumeMultiplier: 0.72, playbackRate: 1.34 });
-  }
-  hitTarget(target, result.isCritical ? 1.15 : 0.9, result.damage, {
-    bypassShield: true,
-    headshot: result.isCritical,
-  });
-  triggerKnifeImpact(impactPos, strikeDir, { shieldPierced: true });
+  const damage = CONFIG.shieldedKnifeDamage();
+  target.shieldHitFlash = 1;
+  sfx.shieldToggle.play({ volumeMultiplier: 0.72, playbackRate: 1.34 });
+  if (damage) hitTarget(target, 0.9, damage, { bypassShield: true });
+  else target.onHit?.();
+  triggerKnifeImpact(impactPos, strikeDir, { shielded: true, blocked: !damage });
+  return damage;
 }
 
 function performKnifeHit() {
@@ -253,6 +241,7 @@ function performKnifeHit() {
 
   const hit = Boolean(best);
   if (best) {
+    let playImpact = best.kind !== "craft";
     if (best.kind === "remote") {
       const rp = best.target;
       if (best.distance > 0.01 && best.distance <= 0.35) {
@@ -265,14 +254,8 @@ function performKnifeHit() {
       }
       sendMoveUpdate();
       mp.emit("hitPlayer", { targetId: rp.data.id, attackType: "knife" });
-      if (rp.data.shieldActive) {
-        rp.hitFlash = Math.max(rp.hitFlash || 0, 0.55);
-        rp._shieldBlockFlash = Math.max(rp._shieldBlockFlash || 0, 1.0);
-        sfx.shieldToggle.play({ volumeMultiplier: 0.78, playbackRate: 1.32 });
-        triggerKnifeImpact(best.impactPos, strikeDir, { shieldPierced: true });
-      } else {
-        triggerKnifeImpact(best.impactPos, strikeDir);
-      }
+      playImpact = !rp.data.shieldActive;
+      if (playImpact) triggerKnifeImpact(best.impactPos, strikeDir);
     } else if (best.kind === "craft") {
       player.rotation.y = Math.atan2(strikeDir.x, strikeDir.z);
       sfx.armorHit.play({ volumeMultiplier: 0.55, playbackRate: 1.35 });
@@ -280,7 +263,7 @@ function performKnifeHit() {
     } else if (best.kind === "npc" || best.kind === "dummy") {
       const target = best.target;
       if (target.shieldActive) {
-        applyLocalShieldedKnifeHit(target, best.impactPos, strikeDir);
+        playImpact = applyLocalShieldedKnifeHit(target, best.impactPos, strikeDir) > 0;
       } else if (best.backstab) {
         hitTarget(target, 1, CONFIG.knifeDamage * CONFIG.npcBackstabMultiplier, { backstab: true });
         triggerKnifeImpact(best.impactPos, strikeDir);
@@ -297,7 +280,7 @@ function performKnifeHit() {
       triggerKnifeImpact(best.impactPos, strikeDir);
     }
 
-    if (best.kind !== "craft") sfx.hitSoft.play({ volumeMultiplier: 0.96, playbackRate: randomRange(0.94, 1.04) });
+    if (playImpact) sfx.hitSoft.play({ volumeMultiplier: 0.96, playbackRate: randomRange(0.94, 1.04) });
   }
   emitNoiseImpulse(hit ? CONFIG.knifeHitNoiseImpulse : CONFIG.knifeSwingNoiseImpulse);
   state.knifeHasHit = true;
@@ -464,13 +447,13 @@ export function triggerKnifeSlash(figure) {
   sl.mesh.visible = true;
 }
 
-export function triggerKnifeImpact(pos, strikeDir, { shieldPierced = false } = {}) {
+export function triggerKnifeImpact(pos, strikeDir, { shielded = false, blocked = false } = {}) {
   const fx = knifeHitFX;
-  const count = shieldPierced ? 10 : 7;
+  const count = blocked ? 6 : shielded ? 10 : 7;
   for (let i = 0; i < count; i += 1) {
     const p = fx.particles[fx._pi % fx.particles.length];
     fx._pi++;
-    const isShieldSpark = shieldPierced && i < 6;
+    const isShieldSpark = shielded && i < 6;
     p.mat.color.setHex(isShieldSpark ? 0x6ee7ff : 0xb84428);
     p.gravity = isShieldSpark ? 4 : 14;
     p.mesh.position.copy(pos);
@@ -485,10 +468,10 @@ export function triggerKnifeImpact(pos, strikeDir, { shieldPierced = false } = {
   }
   const fl = fx.flashes[fx._fi % fx.flashes.length];
   fx._fi++;
-  fl.mat.color.setHex(shieldPierced ? 0x66ddff : 0xff6633);
+  fl.mat.color.setHex(shielded ? 0x66ddff : 0xff6633);
   fl.mesh.position.copy(pos);
-  fl.mesh.scale.setScalar(shieldPierced ? 0.55 : 0.4);
-  fl.mat.opacity = shieldPierced ? 0.92 : 0.85;
+  fl.mesh.scale.setScalar(shielded ? 0.55 : 0.4);
+  fl.mat.opacity = shielded ? 0.92 : 0.85;
   fl.timer = 0.1;
   fl.mesh.visible = true;
 }

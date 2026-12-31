@@ -227,7 +227,9 @@ const { chromium } = require('playwright');
           const heard = faceRaider(-5);
           st.noiseLevel = .55;
           st.shieldActive = true;
-          advance(.85);
+          const random = Math.random;
+          Math.random = () => .1; // Force a piercing strike for this encounter.
+          try { advance(.85); } finally { Math.random = random; }
           const shieldCut = [heard.mode, st.playerHealth, st.shieldCharge];
           const shooter = faceRaider(30);
           advance(1.4);
@@ -268,7 +270,7 @@ const { chromium } = require('playwright');
         assert.equal(combat.second, 25);
         assert.ok(combat.dodge > 4 && combat.turned > .8 && combat.drewKnife && combat.cancelled);
         assert.ok(combat.counter <= 75);
-        assert.deepEqual(combat.shieldCut, ['engaged', 85, .65]);
+        assert.deepEqual(combat.shieldCut, ['engaged', 85, 1]);
         assert.deepEqual(combat.rifle, [true, 55]);
         assert.deepEqual(combat.blocked, [55, 1]);
         assert.ok(combat.lost);

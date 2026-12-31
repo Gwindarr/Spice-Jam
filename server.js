@@ -681,8 +681,13 @@ function tickHarvester(dt) {
 }
 
 setInterval(() => {
+  const now = Date.now();
   for (const p of players.values()) {
-    if (p.thumperActive && Date.now() >= p.thumperUntil) { p.thumperActive = false; p.thumperSignal = 0; }
+    // Let shields expire between movement reports, independently of knife hits.
+    if (p.shieldActive && !Rules.shield(p, true, now)) {
+      io.emit("playerMoved", movedPayload(p));
+    }
+    if (p.thumperActive && now >= p.thumperUntil) { p.thumperActive = false; p.thumperSignal = 0; }
   }
   tickRace();
   tickPlume();
@@ -1368,9 +1373,15 @@ io.on("connection", (socket) => {
     const attacker = players.get(socket.id);
     const target = players.get(targetId);
     if (attacker?.vehicle) return;
-    const wasShielded = Boolean(target && !target.vehicle && target.shieldActive);
+    const lastKnifeAt = attacker?.lastKnifeAt;
     const damage = Rules.hit(attacker, target, attackType, terrain);
-    if (!damage) return;
+    if (!damage) {
+      // Only a valid strike consumes the cooldown. A shield block still counts.
+      if (attackType === "knife" && attacker?.lastKnifeAt !== lastKnifeAt) {
+        socket.emit("shieldBlocked", { targetId, attackType });
+      }
+      return;
+    }
     if (target.vehicle) { // the hull takes it, not the pilot
       vehicles.damage(vehicles.craftOf(target) || vehicles.passengerCraft(target), damage, socket.id, attackType);
       return;
@@ -1379,14 +1390,8 @@ io.on("connection", (socket) => {
       detonateShield(target, socket.id);
       return;
     }
-    const shieldPierced = attackType === "knife" && wasShielded;
-    const extra = shieldPierced
-      ? { shieldPierced: true, shieldActive: Boolean(target.shieldActive), shieldCharge: target.shieldCharge }
-      : null;
+    const extra = attackType === "knife" && target.shieldActive ? { shieldPierced: true } : null;
     if (!applyPlayerDamage(targetId, damage, socket.id, attackType, extra)) return;
-    if (shieldPierced && !target.shieldActive && target.health > 0) {
-      io.emit("playerMoved", movedPayload(target));
-    }
     if (attackType === "maula" && target.health > 0 && !target.shieldActive) {
       target.poisonTimer = POISON_DURATION;
       target.poisonAttackerId = socket.id;

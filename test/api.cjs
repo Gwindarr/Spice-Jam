@@ -31,7 +31,8 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       'client/caladan-convoy.js','client/caladan-convoy-run.js',
       'client/thopter-ordnance.js','client/terrain.js','client/strongholds.js',
       'client/hud.js','client/state.js','client/movement.js','client/spawn.js',
-      'client/knife.js','client/thopter-kit.js','client/atomic-fx.js','client/craft-fx.js','client/atlas.js',
+      'tuning.js','client/knife.js','client/targets.js','client/multiplayer.js',
+      'client/thopter-kit.js','client/atomic-fx.js','client/craft-fx.js','client/atlas.js',
       'client/caladan.js','assets/sandcomb.js','harvester.js','world.js']) {
       const response = await page.request.get(new URL(file === 'index.html' ? '/' : '/' + file,site).href);
       assert.ok(response.ok() && (await response.body()).equals(readFileSync(file)), file + ' differs from candidate');
@@ -106,6 +107,21 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
         gliding:fighters.some(f => f.wing.active)};
     });
     assert.deepEqual(raid,{phase:'defend',aircraft:0,sand:2,gliding:true});
+    const strikes = await page.evaluate(async () => {
+      const {raiderHit} = await import('/client/raider.js');
+      const {state} = await import('/client/state.js');
+      Object.assign(state, {spawnProtectionTimer:0, wormPhase:'idle', shieldActive:true, shieldCharge:.03, playerHealth:100});
+      const random = Math.random;
+      try {
+        return [.9, .1, .9, .1].map(roll => {
+          Math.random = () => roll;
+          raiderHit('knife', 25);
+          return [state.playerHealth, state.shieldCharge, state.shieldActive];
+        });
+      } finally { Math.random = random; }
+    });
+    assert.deepEqual(strikes, [100,85,85,70].map(hp => [hp,.03,true]));
+    console.log('Knife blocks and penetrations at 3% shield',strikes);
     const fleet = await page.evaluate(() => new Promise((resolve,reject) => {
       const socket = io({forceNew:true,transports:['websocket'],reconnection:false});
       const timer = setTimeout(() => { socket.disconnect(); reject(Error('No multiplayer snapshot')); },15000);
