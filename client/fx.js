@@ -722,7 +722,9 @@ export function buildWormMaw({ materials, shadows = true } = {}) {
   glow.position.y = -40;
   mawInner.add(glow);
   // Closes the gullet, so the sand under the worm never shows through it.
-  const gullet = new THREE.Mesh(new THREE.CircleGeometry(12.5, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.3, 0.05, 0.015), fog: false }));
+  const gullet = new THREE.Mesh(new THREE.CircleGeometry(12.5, 32), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
+  gullet.geometry.setAttribute("color", new THREE.Float32BufferAttribute( // black, reddening at the edge
+    Array.from({ length: gullet.geometry.attributes.position.count }, (_, i) => (i ? [0.035, 0.006, 0.003] : [0, 0, 0])).flat(), 3));
   gullet.rotation.x = -Math.PI / 2;
   gullet.position.y = -20;
   mawInner.add(gullet);
