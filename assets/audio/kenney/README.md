@@ -11,9 +11,9 @@ License:
 
 Suggested first-pass uses:
 - `footsteps/footstep00.ogg` to `footsteps/footstep03.ogg`
-  - no longer used; sand footsteps are generated in `sand-steps.js`
+  - no longer used; sand footsteps are in `../custom/`
 - `weapons/footstep_concrete_000.ogg` to `weapons/footstep_concrete_002.ogg`
-  - rock footsteps
+  - maula ready tap and dart hitting rock; rock footsteps are in `../custom/`
 - `weapons/drawKnife1.ogg`
   - crysknife equip / ready
 - `weapons/knifeSlice.ogg`
@@ -21,7 +21,7 @@ Suggested first-pass uses:
 - `weapons/impactPunch_medium_000.ogg` and `weapons/impactPunch_medium_001.ogg`
   - dummy hit / melee hit
 - `weapons/laserSmall_001.ogg`
-  - maula fire placeholder
+  - no longer used; the maula shot is in `../custom/`
 - `weapons/laserLarge_002.ogg`
   - lasgun fire placeholder
 - `shield/forceField_001.ogg` and `shield/forceField_003.ogg`
@@ -29,7 +29,7 @@ Suggested first-pass uses:
 - `worm/spaceEngineLow_001.ogg`
   - distant worm rumble / thumper under-bed
 - `worm/lowFrequency_explosion_000.ogg`
-  - breach warning thump
+  - spice blow
 - `worm/explosionCrunch_001.ogg`
   - breach / devour impact
 
