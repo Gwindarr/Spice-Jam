@@ -3,6 +3,7 @@ const { Server } = require("socket.io");
 const World = require("./world");
 const Rules = require("./game-rules");
 const Race = require("./race");
+const Courier = require("./courier");
 const staticFiles = require("./static-files");
 
 const PORT = process.env.PORT || 3001;
@@ -142,7 +143,10 @@ const WORM_CFG = {
 
 // ── Game state ────────────────────────────────────────────────────────────────
 
-const players = new Map(); // socketId → playerState
+const players = new Map(); // Actor ID → player state
+let courier = null;
+let nextCourierId = 1;
+function humanCount() { return players.size - (courier ? 1 : 0); }
 const playerSessions = new Map(); // playerToken -> { name, team, socketId, lastSeen }
 const socketSessionTokens = new Map(); // socketId -> playerToken
 
@@ -190,7 +194,7 @@ const worm = {
 
 function countTeam(team) {
   let n = 0;
-  for (const p of players.values()) if (p.team === team) n++;
+  for (const p of players.values()) if (!p.isCourier && p.team === team) n++;
   return n;
 }
 
@@ -346,6 +350,7 @@ function publicPlayer(player) {
     ...movedPayload(player),
     name: player.name,
     team: player.team,
+    isCourier: Boolean(player.isCourier),
     health: player.health,
     darts: player.darts,
     spawnProtectedUntil: player.spawnProtectedUntil,
@@ -360,6 +365,7 @@ function movedPayload(player) {
     y: player.y,
     z: player.z,
     rotY: player.rotY,
+    ...(player.isCourier && { action: player.action, surface: player.surfaceType }),
     spiceCarry: getPlayerSpiceCarry(player),
     equipped: player.equipped,
     shieldActive: player.shieldActive,
@@ -717,6 +723,226 @@ function anchorWormAtStrikeTarget() {
   worm.velocity.z = 0;
 }
 
+function createPlayer(id, team, name, spawn, saved = null) {
+  const player = {
+    id,
+    name,
+    team,
+    x: spawn.x, y: World.groundHeight(terrain, spawn.x, spawn.z), z: spawn.z,
+    rotY: 0,
+    spiceCarry: saved ? saved.spiceCarry : 0,
+    plumeCarry: saved?.plumeCarry || 0,
+    health: saved ? saved.health : 100,
+    equipped: "knife",
+    surfaceType: surfaceAt(spawn.x, spawn.z),
+    noiseLevel: 0,
+    signLevel: 0,
+    shieldActive: false,
+    poisonTimer: 0,
+    poisonAttackerId: null,
+    harvestActive: false,
+    thumperActive: false,
+    thumperX: 0,
+    thumperZ: 0,
+    thumperSignal: 0,
+    spawnProtectedUntil: saved ? 0 : getWorldTimeSeconds() + SPAWN_PROTECTION_SECONDS,
+    vx: 0,
+    vz: 0,
+    moveTime: 0,
+  };
+  Rules.reset(player);
+  if (saved) player.darts = saved.darts;
+  return player;
+}
+
+function movePlayer(p, data, socket = null) {
+  if (!p || p.health <= 0) return;
+  if (worm.riderId === p.id) return; // the worm carries its rider; their own moves wait
+  const pullSpeed = ["warning", "breach"].includes(worm.phase) && Rules.distance(p, worm.target) < WORM_CFG.pullRadius ? 22 : 0;
+  if (!Rules.move(p, data, terrain, Date.now(), pullSpeed)) {
+    if (!p.lastCorrectionAt || Date.now() - p.lastCorrectionAt > 200) {
+      p.lastCorrectionAt = Date.now();
+      socket?.emit("positionCorrection", { x: p.x, y: p.y, z: p.z });
+    }
+    return;
+  }
+  const x = Number(data.x) || 0;
+  const z = Number(data.z) || 0;
+  const nowSec = getWorldTimeSeconds();
+  const dt = p.moveTime > 0 ? Math.min(0.25, Math.max(0.016, nowSec - p.moveTime)) : 0;
+  if (dt > 0) {
+    p.vx = (x - p.x) / dt;
+    p.vz = (z - p.z) / dt;
+  } else {
+    p.vx = 0;
+    p.vz = 0;
+  }
+  p.moveTime = nowSec;
+    p.x = x;
+    p.y = data.y;
+    p.z = z;
+    p.rotY = data.rotY;
+    p.equipped = data.equipped;
+  p.surfaceType = surfaceAt(x, z);
+  p.shieldActive = Rules.shield(p, Boolean(data.shieldActive));
+  p.harvestActive = Boolean(p.harvest);
+  // Client values can only raise the server's own estimate, never hide a player from the worm.
+  const floor = Rules.noiseFloor(p, dt || 0.05);
+  p.noiseLevel = Math.max(floor.noise, Rules.finite(data.noiseLevel) ? clamp(data.noiseLevel, 0, 1) : 0);
+  p.signLevel = Math.max(floor.sign, Rules.finite(data.signLevel) ? clamp(data.signLevel, 0, 1) : 0);
+  if (!data.thumperActive || Date.now() > p.thumperUntil) {
+    p.thumperActive = false;
+    p.thumperSignal = 0;
+  }
+  const beam = data.beamEnd;
+  p.beamEnd = p.equipped === "lasgun" && Rules.record(beam) && ["x", "y", "z"].every(k => Rules.finite(beam[k]))
+    && Rules.distance(p, beam) <= 520 ? { x: beam.x, y: beam.y, z: beam.z } : null;
+  (socket ? socket.broadcast : io).emit("playerMoved", movedPayload(p));
+}
+
+function beginHarvest(player, id) {
+  if (race.phase !== "run") return;
+  const node = Number.isInteger(id) ? spiceNodes[id] : null;
+  if (player.health <= 0 || !node?.active || Rules.distance(player, node) > 9) return;
+  if (player.harvest?.id === id) return;
+  player.harvest = { id, x: player.x, z: player.z, at: Date.now() };
+}
+
+function finishHarvest(p, nodeId, socket = null) {
+  if (p.health <= 0) return;
+  const node = Number.isInteger(nodeId) ? spiceNodes[nodeId] : null;
+  const harvest = p.harvest;
+  p.harvest = null;
+  if (race.phase !== "run" || !node || !node.active || !harvest || harvest.id !== nodeId || Date.now() - harvest.at < 4350
+      || Rules.distance(p, node) > 9 || Rules.distance(p, harvest) > 1.2) {
+    if (node) socket?.emit("spiceNodeSync", node);
+    emitPlayerCarry(p, socket);
+    return;
+  }
+
+  const carry = getPlayerSpiceCarry(p);
+  const bagSpace = Math.max(0, SPICE_MAX_CARRY - carry);
+  const takenAmount = Math.min(
+    node.remaining,
+    bagSpace
+  );
+  if (takenAmount <= 0) {
+    emitPlayerCarry(p, socket);
+    io.emit("spiceNodeSync", node);
+    return;
+  }
+
+  setPlayerSpiceCarry(p, carry + takenAmount);
+    if (node.reserved) p.plumeCarry += takenAmount;
+  node.remaining = Math.max(0, node.remaining - takenAmount);
+
+  if (node.remaining <= 0) {
+    node.active = false;
+    node.decayTimer = -1;
+    node.respawnTimer = SPICE_RESPAWN_SECONDS;
+    io.emit("nodeHarvested", nodeId);
+  } else {
+    node.active = true;
+    node.respawnTimer = 0;
+    // Start decay timer on first partial harvest
+    if (node.decayTimer < 0) {
+      node.decayTimer = SPICE_DECAY_SECONDS;
+    }
+  }
+  io.emit("spiceNodeSync", node);
+  emitPlayerCarry(p);
+}
+
+function depositSpice(p, socket = null) {
+  if (p.health <= 0) return;
+  const depositedAmount = getPlayerSpiceCarry(p);
+  const reason = race.phase === "results" ? "round_over"
+    : !isPlayerNearSpiceDepot(p) ? "not_at_depot"
+    : !depositedAmount ? "no_spice" : null;
+  if (reason) {
+    if (socket) {
+      emitPlayerCarry(p, socket);
+      socket.emit("spiceDepositRejected", { reason, spiceCarry: depositedAmount });
+    }
+    return;
+  }
+  const bonus = Race.deposit(race, scores, p);
+    io.emit("raceSync", race);
+  setPlayerSpiceCarry(p, 0);
+  p.health = 100;
+  p.poisonTimer = 0;
+  p.darts = 4;
+  io.emit("playerPoisoned", { id: p.id, duration: 0 });
+  io.emit("scoreUpdate", scores);
+  emitPlayerCarry(p);
+  socket?.emit("spiceDepositAccepted", {
+    amount: depositedAmount,
+      bonus,
+    spiceCarry: getPlayerSpiceCarry(p),
+    scores,
+    health: p.health,
+  });
+  io.emit("playerDamaged", { id: p.id, health: p.health, attackerId: "bank" });
+}
+
+
+function removeCourier() {
+  if (worm.riderId === courier.id) endWormRide("lost");
+  players.delete(courier.id);
+  io.emit("playerLeft", courier.id);
+  courier = null;
+}
+
+// A second human takes the opponent slot. Only a courier already carrying
+// real spice can finish its delivery, and it cannot start another trip.
+function reconcileCourier() {
+  const humans = humanCount();
+  if (humans !== 1) {
+    if (courier && (!humans || !courier.spiceCarry || race.phase === "results")) removeCourier();
+    return;
+  }
+  const runner = [...players.values()].find(p => !p.isCourier);
+  if (courier && courier.team === runner.team) removeCourier();
+  if (courier || !runner.started || race.phase !== "run") return;
+  const id = "courier-" + nextCourierId++;
+  const team = assignTeam();
+  courier = createPlayer(id, team, "Sable AI", pickPlayerSpawnPoint(id, team));
+  courier.isCourier = true;
+  courier.brain = {};
+  courier.action = "waiting";
+  players.set(id, courier);
+  io.emit("playerJoined", publicPlayer(courier));
+}
+
+function tickCourier(dt) {
+  if (!courier || humanCount() !== 1) reconcileCourier();
+  const p = courier;
+  if (!p || p.health <= 0) return;
+  const home = baseFor(p.team);
+  const decision = Courier.decide(p, {
+    now: getWorldTimeSeconds(), race, worm, nodes: spiceNodes, rocks: terrain.rockPatches,
+    hotspots: noiseHotspots, bank: { x: home.x, z: home.z + SPICE_DEPOT_OFFSET_Z },
+    inReach: isWormMountable() && isPlayerInMountReach(p),
+  });
+  p.action = decision.action;
+  if (worm.riderId === p.id) {
+    if (decision.action === "leaping" && worm.rideTime > 0.6) endWormRide("jump");
+    else if (Number.isFinite(decision.yaw)) worm.rideYaw = decision.yaw;
+    return;
+  }
+  if (decision.action === "mounting") {
+    beginWormRide(p);
+    return;
+  }
+  movePlayer(p, Courier.movement(p, decision, terrain, dt));
+  if (decision.node) {
+    beginHarvest(p, decision.node.id);
+    if (p.harvest && Date.now() - p.harvest.at >= 4500) finishHarvest(p, decision.node.id);
+  } else if (decision.action === "banking") {
+    depositSpice(p);
+  }
+}
+
 function respawnPlayer(targetId, newRound = false) {
   const target = players.get(targetId);
   if (!target) return;
@@ -727,6 +953,10 @@ function respawnPlayer(targetId, newRound = false) {
   target.y = World.groundHeight(terrain, spawn.x, spawn.z);
   target.surfaceType = surfaceAt(spawn.x, spawn.z);
   Rules.reset(target);
+  if (target.isCourier) {
+    target.brain = {};
+    target.action = "waiting";
+  }
   if (!newRound) target.darts = 1;
   clearPlayerTransientState(target);
   grantSpawnProtection(target);
@@ -1121,6 +1351,7 @@ function tickWorm(dt) {
 // ── Server tick: respawn spice nodes ─────────────────────────────────────────
 
 function restartRace(now) {
+  if (courier && humanCount() > 1) removeCourier();
   if (worm.riderId) endWormRide("spent");
   Object.assign(worm, { state: "off_map", phase: "idle", noisePressure: 0, timer: 0, cooldown: 0 });
   setWormTargetHotspot(null);
@@ -1221,6 +1452,7 @@ setInterval(() => {
     if (p.thumperActive && Date.now() >= p.thumperUntil) { p.thumperActive = false; p.thumperSignal = 0; }
   }
   tickRace();
+  tickCourier(WORM_TICK_MS / 1000);
   tickWorm(WORM_TICK_MS / 1000);
   io.emit("wormSync", {
     position: { x: worm.position.x, z: worm.position.z },
@@ -1293,7 +1525,7 @@ io.on("connection", (socket) => {
     }
   }
 
-  if (players.size >= MAX_PLAYERS) {
+  if (humanCount() >= MAX_PLAYERS) {
     socket.emit("serverFull");
     socket.disconnect(true);
     return;
@@ -1306,48 +1538,26 @@ io.on("connection", (socket) => {
   const spawn = saved ? { x: saved.x, z: saved.z } : pickPlayerSpawnPoint(socket.id, team);
   const rawName = sanitizePlayerName(socket.handshake.auth?.name);
   const name = rawName || session?.name || fallbackPlayerName(socket.id, sessionToken);
-  const player = {
-    id: socket.id,
-    name,
-    team,
-    x: spawn.x, y: World.groundHeight(terrain, spawn.x, spawn.z), z: spawn.z,
-    rotY: 0,
-    spiceCarry: saved ? saved.spiceCarry : 0,
-    plumeCarry: saved?.plumeCarry || 0,
-    health: saved ? saved.health : 100,
-    equipped: "knife",
-    surfaceType: surfaceAt(spawn.x, spawn.z),
-    noiseLevel: 0,
-    signLevel: 0,
-    shieldActive: false,
-    poisonTimer: 0,
-    poisonAttackerId: null,
-    harvestActive: false,
-    thumperActive: false,
-    thumperX: 0,
-    thumperZ: 0,
-    thumperSignal: 0,
-    spawnProtectedUntil: saved ? 0 : getWorldTimeSeconds() + SPAWN_PROTECTION_SECONDS,
-    vx: 0,
-    vz: 0,
-    moveTime: 0,
-  };
-  Rules.reset(player);
-  if (saved) player.darts = saved.darts;
+  const player = createPlayer(socket.id, team, name, spawn, saved);
   if (!race) race = Race.start(getWorldTimeSeconds());
   players.set(socket.id, player);
+  reconcileCourier();
   // Drop malformed and excessive events before any handler dereferences input.
   const objectEvents = new Set(["move", "wormSteer", "noiseHotspot", "holtzmanDetonation", "harvestNode", "beginHarvest", "hitPlayer", "weaponFired", "equipWeapon"]);
   const limits = new Map();
   socket.use(([event, data], next) => {
     if (objectEvents.has(event) && !Rules.record(data)) return;
-    if (![...objectEvents, "spiceDeposited", "pickupSpiceDrop", "cancelHarvest", "wormMount", "wormDismount"].includes(event)) return;
+    if (![...objectEvents, "spiceDeposited", "pickupSpiceDrop", "cancelHarvest", "wormMount", "wormDismount", "startRun"].includes(event)) return;
     const now = Date.now();
     let limit = limits.get(event);
     if (!limit || now - limit.at >= 1000) { limit = { at: now, count: 0 }; limits.set(event, limit); }
     const cap = event === "move" || event === "hitPlayer" ? 100 : 15;
     if (++limit.count > cap) return;
     next();
+  });
+  socket.on("startRun", () => {
+    player.started = true;
+    reconcileCourier();
   });
   socket.on("wormMount", () => {
     if (player.health <= 0 || !isWormMountable()) return;
@@ -1369,11 +1579,7 @@ io.on("connection", (socket) => {
   });
   socket.on("beginHarvest", ({ id }) => {
     tickRace();
-    if (race.phase !== "run") return;
-    const node = Number.isInteger(id) ? spiceNodes[id] : null;
-    if (player.health <= 0 || !node?.active || Rules.distance(player, node) > 9) return;
-    if (player.harvest?.id === id) return;
-    player.harvest = { id, x: player.x, z: player.z, at: Date.now() };
+    beginHarvest(player, id);
   });
   socket.on("cancelHarvest", () => { player.harvest = null; });
   if (sessionToken) {
@@ -1386,7 +1592,7 @@ io.on("connection", (socket) => {
     socketSessionTokens.set(socket.id, sessionToken);
   }
 
-  console.log(`[+] ${socket.id} "${name}" joined as ${team} (${players.size} players)`);
+  console.log(`[+] ${socket.id} "${name}" joined as ${team} (${humanCount()} players)`);
 
   // Send new player the full world state
   socket.emit("welcome", { id: socket.id, team, spawn, snapshot: getWorldSnapshot() });
@@ -1422,52 +1628,7 @@ io.on("connection", (socket) => {
   }
 
   // ── Position updates (high frequency) ──
-  socket.on("move", (data) => {
-    const p = players.get(socket.id);
-    if (!p || p.health <= 0) return;
-    if (worm.riderId === socket.id) return; // the worm carries its rider; their own moves wait
-    const pullSpeed = ["warning", "breach"].includes(worm.phase) && Rules.distance(p, worm.target) < WORM_CFG.pullRadius ? 22 : 0;
-    if (!Rules.move(p, data, terrain, Date.now(), pullSpeed)) {
-      if (!p.lastCorrectionAt || Date.now() - p.lastCorrectionAt > 200) {
-        p.lastCorrectionAt = Date.now();
-        socket.emit("positionCorrection", { x: p.x, y: p.y, z: p.z });
-      }
-      return;
-    }
-    const x = Number(data.x) || 0;
-    const z = Number(data.z) || 0;
-    const nowSec = getWorldTimeSeconds();
-    const dt = p.moveTime > 0 ? Math.min(0.25, Math.max(0.016, nowSec - p.moveTime)) : 0;
-    if (dt > 0) {
-      p.vx = (x - p.x) / dt;
-      p.vz = (z - p.z) / dt;
-    } else {
-      p.vx = 0;
-      p.vz = 0;
-    }
-    p.moveTime = nowSec;
-	    p.x = x;
-	    p.y = data.y;
-	    p.z = z;
-	    p.rotY = data.rotY;
-	    p.equipped = data.equipped;
-    p.surfaceType = surfaceAt(x, z);
-    p.shieldActive = Rules.shield(p, Boolean(data.shieldActive));
-    p.harvestActive = Boolean(p.harvest);
-    // Client values can only raise the server's own estimate, never hide a player from the worm.
-    const floor = Rules.noiseFloor(p, dt || 0.05);
-    p.noiseLevel = Math.max(floor.noise, Rules.finite(data.noiseLevel) ? clamp(data.noiseLevel, 0, 1) : 0);
-    p.signLevel = Math.max(floor.sign, Rules.finite(data.signLevel) ? clamp(data.signLevel, 0, 1) : 0);
-    if (!data.thumperActive || Date.now() > p.thumperUntil) {
-      p.thumperActive = false;
-      p.thumperSignal = 0;
-    }
-    const beam = data.beamEnd;
-    p.beamEnd = p.equipped === "lasgun" && Rules.record(beam) && ["x", "y", "z"].every(k => Rules.finite(beam[k]))
-      && Rules.distance(p, beam) <= 520 ? { x: beam.x, y: beam.y, z: beam.z } : null;
-    // Relay to everyone else — don't echo back to sender
-    socket.broadcast.emit("playerMoved", movedPayload(p));
-  });
+  socket.on("move", data => movePlayer(player, data, socket));
 
   socket.on("noiseHotspot", (data) => {
     if (!data) return;
@@ -1584,95 +1745,15 @@ io.on("connection", (socket) => {
     });
   });
 
-	  // ── Spice harvested ──
-	  socket.on("harvestNode", (data) => {
-      tickRace();
-	    const p = players.get(socket.id);
-	    if (!p || p.health <= 0) return;
-	    const nodeId = data.id;
-	    const node = Number.isInteger(nodeId) ? spiceNodes[nodeId] : null;
-	    const harvest = p.harvest;
-    p.harvest = null;
-    if (race.phase !== "run" || !node || !node.active || !harvest || harvest.id !== nodeId || Date.now() - harvest.at < 4350
-        || Rules.distance(p, node) > 9 || Rules.distance(p, harvest) > 1.2) {
-      if (node) socket.emit("spiceNodeSync", node);
-	      emitPlayerCarry(p, socket);
-	      return;
-	    }
+  socket.on("harvestNode", ({ id }) => {
+    tickRace();
+    finishHarvest(player, id, socket);
+  });
 
-	    const carry = getPlayerSpiceCarry(p);
-	    const bagSpace = Math.max(0, SPICE_MAX_CARRY - carry);
-	    const takenAmount = Math.min(
-	      node.remaining,
-	      bagSpace
-	    );
-	    if (takenAmount <= 0) {
-	      emitPlayerCarry(p, socket);
-	      io.emit("spiceNodeSync", node);
-	      return;
-	    }
-
-	    setPlayerSpiceCarry(p, carry + takenAmount);
-      if (node.reserved) p.plumeCarry += takenAmount;
-	    node.remaining = Math.max(0, node.remaining - takenAmount);
-
-	    if (node.remaining <= 0) {
-	      node.active = false;
-      node.decayTimer = -1;
-      node.respawnTimer = SPICE_RESPAWN_SECONDS;
-      io.emit("nodeHarvested", nodeId);
-    } else {
-      node.active = true;
-      node.respawnTimer = 0;
-      // Start decay timer on first partial harvest
-      if (node.decayTimer < 0) {
-        node.decayTimer = SPICE_DECAY_SECONDS;
-      }
-	    }
-	    io.emit("spiceNodeSync", node);
-	    emitPlayerCarry(p);
-	  });
-
-	  // ── Spice deposited ──
-	  socket.on("spiceDeposited", () => {
-      tickRace();
-	    const p = players.get(socket.id);
-	    if (!p || p.health <= 0) return;
-	    if (race.phase === "results" || !isPlayerNearSpiceDepot(p)) {
-	      emitPlayerCarry(p, socket);
-	      socket.emit("spiceDepositRejected", {
-	        reason: race.phase === "results" ? "round_over" : "not_at_depot",
-	        spiceCarry: getPlayerSpiceCarry(p),
-	      });
-	      return;
-	    }
-	    const depositedAmount = getPlayerSpiceCarry(p);
-	    if (depositedAmount <= 0) {
-	      emitPlayerCarry(p, socket);
-	      socket.emit("spiceDepositRejected", {
-	        reason: "no_spice",
-	        spiceCarry: getPlayerSpiceCarry(p),
-	      });
-	      return;
-	    }
-	    const bonus = Race.deposit(race, scores, p);
-      io.emit("raceSync", race);
-	    setPlayerSpiceCarry(p, 0);
-	    p.health = 100;
-    p.poisonTimer = 0;
-    p.darts = 4;
-    io.emit("playerPoisoned", { id: p.id, duration: 0 });
-	    io.emit("scoreUpdate", scores);
-	    emitPlayerCarry(p);
-	    socket.emit("spiceDepositAccepted", {
-	      amount: depositedAmount,
-        bonus,
-	      spiceCarry: getPlayerSpiceCarry(p),
-	      scores,
-	      health: p.health,
-	    });
-	    io.emit("playerDamaged", { id: socket.id, health: p.health, attackerId: "bank" });
-	  });
+  socket.on("spiceDeposited", () => {
+    tickRace();
+    depositSpice(player, socket);
+  });
 
   // ── Spice drop pickup ──
   socket.on("pickupSpiceDrop", (dropId) => {
@@ -1749,8 +1830,9 @@ io.on("connection", (socket) => {
       }
     }
     players.delete(socket.id);
+    reconcileCourier();
     io.emit("playerLeft", socket.id);
-    console.log(`[-] ${socket.id} left (${players.size} players) reason=${reason || "unknown"}`);
+    console.log(`[-] ${socket.id} left (${humanCount()} players) reason=${reason || "unknown"}`);
   });
 });
 
