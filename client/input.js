@@ -1,7 +1,7 @@
 // Keyboard, mouse and touch input, and the start overlay.
 import * as THREE from "three";
 import { enableAudio } from "./audio.js";
-import { CONFIG, DEFAULT_OVERLAY_COPY, IS_MOBILE, OPERATION, PAGE_PARAMS } from "./config.js";
+import { CONFIG, IS_MOBILE, OPERATION, PAGE_PARAMS } from "./config.js";
 import { foldGlider, jumpFromWorm, openGlider } from "./glider.js";
 import { equipWeapon, tryPrimaryAttack } from "./knife.js";
 import { touchLook } from "./mobile-controls.js";
@@ -184,6 +184,7 @@ export function bindEvents() {
   });
 
   document.addEventListener("keydown", (event) => {
+    if (event.target === ui.overlayCta) return;
     enableAudio();
     keyState.Shift = event.shiftKey;
     keyState.Control = event.ctrlKey;
@@ -263,18 +264,11 @@ export function bindEvents() {
     });
   }
 
-  const startFromOverlay = (event) => {
+  ui.overlay.addEventListener("click", (event) => {
     if (event.target.closest("a, summary, details")) return;
-    event?.preventDefault?.();
     enableAudio();
     controls.lock();
-  };
-
-  if (IS_MOBILE) {
-    ui.overlay.addEventListener("pointerup", startFromOverlay);
-  } else {
-    ui.overlay.addEventListener("click", startFromOverlay);
-  }
+  });
 
   // After the first start, clicking anywhere on the game view resumes, not just the hint.
   renderer.domElement.addEventListener("click", () => {
@@ -304,16 +298,12 @@ export function bindEvents() {
     clearMovementInput();
   });
 
-  const portalBody = portalSystem.hasInboundPortal
-    ? "You arrived through a portal from another game. Step into the return portal to go back, or find the Vibe Jam portal to continue."
-    : DEFAULT_OVERLAY_COPY.body;
-  setOverlay(
-    "Spice Jam",
-    portalBody,
-    DEFAULT_OVERLAY_COPY.hint,
-    DEFAULT_OVERLAY_COPY.cta
-  );
-  if (OPERATION && !portalSystem.hasInboundPortal) prepareBriefing();
+  if (portalSystem.hasInboundPortal) {
+    ui.overlayBody.textContent = "Use the return portal to go back.";
+  } else if (OPERATION) {
+    prepareBriefing();
+  }
+  document.body.classList.remove("spice-booting");
   setDevHudCollapsed(true);
 }
 
@@ -341,9 +331,9 @@ function prepareBriefing() {
   const toggle = document.createElement("summary");
   toggle.textContent = "Controls";
   const controls = document.createElement("p");
-  controls.textContent = DEFAULT_OVERLAY_COPY.hint + (IS_MOBILE
-    ? "\nTap E to board · Hold Up to take off"
-    : "\nE to board · Space to take off · Click for guns · F for secondary weapon · X for aircraft shield");
+  controls.textContent = IS_MOBILE
+    ? "Move with the left pad · Look on the right\nTap E to board · Hold Up to take off"
+    : "WASD to move · Mouse to look\nE to board · Space to take off · Click for guns · F for secondary weapon · X for aircraft shield";
   guide.append(toggle, controls);
   panel.append(guide);
 }
@@ -363,14 +353,6 @@ export function clearMovementInput() {
   clearMobileMoveInput();
   endPrimaryAttack();
   player.userData.jumpBuffer = 0;
-}
-
-function setOverlay(title, body, hint, cta) {
-  ui.overlayTitle.textContent = title;
-  ui.overlayBody.textContent = body;
-  ui.overlayHint.textContent = hint;
-  ui.overlayCta.textContent = cta;
-  document.body.classList.remove("spice-booting");
 }
 
 function setDevHudCollapsed(collapsed) {
