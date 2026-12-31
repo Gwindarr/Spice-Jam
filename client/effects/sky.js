@@ -426,6 +426,16 @@ export function updateDayNight(delta) {
   sun.target.position.copy(tempSunTarget);
   sun.target.updateMatrixWorld();
 
+  // Keep castShadow stable to avoid recompiling lit materials at dawn and dusk.
+  // Fade over the last degree and treat the rounding error at sin(π) as sunset.
+  sun.shadow.intensity = THREE.MathUtils.smoothstep(sunElev, Number.EPSILON, THREE.MathUtils.degToRad(1));
+  sun.shadow.autoUpdate = sun.shadow.intensity > 0;
+  if (!sun.shadow.autoUpdate) {
+    // Project everything outside the map so PCF skips the stale texture.
+    // Three rebuilds this matrix on the first sunlit frame.
+    sun.shadow.matrix.makeScale(0, 0, 0).setPosition(2, 2, 2);
+  }
+
   // Sky dome: follow camera so sphere is always exactly centred
   skyDome.mesh.position.copy(camera.position);
   skyDome.mat.uniforms.uSunIntensity.value = sun.intensity;

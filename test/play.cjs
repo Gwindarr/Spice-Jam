@@ -114,6 +114,24 @@ animate();
 
     // ── Solo ──
     const solo = await open('&solo&sandbox');
+    // Follow the sun through both horizons, including a direct jump to midnight.
+    const sunlight = await solo.evaluate(async () => {
+      const { sun } = await import('/client/main.js');
+      const samples = [];
+      const previous = __t.state.adminDayTime;
+      for (const time of [0, .247, .25, .5, .75, .753, .8]) {
+        __t.state.adminDayTime = time;
+        await new Promise(requestAnimationFrame);
+        const { autoUpdate, intensity } = sun.shadow;
+        samples.push([autoUpdate, intensity > 0 && intensity < 1 ? 'fade' : intensity]);
+      }
+      __t.state.adminDayTime = previous;
+      return samples;
+    });
+    assert.deepEqual(sunlight, [
+      [true, 1], [true, 'fade'], [false, 0], [false, 0], [false, 0], [true, 'fade'], [true, 1],
+    ], 'sun shadows stop overnight and return at sunrise');
+
     // A passing worm is within mounting range while the player banks. Even a
     // tap entirely between frames must deposit once and never queue a ride.
     const bank = await solo.evaluate(() => __t.homeDepot().worldPos.toArray());
