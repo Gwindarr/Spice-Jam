@@ -1,7 +1,8 @@
 // The worm's behaviour: hunting, warning, devouring, and following the server's worm online.
 import * as THREE from "three";
 import { CONFIG, randomRange } from "./config.js";
-import { breachStyle, camera, player, rng, sfx, wormHazard } from "./main.js";
+import { startDeath } from "./death.js";
+import { breachStyle, camera, flight, player, rng, sfx, wormHazard } from "./main.js";
 import { sampleStrongestNoiseHotspot } from "./noise.js";
 import { tempClusterCenter, tempWormTarget } from "./scratch.js";
 import { isShieldOperational } from "./shield.js";
@@ -464,6 +465,7 @@ export function beginDevour() {
   state.signLevel = 0;
   state.noiseImpulse = 0;
   state.wormPhase = "devour";
+  if (!flight.piloting && !state.lostWithCraft) startDeath(player, "worm", { from: state.wormTarget });
   state.wormTimer = CONFIG.wormDevourDuration;
   sfx.wormDevour.play({ volumeMultiplier: 1 });
 }
@@ -514,8 +516,8 @@ export function startNetworkWormDevour(data) {
   state.playerPoisonTimer = 0;
   state.pvpDead = false;
   state.pvpDeathTimer = 0;
-  state.pvpDeathPose = 0;
   state.wormPhase = "devour";
+  if (!flight.piloting && !state.lostWithCraft) startDeath(player, "worm", { from: state.wormTarget });
   state.wormTimer = typeof data.devourDuration === "number"
     ? data.devourDuration
     : CONFIG.wormDevourDuration;
@@ -541,5 +543,5 @@ export function applyNetworkWormStrike(data) {
   const z = Number(data.z);
   const radius = Number(data.radius);
   if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(radius)) return;
-  killTargetsInRadius({ x, z }, Math.max(0, radius), data.deathKind === "worm" ? "worm" : "fall");
+  killTargetsInRadius({ x, z }, Math.max(0, radius), data.deathKind === "worm" ? "worm" : "crumple");
 }

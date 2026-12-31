@@ -277,7 +277,7 @@ function presentNetWorm(r, delta) {
         tg.y - 22,
         tg.z
       );
-      player.position.lerpVectors(state.wormDevourStart, tempDevourTarget, sink);
+      if (!player.userData.deathBody) player.position.lerpVectors(state.wormDevourStart, tempDevourTarget, sink);
       player.userData.velocity.set(0, 0, 0);
       player.userData.grounded = false;
     }
@@ -535,7 +535,7 @@ export function updateWormBreach(delta) {
       state.wormTarget.y - 22,
       state.wormTarget.z
     );
-    player.position.lerpVectors(state.wormDevourStart, tempDevourTarget, sink);
+    if (!player.userData.deathBody) player.position.lerpVectors(state.wormDevourStart, tempDevourTarget, sink);
     player.userData.velocity.set(0, 0, 0);
     player.userData.grounded = false;
     state.wormShake = THREE.MathUtils.damp(state.wormShake, CONFIG.wormShakeBreach * 1.15, 11, delta);

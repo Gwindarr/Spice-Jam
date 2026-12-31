@@ -77,11 +77,6 @@ export function updateMovement(delta) {
 
   if (state.wormPhase === "devour" || state.wormPhase === "recover" || state.holtzmanDeathTimer > 0 || state.pvpDead) {
     foldGlider();
-    if (state.pvpDead && state.pvpDeathKind !== "lasgun" && !player.userData.deathBody) {
-      state.pvpDeathPose = Math.min(1, state.pvpDeathPose + (delta / 0.55));
-      const fall = state.pvpDeathPose * state.pvpDeathPose;
-      player.rotation.x = -Math.min(Math.PI * 0.48, fall * (Math.PI * 0.5));
-    }
     velocity.set(0, 0, 0);
     player.userData.raptorSupport = null;
     player.userData.grounded = false;

@@ -442,10 +442,10 @@ export function updateLasgunBeam(delta) {
     setThumperActive(false);
     broadcastWormRadio("Lasgun beam sheared through the thumper.");
   } else if (bestType === "dummy" && bestDummy) {
-    hitTarget(bestDummy, 0.35, CONFIG.lasgunDPS * delta, { continuous: true, deathKind: "lasgun" });
+    hitTarget(bestDummy, 0.35, CONFIG.lasgunDPS * delta, { continuous: true, deathKind: "lasgun", deathOrigin: player.position });
   } else if (bestType && bestType.startsWith("npc:")) {
     const ni = parseInt(bestType.slice(4));
-    hitTarget(npcs[ni], 0.4, CONFIG.lasgunDPS * delta, { continuous: true, deathKind: "lasgun" });
+    hitTarget(npcs[ni], 0.4, CONFIG.lasgunDPS * delta, { continuous: true, deathKind: "lasgun", deathOrigin: player.position });
   } else if (bestType === "raptor") {
     if (mp.connected && bestCraft.shield.active) cutLasgun();
     flight.strike(bestCraft, "lasgun", CONFIG.lasgunDPS * delta);

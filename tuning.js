@@ -149,6 +149,14 @@
     // Raptor Scout
     raptorMaxElevation: 450,    // world height, with room to clear the Shield Wall from the lowlands
     raptorHealth: 150,            // standard hull health, light airframes override it
+    // A craft that blows up hurts whatever is next to it.
+    wreckBlastInner: 10,          // full damage inside this distance of the wreck
+    wreckBlastRadius: 36,         // no damage beyond this
+    wreckBlastFoot: 90,           // most it does to someone on foot
+    wreckBlastHull: 60,           // most it does to another craft
+    // Rounds and rockets wear a personal shield down until it drops, then start to hurt.
+    shieldWearRound: 0.34,        // share of a full shield one rifle or cannon round takes
+    shieldWearSpill: 0.5,         // share of a rocket's damage that gets through as it breaks the shield
     // A badly damaged craft burns: it flies poorly and loses hull until it is destroyed.
     raptorFireBelow: 0.3,         // share of full hull below which the craft is on fire
     raptorFireDamage: 0.01,       // share of full hull lost each second: about 30 seconds from the first flames

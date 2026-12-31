@@ -536,7 +536,7 @@ export function createFlight(deps) {
     if (noticeTime > 0) prompt = notice;
 
     for (const [, rp] of remotePlayers) {
-      if (!rp.data.vehicle) rp.mesh.visible = rp.deathKind !== "lasgun";
+      if (!rp.data.vehicle) rp.mesh.visible = !rp.lost && !rp.mesh.userData.deathBody?.gone;
     }
     for (const craft of crafts) {
       // Solo play: a destroyed craft comes back on its pad by itself.

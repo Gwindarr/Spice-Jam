@@ -4,6 +4,7 @@ import { CONFIG } from "./config.js";
 import {
   MAX_SUN_INTENSITY, atomicFX, audioState, flight, player, raptorWeapons, sfx, shieldedDummies, sun,
 } from "./main.js";
+import { startDeath } from "./death.js";
 import { getAllTrainingDummies } from "./maula.js";
 import { emitNoiseHotspot, emitNoiseImpulse } from "./noise.js";
 import { npcs } from "./npcs.js";
@@ -241,6 +242,7 @@ export function showReaction({ outcome, points }, ours) {
       state.playerHealth = Math.max(0, state.playerHealth - amount);
       if (!state.playerHealth) {
         state.holtzmanDeathTimer = 2;
+        startDeath(player, "atomic", { from: points.reduce((a, b) => player.position.distanceTo(a) < player.position.distanceTo(b) ? a : b), velocity: player.userData.velocity });
         player.userData.velocity.set(0, 0, 0);
       }
     }

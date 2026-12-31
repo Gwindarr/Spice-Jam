@@ -275,7 +275,7 @@ export function createRaptorWeapons() {
       dummy.targetPivot.getWorldPosition(at);
       if (!segmentHitsSphere(start, end, at, 1.8)) continue;
       if (shieldedDummies.includes(dummy)) dummy.shieldHitFlash = 1;
-      else hitTarget(dummy, 0.6, CONFIG.raptorGunFootDamage);
+      else hitTarget(dummy, 0.6, CONFIG.raptorGunFootDamage, { deathKind: "raptorGuns", deathOrigin: start });
       return true;
     }
     return false;

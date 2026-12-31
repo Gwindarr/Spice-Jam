@@ -258,13 +258,7 @@ export function updateRemoteCombatFx(delta) {
 export function updateRemotePlayers(delta) {
   for (const [, rp] of remotePlayers) {
     if (rp.dead) {
-      if (rp.deathKind === "lasgun" || rp.mesh.userData.deathBody) continue;
-      rp.deathTimer = (rp.deathTimer || 0) + delta;
-      rp.mesh.rotation.x = Math.min(rp.deathTimer * 3, Math.PI / 2);
-      rp.mesh.position.lerp(
-        tempWormTarget.set(rp.data.x, rp.data.y, rp.data.z), 1 - Math.exp(-18 * delta)
-      );
-      continue;
+      continue; // death.js moves the body
     }
     rp.mesh.rotation.x = 0;
     updateCrouch(rp.mesh, Boolean(rp.data.crouching && !rp.data.vehicle && !isWormRider(rp.data.id)), delta);

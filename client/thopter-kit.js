@@ -87,6 +87,20 @@
     }
     return damage;
   }
+  // What a craft blowing up does at this distance: { foot, hull }.
+  function wreckBlast(distance) {
+    const inner = Tuning.wreckBlastInner, outer = Tuning.wreckBlastRadius;
+    const share = Math.max(0, Math.min(1, (outer - distance) / (outer - inner)));
+    return { foot: Math.round(Tuning.wreckBlastFoot * share), hull: Math.round(Tuning.wreckBlastHull * share) };
+  }
+  const WRECK_QUIET = ['atomic_holtzman', 'worm']; // these ends have their own effects
+  const wreckBlasts = cause => !WRECK_QUIET.includes(cause);
+  // A projectile meets a raised personal shield: how much of the shield it takes, and what gets through.
+  function shieldWear(kind, charge, amount) {
+    const rocket = Boolean(projectiles[kind]?.radius);
+    const left = Math.max(0, charge - (rocket ? 1 : Tuning.shieldWearRound));
+    return { charge: left, broken: left <= 0.001, damage: rocket ? Math.round(amount * Tuning.shieldWearSpill) : 0 };
+  }
   function blastDamage(distance) {
     const inner = Tuning.holtzmanExplosionLethalRadius, outer = Tuning.holtzmanExplosionDamageRadius;
     return distance < inner ? 999 : Tuning.holtzmanExplosionDamage * Math.max(0, (outer - distance) / (outer - inner));
@@ -105,7 +119,7 @@
   const choices = Object.keys(weapons);
   // Hand weapons never appear in the aircraft outfitter. Keep the ratings
   // together here so the server and solo play resolve the same projectile.
-  const rifle = { interval: 0.36, hull: 8, shield: 12, foot: 45, radius: 0, life: 1.5, velocity: 380, gravity: 12 };
+  const rifle = { interval: 0.24, hull: 8, shield: 12, foot: 45, radius: 0, life: 1.5, velocity: 380, gravity: 12 };
   const lance = { kind: "lance", name: "Fremen Lance", rocket: true, capacity: 4, interval: 1.35,
     hull: 72, foot: 76, radius: 10, life: 2.25, velocity: 270 };
   const hammer = { kind: "hammer", name: "Harkonnen Hammer", rocket: true, capacity: 3, interval: 2.2,
@@ -117,8 +131,8 @@
     const { x, y, z } = origin;
     const p = { id, kind, source: owner, owner, age: 0, x, y, z, d: { x: d.x, y: d.y, z: d.z } };
     if (projectiles[kind].turn) {
-      const target = lock(p, d, targets, owner);
-      if (target && (!visible || visible(p, target))) p.lock = target.id;
+      const target = lock(p, d, targets, owner, undefined, visible);
+      if (target) p.lock = target.id;
     }
     return p;
   }
@@ -208,19 +222,22 @@
   }
 
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-  function lock(origin, d, targets, source, cone = 0.987) {
+  function lock(origin, d, targets, source, cone = 0.987, visible) {
     let best = null, score = cone;
     for (const t of targets) {
-      if (!t.hull || t.id === source) continue;
+      // Never guide a player's rocket into the installation they are
+      // protecting. Physical impacts and splash still use the full list.
+      if (!t.hull || t.hull.friendlyObjective || t.id === source) continue;
       const r = distance(t, origin);
       if (r < 1 || r > 510) continue;
       const dot = ((t.x - origin.x) * d.x + (t.y - origin.y) * d.y + (t.z - origin.z) * d.z) / r;
-      if (dot > score) { best = t; score = dot; }
+      // A hidden hull must not displace a visible target inside the cone.
+      if (dot > score && (!visible || visible(origin, t))) { best = t; score = dot; }
     }
     return best;
   }
 
-  function launch(craft, direction, targets, id) {
+  function launch(craft, direction, targets, id, visible) {
     const size = frames[craft.pad.model].size;
     const offset = (craft.weapon === "mine" ? -13 : Tuning.raptorGunForward) * size;
     const p = {
@@ -228,7 +245,7 @@
       x: craft.x + Math.sin(craft.yaw) * offset, y: craft.y + Tuning.raptorGunHeight * size,
       z: craft.z + Math.cos(craft.yaw) * offset, d: { x: direction.x, y: direction.y, z: direction.z },
     };
-    if (p.kind === "missile") p.lock = lock(p, p.d, targets, p.source)?.id;
+    if (p.kind === "missile") p.lock = lock(p, p.d, targets, p.source, undefined, visible)?.id;
     return p;
   }
 
@@ -376,16 +393,23 @@
     return q;
   }
 
+  // Whoever fired it is never struck by the round itself, but stands in its blast like anyone else.
+  // Where a hit pushes from: the middle of a blast, or back along the path of a direct hit.
+  function cameFrom(p, direct) {
+    const back = direct && p.d ? 4 : 0;
+    return { x: p.x - back * (p.d?.x ?? 0), y: p.y - back * (p.d?.y ?? 0), z: p.z - back * (p.d?.z ?? 0) };
+  }
+
   function damage(p, direct, target) {
-    if (target.id === p.source || target.id === p.owner) return 0;
     const kit = projectiles[p.kind], full = target.hull ? kit.hull : kit.foot;
+    if ((target.id === p.source || target.id === p.owner) && (target === direct || !kit.radius)) return 0;
     if (target === direct) return full;
     if (!kit.radius) return 0;
     return Math.round(full * Math.max(0, 1 - distance(p, target) / kit.radius));
   }
 
-  return { newShield, shieldReady, toggleShield, stepShield, shieldHit, reaction, backfirePercent, reactionDamage, blastDamage,
-    frames, capacity, needsBay, weapons, choices, rifle, launcher, footShot, projectiles, supplies, service, padAt, field, atField, performance, burn, lock, launch, trace, guide, advance, damage,
+  return { newShield, shieldReady, toggleShield, stepShield, shieldHit, reaction, backfirePercent, reactionDamage, blastDamage, wreckBlast, wreckBlasts, shieldWear,
+    frames, capacity, needsBay, weapons, choices, rifle, launcher, footShot, projectiles, supplies, service, padAt, field, atField, performance, burn, lock, launch, trace, guide, advance, damage, cameFrom,
     missileImpulse, addKick, stepKick, onFire, fireDamage,
     bays, hold, load, refitBlocked, thumperKg, canFitThumper };
 });

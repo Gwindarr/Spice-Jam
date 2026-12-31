@@ -35,6 +35,8 @@ export function respawnAtBase(opts = {}) {
   state.spiceCarry = 0;
   setSpiceCargoVisual(player, false);
   state.playerHealth = CONFIG.playerMaxHealth;
+  state.killedByRaider = null;
+  state.deathByBlast = false;
   state.rifleAmmo = CONFIG.rifleCapacity;
   state.launcher = ThopterKit.launcher(mp.team ?? offlineTeam);
   state.rockets = state.launcher.capacity;
@@ -43,7 +45,6 @@ export function respawnAtBase(opts = {}) {
   state.lasgunReport = "";
   state.surfaceType = getPlayerSurfaceType(player.position.y, 0);
   player.rotation.x = 0;
-  state.pvpDeathPose = 0;
   const starter = spiceObjective.nodes[team === "harkonnen" ? 1 : 0];
   const dx = starter.x - spawnX, dz = starter.z - spawnZ;
   const pitch = Math.atan2(starter.group.position.y - player.position.y - 3, Math.hypot(dx, dz));

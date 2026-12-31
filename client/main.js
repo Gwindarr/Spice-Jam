@@ -39,9 +39,12 @@ import { createMaulaDustFX, updateMaulaCombat, updateMaulaDustFX, updateMaulaPro
 import { updateMovement } from "./movement.js";
 import { initMultiplayer, sendMoveUpdate, tickMultiplayer } from "./multiplayer.js";
 import { emitNoiseHotspot, emitNoiseImpulse, updateNoiseHotspots, updateNoiseSystem } from "./noise.js";
+import { updateBlood } from "./blood.js";
 import { updateDeaths } from "./death.js";
 import { updateLasgunDeaths } from "./lasgun-death.js";
 import { createNpc, npcs, updateNpcs } from "./npcs.js";
+import { wreckBlast } from "./blast.js";
+import { updateTrigger, watchTrigger } from "./trigger.js";
 import { createPlayerModels, updateCrouch } from "./player-model.js";
 import { CALADAN, caladan as planetCaladan, caladanFooting, onCaladan } from "./planets.js";
 import { createPortalSystem } from "./portal.js";
@@ -148,6 +151,7 @@ function renderFrame() {
 export const controls = IS_MOBILE
   ? createMobileControlsShim()
   : new PointerLockControls(camera, document.body);
+if (!IS_MOBILE) watchTrigger(document);
 // Registered after the controls, but in the capture phase, so it sees each reading first.
 export const lookGlitches = [];
 if (!IS_MOBILE) guardLook(document, (size) => {
@@ -345,6 +349,7 @@ export const flight = createFlight({
       craftFX.explode(position);
       sfx.craftBlast.play({ volumeMultiplier: Math.min(1, 240 / (60 + camera.position.distanceTo(position))) });
     }
+    wreckBlast(position, craft, cause);
     if (wasOurs) state.lostWithCraft = true;
     if (wasOurs && !mp.connected) { // solo: the pilot goes down with the craft
       state.playerHealth = 0;
@@ -473,7 +478,7 @@ export function homeDepot() {
   if (OPERATION) return offlineTeam === "harkonnen" ? spiceDepots.field : spiceDepots.safra;
   return spiceDepots[mp.team ?? offlineTeam] || spiceDepot;
 }
-export const operation = OPERATION ? createOperation({ scene, camera, player, flight, patrol, settlements, state, team: () => offlineTeam }) : null;
+export const operation = OPERATION ? createOperation({ scene, camera, player, flight, patrol, ordnance: raptorWeapons.ordnance, dustFX, settlements, state, team: () => offlineTeam }) : null;
 export const portalSystem = createPortalSystem();
 export const trainingDummy = createTrainingDummy();
 export const shieldedDummies = [
@@ -536,13 +541,20 @@ frameTimer.reset();
 const adminPanel = createAdminPanel({
   available: () => !mp.connected,
   testSite: TEST_SITE,
+  activity: () => operation ? "solo&mission&team=" + offlineTeam : PAGE_PARAMS.has("solo") ? "solo" : "",
   activities: [["Multiplayer", ""], ["Solo", "solo"], ["Fremen mission", "solo&mission&team=fremen"],
     ["Harkonnen mission", "solo&mission&team=harkonnen"], ["Caladan", "solo&caladan"]],
   team: () => (offlineTeam === "harkonnen" ? "harkonnen" : "fremen"),
   setTeam: (team) => {
     if (offlineTeam !== team) {
       offlineTeam = team;
-      operation?.reset();
+      if (operation) {
+        // R reloads the current URL. Keep the selected team and map together.
+        const url = new URL(location.href);
+        url.searchParams.set("team", team);
+        history.replaceState(history.state, "", url);
+        operation.reset();
+      }
     }
     state.launcher = ThopterKit.launcher(team);
     state.rockets = state.launcher.capacity;
@@ -802,6 +814,7 @@ function animate() {
   raptorWeapons.update(delta);
   updateNpcs(delta);
   updateKnifeCombat(delta);
+  updateTrigger();
   updateMaulaCombat(delta);
   updateMaulaProjectiles(delta);
   updatePlayerArms(delta);
@@ -828,6 +841,7 @@ function animate() {
   updateDroppedSpice(delta);
   updateLasgunDeaths(delta);
   tickMultiplayer(delta);
+  updateBlood(delta);
   updateDeaths(delta); // last word on a dead figure's joints
   updateCameraRig(delta);
   updateWormHiss();

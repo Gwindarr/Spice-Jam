@@ -2,6 +2,7 @@
 // fog inside it, the wind's sound, the warning line and (in solo play) the damage. Where the
 // storm is and how hard it blows comes from storm.js, which the server shares.
 import * as THREE from "three";
+import { startDeath } from "./death.js";
 
 const Storm = window.GameStorm;
 const WHITE = new THREE.Color(1, 1, 1), OCHRE = new THREE.Color(0x8a5a2c), MURK = new THREE.Color(0x6a431f);
@@ -304,6 +305,7 @@ export function createStormSystem(deps) {
         state.holtzmanDeathTimer = 2.0;
         state.deathByFall = false;
         state.deathByStorm = true;
+        startDeath(player, "storm", { way: Storm.windAt(storm, p.x, p.z, wind), velocity: player.userData.velocity });
         player.userData.velocity.set(0, 0, 0);
       }
     }
@@ -351,6 +353,7 @@ export function createStormSystem(deps) {
 
   return {
     set, control, update, status,
+    wind: at => storm && { ...Storm.windAt(storm, at.x, at.z, wind) },
     get storm() { return storm; },
     get age() { return storm ? age : 0; },
     describe() {

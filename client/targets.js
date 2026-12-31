@@ -370,9 +370,7 @@ export function updateDisintegration(target, delta) {
 }
 
 function killTarget(target, opts = {}) {
-  const deathKind = ["atomic", "worm", "lasgun", "maula"].includes(opts.deathKind)
-    ? opts.deathKind
-    : "fall";
+  const deathKind = opts.deathKind ?? (opts.poison ? "poison" : "crumple");
   target.dead = true;
   target.deadFallTimer = 0;
   target.deathKind = deathKind;
@@ -384,8 +382,8 @@ function killTarget(target, opts = {}) {
   const root = getDeathVisualRoot(target);
   if (root?.userData?.spiceCargoMesh) root.userData.spiceCargoMesh.visible = false;
   if (root?.userData?.spiceGlowMesh) root.userData.spiceGlowMesh.visible = false;
-  if (deathKind === "lasgun" && root) burnAway(root, scene);
-  if (deathKind === "maula" && root?.userData.armState) startDeath(root, "maula", { from: opts.deathOrigin });
+  if (root?.userData.armState) startDeath(root, deathKind, { from: opts.deathOrigin });
+  else if (deathKind === "lasgun" && root) burnAway(root, scene);
   if (deathKind === "atomic") createAtomicDeathScorch(target);
   if (target.onKill) target.onKill({ deathKind });
 }
@@ -400,28 +398,29 @@ export function killHazardTarget(target, intensity = 1.8, deathKind = "hazard", 
   });
 }
 
-export function killTargetsInRadius(center, radius, deathKind = "fall") {
+export function killTargetsInRadius(center, radius, deathKind = "crumple") {
+  const origin = new THREE.Vector3(center.x, 0, center.z);
   const radiusSq = radius * radius;
 
   for (const dummy of getAllTrainingDummies()) {
     if (!dummy || dummy.dead) continue;
     const dx = dummy.group.position.x - center.x;
     const dz = dummy.group.position.z - center.z;
-    if ((dx * dx) + (dz * dz) <= radiusSq) killHazardTarget(dummy, 1.8, deathKind);
+    if ((dx * dx) + (dz * dz) <= radiusSq) killHazardTarget(dummy, 1.8, deathKind, origin);
   }
 
   for (const sd of shieldedDummies) {
     if (!sd || sd.dead) continue;
     const dx = sd.group.position.x - center.x;
     const dz = sd.group.position.z - center.z;
-    if ((dx * dx) + (dz * dz) <= radiusSq) killHazardTarget(sd, 1.8, deathKind);
+    if ((dx * dx) + (dz * dz) <= radiusSq) killHazardTarget(sd, 1.8, deathKind, origin);
   }
 
   for (const npc of npcs) {
     if (!npc || npc.dead) continue;
     const dx = npc.group.position.x - center.x;
     const dz = npc.group.position.z - center.z;
-    if ((dx * dx) + (dz * dz) <= radiusSq) killHazardTarget(npc, 1.8, deathKind);
+    if ((dx * dx) + (dz * dz) <= radiusSq) killHazardTarget(npc, 1.8, deathKind, origin);
   }
 }
 

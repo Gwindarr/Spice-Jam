@@ -94,6 +94,13 @@ function updateDevourCamera(delta) {
     state.wormTarget.y + height,
     state.wormTarget.z + (Math.sin(orbitAngle) * distance)
   );
+  // While the body is in the air, look down past it into the open mouth.
+  const body = player.userData.deathBody;
+  if (body && !body.gone) {
+    tempCameraLook.copy(player.position).y += 1;
+    tempCameraPos.set(state.wormTarget.x + Math.cos(orbitAngle) * 15,
+      Math.max(player.position.y + 17, state.wormTarget.y + 44), state.wormTarget.z + Math.sin(orbitAngle) * 15);
+  }
   resolveCameraObstruction(tempCameraLook, tempCameraPos, tempCameraPos);
 
   const followAlpha = 1 - Math.exp(-CONFIG.wormDevourCameraSharpness * delta);
@@ -191,7 +198,7 @@ function pilotLost() {
 
 export function updateCameraRig(delta) {
   if (state.wormPhase === "devour" || state.wormPhase === "recover") {
-    if (!flight.piloting) player.visible = !(state.pvpDead && state.pvpDeathKind === "lasgun") && !pilotLost();
+    if (!flight.piloting) player.visible = !player.userData.deathBody?.gone && !pilotLost();
     cameraPitchAssist = cameraDrop = cameraFall = 0;
     updateDevourCamera(delta);
     return;
@@ -270,7 +277,7 @@ export function updateCameraRig(delta) {
   camera.position.copy(tempCameraLook).addScaledVector(tempCameraBoom, cameraBoom);
   // With the rock immediately behind us, keep the cloak out of the lens.
   const viewDistance = camera.position.distanceTo(tempCameraLook);
-  if (!flight.piloting) player.visible = !(state.pvpDead && state.pvpDeathKind === "lasgun") && !pilotLost() &&
+  if (!flight.piloting) player.visible = !player.userData.deathBody?.gone && !pilotLost() &&
     (glider.active || viewDistance > (player.visible ? 1.65 : 2.05));
 
   const camGroundY = sampleGroundHeight(camera.position.x, camera.position.z, camera.position.y);

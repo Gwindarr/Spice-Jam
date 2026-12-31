@@ -214,7 +214,7 @@ export function tryProjectileAttack() {
       state.nextRocketAt = performance.now() + state.launcher.interval * 1000;
     } else {
       state.rifleAmmo--;
-      state.nextRifleAt = performance.now() + ThopterKit.rifle.interval * 1000;
+      state.nextRifleAt = performance.now() + ThopterKit.rifle.interval * 1000 + 25; // a little over the server's own count
     }
     state.maulaFireTimer = CONFIG.maulaFireDuration;
     raptorWeapons.ordnance.fireOnFoot(tempMaulaOrigin, strikeDir, launcher ? state.launcher.kind : "rifle");
@@ -236,7 +236,7 @@ export function tryProjectileAttack() {
 
 function hitMaulaProjectileTarget(target, result, headshot = false) {
   const intensity = headshot ? 1.45 : result.isCritical ? 1.2 : 1;
-  hitTarget(target, intensity, result.damage);
+  hitTarget(target, intensity, result.damage, { deathKind: "maula", deathOrigin: player.position });
   if (!target.dead) {
     target.poisonTimer = CONFIG.maulaPoisonDuration;
   }

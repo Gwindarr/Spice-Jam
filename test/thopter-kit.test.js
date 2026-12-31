@@ -245,6 +245,22 @@ test('the server spends only valid shots, honors cooldowns and refuses empty tan
   assert.equal(craft.x, craft.pad.x);
 });
 
+test('aircraft and shoulder launchers prefer a visible enemy over screened or friendly hulls', () => {
+  const { craft, fly } = setup('raptor');
+  fly();
+  const origin = { x: craft.x, y: craft.y + Tuning.raptorGunHeight * craft.frame.size, z: craft.z };
+  const screened = { ...origin, id:'ridge', hull:{}, z:origin.z + 180 };
+  const friendly = { ...screened, id:'crawler', hull:{friendlyObjective:true}, x:origin.x + 2 };
+  const clear = { ...screened, id:'scout', x:origin.x + 9 };
+  const visible = (_, target) => target !== screened;
+  for (const targets of [[screened, friendly, clear], [clear, friendly, screened], [screened, friendly]]) {
+    const expected = targets.includes(clear) ? clear.id : undefined;
+    assert.equal(Kit.launch(craft, ahead, targets, 1, visible).lock, expected);
+    assert.equal(Kit.footShot('pilot', origin, ahead, 2, 'hammer', targets, visible).lock, expected);
+    assert.equal(Kit.lock(origin, ahead, targets, craft.id, undefined, visible)?.id, expected);
+  }
+});
+
 test('a missile tracks a moving hull, detonates once and cannot be claimed as a gun hit', () => {
   const { w, pilot, craft, target, events, fly } = setup('raptor');
   fly();
@@ -272,7 +288,8 @@ test('a mine arms behind its owner, triggers on another craft and is cleared on 
   assert.equal(target.health, Tuning.raptorHealth);
   w.tick(0.2);
   assert.equal(target.health, Tuning.raptorHealth - Kit.weapons.mine.hull);
-  assert.equal(craft.health, Tuning.raptorHealth);
+  // The owner is still hovering beside it, so is caught in the blast, though less than the craft that set it off.
+  assert.ok(craft.health < Tuning.raptorHealth && craft.health > target.health, 'owner hull ' + craft.health);
   assert.ok(w.special(pilot, ahead, 3000));
   w.reset();
   assert.deepEqual(w.snapshot(), []);
@@ -305,6 +322,14 @@ test('Arrakeen walls stop fire online while the main gate stays open', () => {
   assert.equal(clear(-140), true);
   assert.equal(clear(-100), false);
   assert.ok(Rules.footCeiling({}, { x: city.x, z: city.z + 154 }, terrain) > 30);
+  for (const offset of [-140, -100]) {
+    const { w, pilot, target, move } = setup('raptor');
+    const x = city.x + offset, y = city.y;
+    move('glide', { x, y, z: city.z + 190, rotY: Math.PI });
+    Object.assign(target, { x, y, z: city.z + 126, yaw: 0 });
+    assert.ok(w.special(pilot, { x: 0, y: 0, z: -1 }, 1000));
+    assert.equal(w.snapshot()[0].lock, offset === -140 ? target.id : undefined);
+  }
 });
 
 test('only the pilot controls a vehicle shield, including on the Lighter, and exiting preserves its charge', () => {
@@ -624,4 +649,29 @@ test('a craft on fire flies poorly and burns down, sparing a pilot who has got o
   const full = sound.health;
   v.stepFire(60);
   assert.equal(sound.health, full);
+});
+
+test('a wreck hurts what stands beside it, a rocket catches its own firer, and rounds wear a personal shield down', () => {
+  assert.deepEqual(Kit.wreckBlast(0), { foot: Tuning.wreckBlastFoot, hull: Tuning.wreckBlastHull });
+  assert.deepEqual(Kit.wreckBlast(Tuning.wreckBlastInner), Kit.wreckBlast(0));
+  const mid = Kit.wreckBlast((Tuning.wreckBlastInner + Tuning.wreckBlastRadius) / 2);
+  assert.ok(mid.foot > 0 && mid.foot < Tuning.wreckBlastFoot);
+  assert.deepEqual(Kit.wreckBlast(Tuning.wreckBlastRadius), { foot: 0, hull: 0 });
+  assert.equal(Kit.wreckBlasts('missile'), true);
+  assert.equal(Kit.wreckBlasts('fire'), true);
+  assert.equal(Kit.wreckBlasts('atomic_holtzman'), false);
+  // The firer is never struck by the round itself, but stands in the blast like anyone else.
+  const firer = { id: 'me', x: 0, y: 0, z: 0 };
+  const rocket = { kind: 'lance', owner: 'me', x: 3, y: 0, z: 0 };
+  assert.equal(Kit.damage(rocket, firer, firer), 0);
+  assert.ok(Kit.damage(rocket, null, firer) > 40);
+  assert.equal(Kit.damage({ ...rocket, x: 50 }, null, firer), 0);
+  assert.equal(Kit.damage({ kind: 'rifle', owner: 'me', x: 0, y: 0, z: 0 }, null, firer), 0);
+  // Three rifle rounds drop a full shield and none of them hurts; a rocket breaks it at once.
+  let charge = 1, hits = 0, wear;
+  do { wear = Kit.shieldWear('rifle', charge, 45); charge = wear.charge; hits++; assert.equal(wear.damage, 0); } while (!wear.broken);
+  assert.equal(hits, 3);
+  const blast = Kit.shieldWear('hammer', 1, 92);
+  assert.equal(blast.broken, true);
+  assert.equal(blast.damage, Math.round(92 * Tuning.shieldWearSpill));
 });

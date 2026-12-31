@@ -1,5 +1,6 @@
 // Weapon switching and knife combat.
 import * as THREE from "three";
+import { spillBlood } from "./blood.js";
 import { raycastWorldCollision } from "./collision.js";
 import { CONFIG, randomRange } from "./config.js";
 import { tryLasgunAttack } from "./lasgun.js";
@@ -190,6 +191,8 @@ function applyLocalShieldedKnifeHit(target, impactPos, strikeDir) {
   hitTarget(target, result.isCritical ? 1.15 : 0.9, result.damage, {
     bypassShield: true,
     headshot: result.isCritical,
+    deathKind: "knife",
+    deathOrigin: player.position,
   });
   triggerKnifeImpact(impactPos, strikeDir, { shieldPierced: true });
 }
@@ -271,7 +274,7 @@ function performKnifeHit() {
         sfx.shieldToggle.play({ volumeMultiplier: 0.78, playbackRate: 1.32 });
         triggerKnifeImpact(best.impactPos, strikeDir, { shieldPierced: true });
       } else {
-        triggerKnifeImpact(best.impactPos, strikeDir);
+        triggerKnifeImpact(best.impactPos, strikeDir, { body: true });
       }
     } else if (best.kind === "craft") {
       player.rotation.y = Math.atan2(strikeDir.x, strikeDir.z);
@@ -282,14 +285,14 @@ function performKnifeHit() {
       if (target.shieldActive) {
         applyLocalShieldedKnifeHit(target, best.impactPos, strikeDir);
       } else if (best.backstab) {
-        hitTarget(target, 1, CONFIG.knifeDamage * CONFIG.npcBackstabMultiplier, { backstab: true });
-        triggerKnifeImpact(best.impactPos, strikeDir);
+        hitTarget(target, 1, CONFIG.knifeDamage * CONFIG.npcBackstabMultiplier, { backstab: true, deathKind: "knife", deathOrigin: player.position });
+        triggerKnifeImpact(best.impactPos, strikeDir, { body: best.kind === "npc" });
       } else {
         const result = resolveImpactDamage(CONFIG.knifeDamage);
         hitTarget(target, result.isCritical ? 1.25 : 1, result.damage, {
-          headshot: result.isCritical,
+          headshot: result.isCritical, deathKind: "knife", deathOrigin: player.position,
         });
-        triggerKnifeImpact(best.impactPos, strikeDir);
+        triggerKnifeImpact(best.impactPos, strikeDir, { body: best.kind === "npc" });
       }
     } else if (best.kind === "thumper") {
       setThumperActive(false);
@@ -464,7 +467,8 @@ export function triggerKnifeSlash(figure) {
   sl.mesh.visible = true;
 }
 
-export function triggerKnifeImpact(pos, strikeDir, { shieldPierced = false } = {}) {
+export function triggerKnifeImpact(pos, strikeDir, { shieldPierced = false, body = false } = {}) {
+  if (body && !shieldPierced) return spillBlood(pos, strikeDir);
   const fx = knifeHitFX;
   const count = shieldPierced ? 10 : 7;
   for (let i = 0; i < count; i += 1) {

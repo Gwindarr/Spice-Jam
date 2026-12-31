@@ -306,8 +306,20 @@ export function refreshHud() {
 
 export function refreshDeathFeedback() {
   if (state.holtzmanDeathTimer > 0) {
-    const flash = 0.5 + (0.5 * Math.sin(state.elapsed * 28));
-    ui.deathFlash.style.opacity = `${(0.55 + flash * 0.12).toFixed(3)}`;
+    // Leaves the body in view first, then closes in before the respawn.
+    ui.deathFlash.style.opacity = `${(0.9 - 0.5 * Math.min(1, state.holtzmanDeathTimer / 0.8)).toFixed(3)}`;
+    if (state.killedByRaider) {
+      ui.deathText.textContent = "Killed by a raider";
+      ui.deathHint.textContent = state.killedByRaider === "knife" ? "Crysknife · Dodge the lunge"
+        : state.killedByRaider === "rifle" ? "Rifle · Break line of sight or raise your shield"
+          : "Fremen Lance · Stay clear of the impact";
+      return;
+    }
+    if (state.deathByBlast) {
+      ui.deathText.textContent = "Blown up";
+      ui.deathHint.textContent = "You were too close to the blast";
+      return;
+    }
     if (state.deathByPatrol) {
       ui.deathText.textContent = "Shot down";
       ui.deathHint.textContent = "Harkonnen patrol · Strafe across bursts or boost clear";
@@ -328,13 +340,9 @@ export function refreshDeathFeedback() {
       ? CONFIG.wormRespawnDelayDuration
       : CONFIG.wormDevourDuration;
     const progress = 1 - (state.wormTimer / phaseDuration);
-    const flash = 0.5 + (0.5 * Math.sin(state.elapsed * 34));
-    const recoverDim = state.wormPhase === "recover" ? 0.18 : 0;
-    ui.deathFlash.style.opacity = `${Math.min(0.92, 0.28 + recoverDim + (progress * 0.36) + (flash * 0.06))}`;
+    ui.deathFlash.style.opacity = `${(state.wormPhase === "recover" ? 0.5 + progress * 0.4 : 0.3).toFixed(3)}`;
     ui.deathText.textContent = "Devoured";
-    ui.deathHint.textContent = state.wormPhase === "recover"
-      ? "The worm towers above the dunes"
-      : "Shai-Hulud drags you under";
+    ui.deathHint.textContent = "";
     return;
   }
 

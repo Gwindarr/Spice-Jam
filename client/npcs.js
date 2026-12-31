@@ -2,28 +2,28 @@
 import * as THREE from "three";
 import { clearPath, intersectWorldCapsule } from "./collision.js";
 import { CONFIG } from "./config.js";
-import { camera, createPlayer, player, scene } from "./main.js";
+import { camera, createPlayer, flight, player, scene } from "./main.js";
 import { bodyCenter } from "./player-model.js";
 import { tempCapsuleHit, tempPlayerCapsule } from "./scratch.js";
 import { spawnDroppedSpice } from "./spice.js";
 import { mp, state } from "./state.js";
-import { hitTarget, resetDamageableTargetState, updateDisintegration } from "./targets.js";
+import { hitTarget, resetDamageableTargetState } from "./targets.js";
 import { samplePlayerGroundHeight } from "./terrain.js";
 import { broadcastWormRadio } from "./worm.js";
 
 export const npcs = [];
 
-// ── NPC System ─────────────────────────────────────────────────────────────
-export function createNpc(spawnX, spawnZ, opts = {}) {
-  const groundY = samplePlayerGroundHeight(spawnX, spawnZ);
+function suitMaterials(root) {
+  const materials = new Set();
+  root.traverse(child => {
+    const mat = child.material;
+    if (mat?.emissive && !mat.emissive.getHex() && !mat.transparent) materials.add(mat);
+  });
+  return [...materials];
+}
 
-  // Full player model — recolour in-place, add mohawk
-  const root = createPlayer();
-  root.position.set(spawnX, groundY, spawnZ);
-  root.rotation.y = Math.random() * Math.PI * 2;
-  scene.add(root);
-
-  // Map original player hex colours → enemy blue scheme
+function outfitTrainingEnemy(root) {
+  // Map original player hex colours to the training enemy colours.
   const RECOLOR = new Map([
     [0x3a2f25, 0x12202e], // undersuit: brown → deep navy
     [0x7e6a53, 0x1b3a55], // cloth: tan → blue-grey
@@ -60,6 +60,31 @@ export function createNpc(spawnX, spawnZ, opts = {}) {
     root.userData.head.attach(spike); // the crest turns and falls with the head
   }
 
+  // Spice cargo always visible + glowing on NPC
+  if (root.userData.spiceCargoMesh) {
+    root.userData.spiceCargoMesh.visible = true;
+    root.userData.spiceGlowMesh.visible = true;
+    root.userData.spiceCargoMat.emissiveIntensity = 0.8;
+    root.userData.spiceGlowMat.opacity = 0.15;
+  }
+
+  return { armorMat, mohawkMat, flashMats };
+}
+
+// ── NPC System ─────────────────────────────────────────────────────────────
+export function createNpc(spawnX, spawnZ, opts = {}) {
+  const groundY = samplePlayerGroundHeight(spawnX, spawnZ);
+
+  // Fremen wear the ordinary stillsuit. Only training enemies carry glowing spice.
+  const root = createPlayer();
+  root.position.set(spawnX, groundY, spawnZ);
+  root.rotation.y = Math.random() * Math.PI * 2;
+  scene.add(root);
+
+  const { armorMat, mohawkMat, flashMats } = opts.fremen
+    ? { flashMats: suitMaterials(root) }
+    : outfitTrainingEnemy(root);
+
   let shieldSphere = null;
   if (opts.hasShield) {
     shieldSphere = new THREE.Mesh(
@@ -77,14 +102,6 @@ export function createNpc(spawnX, spawnZ, opts = {}) {
     shieldSphere.position.y = 3.9;
     shieldSphere.renderOrder = 6;
     root.add(shieldSphere);
-  }
-
-  // Spice cargo always visible + glowing on NPC
-  if (root.userData.spiceCargoMesh) {
-    root.userData.spiceCargoMesh.visible = true;
-    root.userData.spiceGlowMesh.visible = true;
-    root.userData.spiceCargoMat.emissiveIntensity = 0.8;
-    root.userData.spiceGlowMat.opacity = 0.15;
   }
 
   // Floating health bar (billboarded each frame)
@@ -142,7 +159,7 @@ export function createNpc(spawnX, spawnZ, opts = {}) {
     spawnPos, phaseOffset: Math.random() * Math.PI * 2,
     patrol,
     alertUntil: 0,
-    onHit: () => alertNpc(npc),
+    onHit: () => alertNpc(npc, "hit"),
     hasShield: !!opts.hasShield,
     shieldCharge: opts.hasShield ? 1 : 0,
     shieldLastHitAt: -Infinity,
@@ -150,6 +167,11 @@ export function createNpc(spawnX, spawnZ, opts = {}) {
     shieldSphere,
     shieldHitFlash: 0,
   };
+  if (opts.fremen) {
+    // The mission owns their lifetime. They never respawn as training enemies.
+    npc.respawnDelay = Infinity;
+    return npc;
+  }
   npc.onKill = ({ deathKind } = {}) => {
     if (deathKind === "atomic") {
       broadcastWormRadio("Enemy atomized — nothing left but glass.");
@@ -242,8 +264,9 @@ function updateNpcPatrol(npc) {
   }
 }
 
-function alertNpc(npc) {
+function alertNpc(npc, cause) {
   npc.alertUntil = state.elapsed + CONFIG.npcAlertSeconds;
+  npc.onAlert?.(cause);
 }
 
 // Characters face local +Z. Positive is in front, negative is behind.
@@ -256,7 +279,7 @@ export function npcFacingPlayer(npc) {
 const eyes = new THREE.Vector3(), torso = new THREE.Vector3();
 export function npcClearView(npc) {
   eyes.copy(npc.root.position).y += npc.headDot.position.y;
-  return clearPath(eyes, bodyCenter(player, torso));
+  return clearPath(eyes, bodyCenter(player, torso)) && (!npc.onAlert || !flight.hitTest(eyes, torso));
 }
 
 function updateAwareness(npc) {
@@ -270,7 +293,8 @@ function updateAwareness(npc) {
   // A 120-degree view for first contact. Once engaged, keep track of a
   // nearby opponent even if they circle behind, until they break contact.
   const close = npc.alertUntil > state.elapsed && distance <= 10;
-  if (heard || ((close || npcFacingPlayer(npc) >= .5) && npcClearView(npc))) alertNpc(npc);
+  if ((close || npcFacingPlayer(npc) >= .5) && npcClearView(npc)) alertNpc(npc, "sight");
+  else if (heard) alertNpc(npc, "sound");
 }
 
 export function updateNpcs(delta) {
@@ -280,20 +304,7 @@ export function updateNpcs(delta) {
     npc.shieldHitFlash = Math.max(0, (npc.shieldHitFlash || 0) - (delta * 3.0));
 
     if (npc.dead) {
-      if (npc.deathKind === "atomic" || npc.deathKind === "lasgun") {
-        if (updateDisintegration(npc, delta)) respawnNpcAtRandom(npc);
-        continue;
-      }
-      if (npc.root.userData.deathBody) { // death.js moves the body
-        for (const mat of npc.flashMats) mat.emissiveIntensity = npc.hitFlash * 1.6;
-        npc.respawnTimer = Math.max(0, npc.respawnTimer - delta);
-        if (npc.respawnTimer <= 0) respawnNpcAtRandom(npc);
-        continue;
-      }
-      npc.deadFallTimer = Math.min(1, npc.deadFallTimer + delta / 0.6);
-      const fall = npc.deadFallTimer * npc.deadFallTimer;
-      npc.root.rotation.x = fall * (Math.PI * 0.48);
-      npc.root.position.y = npc.spawnPos.y - fall * 1.8;
+      for (const mat of npc.flashMats) mat.emissiveIntensity = npc.hitFlash * 1.6; // death.js moves the body
       npc.respawnTimer = Math.max(0, npc.respawnTimer - delta);
       if (npc.respawnTimer <= 0) respawnNpcAtRandom(npc);
       continue;

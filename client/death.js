@@ -8,17 +8,37 @@ import { getWorldCollisionHitNormal, raycastWorldCollision } from "./collision.j
 import { CONFIG } from "./config.js";
 import { NECK } from "./head.js";
 import { drawLeg, HIP_Y, SOLE, WAIST_Y } from "./legs.js";
-import { dustFX } from "./main.js";
+import { burnAway } from "./lasgun-death.js";
+import { dustFX, scene } from "./main.js";
 import { getSurfaceType, samplePlayerGroundHeight } from "./terrain.js";
 
 // push: speed away from the attacker (or ahead, with none) for shoulders and hips. twist: extra on
 // one shoulder. drop: downward speed at impact. carry: how much of the walk or fall speed is kept.
-// hold: seconds until the legs give way. tone: seconds until the muscles let go.
+// hold: seconds until the legs give way. tone: seconds until the muscles let go. thrown: the feet
+// leave the ground too. spin: tumbling, radians a second. shake: seconds of convulsions. wind: how
+// hard the storm drags it. burn: seconds until the body turns to ash. swallow: taken by the worm.
 const SOURCES = {
+  crumple: { away: true, shoulders: 3, hips: 1, head: 2, twist: 1, lift: 0, drop: 0, carry: 0.6, hold: 0.4, tone: 0.4 },
+  knife: { away: true, shoulders: 7, hips: 2, head: 9, twist: 6, lift: 0, drop: 0, carry: 0.5, hold: 0.5, tone: 0.5 },
+  poison: { away: false, shoulders: 2.5, hips: 0, head: 4, twist: 1.5, lift: 0, drop: 0, carry: 0.4, hold: 0.85, tone: 1.1, shake: 1.5 },
+  rifle: { away: true, shoulders: 17, hips: 7, head: 10, twist: 9, lift: 2, drop: 0, carry: 0.6, hold: 0.22, tone: 0.22 },
+  guns: { away: true, shoulders: 21, hips: 13, head: 14, twist: 8, lift: 4, drop: 0, carry: 0.6, hold: 0.1, tone: 0.18 },
+  cannon: { away: true, shoulders: 30, hips: 24, head: 26, twist: 6, lift: 10, drop: 0, carry: 0.6, hold: 0, tone: 0.12, thrown: true, spin: -4.5 },
+  blast: { away: true, shoulders: 21, hips: 21, head: 21, twist: 5, lift: 23, drop: 0, carry: 0.6, hold: 0, tone: 0.15, thrown: true, spin: 5 },
+  atomic: { away: true, shoulders: 34, hips: 34, head: 34, twist: 4, lift: 17, drop: 0, carry: 0.3, hold: 0, tone: 0.1, thrown: true, spin: 6, burn: 0.38 },
+  lasgun: { away: true, shoulders: 5, hips: 1, head: 6, twist: 3, lift: 0, drop: 0, carry: 0.5, hold: 0.18, tone: 0.5, burn: 0.34 },
+  storm: { away: false, shoulders: 15, hips: 9, head: 13, twist: 5, lift: 5, drop: 0, carry: 0.6, hold: 0.1, tone: 0.3, wind: 34 },
+  worm: { away: false, shoulders: 0, hips: 0, head: 0, twist: 3, lift: 84, drop: 0, carry: 0, hold: 0, tone: 0.2, thrown: true, spin: 4, swallow: true },
   maula: { away: true, shoulders: 13, hips: 5, head: 7, twist: 5, lift: 2, drop: 0, carry: 0.6, hold: 0.32, tone: 0.3 },
   fall: { away: false, shoulders: 6, hips: 1, head: 8, twist: 2, lift: 0, drop: 20, carry: 0.7, hold: 0.16, tone: 0.3 },
 };
-export const deathSources = new Set(Object.keys(SOURCES));
+// What the server, the weapons and the hazards call each cause.
+const NAMES = {
+  raptorGuns: "guns", patrol: "guns", explosion: "blast", missile: "blast", mine: "blast", lance: "blast", hammer: "blast",
+  fire: "blast", crash: "blast", ram: "blast", atomic_holtzman: "atomic",
+};
+const WIND_SECONDS = 2.2;
+const SWALLOW_SECONDS = 2.6; // thrown clear of the jaws, then down into them
 
 // Left is the figure's +X. The last two are the ends of the dropped weapon.
 const HEAD = 0, SL = 1, SR = 2, HL = 3, HR = 4, PACK = 5, EL = 6, ER = 7, WL = 8, WR = 9,
@@ -54,11 +74,12 @@ const hipMid = vec(), shoulderMid = vec(), pelvisX = vec(), pelvisY = vec(), pel
 const tMatrix = new THREE.Matrix4(), tInverse = new THREE.Matrix4(), tQuat = new THREE.Quaternion(), tBox = new THREE.Box3();
 const bodies = new Set();
 
-export function startDeath(figure, source, { from = null, velocity = null } = {}) {
-  const how = SOURCES[source];
-  if (!how || !figure.userData.armState) return;
+// from: where the harm came from (the middle of the mouth, for the worm). way: which way the wind blows.
+export function startDeath(figure, source, { from = null, velocity = null, way = null } = {}) {
+  const how = SOURCES[NAMES[source] ?? source] ?? SOURCES.crumple;
+  if (!figure.userData.armState) return;
   endDeath(figure);
-  bodies.add(figure.userData.deathBody = createBody(figure, how, from, velocity));
+  bodies.add(figure.userData.deathBody = createBody(figure, how, from, velocity, way));
 }
 
 // Stands the figure up again in the pose it had, ready for the walk cycle to take over.
@@ -75,7 +96,7 @@ export function updateDeaths(delta) {
   for (const body of bodies) body.update(delta);
 }
 
-function createBody(figure, how, from, velocity) {
+function createBody(figure, how, from, velocity, way) {
   const data = figure.userData;
   const { arms, weapons, rig: armRig, chest } = data.armState;
   const { legs, rig: legRig } = data.legRig;
@@ -132,7 +153,8 @@ function createBody(figure, how, from, velocity) {
   // The push, from the source alone.
   const facing = vec(Math.sin(figure.rotation.y), 0, Math.cos(figure.rotation.y));
   const push = vec();
-  if (how.away && from) push.subVectors(figure.position, from).setY(0);
+  if (way) push.set(way.x, 0, way.z);
+  else if (how.away && from) push.subVectors(figure.position, from).setY(0);
   if (push.lengthSq() < 0.01) push.copy(facing).multiplyScalar(how.away ? -1 : 1);
   push.normalize();
   const speed = p.map(() => vec((velocity?.x ?? 0) * how.carry, Math.min(0, velocity?.y ?? 0) - how.drop, (velocity?.z ?? 0) * how.carry));
@@ -143,7 +165,17 @@ function createBody(figure, how, from, velocity) {
   kick(HEAD, how.head);
   for (const index of [HL, HR]) kick(index, how.hips);
   for (const index of [EL, ER, WL, WR]) kick(index, how.shoulders * 0.6);
-  for (const index of [AL, AR]) speed[index].set(0, 0, 0);
+  if (how.thrown) for (const index of [KL, KR, AL, AR]) kick(index, how.hips);
+  else for (const index of [AL, AR]) speed[index].set(0, 0, 0);
+  if (how.spin) {
+    const middle = vec().addVectors(p[HL], p[HR]).multiplyScalar(0.5);
+    const axis = vec().crossVectors(UP, push).multiplyScalar(-how.spin);
+    p.forEach((point, i) => { if (i < GA) speed[i].add(tB.crossVectors(axis, tA.subVectors(point, middle))); });
+  }
+  if (how.swallow && from) {
+    tA.subVectors(from, figure.position).setY(0).divideScalar(SWALLOW_SECONDS);
+    for (const v of speed) v.add(tA);
+  }
   if (weapon) for (const index of [GA, GB]) speed[index].multiplyScalar(0.5).addScaledVector(push, how.shoulders * 0.4).y = 5;
   const before = p.map((point, i) => point.clone().addScaledVector(speed[i], -STEP));
   const last = p.map(point => point.clone());
@@ -155,7 +187,7 @@ function createBody(figure, how, from, velocity) {
   chestFrame();
   const posture = LIMBS.map(index => tA.subVectors(p[index], shoulderMid) && vec(tA.dot(tX), tA.dot(tY), tA.dot(tZ)));
   const legLength = [p[HL].distanceTo(p[AL]), p[HR].distanceTo(p[AR])];
-  let age = 0, rest = 0, lag = 0, watched = 0, asleep = false, puffed = false;
+  let age = 0, rest = 0, lag = 0, watched = 0, asleep = false, puffed = false, gone = false;
 
   function chestFrame() {
     shoulderMid.addVectors(p[SL], p[SR]).multiplyScalar(0.5);
@@ -220,6 +252,13 @@ function createBody(figure, how, from, velocity) {
       p[i].add(tA);
       p[i].y -= fall;
     }
+    if (how.wind && age < WIND_SECONDS) {
+      const gust = how.wind * (1 - age / WIND_SECONDS) * (0.7 + 0.5 * Math.sin(age * 11)) * STEP * STEP;
+      for (let i = 0; i < count; i += 1) p[i].addScaledVector(push, gust);
+    }
+    if (age < how.shake) {
+      for (const i of LIMBS) before[i].add(tA.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.05));
+    }
     chestFrame();
     const tone = 0.16 * (1 - smoothstep(age, how.tone * 0.25, how.tone)) + 0.0015;
     LIMBS.forEach((index, i) => {
@@ -264,6 +303,7 @@ function createBody(figure, how, from, velocity) {
 
   // Ground under each point, and rock faces crossed since the last frame.
   function feelGround() {
+    if (how.swallow) return; // the mouth is all there is under it
     for (let i = 0; i < count; i += 1) {
       tA.subVectors(p[i], last[i]);
       const length = tA.length();
@@ -297,7 +337,13 @@ function createBody(figure, how, from, velocity) {
     }
   }
 
+  function vanish() {
+    gone = asleep = true;
+    figure.visible = false;
+  }
+
   function update(delta) {
+    if (gone) return;
     if (!asleep) {
       feelGround();
       lag = Math.min(lag + delta, 0.05);
@@ -316,6 +362,8 @@ function createBody(figure, how, from, velocity) {
       figure.rotation.set(0, figure.rotation.y, 0);
     }
     solveFigure(figure);
+    if (age > how.burn) { burnAway(figure, scene); vanish(); }
+    else if (how.swallow && age > SWALLOW_SECONDS) vanish();
   }
 
   // Axis square to a limb, from its bend when it has one and `side` when it is straight.
@@ -398,6 +446,7 @@ function createBody(figure, how, from, velocity) {
   }
 
   function restore() {
+    if (gone) figure.visible = true;
     moved.forEach((part, i) => {
       part.position.copy(saved[i].position);
       part.rotation.copy(saved[i].rotation);
@@ -411,6 +460,6 @@ function createBody(figure, how, from, velocity) {
     figure.rotation.set(0, figure.rotation.y, 0);
   }
 
-  return { update, pose, restore, points: p, get asleep() { return asleep; } };
+  return { update, pose, restore, points: p, get gone() { return gone; }, get asleep() { return asleep; } };
 }
 const hingeAxis = vec(), polePoint = vec();

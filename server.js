@@ -508,7 +508,7 @@ function killPlayerByWorm(target, worm) {
 	  clearPlayerTransientState(target, { clearCarry: true });
 	  emitPlayerCarry(target);
 	  io.emit("playerDamaged", { id: target.id, health: target.health, attackerId: "worm" });
-  io.emit("playerKilled", { id: target.id, killerId: "worm" });
+  io.emit("playerKilled", { id: target.id, killerId: "worm", attackType: "worm" });
   emitDeathEvent(
     target.id,
     "worm",
@@ -710,7 +710,7 @@ setInterval(() => {
 			      dropPlayerCarriedSpice(p);
 	      clearPlayerTransientState(p, { clearCarry: true });
 	      emitPlayerCarry(p);
-	      io.emit("playerKilled", { id: p.id, killerId: p.poisonAttackerId });
+	      io.emit("playerKilled", { id: p.id, killerId: p.poisonAttackerId, attackType: "poison" });
       emitDeathEvent(p.id, p.poisonAttackerId, "poison");
       schedulePlayerRespawn(p.id, 3000);
     }
@@ -757,7 +757,7 @@ setInterval(() => {
       dropPlayerCarriedSpice(p);
       clearPlayerTransientState(p, { clearCarry: true });
       emitPlayerCarry(p);
-      io.emit("playerKilled", { id: p.id, killerId: p.id });
+      io.emit("playerKilled", { id: p.id, killerId: p.id, attackType: "storm" });
       emitDeathEvent(p.id, p.id, "storm");
       schedulePlayerRespawn(p.id, 3000);
     }
@@ -814,8 +814,28 @@ const vehicles = createVehicles({
   onDestroyed(event) {
     killRaptorPilot(event);
     for (const pilotId of event.passengerIds) killRaptorPilot({ ...event, pilotId });
+    wreckBlast(event);
   },
 });
+
+// A craft that blows up hurts people on foot and other craft beside it.
+function wreckBlast({ craft, attackerId, cause }) {
+  if (!Kit.wreckBlasts(cause)) return;
+  const at = { x: craft.x, y: craft.y ?? World.groundHeight(terrain, craft.x, craft.z), z: craft.z };
+  const reach = Tuning.wreckBlastRadius;
+  for (const p of players.values()) {
+    if (p.vehicle || p.health <= 0) continue;
+    const foot = Kit.wreckBlast(Math.hypot(p.x - at.x, p.y - at.y, p.z - at.z)).foot;
+    if (foot) applyPlayerDamage(p.id, foot, attackerId || p.id, "explosion", { from: at });
+  }
+  for (const other of vehicles.combatants) {
+    if (other === craft || other.down) continue;
+    const y = other.y ?? World.groundHeight(terrain, other.x, other.z);
+    if (Math.abs(other.x - at.x) > reach || Math.abs(other.z - at.z) > reach) continue;
+    const hull = Kit.wreckBlast(Math.hypot(other.x - at.x, y - at.y, other.z - at.z)).hull;
+    if (hull) vehicles.damage(other, hull, attackerId, "explosion");
+  }
+}
 
 // The craft's guns and thumper (raptor-weapons.js).
 const raptorWeapons = createRaptorWeapons({
@@ -865,7 +885,7 @@ function killRaptorPilot({ pilotId, attackerId, cause }) {
   clearPlayerTransientState(pilot, { clearCarry: true });
   emitPlayerCarry(pilot);
   io.emit("playerDamaged", { id: pilotId, health: 0, attackerId: killerId, attackType: cause });
-  io.emit("playerKilled", { id: pilotId, killerId });
+  io.emit("playerKilled", { id: pilotId, killerId, attackType: cause, aboard: true });
   emitDeathEvent(pilotId, killerId, cause === "patrol" || cause === "ram" || cause === "atomic_holtzman" ? cause : killerId === pilotId ? "crash" : cause);
   schedulePlayerRespawn(pilotId, 3000);
 }
@@ -898,7 +918,7 @@ function applyPlayerDamage(targetId, damage, attackerId, attackType = "generic",
     dropPlayerCarriedSpice(target);
     clearPlayerTransientState(target, { clearCarry: true });
     emitPlayerCarry(target);
-    io.emit("playerKilled", { id: targetId, killerId: attackerId, attackType });
+    io.emit("playerKilled", { id: targetId, killerId: attackerId, attackType, from: extra?.from });
     emitDeathEvent(targetId, attackerId, attackType);
     schedulePlayerRespawn(targetId, 3000);
   }
@@ -909,12 +929,18 @@ function detonateShield(shieldTarget, attackerId) {
   vehicles.react({ x: shieldTarget.x, y: shieldTarget.y + (shieldTarget.crouching ? 1.9 : 2.78), z: shieldTarget.z }, attackerId);
 }
 
+function nearest(p, points) {
+  const away = q => Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z);
+  const { x, y, z } = points.reduce((a, b) => (away(a) < away(b) ? a : b));
+  return { x, y, z };
+}
+
 function finishReaction(result, attackerId) {
   for (const point of result.points) atomicHotspot(point);
   for (const p of players.values()) {
     if (p.health <= 0 || p.vehicle) continue;
     const damage = Kit.reactionDamage(p, result.points);
-    if (damage > 0) applyPlayerDamage(p.id, damage, attackerId, "atomic_holtzman");
+    if (damage > 0) applyPlayerDamage(p.id, damage, attackerId, "atomic_holtzman", { from: nearest(p, result.points) });
   }
   io.emit("holtzmanDetonation", { ...result, from: attackerId });
 }

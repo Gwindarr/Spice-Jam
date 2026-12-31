@@ -721,6 +721,11 @@ export function buildWormMaw({ materials, shadows = true } = {}) {
   glow.rotation.x = -Math.PI / 2;
   glow.position.y = -40;
   mawInner.add(glow);
+  // Closes the gullet, so the sand under the worm never shows through it.
+  const gullet = new THREE.Mesh(new THREE.CircleGeometry(12.5, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.3, 0.05, 0.015), fog: false }));
+  gullet.rotation.x = -Math.PI / 2;
+  gullet.position.y = -20;
+  mawInner.add(gullet);
 
   // Rings of needle teeth lining the throat, pointing inward and up.
   const toothGeometry = new THREE.ConeGeometry(0.34, 1, 5, 1);

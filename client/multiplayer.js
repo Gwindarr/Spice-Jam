@@ -5,8 +5,9 @@ import { pushKillFeedMessage, updatePlayerCount } from "./hud.js";
 import {
   MAP_SEED, camera, climbing, flight, harvester, homeDepot, patrol, player, scene, queryParams, raptorWeapons, sfx, spiceObjective, stormSystem, thumper,
 } from "./main.js";
-import { deathSources, endDeath, startDeath } from "./death.js";
-import { burnAway } from "./lasgun-death.js";
+import { endDeath, startDeath } from "./death.js";
+import { spillBlood } from "./blood.js";
+import { bodyCenter } from "./player-model.js";
 import { refillMaulaToFull } from "./maula.js";
 import { isHolstered } from "./movement.js";
 import {
@@ -510,6 +511,11 @@ function connectMultiplayer(serverUrl) {
   socket.on("holtzmanDetonation", result => showReaction(result, result.from === socket.id));
 
   socket.on("playerDamaged", ({ id, health, attackerId, attackType, damage, shieldPierced, shieldActive, shieldCharge }) => {
+    if (attackType === "knife" && !shieldPierced && attackerId !== socket.id) { // our own cuts bleed as they land
+      const body = id === socket.id ? player : remotePlayers.get(id)?.mesh;
+      const blade = remotePlayers.get(attackerId)?.mesh;
+      if (body && blade) spillBlood(bodyCenter(body, new THREE.Vector3()), new THREE.Vector3().subVectors(body.position, blade.position).setY(0).normalize());
+    }
     if (id === socket.id) {
       const prevHealth = state.playerHealth;
       state.playerHealth = health;
@@ -568,12 +574,11 @@ function connectMultiplayer(serverUrl) {
     }
   });
 
-  socket.on("playerKilled", ({ id, killerId, attackType }) => {
+  // from: where a blast or a round came from. aboard: they went with their aircraft, so there is no body.
+  socket.on("playerKilled", ({ id, killerId, attackType, from, aboard }) => {
+    const origin = from ?? (killerId === socket.id ? player.position : remotePlayers.get(killerId)?.mesh.position);
     if (id === socket.id) {
-      if (killerId === "worm") {
-        broadcastWormRadio("The worm has you.");
-        return;
-      }
+      if (killerId === "worm") return; // the devour message starts it
       // Server broadcasts spiceDrop to all clients — don't spawn locally
       state.spiceCarry = 0;
       setSpiceCargoVisual(player, false);
@@ -581,29 +586,29 @@ function connectMultiplayer(serverUrl) {
       state.shieldActive = false;
       state.playerPoisonTimer = 0;
       state.pvpDead = true;
-      state.pvpDeathKind = attackType;
-      if (attackType === "lasgun") burnAway(player, scene);
-      else if (deathSources.has(attackType)) {
-        startDeath(player, attackType, { from: remotePlayers.get(killerId)?.mesh.position, velocity: player.userData.velocity });
-      }
       state.pvpDeathTimer = 3.0;
-      state.pvpDeathPose = 0;
+      if (!aboard) {
+        startDeath(player, attackType, {
+          from: killerId === id && !from ? null : origin, velocity: player.userData.velocity,
+          way: attackType === "storm" ? stormSystem.wind(player.position) : null,
+        });
+      }
       broadcastWormRadio("You were killed!");
     } else {
       const rp = remotePlayers.get(id);
       if (rp) {
         rp.hitFlash = 2.0;
         rp.dead = true;
+        rp.lost = aboard === true;
         rp.deathKind = attackType;
-        if (attackType === "lasgun") burnAway(rp.mesh, scene);
-        else if (deathSources.has(attackType)) {
+        if (!aboard) {
           const speed = rp.walkSpeed ?? 0, yaw = rp.mesh.rotation.y;
           startDeath(rp.mesh, attackType, {
-            from: killerId === socket.id ? player.position : killerId !== id ? remotePlayers.get(killerId)?.mesh.position : null,
+            from: killerId === id && !from ? null : origin,
             velocity: { x: Math.sin(yaw) * speed, y: 0, z: Math.cos(yaw) * speed },
+            way: attackType === "storm" ? stormSystem.wind(rp.mesh.position) : null,
           });
         }
-        rp.deathTimer = 0;
       }
       if (killerId === socket.id) {
         broadcastWormRadio("Target eliminated.");
@@ -651,7 +656,7 @@ function connectMultiplayer(serverUrl) {
       if (Number.isFinite(Number(spiceCarry))) {
         rp.data.spiceCarry = THREE.MathUtils.clamp(Math.floor(Number(spiceCarry) || 0), 0, CONFIG.spiceMaxCarry);
       }
-      rp.data.health = 100; rp.hitFlash = 0; rp.dead = false; rp.deathTimer = 0;
+      rp.data.health = 100; rp.hitFlash = 0; rp.dead = false; rp.lost = false;
       rp.poisonTimer = 0;
       rp.deathKind = null;
       rp.mesh.visible = true;
@@ -689,10 +694,8 @@ function connectMultiplayer(serverUrl) {
       state.wormShake = 0;
       state.pvpDead = false;
       state.lostWithCraft = false;
-      state.pvpDeathKind = null;
       player.visible = true;
       state.pvpDeathTimer = 0;
-      state.pvpDeathPose = 0;
       player.rotation.x = 0;
       state.damageFlashTimer = 0;
       state.directHitNoticeTimer = 0;

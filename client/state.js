@@ -93,6 +93,8 @@ export const state = {
   wormRadioMessage: "",
   wormShake: 0,
   playerHealth: 100,
+  killedByRaider: null,
+  deathByBlast: false,
   equippedWeapon: "knife",
   knifeTimer: 0,
   knifeCooldown: 0,
@@ -124,8 +126,6 @@ export const state = {
   pvpDead: false,
   lostWithCraft: false, // the pilot went with a destroyed aircraft: there is no body to show
   pvpDeathTimer: 0,
-  pvpDeathPose: 0,
-  pvpDeathKind: null,
   lasgunBeamStart: new THREE.Vector3(),
   lasgunBeamEnd: new THREE.Vector3(),
   shieldActive: false,

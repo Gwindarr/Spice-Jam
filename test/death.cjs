@@ -94,7 +94,7 @@ const SHOTS = process.env.SHOTS;
     console.log('ground', JSON.stringify(spots));
 
     const settle = [];
-    async function kill(name, { spot, wall = false, source, yaw = 0, from = null, velocity = null, lift = 0, weapon = 'knife', who = 'npc', crouch = 0 }) {
+    async function kill(name, { spot, wall = false, source, yaw = 0, from = null, velocity = null, lift = 0, weapon = 'knife', who = 'npc', crouch = 0, way = null, burns = false }) {
       await solo.evaluate(([o]) => {
         const t = __t, f = o.who === 'player' ? t.player : t.npcs[0].root;
         t.death.endDeath(f);
@@ -121,14 +121,18 @@ const SHOTS = process.env.SHOTS;
         f.rotation.set(0, o.yaw, 0);
         const from = o.from && f.position.clone().add(new t.THREE.Vector3(...o.from));
         if (o.who === 'npc') { t.npcs[0].dead = true; t.npcs[0].respawnTimer = 60; t.npcs[0].deathKind = o.source; }
-        t.death.startDeath(f, o.source, { from, velocity: o.velocity });
-      }, [{ spot, source, yaw, from, velocity, lift, weapon, who, crouch }]);
+        t.death.startDeath(f, o.source, { from, velocity: o.velocity, way: o.way });
+      }, [{ way, spot, source, yaw, from, velocity, lift, weapon, who, crouch }]);
       const frames = SHOTS ? [0, 6, 12, 18, 24, 33, 45, 70, 150, 300] : [300];
       let at = 0;
       for (const frame of frames) {
         await solo.evaluate(n => { for (let i = 0; i < n; i += 1) { if (__t.state.holtzmanDeathTimer > 0) __t.state.holtzmanDeathTimer = 9; __t.animate(); } }, frame - at);
         at = frame;
         if (SHOTS) await solo.screenshot({ path: path.join(SHOTS, `${name}-${String(frame).padStart(3, '0')}.png`), clip: { x: 240, y: 110, width: 480, height: 420 } });
+      }
+      if (burns) {
+        assert.ok(await solo.evaluate(() => __t.figure.userData.deathBody.gone && !__t.figure.visible), `${name}: leaves no body`);
+        return null;
       }
       const result = await solo.evaluate(() => {
         const t = __t, b = t.figure.userData.deathBody, p = b.points;
@@ -163,6 +167,21 @@ const SHOTS = process.env.SHOTS;
     await kill('dart-midair', { spot: spots.flat, source: 'maula', from: [0, 0, 20], lift: 9, velocity: { x: 6, y: 3, z: 0 } });
     await kill('fall', { spot: spots.flat, source: 'fall', velocity: { x: 0, y: 0, z: 8 } });
     await kill('fall-slope', { spot: spots.steep, source: 'fall', yaw: 1.5 });
+
+    const near = { spot: spots.flat, from: [0, 0, 8] };
+    const reach = {};
+    for (const source of ['knife', 'rifle', 'raptorGuns', 'cannon', 'explosion', 'hammer', 'something new']) {
+      const r = await kill(source.replace(' ', '-'), { ...near, source, weapon: 'maula' });
+      reach[source] = spots.flat.z - r.moved[1];
+      assert.ok(reach[source] > 0, `${source}: falls away from the attacker`);
+    }
+    assert.ok(reach.explosion > reach.rifle + 2, `a blast throws a body: ${JSON.stringify(reach)}`);
+    await kill('poison', { spot: spots.flat, source: 'poison' });
+    const blown = await kill('storm', { spot: spots.flat, source: 'storm', way: { x: 1, z: 0 } });
+    assert.ok(blown.moved[0] > spots.flat.x + 3, 'the storm drags it downwind');
+    await kill('lasgun', { ...near, source: 'lasgun', burns: true });
+    await kill('atomic', { ...near, source: 'atomic_holtzman', burns: true });
+    await kill('worm', { spot: spots.flat, source: 'worm', from: [6, 0, 4], burns: true });
 
     // Beside a rock spire: slumps against it instead of passing through.
     const { wall } = spots;
@@ -212,6 +231,56 @@ const SHOTS = process.env.SHOTS;
     });
     assert.ok(!again.body && again.tilt < 0.01 && again.hp === 100, `respawns upright ${JSON.stringify(again)}`);
     assert.equal(await wingOn(), 'figure', 'and goes back where it was');
+
+    // Solo: a rocket's blast kills and throws the player; an exploding craft catches a training enemy; a knife draws blood.
+    const area = await solo.evaluate(async spot => {
+      const t = __t, blast = await import('/client/blast.js'), knife = await import('/client/knife.js'), V = t.THREE.Vector3;
+      const y = t.samplePlayerGroundHeight(spot.x, spot.z);
+      const bot = t.npcs[0];
+      t.death.endDeath(bot.root);
+      bot.dead = false; bot.health = 40; bot.root.position.set(spot.x + 12, y, spot.z); bot.root.visible = true; bot.root.updateMatrixWorld(true);
+      blast.wreckBlast(new V(spot.x, y + 2, spot.z), null, 'missile');
+      const botBody = Boolean(bot.root.userData.deathBody);
+      t.player.position.set(spot.x, y, spot.z);
+      t.state.playerHealth = 20; t.state.spawnProtectionTimer = 0;
+      blast.blastPlayer(60, 'lance', new V(spot.x + 3, y, spot.z));
+      const playerBody = Boolean(t.player.userData.deathBody);
+      knife.triggerKnifeImpact(new V(spot.x, y + 3, spot.z), new V(1, 0, 0), { body: true });
+      t.animate();
+      const wet = Boolean(t.scene.getObjectByName('Blood'));
+      return { botBody, playerBody, wet };
+    }, spots.flat);
+    assert.deepEqual(area, { botBody: true, playerBody: true, wet: true });
+    if (SHOTS) {
+      await solo.evaluate(() => {
+        const t = __t, p = t.player.position.clone();
+        window.__shot = () => { t.camera.position.set(p.x + 5, p.y + 4, p.z + 5); t.camera.lookAt(p.x + 1, p.y + 1.5, p.z); t.camera.updateMatrixWorld(); };
+      });
+      for (let i = 0; i < 4; i += 1) {
+        await solo.evaluate(() => { for (let k = 0; k < 6; k += 1) __t.animate(); });
+        await solo.screenshot({ path: path.join(SHOTS, `blood-${i}.png`) });
+      }
+    }
+
+    // Solo: the worm takes the player, who comes back whole.
+    await solo.evaluate(async spot => {
+      const t = __t, worm = await import('/client/worm.js');
+      window.__shot = null;
+      for (let i = 0; i < 400 && t.state.holtzmanDeathTimer > 0; i += 1) t.animate();
+      t.player.position.set(spot.x, t.samplePlayerGroundHeight(spot.x, spot.z), spot.z);
+      t.state.wormTarget.set(spot.x + 8, t.player.position.y, spot.z + 5);
+      worm.beginDevour();
+    }, spots.flat);
+    for (let i = 0; i < 8; i += 1) {
+      await solo.evaluate(() => { for (let k = 0; k < 21; k += 1) __t.animate(); });
+      if (SHOTS) await solo.screenshot({ path: path.join(SHOTS, `devoured-${i}.png`) });
+    }
+    assert.ok(await solo.evaluate(() => __t.player.userData.deathBody.gone && !__t.player.visible), 'the worm swallows the player');
+    const back2 = await solo.evaluate(() => {
+      for (let i = 0; i < 400; i += 1) __t.animate();
+      return { body: __t.player.userData.deathBody, seen: __t.player.visible, phase: __t.state.wormPhase };
+    });
+    assert.ok(!back2.body && back2.seen && back2.phase !== 'devour' && back2.phase !== 'recover', JSON.stringify(back2));
     await solo.close();
 
     // Two connected players: both pages drop the same body, away from the shooter, and stand it up again.
@@ -237,6 +306,20 @@ const SHOTS = process.env.SHOTS;
     await b.waitForFunction(() => !__t.player.userData.deathBody, null, { timeout: 8000 });
     await a.waitForTimeout(300);
     assert.equal((await bodyOn(a, ids.b)).down, false, 'the other page stands them up too');
+
+    // Online, rockets and wrecks reach the training enemies, which only this page knows.
+    const online = await a.evaluate(async () => {
+      const t = __t, blast = await import('/client/blast.js');
+      const hit = () => {
+        const bot = t.npcs.find(n => !n.dead && !n.shieldActive), before = bot.health, at = bot.root.position.clone();
+        at.y += 1; at.x += 4;
+        return { bot, before, at };
+      };
+      const one = hit(); blast.onlineBlast(one.at, 'hammer');
+      const two = hit(); blast.wreckBlast(two.at, null, 'missile');
+      return [one.bot.health < one.before, two.bot.health < two.before];
+    });
+    assert.deepEqual(online, [true, true], 'blasts reach training enemies online');
 
     // A dart kill, as the server announces it.
     for (const page of [a, b]) await page.evaluate(ids => __t.mp.socket.listeners('playerKilled').forEach(f => f({ id: ids.b, killerId: ids.a, attackType: 'maula' })), ids);
