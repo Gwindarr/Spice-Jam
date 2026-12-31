@@ -1,7 +1,7 @@
 // Walking, jumping, climbing and landing.
 import { caladanStep, inCaladanWater, onCaladan } from "./planets.js";
 import * as THREE from "three";
-import { playSurfaceFootstep, updateFootstepAudio } from "./audio.js";
+import { playSurfaceFootstep, updateFootstepAudio } from "./audio/bank.js";
 import { resolveCliff } from "./cliff-motion.js";
 import { insideFloor } from "./sietch-site.js";
 import { flyGlider, foldGlider } from "./glider.js";

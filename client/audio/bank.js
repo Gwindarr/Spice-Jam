@@ -1,11 +1,11 @@
 // Sound effects and footsteps.
 import * as THREE from "three";
-import { CONFIG, randomRange } from "./config.js";
+import { CONFIG, randomRange } from "../config.js";
 import { createFootstep } from "./footsteps.js";
-import { createLasgunHum } from "./lasgun.js";
-import { audioState, controls, player, sfx } from "./main.js";
-import { createHoltzmanBlast } from "./shield.js";
-import { state } from "./state.js";
+import { createLasgunHum } from "../lasgun.js";
+import { audioState, controls, player, sfx } from "../main.js";
+import { createHoltzmanBlast } from "../shield.js";
+import { state } from "../state.js";
 import { createWormHiss } from "./worm-sound.js";
 
 export function enableAudio() {

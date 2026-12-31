@@ -9,7 +9,7 @@ import { createHarvester } from "./harvester.js";
 import { insideFloor } from "./sietch-site.js";
 import { buildArrakeen } from "./arrakeen-view.js";
 import { createAtomicFX } from "./atomic-fx.js";
-import { createSfxBank } from "./audio.js";
+import { createSfxBank } from "./audio/bank.js";
 import { renderCamera, updateCameraRig } from "./camera.js";
 import { createCraftFX } from "./craft-fx.js";
 import { createClimbing } from "./climbing.js";

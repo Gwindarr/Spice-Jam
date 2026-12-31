@@ -1,6 +1,6 @@
 // Keyboard, mouse and touch input, and the start overlay.
 import * as THREE from "three";
-import { enableAudio } from "./audio.js";
+import { enableAudio } from "./audio/bank.js";
 import { CONFIG, IS_MOBILE, OPERATION, PAGE_PARAMS } from "./config.js";
 import { foldGlider, jumpFromWorm, openGlider } from "./glider.js";
 import { equipWeapon, tryPrimaryAttack } from "./knife.js";

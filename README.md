@@ -98,7 +98,8 @@ live in `client/race-hud.js`.
 - `death.js` drops a dead figure as linked points under gravity; its `SOURCES` table sets the push for each cause of death. `lasgun-death.js` turns a body to ash, `blood.js` marks a knife cut, and `blast.js` is area damage on this page.
 - `player-model.js` builds the figure from `head.js`, `arms.js` and `legs.js`; `weapon-models.js` is the guns. `arms.js` poses arms, hands and held weapons; `weapon-pose.js` feeds it the player's and other
   players' actions. Where a hand holds each weapon is in `GRIPS` in `arms.js`.
-- A new file in `client/` is served, built and tested without being listed anywhere.
+- `client/audio/` contains the sound bank (`bank.js`), surface footsteps and directional worm audio. Recordings live in `assets/audio/`.
+- The server, release package and public route test include nested files under `client/`. Update explicit file paths in `test/api.cjs` when moving modules.
 - Modules other than `config.js`, `state.js` and `scratch.js` import each other in circles, so they
   must not use another module's values while loading, only inside functions.
 

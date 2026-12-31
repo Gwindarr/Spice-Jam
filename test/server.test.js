@@ -44,7 +44,13 @@ function request(port,url) {
 test('public routes work; dotfiles, source, raw/encoded traversal and symlink escape do not', async t=>{
   const f=await fixture(t);
   // Every browser file must be served, so a new module cannot be forgotten.
-  const client=(await fs.readdir(path.resolve(__dirname,'../client'))).map(name=>'/client/'+name);
+  const root = path.resolve(__dirname, '../client');
+  const entries = await fs.readdir(root, { recursive: true, withFileTypes: true });
+  const client = entries.filter(entry => entry.isFile()).map(entry => {
+    const relative = path.relative(root, path.join(entry.parentPath, entry.name));
+    return '/client/' + relative.split(path.sep).join('/');
+  });
+  assert.ok(client.includes('/client/audio/bank.js'));
   assert.ok(client.includes('/client/main.js'));
   for(const url of ['/','/world.js','/tuning.js','/storm.js','/harvester.js',...client,'/assets/raptor-scout.js','/assets/dragonfly-thopter.js','/vendor/socket.io.min.js','/vendor/three/three.core.js','/vendor/three/three.module.js','/vendor/three-mesh-bvh/index.module.js']) assert.equal((await request(f.port,url)).status,200,url);
   for(const url of ['/.git/HEAD','/.env','/server.js','/race.js','/vehicles.js','/game-rules.js','/package.json','/review/server-checks.json','/missing.js','/../server.js','/%2e%2e/server.js','/assets/%2e%2e/server.js','/client/%2e%2e/server.js','/assets/..%5cserver.js']) {
