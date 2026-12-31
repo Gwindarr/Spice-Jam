@@ -42,7 +42,10 @@
     knifeDamage: 25,
     rifleCapacity: 32,
     knifeShieldedDamage: 15,
-    knifeShieldDrain: 0.35,
+    knifePierceChance: 1 / 3,
+    shieldedKnifeDamage(random = Math.random) {
+      return random() < this.knifePierceChance ? this.knifeShieldedDamage : 0;
+    },
     maulaImpactDamage: 20,
     maulaPoisonDamagePerSecond: 4,
     maulaPoisonDuration: 6,

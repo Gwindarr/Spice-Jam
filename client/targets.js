@@ -222,7 +222,7 @@ export function triggerRemoteShieldBlockFeedback(rp, impactPos = null) {
   rp._shieldBlockFlash = Math.max(rp._shieldBlockFlash || 0, 1.0);
   sfx.shieldToggle.play({ volumeMultiplier: 1.05, playbackRate: 1.28 });
   if (impactPos) {
-    triggerKnifeImpact(impactPos, tempKnifeDir.set(0, 1, 0));
+    triggerKnifeImpact(impactPos, tempKnifeDir.set(0, 1, 0), { shielded: true, blocked: true });
   }
 }
 

@@ -174,27 +174,13 @@ export function npcKnifeHint() {
 }
 
 function applyLocalShieldedKnifeHit(target, impactPos, strikeDir) {
-  const result = resolveImpactDamage(CONFIG.knifeShieldedDamage);
-  target.shieldHitFlash = Math.max(target.shieldHitFlash ?? 0, 1.0);
-  target.shieldLastHitAt = state.elapsed;
-  const nextCharge = Math.max(0, (target.shieldCharge ?? 1) - CONFIG.knifeShieldDrain);
-  target.shieldCharge = nextCharge;
-  if (nextCharge <= 0.001) {
-    target.shieldCharge = 0;
-    target.shieldActive = false;
-    if (target.shieldSphere) target.shieldSphere.visible = false;
-    sfx.shieldToggle.play({ volumeMultiplier: 0.95, playbackRate: 0.8 });
-    broadcastWormRadio("Crysknife collapsed the Holtzman shield!");
-  } else {
-    sfx.shieldToggle.play({ volumeMultiplier: 0.72, playbackRate: 1.34 });
-  }
-  hitTarget(target, result.isCritical ? 1.15 : 0.9, result.damage, {
-    bypassShield: true,
-    headshot: result.isCritical,
-    deathKind: "knife",
-    deathOrigin: player.position,
-  });
-  triggerKnifeImpact(impactPos, strikeDir, { shieldPierced: true });
+  const damage = CONFIG.shieldedKnifeDamage();
+  target.shieldHitFlash = 1;
+  sfx.shieldToggle.play({ volumeMultiplier: 0.72, playbackRate: 1.34 });
+  if (damage) hitTarget(target, 0.9, damage, { bypassShield: true, deathKind: "knife", deathOrigin: player.position });
+  else target.onHit?.();
+  triggerKnifeImpact(impactPos, strikeDir, { shielded: true, blocked: !damage });
+  return damage;
 }
 
 function performKnifeHit() {
@@ -256,6 +242,7 @@ function performKnifeHit() {
 
   const hit = Boolean(best);
   if (best) {
+    let playImpact = best.kind !== "craft";
     if (best.kind === "remote") {
       const rp = best.target;
       if (best.distance > 0.01 && best.distance <= 0.35) {
@@ -268,14 +255,8 @@ function performKnifeHit() {
       }
       sendMoveUpdate();
       mp.emit("hitPlayer", { targetId: rp.data.id, attackType: "knife" });
-      if (rp.data.shieldActive) {
-        rp.hitFlash = Math.max(rp.hitFlash || 0, 0.55);
-        rp._shieldBlockFlash = Math.max(rp._shieldBlockFlash || 0, 1.0);
-        sfx.shieldToggle.play({ volumeMultiplier: 0.78, playbackRate: 1.32 });
-        triggerKnifeImpact(best.impactPos, strikeDir, { shieldPierced: true });
-      } else {
-        triggerKnifeImpact(best.impactPos, strikeDir, { body: true });
-      }
+      playImpact = !rp.data.shieldActive;
+      if (playImpact) triggerKnifeImpact(best.impactPos, strikeDir, { body: true });
     } else if (best.kind === "craft") {
       player.rotation.y = Math.atan2(strikeDir.x, strikeDir.z);
       sfx.armorHit.play({ volumeMultiplier: 0.55, playbackRate: 1.35 });
@@ -283,7 +264,7 @@ function performKnifeHit() {
     } else if (best.kind === "npc" || best.kind === "dummy") {
       const target = best.target;
       if (target.shieldActive) {
-        applyLocalShieldedKnifeHit(target, best.impactPos, strikeDir);
+        playImpact = applyLocalShieldedKnifeHit(target, best.impactPos, strikeDir) > 0;
       } else if (best.backstab) {
         hitTarget(target, 1, CONFIG.knifeDamage * CONFIG.npcBackstabMultiplier, { backstab: true, deathKind: "knife", deathOrigin: player.position });
         triggerKnifeImpact(best.impactPos, strikeDir, { body: best.kind === "npc" });
@@ -300,7 +281,7 @@ function performKnifeHit() {
       triggerKnifeImpact(best.impactPos, strikeDir);
     }
 
-    if (best.kind !== "craft") sfx.hitSoft.play({ volumeMultiplier: 0.96, playbackRate: randomRange(0.94, 1.04) });
+    if (playImpact) sfx.hitSoft.play({ volumeMultiplier: 0.96, playbackRate: randomRange(0.94, 1.04) });
   }
   emitNoiseImpulse(hit ? CONFIG.knifeHitNoiseImpulse : CONFIG.knifeSwingNoiseImpulse);
   state.knifeHasHit = true;
@@ -327,7 +308,6 @@ function tryKnifeAttack() {
   state.knifeCooldown = CONFIG.knifeCooldown;
   state.knifeHasHit = false;
   state.knifeSwings = (state.knifeSwings + 1) % 256;
-  triggerKnifeSlash(player);
   if (mp.connected) {
     sendMoveUpdate();
     mp.sendTimer = 0;
@@ -396,85 +376,17 @@ export function createKnifeHitFX() {
     scene.add(mesh);
     return { mesh, mat, timer: 0 };
   });
-  const slashSegs = 22;
-  const slashPositions = [];
-  const slashColors = [];
-  const slashIndices = [];
-  const outerColor = new THREE.Color(0xfff4dc);
-  const innerColor = new THREE.Color(0xb89358);
-  const tmpCol = new THREE.Color();
-  for (let i = 0; i <= slashSegs; i += 1) {
-    const u = i / slashSegs;
-    const theta = THREE.MathUtils.lerp(-0.56, 0.56, u);
-    const taper = Math.pow(Math.sin(u * Math.PI), 0.72);
-    const rOuter = 2.02;
-    const rInner = rOuter - (0.30 * taper);
-    const yTilt = (Math.cos(theta * 1.4) * 0.08) - (theta * 0.24);
-    const sinT = Math.sin(theta);
-    const cosT = Math.cos(theta);
-    slashPositions.push(
-      sinT * rInner, yTilt - (0.09 * taper), cosT * rInner,
-      sinT * rOuter, yTilt + (0.09 * taper), cosT * rOuter
-    );
-    tmpCol.copy(innerColor).multiplyScalar(0.35 * taper);
-    slashColors.push(tmpCol.r, tmpCol.g, tmpCol.b);
-    tmpCol.copy(outerColor).multiplyScalar(0.95 * taper);
-    slashColors.push(tmpCol.r, tmpCol.g, tmpCol.b);
-    if (i < slashSegs) {
-      const a = i * 2;
-      slashIndices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-    }
-  }
-  const slashGeo = new THREE.BufferGeometry();
-  slashGeo.setAttribute("position", new THREE.Float32BufferAttribute(slashPositions, 3));
-  slashGeo.setAttribute("color", new THREE.Float32BufferAttribute(slashColors, 3));
-  slashGeo.setIndex(slashIndices);
-  const slashes = Array.from({ length: 6 }, () => {
-    const mat = new THREE.MeshBasicMaterial({
-      vertexColors: true,
-      transparent: true,
-      opacity: 0,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const mesh = new THREE.Mesh(slashGeo, mat);
-    mesh.visible = false;
-    mesh.renderOrder = 7;
-    scene.add(mesh);
-    return { mesh, mat, timer: 0, duration: 0.18, figure: null, yaw: 0 };
-  });
-  return { particles, flashes, slashes, _pi: 0, _fi: 0, _si: 0 };
+  return { particles, flashes, _pi: 0, _fi: 0 };
 }
 
-export function triggerKnifeSlash(figure) {
-  if (!figure || !knifeHitFX?.slashes) return;
+export function triggerKnifeImpact(pos, strikeDir, { shielded = false, blocked = false, body = false } = {}) {
+  if (body && !shielded) return spillBlood(pos, strikeDir);
   const fx = knifeHitFX;
-  const sl = fx.slashes[fx._si % fx.slashes.length];
-  fx._si++;
-  sl.figure = figure;
-  sl.yaw = figure.rotation.y;
-  sl.duration = 0.18;
-  sl.timer = sl.duration;
-  sl.mesh.position.set(
-    figure.position.x + Math.sin(sl.yaw) * 0.58,
-    figure.position.y + (3.05 * figure.scale.y),
-    figure.position.z + Math.cos(sl.yaw) * 0.58
-  );
-  sl.mesh.rotation.set(0.16, sl.yaw - 0.32, -0.34, "YXZ");
-  sl.mesh.scale.setScalar(0.94);
-  sl.mat.opacity = 0;
-  sl.mesh.visible = true;
-}
-
-export function triggerKnifeImpact(pos, strikeDir, { shieldPierced = false, body = false } = {}) {
-  if (body && !shieldPierced) return spillBlood(pos, strikeDir);
-  const fx = knifeHitFX;
-  const count = shieldPierced ? 10 : 7;
+  const count = blocked ? 6 : shielded ? 10 : 7;
   for (let i = 0; i < count; i += 1) {
     const p = fx.particles[fx._pi % fx.particles.length];
     fx._pi++;
-    const isShieldSpark = shieldPierced && i < 6;
+    const isShieldSpark = shielded && i < 6;
     p.mat.color.setHex(isShieldSpark ? 0x6ee7ff : 0xb84428);
     p.gravity = isShieldSpark ? 4 : 14;
     p.mesh.position.copy(pos);
@@ -489,10 +401,10 @@ export function triggerKnifeImpact(pos, strikeDir, { shieldPierced = false, body
   }
   const fl = fx.flashes[fx._fi % fx.flashes.length];
   fx._fi++;
-  fl.mat.color.setHex(shieldPierced ? 0x66ddff : 0xff6633);
+  fl.mat.color.setHex(shielded ? 0x66ddff : 0xff6633);
   fl.mesh.position.copy(pos);
-  fl.mesh.scale.setScalar(shieldPierced ? 0.55 : 0.4);
-  fl.mat.opacity = shieldPierced ? 0.92 : 0.85;
+  fl.mesh.scale.setScalar(shielded ? 0.55 : 0.4);
+  fl.mat.opacity = shielded ? 0.92 : 0.85;
   fl.timer = 0.1;
   fl.mesh.visible = true;
 }
@@ -515,26 +427,5 @@ export function updateKnifeHitFX(delta) {
     if (fl.timer <= 0) { fl.mesh.visible = false; continue; }
     fl.mesh.scale.setScalar(0.4 + (1 - fl.timer / 0.1) * 1.1);
     fl.mat.opacity = 0.88 * (fl.timer / 0.1);
-  }
-  for (const sl of fx.slashes) {
-    if (!sl.mesh.visible) continue;
-    sl.timer -= delta;
-    if (sl.timer <= 0) {
-      sl.mesh.visible = false;
-      sl.figure = null;
-      continue;
-    }
-    const prog = 1 - (sl.timer / sl.duration);
-    if (sl.figure) {
-      sl.yaw = sl.figure.rotation.y;
-      sl.mesh.position.set(
-        sl.figure.position.x + Math.sin(sl.yaw) * 0.58,
-        sl.figure.position.y + (3.05 * sl.figure.scale.y),
-        sl.figure.position.z + Math.cos(sl.yaw) * 0.58
-      );
-    }
-    sl.mesh.rotation.set(0.16, sl.yaw + THREE.MathUtils.lerp(-0.32, 0.36, prog), -0.34, "YXZ");
-    sl.mesh.scale.setScalar(0.94 + prog * 0.18);
-    sl.mat.opacity = Math.sin(prog * Math.PI) * 0.46;
   }
 }

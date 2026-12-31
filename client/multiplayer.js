@@ -5,6 +5,8 @@ import { pushKillFeedMessage, updatePlayerCount } from "./hud.js";
 import {
   MAP_SEED, camera, climbing, flight, harvester, homeDepot, patrol, player, scene, queryParams, raptorWeapons, sfx, spiceObjective, stormSystem, thumper,
 } from "./main.js";
+import { triggerKnifeImpact } from "./knife.js";
+import { tempKnifeDir } from "./scratch.js";
 import { endDeath, startDeath } from "./death.js";
 import { spillBlood } from "./blood.js";
 import { bodyCenter } from "./player-model.js";
@@ -152,6 +154,7 @@ function applyDepositAccepted({ amount, spiceCarry, scores, health, bonus }) {
 
 // Send position to server at ~20hz
 const aimDir = new THREE.Vector3();
+const knifeImpact = new THREE.Vector3();
 export function sendMoveUpdate() {
   if (flight.passenger) return;
   camera.getWorldDirection(aimDir);
@@ -510,7 +513,7 @@ function connectMultiplayer(serverUrl) {
   });
   socket.on("holtzmanDetonation", result => showReaction(result, result.from === socket.id));
 
-  socket.on("playerDamaged", ({ id, health, attackerId, attackType, damage, shieldPierced, shieldActive, shieldCharge }) => {
+  socket.on("playerDamaged", ({ id, health, attackerId, attackType, damage, shieldPierced }) => {
     if (attackType === "knife" && !shieldPierced && attackerId !== socket.id) { // our own cuts bleed as they land
       const body = id === socket.id ? player : remotePlayers.get(id)?.mesh;
       const blade = remotePlayers.get(attackerId)?.mesh;
@@ -521,19 +524,7 @@ function connectMultiplayer(serverUrl) {
       state.playerHealth = health;
       if (shieldPierced) {
         state.shieldFlash = 1;
-        if (Number.isFinite(Number(shieldCharge))) {
-          state.shieldCharge = Math.max(0, Math.min(state.shieldCharge, Number(shieldCharge)));
-        } else {
-          state.shieldCharge = Math.max(0, state.shieldCharge - CONFIG.knifeShieldDrain);
-        }
-        if (shieldActive === false || state.shieldCharge <= 0.001) {
-          state.shieldCharge = 0;
-          state.shieldActive = false;
-          broadcastWormRadio("Crysknife collapsed your shield!");
-          sfx.shieldToggle.play({ volumeMultiplier: 0.95, playbackRate: 0.8 });
-        } else {
-          sfx.shieldToggle.play({ volumeMultiplier: 0.78, playbackRate: 1.32 });
-        }
+        sfx.shieldToggle.play({ volumeMultiplier: 0.78, playbackRate: 1.32 });
       }
       const tookDamage = prevHealth - health;
       if (tookDamage > 0) {
@@ -555,7 +546,11 @@ function connectMultiplayer(serverUrl) {
         rp.hitFlash = 1.0;
         if (shieldPierced) {
           rp._shieldBlockFlash = Math.max(rp._shieldBlockFlash || 0, 1.0);
-          if (typeof shieldActive === "boolean") rp.data.shieldActive = shieldActive;
+          if (attackerId === socket.id) {
+            knifeImpact.copy(rp.mesh.position).y += 2.3;
+            triggerKnifeImpact(knifeImpact, tempKnifeDir.set(0, 1, 0), { shielded: true });
+            sfx.hitSoft.play({});
+          }
         }
         // Keep local impact effects immediate. Only count damage accepted by the server.
         const confirmed = damage ?? dealtDamage;
@@ -634,10 +629,13 @@ function connectMultiplayer(serverUrl) {
     if (rp) rp.poisonTimer = Number.isFinite(seconds) ? Math.max(0, seconds) : CONFIG.maulaPoisonDuration;
   });
 
-  socket.on("shieldBlocked", ({ targetId }) => {
+  socket.on("shieldBlocked", ({ targetId, attackType }) => {
     const rp = remotePlayers.get(targetId);
-    if (rp) triggerRemoteShieldBlockFeedback(rp, rp.mesh.position);
-    else sfx.shieldToggle.play({ volumeMultiplier: 1.05, playbackRate: 1.28 });
+    if (rp) {
+      knifeImpact.copy(rp.mesh.position);
+      if (attackType === "knife") knifeImpact.y += 2.3;
+      triggerRemoteShieldBlockFeedback(rp, knifeImpact);
+    } else sfx.shieldToggle.play({ volumeMultiplier: 1.05, playbackRate: 1.28 });
   });
 
   socket.on("playerRespawned", ({ newRound, id, spawn, protectedUntil, spiceCarry, worldTime, darts }) => {

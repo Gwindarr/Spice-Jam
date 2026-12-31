@@ -4,7 +4,6 @@ import * as THREE from "three";
 import { advanceArms, solveFigure } from "./arms.js";
 import { raycastWorldCollision } from "./collision.js";
 import { CONFIG } from "./config.js";
-import { triggerKnifeSlash } from "./knife.js";
 import { camera, player, sfx } from "./main.js";
 import { isHolstered } from "./movement.js";
 import { state } from "./state.js";
@@ -28,6 +27,7 @@ export function updatePlayerArms(delta) {
     holstered: isHolstered(),
     raised: state.lasgunFiring || raiseHold > 0,
     swing: 1 - (state.knifeCooldown / CONFIG.knifeCooldown),
+    swingId: state.knifeSwings,
     recoil: recoilAt(state.maulaFireTimer),
     reload: reloadAt(state.maulaReloadTimer),
     aim: aimPoint,
@@ -70,7 +70,6 @@ export function updateRemoteArms(rp, delta) {
   if (rp.lastSwing !== undefined && data.swing !== rp.lastSwing) {
     rp.swingTime = 0;
     if (data.equipped === "knife") {
-      triggerKnifeSlash(rp.mesh);
       const dist = player.position.distanceTo(rp.mesh.position);
       if (dist < 30 && sfx?.knifeSwing) {
         sfx.knifeSwing.play({ volumeMultiplier: 0.85 * (1 - (dist / 30)) });
@@ -97,6 +96,7 @@ export function updateRemoteArms(rp, delta) {
     holstered: Boolean(data.holstered),
     raised: Boolean(beam) || rp.raiseHold > 0,
     swing: rp.swingTime / CONFIG.knifeCooldown,
+    swingId: data.swing,
     recoil: recoilAt(rp.fireTimer),
     reload: reloadAt(rp.reloadTimer),
     aim: aimRemote,

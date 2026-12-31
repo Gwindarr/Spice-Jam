@@ -192,6 +192,28 @@ test('combat rejects invented types, long-range knives, dead attackers, and cool
   assert.equal(Rules.hit(a,b,'knife',terrain,3000),0);
 });
 
+test('each valid knife strike rolls once and leaves even a low shield untouched', () => {
+  const a = player(), b = player('b', BASE.x, BASE.z + 4);
+  assert.equal(Rules.shield(b, true, 2000), true);
+  const noRoll = () => assert.fail('unexpected penetration roll');
+  let now = 2000;
+  for (const charge of [1, .03]) {
+    b.shieldCharge = charge;
+    for (const roll of [1 / 3, 0, .99, .33]) {
+      const before = { ...b };
+      let calls = 0;
+      const amount = Rules.hit(a, b, 'knife', terrain, now, () => { calls++; return roll; });
+      assert.equal(amount, roll < 1 / 3 ? 15 : 0);
+      assert.equal(calls, 1);
+      assert.deepEqual(b, before);
+      assert.equal(Rules.hit(a, b, 'knife', terrain, now + 1, noRoll), 0, 'a block consumes cooldown too');
+      now += 500;
+    }
+  }
+  b.shieldActive = false;
+  assert.equal(Rules.hit(a, b, 'knife', terrain, now, noRoll), 25);
+});
+
 test('turning during a player knife fight never changes damage', () => {
   const a = player(), b = player('b', BASE.x, BASE.z + 4);
   for (const [i, yaw] of [0, Math.PI / 2, Math.PI, 0].entries()) {

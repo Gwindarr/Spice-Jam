@@ -6,7 +6,7 @@ import { clearPath } from "./collision.js";
 import { CONFIG } from "./config.js";
 import { startDeath } from "./death.js";
 import { applyGliderPose } from "./glider-model.js";
-import { triggerKnifeImpact, triggerKnifeSlash } from "./knife.js";
+import { triggerKnifeImpact } from "./knife.js";
 import { flight, player, sfx } from "./main.js";
 import { npcClearView, npcFacingPlayer } from "./npcs.js";
 import { animateStride, applyHolster, bodyCenter, updateCrouch } from "./player-model.js";
@@ -26,9 +26,8 @@ export function raiderHit(kind, amount, from = null) {
     state.shieldFlash = 1;
     sfx.shieldToggle.play({volumeMultiplier: .72, playbackRate: 1.32});
     if (kind !== "knife") return;
-    state.shieldCharge = Math.max(0, state.shieldCharge - CONFIG.knifeShieldDrain);
-    if (state.shieldCharge <= .001) state.shieldActive = false;
-    amount = CONFIG.knifeShieldedDamage;
+    amount = CONFIG.shieldedKnifeDamage();
+    if (!amount) return 0;
   }
   state.playerHealth = Math.max(0, state.playerHealth - amount);
   state.damageFlashTimer = state.directHitNoticeTimer = .24;
@@ -39,6 +38,7 @@ export function raiderHit(kind, amount, from = null) {
     startDeath(player, kind, { from, velocity: player.userData.velocity });
     player.userData.velocity.set(0, 0, 0);
   }
+  return amount;
 }
 
 const start = new THREE.Vector3(), end = new THREE.Vector3();
@@ -74,11 +74,14 @@ export function advanceToPost(f, dt) {
   return !move(f, dx, dz, Math.min(d, dt * 6));
 }
 
+const BLADE_WINDUP = .18;
+
 export function createRaiderCombat(f, ordnance, report) {
   const { npc } = f, root = npc.root, p = root.position;
   const last = new THREE.Vector3(), aim = new THREE.Vector3(), muzzle = new THREE.Vector3();
   const dir = new THREE.Vector3(), dodge = new THREE.Vector3();
   let memory = 0, evade = 0, evadeCooldown = 0, strafe = f.side, changeSide = 0;
+  let swingId = 0;
   let weapon, cooldown = 0, windup = 0, swing = 1, recoil = 0, rounds = CONFIG.rifleCapacity;
 
   npc.onAlert = cause => {
@@ -107,7 +110,11 @@ export function createRaiderCombat(f, ordnance, report) {
     applyGliderPose(root, f.wing, dt);
     applyHolster(root, false, weapon, "lance");
     root.userData.stowed.launcher.visible = weapon !== "launcher";
-    advanceArms(root, {weapon, holstered: false, raised, swing, recoil, reload: 0, aim: raised ? aim : null}, dt);
+    // A raider telegraphs the strike for longer than the player. Center its
+    // blade arc at the end of that windup without changing when damage lands.
+    const contact = BLADE_WINDUP / CONFIG.knifeCooldown;
+    const phase = swing < contact ? .2 * swing / contact : .2 + .8 * (swing - contact) / (1 - contact);
+    advanceArms(root, {weapon, holstered: false, raised, swing: phase, swingId, recoil, reload: 0, aim: raised ? aim : null}, dt);
     solveFigure(root);
     npc.spawnPos.copy(p);
   }
@@ -219,10 +226,10 @@ export function createRaiderCombat(f, ordnance, report) {
     if (!visible) windup = 0;
     if (aligned && cooldown <= 0 && evade <= 0 && windup <= 0 && (!blade || reach)) {
       bodyCenter(player, aim);
-      windup = blade ? .18 : .32;
+      windup = blade ? BLADE_WINDUP : .32;
       if (blade) {
         swing = 0;
-        triggerKnifeSlash(root);
+        swingId++;
         sfx.knifeSwing.play({volumeMultiplier: .79});
       }
     }
@@ -234,8 +241,9 @@ export function createRaiderCombat(f, ordnance, report) {
       if (blade) {
         cooldown = 1.05;
         if (aligned && reach && npcClearView(npc)) {
-          triggerKnifeImpact(bodyCenter(player, aim), dir.set(sin, 0, cos), {shieldPierced: isShieldOperational(), body: true});
-          raiderHit("knife", CONFIG.knifeDamage);
+          const shielded = isShieldOperational();
+          const damage = raiderHit("knife", CONFIG.knifeDamage, p);
+          triggerKnifeImpact(bodyCenter(player, aim), dir.set(sin, 0, cos), { shielded, blocked: shielded && !damage, body: true });
         }
       } else {
         cooldown = 1.25;

@@ -252,7 +252,7 @@ function fireDart(player, data, now = Date.now()) {
   return true;
 }
 
-function hit(player, target, type, terrain, now = Date.now()) {
+function hit(player, target, type, terrain, now = Date.now(), random = Math.random) {
   if (!player || !target || player.id === target.id || player.health <= 0 || target.health <= 0) return 0;
   if (World.isInsideHeighliner(player.x, player.y, player.z) || World.isInsideHeighliner(target.x, target.y, target.z)) return 0;
   if (target.vehicle && (type === 'knife' || type === 'maula')) return 0;
@@ -276,14 +276,7 @@ function hit(player, target, type, terrain, now = Date.now()) {
     if (range > 7 || Math.abs(player.y - target.y) > 6 || facing < range * Math.cos(50 * Math.PI / 180)
         || now - player.lastKnifeAt < 460) return 0;
     player.lastKnifeAt = now;
-    if (!target.vehicle && target.shieldActive && finite(target.shieldUpdatedAt)) shield(target, true, now);
-    if (!target.vehicle && target.shieldActive) {
-      const charge = finite(target.shieldCharge) ? target.shieldCharge : 1;
-      target.shieldCharge = Math.max(0, charge - Tuning.knifeShieldDrain);
-      target.shieldActive = target.shieldCharge > 0;
-      return Tuning.knifeShieldedDamage;
-    }
-    return Tuning.knifeDamage;
+    return target.shieldActive ? Tuning.shieldedKnifeDamage(random) : Tuning.knifeDamage;
   }
   if (now < player.reactionUntil || range > Tuning.lasgunRange + 5 || (range > 10 && facing < range * Math.cos(20 * Math.PI / 180))) return 0;
   const elapsed = Math.min(.1, Math.max(0, (now - player.lastLaserAt) / 1000));

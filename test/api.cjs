@@ -31,7 +31,9 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       'client/caladan-convoy.js','client/caladan-convoy-run.js',
       'client/thopter-ordnance.js','client/terrain.js','client/strongholds.js',
       'client/hud.js','client/state.js','client/movement.js','client/spawn.js',
-      'client/knife.js','client/thopter-kit.js','client/atomic-fx.js','client/craft-fx.js','client/atlas.js',
+      'client/arms.js','client/weapon-pose.js','client/knife-motion.js',
+      'tuning.js','client/knife.js','client/targets.js','client/multiplayer.js',
+      'client/thopter-kit.js','client/atomic-fx.js','client/craft-fx.js','client/atlas.js',
       'client/caladan.js','assets/sandcomb.js','harvester.js','world.js']) {
       const response = await page.request.get(new URL(file === 'index.html' ? '/' : '/' + file,site).href);
       assert.ok(response.ok() && (await response.body()).equals(readFileSync(file)), file + ' differs from candidate');
@@ -106,6 +108,49 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
         gliding:fighters.some(f => f.wing.active)};
     });
     assert.deepEqual(raid,{phase:'defend',aircraft:0,sand:2,gliding:true});
+    const strikes = await page.evaluate(async () => {
+      const {raiderHit} = await import('/client/raider.js');
+      const {state} = await import('/client/state.js');
+      Object.assign(state, {spawnProtectionTimer:0, wormPhase:'idle', shieldActive:true, shieldCharge:.03, playerHealth:100});
+      const random = Math.random;
+      try {
+        return [.9, .1, .9, .1].map(roll => {
+          Math.random = () => roll;
+          raiderHit('knife', 25);
+          return [state.playerHealth, state.shieldCharge, state.shieldActive];
+        });
+      } finally { Math.random = random; }
+    });
+    assert.deepEqual(strikes, [100,85,85,70].map(hp => [hp,.03,true]));
+    console.log('Knife blocks and penetrations at 3% shield',strikes);
+    // Replay the same swing numbers that arrive in movement packets, including wraparound.
+    const styles = await page.evaluate(async () => {
+      const {createPlayer} = await import('/client/main.js');
+      const {updateRemoteArms} = await import('/client/weapon-pose.js');
+      const {CONFIG} = await import('/client/config.js');
+      const mesh = createPlayer();
+      mesh.removeFromParent();
+      const rp = {mesh, lastSwing:252, data:{equipped:'knife', rotY:0}};
+      const arms = mesh.userData.armState, knife = arms.weapons.knife;
+      const poses = [];
+      for (const serial of [253,254,255,0,1]) {
+        rp.data.swing = serial;
+        for (let frame = 1; frame <= 24; frame++) {
+          updateRemoteArms(rp, CONFIG.knifeCooldown / 24);
+          if (knife.position.distanceTo(arms.arms.right.hand.position) > .001) throw Error('Knife lost its grip');
+          if (frame === 8) {
+            if (!arms.trail?.mesh.visible) throw Error('No blade trail');
+            const tip = knife.position.clone().set(.17,1.18,0).applyQuaternion(knife.quaternion).add(knife.position);
+            poses.push(tip.toArray().map(n => Math.round(n * 10)).join(','));
+          }
+        }
+        if (arms.trail.mesh.visible) throw Error('Blade trail persisted in idle pose');
+      }
+      return poses;
+    });
+    assert.equal(new Set(styles.slice(0,4)).size, 4);
+    assert.equal(styles[4], styles[0]);
+    console.log('Four remote knife strokes, grip, trails and counter wrap passed');
     const fleet = await page.evaluate(() => new Promise((resolve,reject) => {
       const socket = io({forceNew:true,transports:['websocket'],reconnection:false});
       const timer = setTimeout(() => { socket.disconnect(); reject(Error('No multiplayer snapshot')); },15000);
