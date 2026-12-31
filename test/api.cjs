@@ -32,6 +32,9 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       'client/thopter-ordnance.js','client/terrain.js','client/strongholds.js',
       'client/hud.js','client/state.js','client/movement.js','client/spawn.js',
       'client/arms.js','client/weapon-pose.js','client/knife-motion.js',
+      'client/player-model.js','client/weapon-models.js','client/maula.js','client/trigger.js','client/lasgun.js','client/glow.js','client/camera.js',
+      'assets/audio/custom/knife-swing.wav','assets/audio/custom/rifle-fire.wav','assets/audio/custom/rocket-launch.wav',
+      'assets/audio/custom/maula-rack.wav','assets/audio/custom/maula-ready.wav',
       'client/death.js','client/blood.js','client/lasgun-death.js','client/worm.js','client/remote-players.js',
       'tuning.js','client/knife.js','client/targets.js','client/multiplayer.js',
       'client/thopter-kit.js','client/atomic-fx.js','client/craft-fx.js','client/atlas.js',
@@ -163,6 +166,11 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       });
     }));
     assert.deepEqual(fleet,{aircraft:9,fields:44,harvester:true});
+    await page.goto(new URL('/?solo&sandbox&seed=abcdef',site).href, {waitUntil:'domcontentloaded',timeout:60000});
+    await page.locator('#overlayCta').click();
+    await page.waitForFunction(() => document.pointerLockElement);
+    await page.evaluate(require('./weapon-feedback.cjs'));
+    console.log('Trigger, recoil, reload, hit timing and simulated multiplayer feedback passed');
     assert.deepEqual(errors,[]);
     console.log('Both factions, team switch, clean pause, resume and multiplayer passed',fleet);
   } finally { await browser.close(); }

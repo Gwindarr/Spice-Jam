@@ -296,44 +296,54 @@ async function checkTraversal() {
       const { CONFIG } = await import('/client/config.js');
       const { animateStride } = await import('/client/player-model.js');
       const { advanceArms, solveFigure } = await import('/client/arms.js');
+      const { swingPhase } = await import('/client/weapon-pose.js');
       const { weapons: { knife }, arms: { right } } = player.userData.armState;
       const tip = new THREE.Vector3(), previous = new THREE.Vector3();
       for (const fps of [30, 60, 120]) {
         const dt = 1 / fps;
-        for (const speed of [0, 8, 27]) {
+        for (const speed of [0, 8, 27]) for (const swingId of [1, 2, 3, 4]) {
           const pose = swing => {
             animateStride(player, speed, true, dt);
-            advanceArms(player, { weapon: 'knife', swing, recoil: 0, reload: 0 }, dt);
+            advanceArms(player, { weapon: 'knife', swingId, swing, recoil: 0, reload: 0 }, dt);
             solveFigure(player);
-            tip.set(0, 1, 0).applyQuaternion(knife.quaternion).add(knife.position);
+            tip.set(.17, 1.18, 0).applyQuaternion(knife.quaternion).add(knife.position);
           };
           for (let i = 0; i < fps; i++) pose(1);
           const carry = knife.position.clone(), wrist = right.hand.quaternion.clone();
-          let crossed = false, followedThrough = false;
+          let contact = false, crossed = false, high = false, followedThrough = false;
           for (let frame = 1; frame <= Math.ceil(CONFIG.knifeCooldown * fps); frame++) {
             const time = frame * dt;
             previous.copy(tip);
-            pose(Math.min(1, time / CONFIG.knifeCooldown));
+            pose(swingPhase(time));
             if (right.hand.position.distanceTo(knife.position) > 0.04) throw Error('Lost knife grip');
-            if (right.hand.position.y > right.shoulder.y) throw Error('Overhead knife chop');
             if (wrist.angleTo(right.hand.quaternion) > 1.5) throw Error('Knife wrist flipped');
             wrist.copy(right.hand.quaternion);
-            if (previous.x < 0 && tip.x >= 0) {
-              // At 30 FPS the blade can cross the entire centre between frames.
-              const fraction = -previous.x / (tip.x - previous.x);
-              const phase = (time - dt + dt * fraction) / CONFIG.knifeDuration;
-              crossed = previous.lerp(tip, fraction).z > 2 &&
-                phase >= CONFIG.knifeHitStart && phase <= CONFIG.knifeHitEnd;
+            const inWindow = t => t >= CONFIG.knifeDuration * CONFIG.knifeHitStart && t <= CONFIG.knifeDuration * CONFIG.knifeHitEnd;
+            if (inWindow(time) && tip.z > 2) contact = true;
+            if (swingId === 1) {
+              if (right.hand.position.y > right.shoulder.y) throw Error('Forehand became a chop');
+              if (previous.x < 0 && tip.x >= 0) {
+                const fraction = -previous.x / (tip.x - previous.x);
+                crossed = previous.lerp(tip, fraction).z > 2 && inWindow(time - dt + dt * fraction);
+              }
+              if (crossed && tip.x > 1) followedThrough = true;
+            } else if (swingId === 2) {
+              if (tip.x > .4) crossed = true;
+              if (crossed && tip.x < -2) followedThrough = true;
+            } else if (swingId === 3) {
+              if (tip.z > 3) followedThrough = true;
+            } else {
+              if (tip.y > 5) high = true;
+              if (high && tip.y < 2) followedThrough = true;
             }
-            if (crossed && tip.x > 1) followedThrough = true;
           }
-          if (!followedThrough || knife.position.distanceTo(carry) > 0.01) {
-            throw Error('Incomplete knife sweep at ' + fps + ' FPS and speed ' + speed);
+          if (!contact || !followedThrough || knife.position.distanceTo(carry) > 0.01) {
+            throw Error('Incomplete knife stroke ' + swingId + ' at ' + fps + ' FPS and speed ' + speed);
           }
         }
       }
     });
-    console.log('Knife sweep, hit timing, grip and recovery passed');
+    console.log('All four knife strokes, hit timing, grip and recovery passed');
 
     await page.evaluate(require('./raptor-collision.cjs'));
     console.log('Raptor hull traversal, takeoff, camera, flyover and hitboxes, and Dragonfly and Lighter footing, passed at 20, 60 and 144 FPS');

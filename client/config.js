@@ -119,7 +119,6 @@ export const CONFIG = {
   critMultiplier: 1.5,
   headshotMultiplier: 1.5,
   maulaCooldown: 0.72,
-  maulaFireDuration: 0.42,
   maulaReloadDuration: 2.1,
   maulaProjectileLift: 0,
   maulaProjectileLifetime: 1.6,

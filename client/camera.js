@@ -25,13 +25,19 @@ const tempDown = new THREE.Vector3(0, -1, 0);
 let glideBlend = 0;
 let glidePitch = 0;
 const effectView = new THREE.PerspectiveCamera();
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 export function renderCamera() {
   // Apply recoil to the rendered view only. Mouse aim and the next shot stay stable.
-  if (glideBlend <= 0.001 && !craftFX.shaking) return camera;
+  const beamShake = state.lasgunFiring && !reducedMotion.matches;
+  if (glideBlend <= 0.001 && !craftFX.shaking && !beamShake) return camera;
   effectView.copy(camera, false);
   effectView.rotation.x = THREE.MathUtils.lerp(camera.rotation.x, glidePitch, glideBlend);
   effectView.rotation.z = -glider.bank * 0.10 * glideBlend;
+  if (beamShake) {
+    effectView.position.x += Math.cos(state.elapsed * 71) * 0.012;
+    effectView.position.y += Math.sin(state.elapsed * 87) * 0.015;
+  }
   craftFX.shakeView(effectView);
   return effectView;
 }
@@ -300,15 +306,9 @@ export function updateCameraRig(delta) {
     camera.position.z += (Math.cos(e * 29) + (Math.cos((e * 43.1) + 0.7) * 0.6)) * 0.07 * k;
   }
 
-  // Lasgun firing — sub-pixel camera vibration so the held beam feels weighty
-  if (state.lasgunFiring) {
-    camera.position.x += Math.cos(state.elapsed * 71) * 0.012;
-    camera.position.y += Math.sin(state.elapsed * 87) * 0.015;
-  }
-
   // Widen the chase view as the thopter accelerates beyond cruise.
   const baseFov = flight.pilot?.armed ? chaseView.fov(flight.speed) : CAMERA_BASE_FOV;
-  if (state.lasgunFovPunchTimer > 0) {
+  if (state.lasgunFovPunchTimer > 0 && !reducedMotion.matches) {
     const progress = state.lasgunFovPunchTimer / CONFIG.lasgunFovPunchDuration;
     const bump = Math.pow(progress, 1.5) * CONFIG.lasgunFovPunchAmount;
     camera.fov = baseFov + bump;

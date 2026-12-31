@@ -383,7 +383,6 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
     root.userData.knifeRoot = knifeRoot;
     root.userData.maulaRoot = maulaRoot;
     root.userData.maulaMuzzle = maulaRoot.userData.muzzle;
-    root.userData.maulaMuzzleLight = maulaRoot.userData.muzzleLight;
     root.userData.lasgunRoot = lasgunRoot;
     root.userData.rifleRoot = rifleRoot;
     root.userData.launcherRoot = launcherRoot;
@@ -657,7 +656,7 @@ function buildStowed(figure) {
 
   // Pistol nose-down in a hip holster, butt to the back.
   const maula = new THREE.Group();
-  const pistol = createMaulaPistol(true, { light: false });
+  const pistol = createMaulaPistol(true, { flash: false });
   pistol.rotation.z = Math.PI;
   pistol.position.set(0.2, 0.42, 0);
   const holster = new THREE.Group();

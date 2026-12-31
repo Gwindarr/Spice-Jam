@@ -101,6 +101,7 @@ export function createArms({ makeMesh, sleeve, forearm, plate, glove, weapons, c
   return {
     rig, arms, weapons, chest,
     weapon: "knife", aim: vec(0, 0, 0), hasAim: false, aimYaw: 0,
+    shotWeapon: null, shotAge: 0, draw: 0,
     raise: 0, stow: 0, swing: 1, swingId: 0, recoil: 0, reload: 0, twist: 0,
   };
 }
@@ -121,16 +122,23 @@ function bend(shoulder, wrist, pole) {
 
 const tWrist = vec(0, 0, 0), tAxis = vec(0, 0, 0);
 
+const bladeTurn = new THREE.Quaternion();
+
 // Bends one arm so the fist is at `target`, closed around the direction `rod`.
-function reach(arm, target, rod, pole) {
+function reach(arm, target, rod, pole, blade = false) {
   const tShoulder = arm.shoulder;
   tA.copy(rod).normalize();
+  // During a thrust or recovery the blade and forearm can line up. At
+  // that point projecting the forearm onto the grip plane flips the fist.
+  // Turn a neutral palm with the blade instead. All strokes face forward.
+  if (blade) bladeTurn.setFromUnitVectors(AHEAD, tA);
   // Twice: the first pass finds which way the forearm comes in, which sets where the wrist is.
   tWrist.copy(target);
   for (let pass = 0; pass < 2; pass += 1) {
     bend(tShoulder, tWrist, pole);
     tB.subVectors(tWrist, tElbow).normalize();
-    tC.copy(tB).addScaledVector(tA, -tA.dot(tB));
+    if (blade) tC.copy(DOWN).applyQuaternion(bladeTurn);
+    else tC.copy(tB).addScaledVector(tA, -tA.dot(tB));
     if (tC.lengthSq() < 0.02) tC.copy(Math.abs(tA.y) < 0.9 ? UP : AHEAD).addScaledVector(tA, -tA.dot(Math.abs(tA.y) < 0.9 ? UP : AHEAD));
     tC.normalize().lerp(tB, 0.35).normalize(); // a wrist only bends so far
     tWrist.copy(target).addScaledVector(tC, -WRIST);
@@ -199,6 +207,8 @@ function carry(state, direction) {
 function poseKnife(state) {
   const { roll, guard } = poseBlade(state, rightHand, rightRod, rightPole, leftHand);
   const knife = state.weapons.knife;
+  rightHand.y -= .4 * state.draw;
+  rightRod.y -= .7 * state.draw;
   place(knife, GRIPS.knife.right, rightHand, rightRod);
   knife.rotateY(roll);
   leftRod.lerp(SIDE, guard);
@@ -211,15 +221,25 @@ function poseMaula(state) {
   aimFrom(state, tGrip, tRod);
   carry(state, tRod);
   rightHand.copy(tGrip).addScaledVector(tRod, lerp(0.5, 1.31, state.raise) - (state.recoil * 0.35));
-  tRod.y += state.recoil * 0.55;
+  rightHand.y -= .53 * state.draw;
+  tRod.y += state.recoil * .38 - .75 * state.draw;
 
   // Reload: bring the pistol to the chest, muzzle up, and work the chamber with the left hand.
-  const away = smoothstep(state.reload, 0, 0.18) * (1 - smoothstep(state.reload, 0.82, 1));
+  const away = smoothstep(state.reload, .07, .29) * (1 - smoothstep(state.reload, .76, 1));
+  const pull = smoothstep(state.reload, .36, .436) * (1 - smoothstep(state.reload, .48, .57));
   if (away > 0) {
-    rightHand.lerp(tA.set(-0.5, 2.35, 1.0), away);
-    tRod.normalize().lerp(tB.set(0.35, 0.75, 0.6), away);
+    rightHand.lerp(tA.set(-.82, 2.86, 1.06), away);
+    tRod.normalize().lerp(tB.set(.07, .84, .54), away);
   }
   const weapon = state.weapons.maula;
+  weapon.userData.lever.rotation.z = -.7 + .65 * pull;
+  weapon.userData.vial.emissiveIntensity = lerp(.1, .75, 1 - away);
+  const spark = weapon.userData.spark;
+  spark.visible = state.recoil > .55;
+  if (spark.visible) {
+    spark.material.opacity = state.recoil ** 3;
+    spark.scale.setScalar(.7 * state.recoil);
+  }
   // Leave space for the folded elbow when running with the pistol low.
   const shoulder = state.arms.right.shoulder;
   rightHand.sub(shoulder).clampLength(0.4 + WRIST, GRIP_REACH).add(shoulder);
@@ -227,7 +247,7 @@ function poseMaula(state) {
   rightRod.copy(SIDE).applyQuaternion(weapon.quaternion);
   if (away > 0) {
     onWeapon(weapon, GRIPS.maula.chamber, tA);
-    tA.y -= Math.max(0, Math.sin(state.reload * Math.PI * 5)) * 0.35;
+    tA.addScaledVector(tRod, -.23 * pull);
     leftHand.lerp(tA, away);
     leftRod.lerp(tB.copy(UP).applyQuaternion(weapon.quaternion), away);
     leftPole.lerp(HOLD_POLE.left, away);
@@ -238,11 +258,18 @@ function poseLongGun(state) {
   // Butt in the right shoulder, both hands on, chest turned side-on.
   const weapon = state.weapons[state.weapon];
   const shoulderFired = state.weapon === "launcher";
-  if (shoulderFired) tGrip.set(-.73, 3.62, .02 - state.recoil * .24);
+  if (shoulderFired) tGrip.set(-.73, 3.62, .02);
   else tGrip.set(-0.56, lerp(2.95, 3.29, state.raise), 0.15);
-  if (state.weapon === "rifle") tGrip.z -= state.recoil * .12;
   aimFrom(state, tGrip, tRod);
   carry(state, tRod);
+  tGrip.y -= .46 * state.draw;
+  tRod.y -= .7 * state.draw;
+  // Move both grips with the stock and lift the muzzle in the plane of
+  // aim. The beam stays steady. Recoil is purely visual.
+  if (state.recoil > 0 && (shoulderFired || state.weapon === "rifle")) {
+    tGrip.addScaledVector(tRod, -state.recoil * (shoulderFired ? .24 : .15));
+    tRod.y += state.recoil * (shoulderFired ? .13 : .085);
+  }
   place(weapon, ORIGIN, tGrip, tRod);
   // Slide the support hand down the fore-end. At a steep angle the near
   // end can still be too far, so draw the stock in with both hands.
@@ -337,7 +364,7 @@ export function solveFigure(figure, glider) {
   relaxHand(state.arms.left, free * (1 - ride) * (leftBusy ? state.stow : 1));
   relaxHand(state.arms.right, free * state.stow);
   reach(state.arms.left, leftHand, leftRod, leftPole);
-  reach(state.arms.right, rightHand, rightRod, rightPole);
+  reach(state.arms.right, rightHand, rightRod, rightPole, state.weapon === "knife" && !state.stow && free === 1);
   // The elbow solver can shorten a reach. Keep the grip at the actual fist.
   if (state.weapon === "knife") state.weapons.knife.position.copy(state.arms.right.hand.position);
   updateKnifeTrail(state);
@@ -355,9 +382,16 @@ function chestTwist(state) {
 export function advanceArms(figure, { weapon, holstered, raised, swing, swingId = 0, recoil, reload, aim }, delta) {
   const state = figure.userData.armState;
   if (!state) return;
-  state.weapon = weapon in POSES ? weapon : "knife";
-  state.stow = damp(state.stow, holstered ? 1 : 0, 14, delta);
-  if (state.stow < 0.005) state.stow = 0;
+  const next = weapon in POSES ? weapon : "knife";
+  // While the hand model is hidden, ease the empty arms to the sides.
+  // Once it appears, lift the weapon and solve both grips together.
+  if (state.weapon !== next || state.stow > 0) {
+    state.draw = 1;
+    state.raise = 0;
+  }
+  state.weapon = next;
+  state.stow = holstered ? damp(state.stow, 1, 14, delta) : 0;
+  state.draw = raised || (next === "knife" && swing < 1) ? 0 : Math.max(0, state.draw - delta * 5);
   state.raise = raised ? 1 : damp(state.raise, 0, 6, delta); // up at once to shoot, eases down
   state.swing = swing;
   state.swingId = swingId;

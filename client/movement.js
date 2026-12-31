@@ -174,7 +174,9 @@ function moveOnFoot(delta, style, forward, lowering, runActive, crouchActive, gr
       targetVelocityX = tempInput.x * CONFIG.playerSpeed * stanceMultiplier * slopeSpeedMult * pace;
       targetVelocityZ = tempInput.z * CONFIG.playerSpeed * stanceMultiplier * slopeSpeedMult * pace;
 
-      const targetYaw = state.knifeTimer > 0 || climb.steer ? player.rotation.y : Math.atan2(tempInput.x, tempInput.z);
+      // Avoid snapping from the shot back to the strafe direction between rounds.
+      const burst = state.equippedWeapon === "rifle" && !isHolstered() && performance.now() < state.nextRifleAt;
+      const targetYaw = state.knifeTimer > 0 || burst || climb.steer ? player.rotation.y : Math.atan2(tempInput.x, tempInput.z);
       const yawDiff = ((targetYaw - player.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
       player.rotation.y += yawDiff * (1 - Math.exp(-CONFIG.playerTurnSpeed * delta));
     }

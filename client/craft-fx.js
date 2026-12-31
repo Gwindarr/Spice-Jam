@@ -252,8 +252,8 @@ export function createCraftFX({ scene, camera, dustFX, noise, groundAt }) {
     },
     // A shoulder rocket leaves a hot core and a smoke line that hangs long enough to follow by eye.
     rocketTrail(point) {
-      puff(point, 4.5, 0.3, 1.6, 1, 0);
-      puff(point, 7, 1.7, 0.05, 0.62, 1.5);
+      puff(point, 2.1, 0.19, 1.6, .83, 0);
+      puff(point, 3.6, 1.05, 0.05, 0.5, 1.5);
     },
     burst(point) {
       flash(point, 1700);

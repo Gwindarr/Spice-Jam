@@ -4,6 +4,7 @@
 // flat outlines given in [forward, up] pairs and extruded with a bevelled edge. The points hands
 // hold are GRIPS in arms.js; move them together with the grips here.
 import * as THREE from "three";
+import { glowSprite } from "./glow.js";
 
 function toolkit(shadows) {
   const group = new THREE.Group();
@@ -54,7 +55,7 @@ class Helix extends THREE.Curve {
 }
 
 // Spring-driven dart pistol: a coil round the barrel and a vial of poison on top.
-export function createMaulaPistol(shadows, { light = true } = {}) {
+export function createMaulaPistol(shadows, { flash = true } = {}) {
   const { group, add, plate, tube, ring } = toolkit(shadows);
   const steel = metal(0x565b60);
   const brass = metal(0xb58d4c, 0.36, 0.6);
@@ -91,15 +92,18 @@ export function createMaulaPistol(shadows, { light = true } = {}) {
   for (const forward of [0.09, 0.31]) ring(forward, 0.046, 0.014, brass, 0.355);
   const lever = add(new THREE.CapsuleGeometry(0.018, 0.13, 4, 8), steel, -0.12, 0.33);
   lever.rotation.z = -0.7;
+  group.userData.lever = lever;
+  group.userData.vial = poison;
 
   const muzzle = new THREE.Object3D();
   muzzle.position.set(bore, 1.08, 0);
   group.add(muzzle);
   group.userData.muzzle = muzzle;
-  if (light) {
-    const muzzleLight = new THREE.PointLight(0xaaff44, 0, 5, 2);
-    muzzle.add(muzzleLight);
-    group.userData.muzzleLight = muzzleLight;
+  if (flash) {
+    const spark = glowSprite(0xbaff60);
+    spark.visible = false;
+    muzzle.add(spark);
+    group.userData.spark = spark;
   }
   return group;
 }

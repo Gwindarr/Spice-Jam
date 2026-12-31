@@ -16,6 +16,7 @@ import { hitTarget } from "./targets.js";
 import { blastPlayer, onlineBlast, wearBotShield } from "./blast.js";
 import { sampleGroundHeight } from "./terrain.js";
 import { CONFIG } from "./config.js";
+import { noteRemoteShot } from "./weapon-pose.js";
 
 const kit = ThopterKit;
 const forward = new THREE.Vector3(0, 0, 1);
@@ -267,8 +268,24 @@ export function createOrdnance() {
     return true;
   }
 
+  function reportShot(kind, point, local) {
+    const volumeMultiplier = local ? 1 : Math.min(1, 150 / (40 + camera.position.distanceTo(point)));
+    if (kind === "rifle") {
+      sfx.rifleFire.play({ volumeMultiplier });
+      craftFX.muzzle(point, false, .16);
+    } else {
+      const heavy = kind === "hammer";
+      sfx.rocket.play({ volumeMultiplier, playbackRate: heavy ? .78 : 1.08 });
+      craftFX.muzzle(point, local, heavy ? .46 : .32);
+      if (local) craftFX.shock(heavy ? .39 : .21);
+    }
+  }
+
   function fireOnFoot(origin, direction, kind) {
     if (mp.connected) {
+      // Give the shooter the same immediate report and flash as solo.
+      // The server still supplies the projectile and resolves every hit.
+      reportShot(kind, origin, true);
       sendMoveUpdate();
       mp.emit(kind === "rifle" ? "rifleFire" : "rocketFire", { direction: { x: direction.x, y: direction.y, z: direction.z } });
     } else launch(kit.footShot("local", origin, direction, ++serial, kind, kit.projectiles[kind].turn ? targets() : [], clearPath));
@@ -296,6 +313,9 @@ export function createOrdnance() {
         if (p.kind === "hammer") mesh.getObjectByName("Nose").material = red;
       }
       mesh.position.copy(start);
+      // Until the first simulation tick the default mesh faces world +Z
+      // and its exhaust extends through the shooter.
+      if (handheld) mesh.visible = false;
       scene.add(mesh);
     }
     active.set(p.id, { p, start, mesh, trail: 0, beacon: mesh?.getObjectByName("Beacon") });
@@ -307,22 +327,15 @@ export function createOrdnance() {
       if (state.elapsed - last < .3) return;
     }
     if (handheld) {
+      if (mp.connected && p.owner === mp.socket?.id) return; // already heard on this client
       const remote = remotePlayers.get(p.owner);
-      if (remote) { remote.raiseHold = 1.1; remote.fireTimer = CONFIG.maulaFireDuration; }
-    }
-    if (handheld && spec.rocket) {
-      const heavy = p.kind === "hammer";
-      const local = p.owner === (mp.socket?.id ?? "local");
-      sfx.rocket.play({ volumeMultiplier, playbackRate: heavy ? .43 : .76 });
-      sfx.raptorGun.play({ volumeMultiplier: volumeMultiplier * .62, playbackRate: heavy ? .52 : .83 });
-      craftFX.muzzle(start, local, heavy ? 1 : .7);
-      if (local) craftFX.shock(heavy ? .39 : .21);
+      if (remote) noteRemoteShot(remote, spec.rocket ? "launcher" : "rifle", p.d, start);
+      reportShot(p.kind, start, p.owner === "local");
       return;
     }
     if (model === slug) {
-      const rifle = p.kind === "rifle";
-      sfx.raptorGun.play({ volumeMultiplier: volumeMultiplier * (rifle ? .55 : 1), playbackRate: rifle ? 1.3 : .68 });
-      craftFX.muzzle(start, flight.pilot?.id === p.source, rifle ? .18 : 1);
+      sfx.raptorGun.play({ volumeMultiplier, playbackRate: .68 });
+      craftFX.muzzle(start, flight.pilot?.id === p.source);
       return;
     }
     const sound = p.kind === "mine" ? sfx.maulaReload : p.kind === "lasgun" ? sfx.lasgunFire : sfx.rocket;
@@ -414,6 +427,12 @@ export function createOrdnance() {
       }
       if (!mesh) continue;
       mesh.position.copy(p);
+      mesh.visible = true;
+      // Grow a tracer or exhaust only as far back as the muzzle.
+      if (p.kind === "rifle" || p.kind === "lance" || p.kind === "hammer") {
+        const tail = p.kind === "rifle" ? 10 : 7.35;
+        mesh.scale.z = Math.min(mesh.scale.x, kit.projectiles[p.kind].velocity * p.age / tail);
+      }
       if (beacon) {
         mesh.rotation.y = p.age * 1.8;
         beacon.material = p.age < kit.weapons.mine.armTime ? trim : red;

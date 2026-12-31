@@ -12,6 +12,7 @@ import {
 import { toggleShieldVisual } from "./shield.js";
 import { isNearDepot } from "./spice.js";
 import { glider, keyState, mp, state, ui, wormRide } from "./state.js";
+import { holdTrigger, releaseTrigger } from "./trigger.js";
 import { tryDeployThumper } from "./thumper.js";
 
 export function createMobileControlsShim() {
@@ -109,6 +110,7 @@ export function updateGlideInput(dt, belt) {
 }
 
 function endPrimaryAttack() {
+  releaseTrigger();
   raptorWeapons.release();
   state.lasgunFiring = false;
   sfx.lasgunHum.stop();
@@ -230,6 +232,7 @@ export function bindEvents() {
       toggleShieldVisual();
     }
     if (event.code === "KeyH" && !event.repeat) {
+      releaseTrigger();
       state.holstered = !state.holstered;
     }
   });
@@ -254,9 +257,11 @@ export function bindEvents() {
       enableAudio();
       if (event.button === 2 && flight.pilot?.armed) raptorWeapons.secondary();
       if (event.button !== 0) return;
+      holdTrigger();
       tryPrimaryAttack();
     });
 
+    document.addEventListener("pointercancel", endPrimaryAttack);
     document.addEventListener("pointerup", (event) => {
       if (event.button === 2) raptorWeapons.releaseSecondary();
       if (event.button !== 0) return;

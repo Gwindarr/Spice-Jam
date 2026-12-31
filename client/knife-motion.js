@@ -68,7 +68,7 @@ function createTrail(rig) {
   geometry.setIndex(indices);
   const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
     vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    opacity: .55, blending: THREE.AdditiveBlending, forceSinglePass: true,
+    opacity: .72, blending: THREE.AdditiveBlending, forceSinglePass: true,
   }));
   mesh.name = "Knife trail";
   mesh.frustumCulled = false;
@@ -80,7 +80,7 @@ function createTrail(rig) {
 export function updateKnifeTrail(state) {
   const t = state.swing;
   const knife = state.weapons.knife;
-  if (state.weapon !== "knife" || !knife.visible || state.stow > .1 || t <= .04 || t >= .54) {
+  if (state.weapon !== "knife" || !knife.visible || state.stow > .1 || t <= .04 || t >= .58) {
     if (state.trail) {
       state.trail.mesh.visible = false;
       state.trail.count = 0;
@@ -102,7 +102,7 @@ export function updateKnifeTrail(state) {
     positions.needsUpdate = true;
   }
   for (let i = 0; i < trail.count; i++) {
-    const f = 1 - smoothstep(t - times[i], 0, .16);
+    const f = 1 - smoothstep(t - times[i], 0, .20);
     colors.setXYZ(2*i, .09*f, .054*f, .024*f);
     colors.setXYZ(2*i+1, f, .86*f, .6*f);
   }
