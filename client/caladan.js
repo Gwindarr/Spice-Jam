@@ -1,5 +1,4 @@
-// Suspend the desert scene during the visit. A quick return restores the
-// departure point. A Guild passage brings the Lighter into the other hold.
+// Standalone flight test. Normal solo travel uses the shared world in main.js.
 import * as THREE from "three";
 import { aircraft } from "./aircraft.js";
 import { flightInput } from "./flight-motion.js";
@@ -12,8 +11,6 @@ export function createCaladan({
   renderer,
   camera,
   controls,
-  player,
-  port,
   sfx,
   mobile,
   clearInput,
@@ -54,11 +51,6 @@ export function createCaladan({
     </div>
     <div class="sea-fold"><canvas></canvas><span></span></div>`;
   document.body.appendChild(shell);
-  const prompt = document.createElement("div");
-  prompt.id = "caladanGate";
-  prompt.textContent = "E   ·   Guild passage to Caladan";
-  prompt.hidden = true;
-  document.body.appendChild(prompt);
   const gate = shell.querySelector(".sea-fold");
   const foldCanvas = gate.querySelector("canvas");
   const ctx = foldCanvas.getContext("2d");
@@ -101,7 +93,6 @@ export function createCaladan({
   const held = new Set();
   let flight,
     active = false,
-    outbound = false,
     orbital = false,
     transit = -1,
     entered = false;
@@ -143,24 +134,21 @@ export function createCaladan({
         },
         sfx
       );
-      if (orbital) flight.arriveInOrbit(camera);
-      else flight.reset(camera, startAtHarbour);
+      flight.reset(camera, startAtHarbour);
     } else {
       stopPatrol();
       if (orbital) arriveByLighter();
       else camera.rotation.copy(savedLook);
     }
   }
-  function passage(toSea, byLighter = false) {
+  function returnToArrakis(byLighter = false) {
     if (transit >= 0) return;
-    outbound = toSea;
     orbital = byLighter;
     transit = 0;
     clearInput();
-    prompt.hidden = true;
     document.body.classList.add("caladan-active");
     shell.classList.add("crossing");
-    gate.querySelector("span").textContent = outbound ? "ARRAKIS    ✧    CALADAN" : "CALADAN    ✧    ARRAKIS";
+    gate.querySelector("span").textContent = "CALADAN    ✧    ARRAKIS";
     foldCanvas.width = innerWidth;
     foldCanvas.height = innerHeight;
     playFoldspaceChord();
@@ -235,7 +223,7 @@ export function createCaladan({
   }
   function action(code) {
     if (!active || transit >= 0 || !controls.isLocked) return;
-    if (code === "KeyR") passage(false);
+    if (code === "KeyR") returnToArrakis();
     if (code === "KeyT") flight.toggleWeather();
     if (code === "KeyG") flight.toggleGlide();
     if (code === "KeyB" && flight.canBoardBoat) flight.boardBoat(camera);
@@ -255,7 +243,7 @@ export function createCaladan({
       return;
     }
     if (code === "KeyE") {
-      if (flight.canFold()) passage(false, true);
+      if (flight.canFold()) returnToArrakis(true);
       else flight.interact(camera);
     }
   }
@@ -407,7 +395,7 @@ export function createCaladan({
       const before = transit;
       transit += dt;
       const duration = 2.8;
-      if (before < duration / 2 && transit >= duration / 2) changeWorld(outbound);
+      if (before < duration / 2 && transit >= duration / 2) changeWorld(false);
       fold(Math.min(1, transit / duration));
       if (transit >= duration) {
         transit = -1;
@@ -415,7 +403,7 @@ export function createCaladan({
         document.body.classList.toggle("caladan-active", active);
       }
     }
-    if (!active) return transit >= 0 && outbound;
+    if (!active) return false;
     const running = controls.isLocked && transit < 0;
     shell.classList.toggle("running", running);
     if (running) entered = true;
@@ -621,12 +609,6 @@ export function createCaladan({
     );
     return true;
   }
-  function checkPort(interact, canBoard) {
-    const p = player.position;
-    const near = canBoard && controls.isLocked && Math.hypot(p.x - port.x, p.y - port.y, p.z - port.z) < 26;
-    if (prompt.hidden === near) prompt.hidden = !near;
-    if (near && interact) passage(true);
-  }
   function preview(params) {
     const startAtHarbour = params.has("harbour");
     if (startAtHarbour) {
@@ -656,5 +638,5 @@ export function createCaladan({
       startPatrol();
     }
   }
-  return { update, checkPort, preview, depart: () => passage(true, true) };
+  return { update, preview };
 }

@@ -166,13 +166,24 @@ the top of the wall, and house walls can be climbed like rock.
 the ground wherever a terrain's `city` is set. The server uses the same solid geometry
 for building height limits and line of sight in `city-collision.js`.
 
-## Caladan (solo prototype)
+## Caladan in solo play
 
-Open [Caladan](http://127.0.0.1:3001/?solo&caladan) to launch directly, or start at
-[Arrakeen's landing field](http://127.0.0.1:3001/?solo&port) and press **E**.
-The Atlas also has a **Spaceport** pin. The surface shortcut starts you in
-a thopter. Travel from the Arrakis Heighliner starts you in a Guild Lighter
-in Caladan orbit. The desert simulation waits for you during the visit.
+Board the Guild Lighter at either team base with **E**. Fly up to the Heighliner
+and follow the beacon through its side bay. Hover in the hold or land and walk
+to the Navigator. Press **E** and select **Caladan**. Fly out of the other
+Heighliner and descend to the islands. Your character and third-person camera
+stay with you. The Atlas **Spaceport** pin takes you to Arrakeen on Arrakis.
+
+On API and localhost, **Admin → Test activities → Caladan** starts you on foot
+at [Caladan Spaceport](http://127.0.0.1:3001/?solo&planet=caladan).
+At [Smugglers' Cove](http://127.0.0.1:3001/?solo&planet=caladan&at=hideout),
+take the steps from the pier to the moored skiff. From the water, swim up
+either end of the steps beside the amber lamps to get back onto the landing.
+
+## Caladan flight prototype
+
+The [standalone flight test](http://127.0.0.1:3001/?solo&caladan) is available
+by direct link on API and localhost. It has its own launch screen and controls.
 
 Pick the Raptor or [Dragonfly](http://127.0.0.1:3001/?solo&caladan&dragonfly)
 before launch. You can switch from the pause screen to restart with the other
@@ -225,12 +236,9 @@ Lighter to board.
    again to fly higher. **E** faces the bay if you turned during ascent.
 2. Hold **W** to enter the marked bay. Over the magnetic deck, press **E**
    for passage to the Arrakis Heighliner. You arrive on the deck facing the bay.
-3. On Arrakis, **W** takes you out of the bay. To travel back to Caladan,
-   press **E** while hovering in the hold, or disembark from a landed
-   Lighter and press **E** near the Navigator.
-4. On arrival at Caladan, hold **W** to fly out toward the spaceport.
-   When the pad is below you, hold **C** to descend. Below 150 m, press
-   **E** to dock. Use **R** for a quick return to your original departure point.
+3. On Arrakis, **W** takes you out of the bay. Choosing Caladan from the
+   Navigator’s menu now takes you to the main game's third-person world.
+   **R** is a quick return only while the standalone test is active.
 
 ### Convoy escort
 
@@ -441,6 +449,7 @@ npm run test:browser
 npm run test:atlas
 npm run test:arrakeen
 npm run test:caladan
+npm run test:voyage
 npm run test:traversal
 npm run test:play
 npm run test:operation

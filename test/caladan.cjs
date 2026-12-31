@@ -192,12 +192,6 @@ async function checkCaladan() {
         const { player } = await import("/client/main.js");
         return player.position.toArray();
       });
-    async function jump() {
-      await page.keyboard.down("e");
-      await page.waitForSelector("#caladan.crossing");
-      await page.keyboard.up("e");
-      await atSea();
-    }
     async function returnHome(from) {
       await page.keyboard.press("r");
       await page.waitForFunction(() => !document.body.classList.contains("caladan-active"));
@@ -214,11 +208,21 @@ async function checkCaladan() {
       const { deckY, bay } = GameWorld.HEIGHLINER;
       return Math.round(deckY + bay.height / 2);
     });
-    const lighterInBay = new RegExp("GUILD LIGHTER.*" + bayHeight + " m alt");
     await page.click(".land");
-    await page.waitForSelector("#caladanGate");
+    await page.waitForFunction(async () => {
+      const { player, controls } = await import("/client/main.js");
+      return controls.isLocked && ThopterKit.atField(player.position);
+    });
+    await page.keyboard.press("e", { delay: 250 });
+    assert.equal(await page.locator("#caladanGate, #caladan, #foldMenu.show").count(), 0);
+    assert.ok(await page.evaluate(async () => ThopterKit.atField((await import("/client/main.js")).player.position)));
+    console.log("Arrakeen landing field stays on Arrakis when pressing E");
+
+    // The separate flight prototype is available only as an explicit test start.
+    await page.goto(base + "/?solo&caladan&seed=abcdef");
+    await page.click("[data-start]");
+    await atSea();
     const port = await departurePoint();
-    await jump();
     const stages = await page.evaluate(async () => {
       const { damageStage } = await import("/client/flight-damage.js");
       return [100, 76, 75, 51, 50, 26, 25, 1, 0].map((percent) =>
@@ -657,7 +661,8 @@ async function checkCaladan() {
     await touch.tap('[data-action="KeyE"]');
     await touch.waitForFunction(() => document.querySelector("[data-gauge]").textContent.includes("DIVING"));
     await touch.tap('[data-action="KeyR"]');
-    await touch.waitForSelector("#caladanGate");
+    await touch.waitForFunction(() => !document.body.classList.contains("caladan-active"));
+    assert.equal(await touch.locator("#caladanGate").count(), 0);
     await touch.goto(base + "/?solo&caladan&harbour&seed=abcdef");
     await touch.tap("[data-start]");
     await touch.tap('[data-action="KeyE"]');

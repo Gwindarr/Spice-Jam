@@ -7,6 +7,7 @@ import { npcKnifeHint } from "./knife.js";
 import { MAX_RIDGE_LIFT } from "./ridge-lift.js";
 import { getClimbStyle, isHolstered } from "./movement.js";
 import { getSynchronizedWorldTimeSeconds } from "./multiplayer.js";
+import { CALADAN, caladan, inCaladanWater } from "./planets.js";
 import { getShieldHotspotStrength, isShieldOperational } from "./shield.js";
 import { formatCycleTime } from "./sky.js";
 import { glider, keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";
@@ -251,6 +252,12 @@ export function refreshHud() {
       : wormRide.noteTimer > 0 ? `${wormRide.note} · ${Math.ceil(wormRide.left)}s left`
       : wormRide.left < CONFIG.wormTireSeconds ? `Worm tiring · ${Math.ceil(wormRide.left)}s · eat spice or get off · ${leap}`
       : `${Math.ceil(wormRide.left)}s · Eat spice for more · Look to steer · ${IS_MOBILE ? "stick" : "W/S/Shift"} speed · ${leap}`;
+  } else if (caladan.world?.active && !flight.piloting) {
+    const { x, y, z } = player.position;
+    const inCove = caladan.world.cove.within(x - CALADAN.x, z - CALADAN.z);
+    ui.hudStatus.textContent = inCaladanWater(x, z, y)
+      ? (inCove ? "Swim to the lit steps beside the skiff" : "Swimming")
+      : (inCove ? "Smugglers’ Cove" : "Caladan");
   } else if (state.nearDepot && state.spiceCarry > 0) {
     ui.hudStatus.textContent = "At Sietch Bank — Press E to deposit";
   } else if (wormRide.canMount) {

@@ -125,8 +125,7 @@ body.caladan-active > #caladan {
   gap: 16px;
   padding-inline: 10px;
 }
-#caladan button,
-#caladanGate {
+#caladan button {
   font: 600 12px/1.3 system-ui;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -135,23 +134,12 @@ body.caladan-active > #caladan {
   background: #071e2dca;
   border-radius: 4px;
   padding: 14px 26px;
-}
-#caladan button {
   cursor: pointer;
 }
 #caladan button:hover,
 #caladan button:active {
   background: #ffdfa3;
   color: #11293c;
-}
-#caladanGate {
-  position: fixed;
-  bottom: 23%;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 24;
-  text-align: center;
-  pointer-events: none;
 }
 .sea-hint,
 .sea-keys,

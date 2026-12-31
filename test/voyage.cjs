@@ -31,7 +31,7 @@ const staticFiles = require("../static-files");
         return {
           x, y, z, overseas: onCaladan(x, z), mist: Boolean(scene.fog.isFogExp2), shown: player.visible,
           grounded: player.userData.grounded, sea: caladanGround(x, z, y) < CALADAN.waterline, waterline: CALADAN.waterline,
-          lighter: flight.isLighter, mode: flight.mode, deck: GameWorld.isOnHeighlinerDeck(x, y, z),
+          lighter: flight.isLighter, mode: flight.mode, speed: flight.speed, deck: GameWorld.isOnHeighlinerDeck(x, y, z),
           menu: document.querySelector("#foldMenu").innerText,
         };
       });
@@ -57,6 +57,7 @@ const staticFiles = require("../static-files");
     // Off the edge the sea carries them, and swimming is slower than running.
     await page.keyboard.down("w");
     const afloat = await until("floats in the lagoon", (s) => s.sea && Math.abs(s.y - s.waterline) < 0.01);
+    assert.match(await page.locator("#hudStatus").textContent(), /lit steps beside the skiff/);
     await page.waitForTimeout(2000);
     const swum = await read();
     await page.keyboard.up("w");
@@ -64,12 +65,86 @@ const staticFiles = require("../static-files");
     assert.ok(pace > 2 && pace < 9, "Swims at " + pace.toFixed(1) + " m/s");
     console.log("Caladan on foot: deck, third-person character and swimming passed");
 
+    // Exercise the actual walking code at a fixed frame rate so a slow browser
+    // can't run past the top of the stairs while waiting for a key release.
+    const crossing = await page.evaluate(async () => {
+      const { player, camera } = await import("/client/main.js");
+      const { keyState } = await import("/client/state.js");
+      const { updateMovement } = await import("/client/movement.js");
+      const { CALADAN, caladanFooting } = await import("/client/planets.js");
+      const { hideout } = await import("/client/caladan-hideout.js");
+      const x = CALADAN.x + hideout.x, z = CALADAN.z + hideout.z;
+      const p = player.position;
+      function stand(u, v) {
+        p.set(x + u, caladanFooting(x + u, z + v), z + v);
+        player.userData.velocity.set(0, 0, 0);
+        player.userData.grounded = true;
+        camera.rotation.set(0, 0, 0, "YXZ");
+      }
+      function walk(key, done) {
+        keyState[key] = true;
+        for (let i = 0; i < 180 && !done(); i++) updateMovement(1 / 30);
+        keyState[key] = false;
+        player.userData.velocity.set(0, 0, 0);
+        updateMovement(1 / 30);
+        return { reached: done(), height: p.y };
+      }
+      stand(18, -59.5);
+      const board = walk("KeyA", () => p.x <= x - 6);
+      const pier = walk("KeyD", () => p.x >= x + 16);
+      const exits = [-1, 1].map(side => {
+        stand(-1, -59.5 + side * 20);
+        const start = p.y;
+        const climb = walk(side > 0 ? "KeyW" : "KeyS", () => (p.z - z + 59.5) * side <= 1);
+        const dry = walk("KeyD", () => p.x >= x + 16);
+        return { start, climb, dry };
+      });
+      return { board, pier, exits };
+    });
+    assert.ok(crossing.board.reached && crossing.board.height > 2.5 && crossing.board.height < 3, JSON.stringify(crossing));
+    assert.deepEqual(crossing.pier, { reached: true, height: 7 });
+    for (const exit of crossing.exits) {
+      assert.equal(exit.start, afloat.waterline);
+      assert.deepEqual(exit.climb, { reached: true, height: 2.8 });
+      assert.deepEqual(exit.dry, crossing.pier);
+    }
+    console.log("Walked onto the moored skiff, back to the pier and out of the water from both ends");
+
+    // The test-site Admin shortcut should use the same character and camera.
+    await page.evaluate(() => document.exitPointerLock());
+    await page.click("#adminToggle");
+    await page.locator("#adminPanel").getByRole("button", { name: "Caladan", exact: true }).click();
+    await page.waitForURL(/\?solo&planet=caladan&seed=abcdef$/);
+    await page.locator("#overlayCta").click();
+    await until("admin arrives on foot", s => s.overseas && s.shown && s.grounded && s.mist);
+    assert.equal(await page.locator("#caladan").count(), 0);
+    console.log("Admin starts third-person Caladan");
+
     // From the Arrakis Heighliner the Guild offers a list. Nothing happens until one is chosen.
     await start("");
-    await page.evaluate(async () => (await import("/client/main.js")).flight.arriveByLighter());
+    const ship = await page.evaluate(async () => {
+      const { flight, camera } = await import("/client/main.js");
+      flight.boarded("fremen-lighter");
+      camera.rotation.set(0, Math.PI, 0, "YXZ");
+      return GameWorld.HEIGHLINER;
+    });
     await page.keyboard.down("Space");
-    await until("lifts off the deck", (s) => s.mode === "hover" && /CHOOSE A DESTINATION/.test(s.menu));
+    // Leave room for inertia after releasing the climb and forward keys.
+    await until("ascends from the base", s => s.y >= ship.deckY, 120000);
     await page.keyboard.up("Space");
+    await page.keyboard.down("w");
+    await until("lines up with the bay", s => s.z >= ship.z + ship.bay.z - 29, 60000);
+    await page.keyboard.up("w");
+    await until("stops outside the ship", s => s.speed < 1);
+    await tap("e");
+    assert.equal((await read()).menu, "", "Reaching orbit alone cannot open the destination list");
+    await page.evaluate(async () => (await import("/client/main.js")).camera.rotation.set(0, -Math.PI / 2, 0, "YXZ"));
+    await page.waitForFunction(async () => Math.abs((await import("/client/main.js")).flight.pilot.yaw - Math.PI / 2) < 0.01);
+    await page.keyboard.down("w");
+    await until("flies through the bay into the hold", s => /CHOOSE A DESTINATION/.test(s.menu), 60000);
+    await page.keyboard.up("w");
+    await until("hovers inside", s => s.speed < 1);
+    console.log("Flew from the Fremen base into the Heighliner, no destination menu outside the hold");
     await tap("e");
     const offered = await until("lists destinations", (s) => /FOLD SPACE TO/.test(s.menu));
     assert.match(offered.menu, /POLAR SINK[\s\S]*CALADAN/);
