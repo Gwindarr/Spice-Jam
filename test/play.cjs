@@ -557,32 +557,43 @@ animate();
     await solo.waitForTimeout(300);
 
     // Sprinting in a straight line beats a worm that rises at a fixed spot, but not one that lunges ahead.
-    async function sprintFrom(style) {
+    async function sprintFrom(style, distance, locked) {
+      await solo.evaluate(() => { window.__t.worm.state = 'off_map'; });
       await place(solo, SAND[0], SAND[1] - 200, 0.6);
       await solo.keyboard.down('ShiftLeft');
       await solo.keyboard.down('KeyW');
       await solo.waitForTimeout(1500);
-      await solo.evaluate(style => {
+      await solo.evaluate(({style, distance, locked}) => {
         const t = window.__t, p = t.player.position, v = t.player.userData.velocity, speed = Math.hypot(v.x, v.z) || 1;
+        if (t.state.playerHealth !== 100 || speed < 8) throw Error('Expected a healthy runner before the warning');
         t.state.wormCooldown = 0;
         t.worm.state = 'hunting';
-        t.worm.position.set(p.x - (v.x / speed) * 36, 0, p.z - (v.z / speed) * 36);
+        t.worm.position.set(p.x - (v.x / speed) * distance, 0, p.z - (v.z / speed) * distance);
         t.worm.velocity.set(v.x, 0, v.z);
         t.worm.targetHotspot = p.clone();
         t.worm.targetVelocity.x = v.x; t.worm.targetVelocity.z = v.z;
         t.state.wormTarget.copy(t.worm.position);
-        t.state.wormPhase = 'warning'; t.state.wormTimer = 2.8;
+        t.state.wormPhase = 'warning';
+        t.state.wormTimer = GameTuning.wormWarningDuration;
+        if (locked) t.state.wormTimer *= 1 - GameTuning.wormTargetLockProgress - 0.005;
         t.breachStyle.kind = style; t.breachStyle.dirX = v.x / speed; t.breachStyle.dirZ = v.z / speed;
-      }, style);
+      }, {style, distance, locked});
       const end = await until(solo, `the ${style} plays out`, s => s.worm === 'devour' || s.worm === 'idle' || s.hp <= 0, 20000);
       await solo.keyboard.up('KeyW');
       await solo.keyboard.up('ShiftLeft');
       return end;
     }
-    assert.ok((await sprintFrom('rise')).hp > 0, 'a sprinter outruns a worm that rises at a fixed spot');
+    // A runner at the kill radius gets pulled in before the rise locks on.
+    const close = await sprintFrom('rise', 36, false);
+    assert.ok(close.hp === 0 && close.worm === 'devour', 'caught in the collapsing sand');
+    await until(solo, 'respawns after the close rise', s => s.worm === 'idle' && s.hp === 100, 30000);
+    // Compare both styles at the same distance and time. A rise has fixed
+    // its position here while a lunge still tracks the runner.
+    const escaped = await sprintFrom('rise', 51, true);
+    assert.ok(escaped.hp === 100 && escaped.worm === 'idle', 'a sprinter outruns the fixed strike');
     await until(solo, 'the worm leaves after the rise', s => s.worm === 'idle', 30000);
-    const caught = await sprintFrom('lunge');
-    assert.ok(caught.hp <= 0 || caught.worm === 'devour', 'a sprinter in a straight line is caught by a lunge');
+    const caught = await sprintFrom('lunge', 51, true);
+    assert.ok(caught.hp === 0 && caught.worm === 'devour', 'a sprinter in a straight line is caught by a lunge');
     await until(solo, 'respawns after the lunge', s => s.worm === 'idle' && s.hp === 100, 30000);
 
     // Frame rate over the open desert.
