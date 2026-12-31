@@ -502,13 +502,14 @@ function isSpawnProtected(player, now = getWorldTimeSeconds()) {
 
 function killPlayerByWorm(target, worm) {
   if (!target || target.health <= 0 || isSpawnProtected(target)) return;
+  const aboard = Boolean(target.vehicle);
 	  target.health = 0;
 	  vehicles.destroy(vehicles.craftOf(target), "worm", "worm"); // a pilot's craft is swallowed with them
 	  dropPlayerCarriedSpice(target);
 	  clearPlayerTransientState(target, { clearCarry: true });
 	  emitPlayerCarry(target);
 	  io.emit("playerDamaged", { id: target.id, health: target.health, attackerId: "worm" });
-  io.emit("playerKilled", { id: target.id, killerId: "worm", attackType: "worm" });
+  io.emit("playerKilled", { id: target.id, killerId: "worm", attackType: "worm", aboard });
   emitDeathEvent(
     target.id,
     "worm",

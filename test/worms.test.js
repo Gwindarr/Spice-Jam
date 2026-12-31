@@ -181,6 +181,21 @@ function world(count) {
   return { worms, events, players, place, rider, tick, gap };
 }
 
+test('devour snapshots each victim and the mouth of the striking worm', () => {
+  const { worms, events } = world(2);
+  const striker = worms.all[1];
+  Object.assign(striker.worm.target, { x: 55, z: -25 });
+  const player = { id: 'runner', x: 35, y: 7, z: -14, rotY: 1.25 };
+  striker.emitDevourStart(player);
+  player.x = 0;
+  striker.worm.target.z = 0;
+  const { data } = events.find(e => e.name === 'wormDevourStart');
+  assert.equal(data.wormId, 1);
+  assert.equal(data.victimId, 'runner');
+  assert.deepEqual(data.start, { x: 35, y: 7, z: -14, rotY: 1.25 });
+  assert.deepEqual(data.target, { x: 55, z: -25 });
+});
+
 test('one driver per worm: a player mounts the nearest worm in reach and cannot drive two', () => {
   const { worms, place, rider, events } = world(2);
   const [a, b] = worms.all;

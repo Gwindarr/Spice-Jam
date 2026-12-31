@@ -32,6 +32,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       'client/thopter-ordnance.js','client/terrain.js','client/strongholds.js',
       'client/hud.js','client/state.js','client/movement.js','client/spawn.js',
       'client/arms.js','client/weapon-pose.js','client/knife-motion.js',
+      'client/death.js','client/blood.js','client/lasgun-death.js','client/worm.js','client/remote-players.js',
       'tuning.js','client/knife.js','client/targets.js','client/multiplayer.js',
       'client/thopter-kit.js','client/atomic-fx.js','client/craft-fx.js','client/atlas.js',
       'client/caladan.js','assets/sandcomb.js','harvester.js','world.js']) {

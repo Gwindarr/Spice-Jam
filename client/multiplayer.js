@@ -496,8 +496,21 @@ function connectMultiplayer(serverUrl) {
   socket.on("wormStrike", applyNetworkWormStrike);
 
   socket.on("wormDevourStart", (data) => {
-    if (!data || data.victimId !== socket.id) return;
-    startNetworkWormDevour(data);
+    if (!data?.target) return;
+    const local = data.victimId === socket.id;
+    const rp = remotePlayers.get(data.victimId);
+    if (!local && (!rp?.dead || rp.lost || rp.deathKind !== "worm")) return;
+
+    // A spectator's interpolated position can trail a running victim by several metres.
+    // Launch both bodies from the strike position. Only the victim gets the devour camera.
+    const figure = local ? player : rp.mesh;
+    const { start, target } = data;
+    if (start && [start.x, start.y, start.z].every(Number.isFinite)) {
+      figure.position.copy(start);
+      if (Number.isFinite(start.rotY)) figure.rotation.y = start.rotY;
+    }
+    if (local) startNetworkWormDevour(data);
+    else startDeath(figure, "worm", { from: new THREE.Vector3(target.x, 0, target.z) });
   });
 
   socket.on("wormConsumedThumper", () => {
@@ -596,7 +609,8 @@ function connectMultiplayer(serverUrl) {
         rp.dead = true;
         rp.lost = aboard === true;
         rp.deathKind = attackType;
-        if (!aboard) {
+        // Wait for wormDevourStart, which carries this worm's mouth and the victim's position.
+        if (!aboard && killerId !== "worm") {
           const speed = rp.walkSpeed ?? 0, yaw = rp.mesh.rotation.y;
           startDeath(rp.mesh, attackType, {
             from: killerId === id && !from ? null : origin,

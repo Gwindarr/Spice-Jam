@@ -494,6 +494,7 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
       emit("wormDevourStart", {
         wormId: id,
         victimId: target.id,
+        start: { x: target.x, y: target.y, z: target.z, rotY: target.rotY },
         target: { x: worm.target.x, z: worm.target.z },
         devourDuration: WORM_CFG.devourDuration,
         recoverDuration: WORM_CFG.recoverDuration,
