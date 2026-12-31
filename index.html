@@ -102,49 +102,13 @@
 
   <div id="overlay">
     <div class="panel">
-	      <h1 id="overlayTitle">Spice Jam</h1>
+      <h1 id="overlayTitle">Spice Jam</h1>
       <p id="overlayLoading">Raising the desert…</p>
-	      <p id="overlayBody"></p>
-		      <p id="overlayHint"></p>
-      <button id="overlayCta" type="button" class="cta"></button>
+      <p id="overlayBody"></p>
+      <p id="overlayHint"></p>
+      <button id="overlayCta" type="button" class="cta">Play</button>
     </div>
   </div>
-
-  <script>
-    (() => {
-      const defaultOverlayCopy = {
-        mobile: {
-          body: "Harvest spice and bring it back to the bank.",
-          hint: "Move: Left pad\nLook: Right side\nAttack: Attack button\nWeapons: 1–5 · 4 Rifle · 5 Rockets\nHarvest: Hold E on spice\nDeposit: Tap E at the bank\nNoise attracts the giant worm\nWarning: lasgun + shield risks atomic feedback",
-          cta: "Tap to Play",
-        },
-        desktop: {
-          body: "Harvest glowing spice patches and bring the spice back to the bank.",
-          hint: "Move: WASD\nAttack: Click\nWeapons: 1–5 · 4 Rifle · 5 Rockets\nThumper: Q · Shield: F\nJump: Space · Run: Shift\nClimb: jump onto rock · W/S up and down · Space leaps off\nHolster: H\n\nHarvest: Stand on a spice patch and hold E.\nDeposit: Return to the Spice Bank and press E.\n\nNoise attracts the giant worm.\nRunning, harvesting, shields, explosions, and some weapons make noise.\nIf the noise meter gets too high, the worm will attack.\n\nWarning: a lasgun hitting a shield can detonate at either end or both.",
-          cta: "Click to Play",
-        },
-      };
-      const hasTouch = typeof navigator !== "undefined" && navigator.maxTouchPoints > 0;
-      const coarsePointer = typeof window.matchMedia === "function"
-        && window.matchMedia("(pointer: coarse)").matches;
-      const mobileDevice = hasTouch && coarsePointer;
-      const overlayCopy = mobileDevice ? defaultOverlayCopy.mobile : defaultOverlayCopy.desktop;
-      window.SPICE_MOBILE_DEVICE = mobileDevice;
-      window.SPICE_DEFAULT_OVERLAY = defaultOverlayCopy;
-
-      const overlayBody = document.getElementById("overlayBody");
-      const overlayHint = document.getElementById("overlayHint");
-      const overlayCta = document.getElementById("overlayCta");
-
-      if (overlayBody) overlayBody.textContent = overlayCopy.body;
-      if (overlayHint) overlayHint.textContent = overlayCopy.hint;
-      if (overlayCta) overlayCta.textContent = overlayCopy.cta;
-
-      if (mobileDevice) {
-        document.body.classList.add("spice-mobile-landing");
-      }
-    })();
-  </script>
 
   <div id="deathFlash">
     <div class="death-panel">
