@@ -71,6 +71,12 @@ const path = require('node:path');
       return [weapon, payload, (await import('/client/state.js')).state.spiceCarry];
     });
     const carry = (await kit())[2];
+    // Ambush fits both components at once. Restore the original rack for the later tests.
+    await page.keyboard.press('Digit0');
+    assert.deepEqual(await kit(), ['mine', 5, carry]);
+    await page.waitForFunction(() => document.querySelector('[data-kit="ambush"]').getAttribute('aria-pressed') === 'true');
+    assert.match(await page.locator('#thopterRack strong').innerText(), /180\/180 HULL/i);
+    await page.keyboard.press('Digit7');
     for (const [key, name, count] of [['Digit2', 'lasgun', 54], ['Digit8', 'cannon', 20], ['Digit3', 'mine', 5], ['Digit4', 'scout', 0], ['Digit1', 'missile', 6]]) {
       await page.keyboard.press(key);
       assert.deepEqual(await kit(), [name, count, carry]);
@@ -79,7 +85,7 @@ const path = require('node:path');
     await page.keyboard.press('Digit3');
     assert.deepEqual(await kit(), ['missile', 6, carry]);
     const admin = name => page.evaluate(name => {
-      [...document.querySelectorAll('#adminPanel button')].find(b => b.textContent === name).click();
+      [...document.querySelectorAll('#adminPanel .row:not(.always) button')].find(b => b.textContent === name).click();
     }, name);
     await admin('All weapons');
     await page.keyboard.press('Digit3');

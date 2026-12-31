@@ -269,7 +269,7 @@ test('a missile tracks a moving hull, detonates once and cannot be claimed as a 
   assert.equal(shot.lock, target.id);
   assert.equal(w.hitCraft(pilot, target, shot.id, 1800), 0);
   for (let i = 0; i < 60; i++) { target.x += 0.8; w.tick(1 / 30); }
-  assert.equal(target.health, Tuning.raptorHealth - Kit.weapons.missile.hull);
+  assert.equal(target.health, target.frame.hp - Kit.weapons.missile.hull);
   assert.equal(craft.health, Tuning.raptorHealth);
   assert.equal(w.snapshot().length, 0);
   assert.equal(events.filter(([type]) => type === 'thopterImpact').length, 1);
@@ -285,11 +285,11 @@ test('a mine arms behind its owner, triggers on another craft and is cleared on 
   assert.ok(mine.z < pilot.z);
   Object.assign(target, { x: mine.x + 9, y: mine.y, z: mine.z });
   w.tick(0.8);
-  assert.equal(target.health, Tuning.raptorHealth);
+  assert.equal(target.health, target.frame.hp);
   w.tick(0.2);
-  assert.equal(target.health, Tuning.raptorHealth - Kit.weapons.mine.hull);
+  assert.equal(target.health, target.frame.hp - Kit.weapons.mine.hull);
   // The owner is still hovering beside it, so is caught in the blast, though less than the craft that set it off.
-  assert.ok(craft.health < Tuning.raptorHealth && craft.health > target.health, 'owner hull ' + craft.health);
+  assert.ok(craft.health < craft.frame.hp && craft.frame.hp - craft.health < target.frame.hp - target.health, 'owner hull ' + craft.health);
   assert.ok(w.special(pilot, ahead, 3000));
   w.reset();
   assert.deepEqual(w.snapshot(), []);
@@ -305,10 +305,10 @@ test('the mounted lasgun strikes the nearest target instantly and reacts with sh
   walker.shieldActive = true;
   w.special(pilot, ahead, 1500);
   assert.deepEqual(events.at(-1), ['atomic', walker.id]);
-  assert.equal(target.health, Tuning.raptorHealth);
+  assert.equal(target.health, target.frame.hp);
   players.delete(walker.id);
   w.special(pilot, ahead, 2000);
-  assert.equal(target.health, Tuning.raptorHealth - Kit.weapons.lasgun.hull);
+  assert.equal(target.health, target.frame.hp - Kit.weapons.lasgun.hull);
   assert.equal(w.snapshot().length, 0);
 });
 
@@ -351,7 +351,7 @@ test('only the pilot controls a vehicle shield, including on the Lighter, and ex
   }
 });
 
-test('shield spillover, lockout and recharge are independent of hull damage and weapon reloads', () => {
+test('only operating time drains a field, conventional hits cannot break it', () => {
   const { v, pilot, craft, w, fly } = setup();
   fly();
   const hp = craft.health, ammo = craft.payload;
@@ -364,8 +364,11 @@ test('shield spillover, lockout and recharge are independent of hull damage and 
   v.damage(craft, Kit.weapons.missile.hull, 'other', 'missile');
   assert.equal(craft.health, hp - 10);
   v.damage(craft, 18, 'other', 'raptorGuns');
-  assert.equal(craft.health, hp - 12);
+  assert.equal(craft.health, hp - 10);
   assert.equal(craft.shield.hits, 2);
+  assert.equal(craft.shield.active, true);
+  assert.equal(craft.shield.charge, 1);
+  v.stepShields(12);
   assert.equal(craft.shield.active, false);
   v.stepShields(2.5);
   assert.equal(craft.shield.charge, 0);
@@ -375,7 +378,7 @@ test('shield spillover, lockout and recharge are independent of hull damage and 
   assert.equal(v.toggleShield(pilot), true);
   for (let i = 0; i < 100; i++) v.stepShields(1 / 30);
   assert.equal(craft.shield.active, false, 'idle drain');
-  assert.equal(craft.health, hp - 12);
+  assert.equal(craft.health, hp - 10);
 });
 
 test('beam on raised field causes a single 3D blast, including the firing ship at close range', () => {
@@ -461,7 +464,7 @@ test('cannon and rifle rounds travel, drop consistently, cannot home and have no
   }
 });
 
-test('a cannon strips the shield before damaging the hull, without any Holtzman roll', () => {
+test('repeated cannon hits flash the shield without draining it or triggering a Holtzman roll', () => {
   const { w, pilot, craft, target, fly } = setup('dragonfly', { random() { assert.fail('unexpected feedback'); } });
   fly();
   assert.ok(Kit.service(craft, 'cannon'));
@@ -475,8 +478,10 @@ test('a cannon strips the shield before damaging the hull, without any Holtzman 
   assert.equal(target.health, target.frame.hp);
   assert.ok(w.special(pilot, ahead, 1800));
   w.tick(.45);
-  assert.equal(target.shield.active, false);
-  assert.equal(target.health, target.frame.hp - 24);
+  assert.equal(target.shield.active, true);
+  assert.equal(target.shield.hits, 2);
+  assert.equal(target.shield.charge, 1);
+  assert.equal(target.health, target.frame.hp);
   assert.equal(craft.payload, 18);
 });
 
@@ -518,8 +523,8 @@ test('a missile moves a shielded aircraft once and pushes nearby ships radially'
   assert.equal(impulses.length, 2);
   const direct = impulses.find(k => k.id === target.id).impulse;
   const splash = impulses.find(k => k.id === neighbor.id).impulse;
-  assert.ok(direct.z > 20 && direct.y > 0);
-  assert.ok(splash.x > 0 && splash.x < direct.z * .55);
+  assert.ok(direct.z > 2 && direct.z < 4 && direct.y > 0);
+  assert.ok(splash.x > 0 && splash.x > direct.z);
   assert.equal(target.kick.vz, direct.z);
   assert.equal(craft.kick, null);
   v.reset([pilot]);
@@ -570,14 +575,18 @@ test('hand weapons distinguish flesh, armor and a partially charged vehicle shie
   assert.equal(Kit.shieldHit(craft, 0, 'rifle').damage, 0);
   assert.equal(craft.shield.hits, 0);
   v.damage(craft, Kit.rifle.hull, 'walker', 'rifle');
-  assert.equal(craft.shield.charge, .88);
-  assert.equal(craft.health, craft.frame.hp);
-  craft.shield.charge = .06;
+  assert.equal(craft.shield.charge, 1);
+  craft.shield.charge = .001;
+  for (const kind of ['rifle', 'lance', 'hammer', 'missile', 'mine', 'cannon', 'raptorGuns', 'patrol']) {
+    for (let i = 0; i < 32; i++) v.damage(craft, 120, 'walker', kind);
+    assert.equal(craft.shield.active, true);
+    assert.equal(craft.shield.charge, .001);
+    assert.equal(craft.health, craft.frame.hp);
+  }
+  assert.equal(craft.shield.hits, 257);
+  Kit.toggleShield(craft.shield);
   v.damage(craft, Kit.rifle.hull, 'walker', 'rifle');
-  assert.equal(craft.shield.active, false);
-  assert.equal(craft.health, craft.frame.hp - 4);
-  v.damage(craft, Kit.rifle.hull, 'walker', 'rifle');
-  assert.equal(craft.health, craft.frame.hp - 12);
+  assert.equal(craft.health, craft.frame.hp - 8);
 });
 
 test('server chooses the faction launcher and enforces ammo, origin, and reload time', () => {
@@ -606,7 +615,7 @@ test('server chooses the faction launcher and enforces ammo, origin, and reload 
     for (let i = 0; i < 30; i++) w.tick(.05);
     assert.equal(target.shield.hits, 1);
     assert.equal(target.health, target.frame.hp);
-    assert.equal(Math.round(target.shield.charge * 100), kind === 'hammer' ? 0 : 28);
+    assert.equal(target.shield.charge, 1);
     assert.ok(target.kick.vz > 0);
     assert.equal(events.filter(([type]) => type === 'thopterImpulse').length, 1);
     assert.equal(w.snapshot().length, 0);
@@ -651,7 +660,7 @@ test('a craft on fire flies poorly and burns down, sparing a pilot who has got o
   assert.equal(sound.health, full);
 });
 
-test('a wreck hurts what stands beside it, a rocket catches its own firer, and rounds wear a personal shield down', () => {
+test('a wreck hurts what stands beside it and a rocket catches its own firer', () => {
   assert.deepEqual(Kit.wreckBlast(0), { foot: Tuning.wreckBlastFoot, hull: Tuning.wreckBlastHull });
   assert.deepEqual(Kit.wreckBlast(Tuning.wreckBlastInner), Kit.wreckBlast(0));
   const mid = Kit.wreckBlast((Tuning.wreckBlastInner + Tuning.wreckBlastRadius) / 2);
@@ -667,11 +676,106 @@ test('a wreck hurts what stands beside it, a rocket catches its own firer, and r
   assert.ok(Kit.damage(rocket, null, firer) > 40);
   assert.equal(Kit.damage({ ...rocket, x: 50 }, null, firer), 0);
   assert.equal(Kit.damage({ kind: 'rifle', owner: 'me', x: 0, y: 0, z: 0 }, null, firer), 0);
-  // Three rifle rounds drop a full shield and none of them hurts; a rocket breaks it at once.
-  let charge = 1, hits = 0, wear;
-  do { wear = Kit.shieldWear('rifle', charge, 45); charge = wear.charge; hits++; assert.equal(wear.damage, 0); } while (!wear.broken);
-  assert.equal(hits, 3);
-  const blast = Kit.shieldWear('hammer', 1, 92);
-  assert.equal(blast.broken, true);
-  assert.equal(blast.damage, Math.round(92 * Tuning.shieldWearSpill));
+});
+
+test('airframe ratings and full-load outfitter predictions use the flight and impact mass', () => {
+  const flies = model => ({ armed: true, frame: Kit.frames[model], pad: {model}, mode: 'glide', ...Kit.supplies(model) });
+  const heavy = flies('raptor'), light = flies('dragonfly'), solo = flies('dragonfly-solo');
+  const r = Kit.performance(heavy), d = Kit.performance(light);
+  assert.deepEqual([heavy.frame.hp, light.frame.hp, solo.frame.hp], [180,135,108]);
+  assert.ok(r.kg > d.kg && r.response < d.response && r.strafe < d.strafe / 2);
+  assert.ok(Kit.performance(solo).strafe > d.strafe);
+  const full = Kit.previewLoadout(heavy, 'cargo');
+  assert.equal(full.kg, 1750 + 38 + 300);
+  assert.equal(full.cargo, 30);
+  assert.equal(Kit.previewLoadout(light, 'cargo').cargo, 20);
+  assert.equal(Kit.previewLoadout(heavy, 'cargo', true).cargo, 20);
+  assert.equal(Kit.previewLoadout(heavy, 'transport').riders, 3);
+  assert.equal(Kit.previewLoadout(light, 'transport').riders, 2);
+  assert.equal(heavy.weapon, 'missile', 'preview leaves the actual kit alone');
+  const c = { ...heavy, weapon: 'cargo', cargo: 30, payload: 0 };
+  assert.equal(Kit.performance(c).strafe, full.strafe);
+  const target = { x: 2, y: 0, z: 0, hull: c };
+  const kick = () => Kit.missileImpulse({x:0,y:0,z:0,d:{x:1,y:0,z:0}}, target, target, 72).x;
+  const loaded = kick();
+  c.cargo = 0;
+  const empty = kick();
+  assert.ok(empty > loaded && Kit.performance(c).strafe > full.strafe);
+  c.shield = {active:true};
+  assert.ok(Math.abs(kick() - empty / 10) < 1e-8);
+});
+
+test('the city can fit a package atomically without dropping cargo or allowing remote refits', () => {
+  const { v, pilot, craft, move } = setup('raptor');
+  assert.equal(v.refit(pilot, 'mine', true), false);
+  move('landed', Kit.field);
+  assert.ok(v.refit(pilot, 'mine', true));
+  assert.deepEqual([craft.weapon, craft.thumper, craft.payload], ['mine',true,5]);
+  assert.ok(v.refit(pilot, 'cargo', false));
+  craft.cargo = 24;
+  assert.equal(v.refit(pilot, 'cargo', true), false);
+  assert.equal(v.refit(pilot, 'mine', true), false);
+  assert.deepEqual([craft.weapon, craft.thumper, craft.cargo], ['cargo',false,24]);
+});
+
+test('only visible engine surfaces on an unshielded aircraft take a lethal shoulder rocket', () => {
+  for (const model of ['dragonfly','dragonfly-solo','raptor']) {
+    const frame = Kit.frames[model], size = frame.size * Tuning.thopterScale;
+    const hull = { frame, health: frame.hp, shield: Kit.newShield() };
+    const target = { id:'ship', hull, x:0, y:0, z:0, yaw:0 };
+    const [x,y] = frame.engines[1];
+    function trace(across, up, from= -30, obstacle, kind='lance') {
+      const p = {kind, owner:'me', d:{x:0,y:0,z:-Math.sign(from)}, x:across*size, y:up*size, z:from};
+      return Kit.trace(p, 60, [target], () => -100, obstacle);
+    }
+    const exposed = trace(x,y);
+    assert.equal(exposed.hit, target);
+    assert.equal(exposed.contact.critical, true);
+    assert.equal(exposed.contact.loss, frame.hp);
+    assert.equal(trace(x,y,30).contact.critical, false, 'hull or armored pod protects the front');
+    assert.equal(trace(0,0).contact.critical, false, 'tail blocks the core');
+    assert.equal(trace(x,y,-30,()=>2).hit, null);
+    assert.equal(trace(x,y,-30,undefined,'rifle').contact.loss, 8);
+    assert.equal(trace(x, y+.45).contact?.critical ?? false, model !== 'raptor');
+    assert.equal(trace(1.32,0).hit, null, 'open air beside the hull');
+    const blast = { kind:'lance',owner:'me',x:1,y:0,z:0 };
+    assert.equal(Kit.damage(blast, target, target, exposed.contact), frame.hp);
+    assert.equal(Kit.damage(blast, target, {...target}, exposed.contact), 65, 'splash has no critical multiplier');
+    hull.shield.active = true;
+    const field = trace(x,y).contact;
+    assert.deepEqual([field.zone,field.loss,field.critical], ['Shield',0,false]);
+  }
+});
+
+test('both server launchers follow the accepted ray to a rotated engine and ignore invented impact details', () => {
+  for (const model of ['dragonfly','dragonfly-solo','raptor']) {
+    for (const team of ['fremen','harkonnen']) {
+      const { v, w, players, events, fly } = setup(model === 'raptor' ? 'dragonfly' : 'raptor');
+      fly();
+      const t = v.crafts.find(c => c.pad.model === model);
+      Object.assign(t, {x: -275, y: 160, z: -307, yaw: Math.PI / 2, mode:'hover'});
+      const [x, y] = t.frame.engines[0];
+      const scale = Tuning.thopterScale * t.frame.size;
+      const shooter = {id:'walker',team,health:100,equipped:'launcher',rockets:3,
+        x:t.x-100, y:t.y+Tuning.raptorSkidOffset*t.frame.size+y*scale-3.3, z:t.z-x*scale};
+      players.set(shooter.id, shooter);
+      const shoot = now => {
+        assert.ok(w.fireRocket(shooter,{x:1,y:0,z:0,zone:'Engine bay',critical:true},now));
+        for (let i=0; i<60; i++) w.tick(1/60);
+        return events.filter(([type]) => type === 'thopterImpact').at(-1)[1].contact;
+      };
+      t.shield.active = true;
+      assert.equal(shoot(1000).shielded, true);
+      assert.equal(t.health, t.frame.hp);
+      t.shield.active = false;
+      const saved = shooter.z;
+      shooter.z = t.z;
+      assert.equal(shoot(4000).critical, false);
+      assert.equal(t.health, t.frame.hp - Kit.launcher(team).hull);
+      shooter.z = saved;
+      t.health = t.frame.hp;
+      assert.equal(shoot(7000).critical, true);
+      assert.ok(t.down && !t.health);
+    }
+  }
 });

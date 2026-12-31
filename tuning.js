@@ -6,6 +6,7 @@
   else root.GameTuning = factory();
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
+  const thopterScale = 2.5;
   return Object.freeze({
     // Moving
     playerSpeed: 16.5,
@@ -152,15 +153,13 @@
     wormJoltCooldown: 2.5,      // seconds before the same two worms can jolt each other again
     // Raptor Scout
     raptorMaxElevation: 450,    // world height, with room to clear the Shield Wall from the lowlands
-    raptorHealth: 150,            // standard hull health, light airframes override it
+    raptorHealth: 180,
+    thopterScale,            // convert model coordinates to world metres
     // A craft that blows up hurts whatever is next to it.
     wreckBlastInner: 10,          // full damage inside this distance of the wreck
     wreckBlastRadius: 36,         // no damage beyond this
     wreckBlastFoot: 90,           // most it does to someone on foot
     wreckBlastHull: 60,           // most it does to another craft
-    // Rounds and rockets wear a personal shield down until it drops, then start to hurt.
-    shieldWearRound: 0.34,        // share of a full shield one rifle or cannon round takes
-    shieldWearSpill: 0.5,         // share of a rocket's damage that gets through as it breaks the shield
     // A badly damaged craft burns: it flies poorly and loses hull until it is destroyed.
     raptorFireBelow: 0.3,         // share of full hull below which the craft is on fire
     raptorFireDamage: 0.01,       // share of full hull lost each second: about 30 seconds from the first flames
@@ -174,13 +173,14 @@
     raptorFireDrag: 0.35,         // how quickly speed above what the engines give bleeds away
     raptorCliffSlope: 0.55,       // ground steeper than this (upward share of its normal) stops a craft like rock
     raptorRespawnSeconds: 30,     // a destroyed craft is back on its pad after this long
+    shieldImpulseFraction: 0.1, // fraction of rocket momentum transmitted through a raised field
     missileImpulse: 54000,       // effective N·s on a direct hit, scales with splash damage
     missileRecovery: 2.6,        // per second, speed halves in ~0.27 seconds
     raptorCrashSafeSpeed: 30,     // hitting rock slower than this does nothing
     raptorCrashDamagePerSpeed: 2.4, // cruise speed head-on costs about a third; jet speed destroys it
     raptorRamRange: 9,            // two craft this close, with one of them flying, destroy each other
     raptorRamHeight: 6,
-    raptorSkidOffset: 1.58 * 2.5, // height of the model origin above its skids
+    raptorSkidOffset: 1.58 * thopterScale, // height of the model origin above its skids
     raptorFootGripSpeed: 12,     // maximum horizontal speed transferred to loose footing
     raptorHullHalfWidth: 5.5,
     raptorHullHalfLength: 11.5,
@@ -192,7 +192,7 @@
     raptorGunRate: 8,             // darts a second
     raptorGunSpeed: 420,
     raptorGunRange: 420,
-    raptorGunHullDamage: 18,      // nine rounds, one second from first hit to last
+    raptorGunHullDamage: 18,      // ten rounds against a Raptor, eight against a Dragonfly
     raptorGunFootDamage: 15,      // against someone on foot; a shield stops the darts
     raptorGunHeat: 0.025,         // per dart: about five seconds until they jam
     raptorGunCoolDelay: 0.35,

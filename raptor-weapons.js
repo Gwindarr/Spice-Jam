@@ -166,7 +166,8 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map()
     for (const c of vehicles.combatants) {
       if (c.down) continue;
       const floor = c.y ?? (c.id === 'arrakeen' ? Kit.field.y : ground(c.x, c.z));
-      list.push({ id: c.id, hull: c, x: c.x, y: floor + Tuning.raptorHullHeight * c.frame.size / 2, z: c.z, yaw: c.yaw });
+      list.push({ id: c.id, hull: c, x: c.x, y: floor + Tuning.raptorHullHeight * c.frame.size / 2,
+        bodyY: floor + Tuning.raptorSkidOffset * c.frame.size, z: c.z, yaw: c.yaw });
     }
     for (const p of players.values()) {
       if (!p.vehicle && p.health > 0) list.push({ id: p.id, player: p, x: p.x, y: p.y + (p.crouching ? 1.76 : 2.6), z: p.z });
@@ -176,10 +177,10 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map()
   function resolve(p, result, list) {
     active.delete(p.id);
     const hit = result.hit;
-    broadcast('thopterImpact', { id: p.id, x: p.x, y: p.y, z: p.z, expired: result.expired, blocked: result.blocked, hit: hit?.id });
+    broadcast('thopterImpact', { id: p.id, x: p.x, y: p.y, z: p.z, expired: result.expired, blocked: result.blocked, hit: hit?.id, contact: result.contact });
     if (result.expired) return;
     for (const t of list) {
-      const amount = Kit.damage(p, hit, t);
+      const amount = Kit.damage(p, hit, t, result.contact);
       if (!amount || (t !== hit && !Rules.visible(terrain, p, t))) continue;
       if (t.hull) {
         vehicles.damage(t.hull, amount, p.owner, p.kind);

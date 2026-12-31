@@ -34,7 +34,7 @@ function createField(craft) {
   }));
   field.name = "Holtzman field";
   if (craft.modelType === "lighter") field.scale.set(6.4, 3.2, 6.3);
-  else field.scale.set(3.9, 2.15, 5.95);
+  else field.scale.set(...ThopterHitboxes.field);
   field.renderOrder = 2;
   craft.model.group.add(field);
   return field;

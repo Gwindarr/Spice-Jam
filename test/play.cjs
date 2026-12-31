@@ -391,6 +391,8 @@ animate();
     assert.equal(await solo.evaluate(() => __t.flight.pilot.model.group.scale.x < __t.flight.crafts[1].model.group.scale.x), true);
     await tap(solo, 'Space', 1050);
     await until(solo, 'Solo clears the pad', s => s.up > 10);
+    // Let the climb settle before measuring the lift from the hit.
+    await solo.waitForFunction(() => Math.abs(__t.player.userData.velocity.y) < .1);
     // Hit the hovering Solo broadside. A full field saves the hull but transmits momentum.
     await solo.keyboard.press('KeyX');
     const shove = await solo.evaluate(async () => {
@@ -410,8 +412,8 @@ animate();
     });
     assert.equal(shove.hits, 1);
     assert.equal(shove.hp, 108);
-    assert.ok(shove.roll > .3 && Math.abs(shove.bank) < .04, JSON.stringify(shove));
-    assert.ok(shove.side > 19 && shove.side < 26 && shove.up > 4, JSON.stringify(shove));
+    assert.ok(shove.roll > .03 && shove.roll < .16 && Math.abs(shove.bank) < .04, JSON.stringify(shove));
+    assert.ok(shove.side > 1.9 && shove.side < 2.6 && shove.up > .4 && shove.up < 1, JSON.stringify(shove));
     await solo.keyboard.down('ShiftLeft');
     await until(solo, 'Solo outpaces the Raptor', s => s.mode === 'jet' && s.speed > 115);
     await solo.keyboard.up('ShiftLeft');
@@ -623,7 +625,8 @@ animate();
     // Straight into the same rock at jet speed: the craft is destroyed and its pilot with it.
     const craftNow = (page, i) => page.evaluate(i => { const c = window.__t.flight.crafts[i]; return { down: c.down, shown: c.model.group.visible, health: c.health }; }, i);
     const scraped = await craftNow(solo, 0);
-    assert.ok((await read(solo)).piloting && !scraped.down && scraped.health > 0 && scraped.health < 150,
+    const maxHull = await solo.evaluate(() => __t.flight.crafts[0].frame.hp);
+    assert.ok((await read(solo)).piloting && !scraped.down && scraped.health > 0 && scraped.health < maxHull,
       'a scrape damages the hull without destroying it');
     await solo.evaluate(([x, z]) => {
       const t = window.__t, c = t.flight.crafts[0];

@@ -29,7 +29,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       'client/admin.js','client/config.js','client/squad.js','client/raider.js','client/npcs.js',
       'client/audio.js','client/footsteps.js','client/worm-sound.js','client/flight-motion.js',
       'client/caladan-convoy.js','client/caladan-convoy-run.js',
-      'client/thopter-ordnance.js','client/terrain.js','client/strongholds.js',
+      'client/thopter-outfitter.js','client/aircraft-sight.js','client/thopter-ordnance.js','client/terrain.js','client/strongholds.js',
       'client/hud.js','client/state.js','client/movement.js','client/spawn.js',
       'client/arms.js','client/launcher-model.js','client/weapon-parts.js','client/rifle-targets.js','client/weapon-pose.js','client/knife-motion.js',
       'client/player-model.js','client/weapon-models.js','client/maula.js','client/trigger.js','client/lasgun.js','client/glow.js','client/camera.js',
@@ -39,7 +39,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       'client/death.js','client/blood.js','client/lasgun-death.js','client/worm.js','client/remote-players.js',
       'client/sand-funnel.js','client/worm-breach.js','client/worm-fleet.js',
       'tuning.js','client/knife.js','client/targets.js','client/multiplayer.js',
-      'client/thopter-kit.js','client/atomic-fx.js','client/craft-fx.js','client/atlas.js',
+      'client/thopter-hitboxes.js','client/thopter-kit.js','client/atomic-fx.js','client/craft-fx.js','client/atlas.js',
       'client/caladan.js','assets/sandcomb.js','harvester.js','world.js']) {
       const response = await page.request.get(new URL(file === 'index.html' ? '/' : '/' + file,site).href);
       assert.ok(response.ok() && (await response.body()).equals(readFileSync(file)), file + ' differs from candidate');
