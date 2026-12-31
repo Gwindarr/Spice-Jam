@@ -8,7 +8,7 @@ import {
 import { triggerKnifeImpact } from "./knife.js";
 import { tempKnifeDir } from "./scratch.js";
 import { endDeath, startDeath } from "./death.js";
-import { spillBlood } from "./blood.js";
+import { spillBlood } from "./effects/blood.js";
 import { bodyCenter } from "./player-model.js";
 import { refillMaulaToFull } from "./maula.js";
 import { isHolstered } from "./movement.js";

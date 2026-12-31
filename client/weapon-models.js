@@ -4,7 +4,7 @@
 // flat outlines given in [forward, up] pairs and extruded with a bevelled edge. The points hands
 // hold are GRIPS in arms.js; move them together with the grips here.
 import * as THREE from "three";
-import { glowSprite } from "./glow.js";
+import { glowSprite } from "./effects/glow.js";
 import { toolkit, metal, glow } from "./weapon-parts.js";
 export { setLauncherModel } from "./launcher-model.js";
 

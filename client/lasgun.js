@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { getWorldCollisionHitNormal, raycastWorldCollision } from "./collision.js";
 import { CONFIG, randomRange } from "./config.js";
-import { glowSprite } from "./glow.js";
+import { glowSprite } from "./effects/glow.js";
 import { segmentHitsSphere } from "./knife.js";
 import {
   audioState, camera, controls, flight, lasgunBeam, lasgunRockFX, player, scene, sfx,

@@ -9,7 +9,7 @@ import { getClimbStyle, isHolstered } from "./movement.js";
 import { getSynchronizedWorldTimeSeconds } from "./multiplayer.js";
 import { CALADAN, caladan, inCaladanWater } from "./planets.js";
 import { getShieldHotspotStrength, isShieldOperational } from "./shield.js";
-import { formatCycleTime } from "./sky.js";
+import { formatCycleTime } from "./effects/sky.js";
 import { glider, keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";
 import { ridingTowardRock } from "./worm-ride.js";
 import { focusWorm } from "./worm-fleet.js";

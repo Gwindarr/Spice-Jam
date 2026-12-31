@@ -1,6 +1,6 @@
 // Weapon switching and knife combat.
 import * as THREE from "three";
-import { spillBlood } from "./blood.js";
+import { spillBlood } from "./effects/blood.js";
 import { raycastWorldCollision } from "./collision.js";
 import { CONFIG, randomRange } from "./config.js";
 import { tryLasgunAttack } from "./lasgun.js";

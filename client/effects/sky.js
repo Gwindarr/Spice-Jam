@@ -1,14 +1,14 @@
 // Sky dome, stars, sun, moon and the day cycle.
 import * as THREE from "three";
-import { CONFIG, DAY_NIGHT_KEYS, MOON_RENDER_LAYER, randomRange } from "./config.js";
+import { CONFIG, DAY_NIGHT_KEYS, MOON_RENDER_LAYER, randomRange } from "../config.js";
 import { ATMOSPHERE_COLOR_GLSL } from "./fx.js";
 import {
   atmosphere, camera, fillLight, hemiLight, moonLight, player,
   renderer, sandMaterial, scene, skyDome, stars, sun,
-} from "./main.js";
-import { getSynchronizedWorldTimeSeconds } from "./multiplayer.js";
-import { tempUp } from "./scratch.js";
-import { mp, remotePlayers, state } from "./state.js";
+} from "../main.js";
+import { getSynchronizedWorldTimeSeconds } from "../multiplayer.js";
+import { tempUp } from "../scratch.js";
+import { mp, remotePlayers, state } from "../state.js";
 
 const tempSunTarget = new THREE.Vector3();
 const tempColorA = new THREE.Color();

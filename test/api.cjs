@@ -27,19 +27,21 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
     assert.equal(seed.headers()['x-spice-revision'], expected, 'Running API process must be the candidate revision');
     for (const file of ['index.html','client/main.js','client/input.js','client/styles.css','client/operation.js','client/ambush.js',
       'client/admin.js','client/config.js','client/squad.js','client/raider.js','client/npcs.js',
+      'client/effects/fx.js','client/effects/sky.js','client/effects/desert-fx.js','client/effects/ridge-sand.js',
+      'client/effects/atomic-fx.js','client/effects/craft-fx.js','client/effects/glow.js','client/effects/blood.js',
       'client/audio/bank.js','client/audio/footsteps.js','client/audio/worm-sound.js','client/flight-motion.js',
       'client/caladan-convoy.js','client/caladan-convoy-run.js',
       'client/thopter-ordnance.js','client/terrain.js','client/strongholds.js',
       'client/hud.js','client/state.js','client/movement.js','client/spawn.js',
       'client/arms.js','client/launcher-model.js','client/weapon-parts.js','client/rifle-targets.js','client/weapon-pose.js','client/knife-motion.js',
-      'client/player-model.js','client/weapon-models.js','client/maula.js','client/trigger.js','client/lasgun.js','client/glow.js','client/camera.js',
+      'client/player-model.js','client/weapon-models.js','client/maula.js','client/trigger.js','client/lasgun.js','client/camera.js',
       'assets/audio/custom/lance-fire.wav','assets/audio/custom/hammer-fire.wav','assets/audio/custom/rocket-impact.wav',
       'assets/audio/custom/knife-swing.wav','assets/audio/custom/rifle-fire.wav','assets/audio/custom/rocket-launch.wav',
       'assets/audio/custom/maula-rack.wav','assets/audio/custom/maula-ready.wav',
-      'client/death.js','client/blood.js','client/lasgun-death.js','client/worm.js','client/remote-players.js',
+      'client/death.js','client/lasgun-death.js','client/worm.js','client/remote-players.js',
       'client/sand-funnel.js','client/worm-breach.js','client/worm-fleet.js',
       'tuning.js','client/knife.js','client/targets.js','client/multiplayer.js',
-      'client/thopter-kit.js','client/atomic-fx.js','client/craft-fx.js','client/atlas.js',
+      'client/thopter-kit.js','client/atlas.js',
       'client/caladan.js','assets/sandcomb.js','harvester.js','world.js']) {
       const response = await page.request.get(new URL(file === 'index.html' ? '/' : '/' + file,site).href);
       assert.ok(response.ok() && (await response.body()).equals(readFileSync(file)), file + ' differs from candidate');

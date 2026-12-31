@@ -1,7 +1,7 @@
 // The worm breaking the surface: hazard meshes and the breach animation.
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
-import { buildWormMaw, wormFlapAngle } from "./fx.js";
+import { buildWormMaw, wormFlapAngle } from "./effects/fx.js";
 import { breachStyle, flight, player, scene, sfx, thumper, wormHazard, wormMaterials } from "./main.js";
 import { emitNoiseImpulse } from "./noise.js";
 import { mp, state } from "./state.js";

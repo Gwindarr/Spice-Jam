@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { boulderSoup, buildRockPatch, createRockMaterial, noise3 } from "./rocks.js";
-import { bindAtmosphere } from "./fx.js";
+import { bindAtmosphere } from "./effects/fx.js";
 
 // Banded sandstone, bound to the shared atmosphere. `drift` is how much sand settles on it.
 export function createSandstoneMaterial({ seed = 0, drift = 0.6 } = {}) {

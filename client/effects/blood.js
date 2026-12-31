@@ -1,7 +1,7 @@
 // A little blood where a blade meets an unshielded body: drops that arc, land and soak into the ground.
 import * as THREE from "three";
-import { scene } from "./main.js";
-import { samplePlayerGroundHeight } from "./terrain.js";
+import { scene } from "../main.js";
+import { samplePlayerGroundHeight } from "../terrain.js";
 
 const DROPS = 120, SOAK = 7;
 const drops = [];

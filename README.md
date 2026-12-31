@@ -95,7 +95,7 @@ live in `client/race-hud.js`.
   code read (`worm`, `state.wormNet*`, `state.wormTarget`) follow the worm that matters to this
   player: the one they ride, else the one attacking or nearest them. Solo play has one worm.
   Shared live data is in `state.js`, and tunable numbers are in `config.js`.
-- `death.js` drops a dead figure as linked points under gravity; its `SOURCES` table sets the push for each cause of death. `lasgun-death.js` turns a body to ash, `blood.js` marks a knife cut, and `blast.js` is area damage on this page.
+- `death.js` drops a dead figure as linked points under gravity; its `SOURCES` table sets the push for each cause of death. `lasgun-death.js` turns a body to ash, `client/effects/blood.js` marks a knife cut, and `blast.js` is area damage on this page.
 - `player-model.js` builds the figure from `head.js`, `arms.js` and `legs.js`; `weapon-models.js` is the guns. `arms.js` poses arms, hands and held weapons; `weapon-pose.js` feeds it the player's and other
   players' actions. Where a hand holds each weapon is in `GRIPS` in `arms.js`.
 - `client/audio/` contains the sound bank (`bank.js`), surface footsteps and directional worm audio. Recordings live in `assets/audio/`.
@@ -435,7 +435,7 @@ One rule for everything ridden or flown: the view points where you go, up and do
 
 ## Visuals
 
-Sand ripples, dust, the worm model and the final colour pass live in `client/fx.js`. They are
+Sand ripples, dust, the worm model and the final colour pass live in `client/effects/fx.js`. They are
 rendering only and read game state without changing it. Desktop browsers render through
 a glow and grading pass when half-float targets are available. Add `?post=0` to the
 URL to turn that pass off. Phones skip it.
@@ -534,7 +534,7 @@ Moving wings and landing gear do not provide footing. Combat uses a separate hit
 The server tracks each aircraft's health (`vehicles.js`). The hull protects its pilot
 until it breaks. Hull hits flash and scorch the armor. Engines trail smoke at
 65% hull or less and catch fire below 30%. These effects and the blast on destruction
-are visual only (`client/craft-fx.js`).
+are visual only (`client/effects/craft-fx.js`).
 Flying into rock damages it by closing speed, and two craft that touch while either is
 flying destroy each other. The worm swallows a craft, and its pilot, that is on sand or
 less than 90 units above it; a craft on its pad is left alone. A destroyed craft takes

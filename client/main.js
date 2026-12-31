@@ -8,10 +8,10 @@ import { createStormSystem } from "./storm.js";
 import { createHarvester } from "./harvester.js";
 import { insideFloor } from "./sietch-site.js";
 import { buildArrakeen } from "./arrakeen-view.js";
-import { createAtomicFX } from "./atomic-fx.js";
+import { createAtomicFX } from "./effects/atomic-fx.js";
 import { createSfxBank } from "./audio/bank.js";
 import { renderCamera, updateCameraRig } from "./camera.js";
-import { createCraftFX } from "./craft-fx.js";
+import { createCraftFX } from "./effects/craft-fx.js";
 import { createClimbing } from "./climbing.js";
 import {
   buildRockInstances, generateCollisionBVH, getPlayerSurfaceType, getWorldCollisionHitNormal, raycastWorldCollision,
@@ -20,7 +20,7 @@ import {
 import { CONFIG, DAY_NIGHT_KEYS, IS_MOBILE, MOON_RENDER_LAYER, OPERATION, PAGE_PARAMS, TEST_SITE } from "./config.js";
 import { buildSettlements, safra, safraPad, sites } from "./strongholds.js";
 import { createOperation } from "./operation.js";
-import { updateDesertFX } from "./desert-fx.js";
+import { updateDesertFX } from "./effects/desert-fx.js";
 import { foldGlider } from "./glider.js";
 import { createFlight } from "./flight.js";
 import { createPatrolView } from "./patrol-view.js";
@@ -28,7 +28,7 @@ import { flightInput } from "./flight-motion.js";
 import {
   createBlowingSand, createDustSystem, createFootprints, createPostFX, createSandMaterial, createWormBody,
   createWormMaterials, installAtmosphere,
-} from "./fx.js";
+} from "./effects/fx.js";
 import { refreshDeathFeedback, refreshHud } from "./hud.js";
 import { bindEvents, clearMovementInput, createMobileControlsShim, initMobileControlScheme, syncMobileLookFromCamera } from "./input.js";
 import { createKnifeHitFX, updateKnifeCombat, updateKnifeHitFX } from "./knife.js";
@@ -39,7 +39,7 @@ import { createMaulaDustFX, updateMaulaCombat, updateMaulaDustFX, updateMaulaPro
 import { updateMovement } from "./movement.js";
 import { initMultiplayer, sendMoveUpdate, tickMultiplayer } from "./multiplayer.js";
 import { emitNoiseHotspot, emitNoiseImpulse, updateNoiseHotspots, updateNoiseSystem } from "./noise.js";
-import { updateBlood } from "./blood.js";
+import { updateBlood } from "./effects/blood.js";
 import { updateDeaths } from "./death.js";
 import { updateLasgunDeaths } from "./lasgun-death.js";
 import { createNpc, npcs, updateNpcs } from "./npcs.js";
@@ -61,7 +61,7 @@ import {
 import {
   createHoltzmanWarningSign, createMesaWeaponSign, createSpiceCarrySign, createWormWarningSign,
 } from "./signs.js";
-import { createSkyDome, createStarField, updateDayNight } from "./sky.js";
+import { createSkyDome, createStarField, updateDayNight } from "./effects/sky.js";
 import { createSpaceSystem } from "./space.js";
 import { placePlayerOnGround } from "./spawn.js";
 import {

@@ -4,7 +4,7 @@
 // otherwise closest to trouble with. Solo play has one worm and only ever uses the first record.
 import * as THREE from "three";
 import { CONFIG, IS_MOBILE } from "./config.js";
-import { createWormBody } from "./fx.js";
+import { createWormBody } from "./effects/fx.js";
 import { breachStyle, dustFX, player, rideReins, scene, sfx, wormBody, wormHazard, wormMaterials } from "./main.js";
 import { emitNoiseImpulse } from "./noise.js";
 import { drawSandFlow } from "./sand-funnel.js";

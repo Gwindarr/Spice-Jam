@@ -1,19 +1,19 @@
 // Dust, footprints, blowing sand, wind and the worm's wake.
 import * as THREE from "three";
-import { foldGlider } from "./glider.js";
-import { applyGliderPose } from "./glider-model.js";
+import { foldGlider } from "../glider.js";
+import { applyGliderPose } from "../glider-model.js";
 import { createRidgeSand } from "./ridge-sand.js";
-import { IS_MOBILE } from "./config.js";
+import { IS_MOBILE } from "../config.js";
 import {
   blowingSand, camera, climbing, dustFX, flight, footprints, moonLight, player, sandMaterial, scene, sun, terrain,
-} from "./main.js";
-import { climbState, getClimbStyle, isHolstered } from "./movement.js";
-import { solveFigure } from "./arms.js";
-import { animateStride, applyClimbPose, applyHolster } from "./player-model.js";
-import { glider, mp, remotePlayers, state, wormRide } from "./state.js";
-import { getSurfaceType, sampleGroundHeight } from "./terrain.js";
-import { drawWorms, isWormRider } from "./worm-fleet.js";
-import { updateRidePose } from "./worm-ride.js";
+} from "../main.js";
+import { climbState, getClimbStyle, isHolstered } from "../movement.js";
+import { solveFigure } from "../arms.js";
+import { animateStride, applyClimbPose, applyHolster } from "../player-model.js";
+import { glider, mp, remotePlayers, state, wormRide } from "../state.js";
+import { getSurfaceType, sampleGroundHeight } from "../terrain.js";
+import { drawWorms, isWormRider } from "../worm-fleet.js";
+import { updateRidePose } from "../worm-ride.js";
 
 // Prevailing wind: sand veils, crest spray, cloak sway and dust all move this way.
 const WIND = new THREE.Vector2(0.92, 0.39).normalize();

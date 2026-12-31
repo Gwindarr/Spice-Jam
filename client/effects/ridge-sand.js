@@ -1,7 +1,7 @@
 // Wind-blown sand traces the rising air before the pilot reaches it.
 // Reuse the desert dust shader, but move these grains along curved paths.
 import * as THREE from "three";
-import { RIDGE_FETCH, sampleWindwardFace } from "./ridge-lift.js";
+import { RIDGE_FETCH, sampleWindwardFace } from "../ridge-lift.js";
 
 const STEP = 48;
 const RANGE = 420;
