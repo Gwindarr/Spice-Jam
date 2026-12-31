@@ -181,7 +181,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     previousTilt = 0;
 
   const atPort = () => harbour.onApron(p.x, p.z) && p.y >= harbour.deck;
-  const atCove = () => mode === "walk" && cove.onDeck(p.x, p.z) && p.y >= cove.deck;
+  const atCove = () => mode === "walk" && cove.ground(p.x, p.z) >= 0;
   const canBoard = () => mode === "walk" && atPort() && p.y < harbour.deck + 6 && harbour.nearHull(p.x, p.z, 14);
   const canFold = () => mode === "lighter" && !down && orbit.aboard(p);
   const nearSupply = () =>
@@ -193,11 +193,10 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     (hullPercent() < 100 || (mode === "flight" && pilot.fuel < 99));
   const alongside = () => v.length() < 12;
   let serviced = 0;
-  let inbound = false,
-    levelOff = false;
+  let levelOff = false;
 
   function arrive(view) {
-    inbound = levelOff = false;
+    levelOff = false;
     pilot.fuel = 100;
     mode = "walk";
     harbour.park();
@@ -208,7 +207,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
 
   function reset(view, startAtHarbour = false) {
     westStart = coveStart = false;
-    inbound = levelOff = false;
+    levelOff = false;
     pilot.fuel = 100;
     if (!down || patrol?.active) lossTime = 0;
     health.flight = aircraft[type].health;
@@ -282,15 +281,6 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     if (afloat) boardBoat(view);
   }
 
-  function arriveInOrbit(view) {
-    reset(view);
-    mode = "lighter";
-    inbound = true;
-    p.copy(orbit.berth);
-    yaw = PI;
-    view.rotation.set(-0.084, yaw, 0, "YXZ");
-  }
-
   // Use one interaction for the pad, the Lighter and the Raptor. On land
   // outside the boarding area the Raptor can be recalled at any time.
   function interact(view) {
@@ -302,7 +292,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
       return;
     }
     if (mode === "lighter" && p.y > 150) {
-      const target = inbound ? harbour.pad : orbit.bay;
+      const target = orbit.bay;
       view.rotation.set(-0.084, Math.atan2(p.x - target.x, p.z - target.z), 0, "YXZ");
       return;
     }
@@ -534,11 +524,8 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
           : p.y - Math.max(0, island.ground(p.x, p.z, p.y)) - 8;
         desired.y = -clamp(clearance, 4, FLIGHT.lighterClimbSpeed);
       }
-      if (inbound && p.y > 150 && forward > 0 && p.z < harbour.pad.z && Math.abs(p.x - harbour.pad.x) < 30)
-        desired.z = Math.min(desired.z, (harbour.pad.z - p.z) * 0.65);
       if (input.climb <= 0) levelOff = false;
       if (levelOff) desired.y = 0;
-      if (inbound && input.climb > 0 && !canFold()) inbound = false;
       if (canFold()) {
         // The magnetic deck brakes the Lighter before the Navigator's sanctum.
         desired.clampLength(0, 46);
@@ -626,7 +613,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     if (!flying) {
       if (mode === "walk" && p.y < 1.5) mode = "swim";
       if (mode === "swim") {
-        if (island.land(p.x, p.z) > -0.8) {
+        if (island.land(p.x, p.z) > -0.8 || cove.ground(p.x, p.z) > -0.8) {
           mode = "walk";
           lift = 0;
         } else p.y = Math.min(1.3, p.y);
@@ -803,7 +790,6 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
     get coveStart() {
       return coveStart;
     },
-    arriveInOrbit,
     draw,
     interact,
     boardBoat,
@@ -841,7 +827,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
       )
         return orbit.waypoint(camera, p, true);
       if (down || mode !== "lighter" || p.y < 150 || canFold()) return null;
-      return orbit.waypoint(camera, p, inbound);
+      return orbit.waypoint(camera, p, false);
     },
     selectThopter,
     get thopter() {
@@ -937,7 +923,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
       }
       if (mode === "boat") return "Dive";
       if (canFold()) return "Passage to Arrakis";
-      if (mode === "lighter" && p.y > 150) return inbound ? "Face spaceport" : "Face bay";
+      if (mode === "lighter" && p.y > 150) return "Face bay";
       if (mode === "lighter") return atPort() ? "Dock" : "Return to port";
       if (canBoard()) return "Board Guild Lighter";
       if (mode !== "flight") return "Recall " + this.name;
@@ -957,15 +943,6 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
       if (mode === "flight" && p.y < harbour.deck && harbour.onApron(p.x, p.z, 40))
         return "Climb above the landing pad to land";
       if (mode === "lighter") {
-        if (inbound && canFold())
-          return mobile ? "Fly forward out of the bay" : "Hold W to leave the bay · C to descend";
-        if (inbound && p.y <= 150) return this.action;
-        if (inbound)
-          return atPort()
-            ? mobile
-              ? "Hold − to descend"
-              : "Hold C to descend to the pad"
-            : "Fly toward Caladan Spaceport";
         if (canFold()) return this.action;
         if (Math.abs(p.y - orbit.bay.y) < 20) return "Fly into the marked Heighliner bay";
         const climb = p.y < orbit.bay.y;

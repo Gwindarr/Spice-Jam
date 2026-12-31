@@ -5,17 +5,33 @@ import { reflectOvercast } from "./caladan-wet.js";
 const { sin, cos } = Math;
 const { clamp } = THREE.MathUtils;
 
-// Chined planing hull with a flared bow. Local +Z is forward.
+// Local +Z is forward. The moored skiff uses the same sections for footing
+// as the hull mesh, including the narrow bow and the rise of the foredeck.
+const sections = [
+  [-9, 3.2, 1.2],
+  [-3, 3.55, 1.4],
+  [3.8, 3.35, 1.6],
+  [7.5, 2.3, 2.1],
+  [10, 0.12, 2.65],
+];
+const cabinRoof = { y: 3.64, width: 4.8, height: 0.36, length: 5.4 };
+
+export function skiffDeck(x, z) {
+  if (Math.abs(x) <= cabinRoof.width / 2 && Math.abs(z - 1) <= cabinRoof.length / 2)
+    return cabinRoof.y + cabinRoof.height / 2;
+  for (let i = 1; i < sections.length; i++) {
+    const [aft, w, h] = sections[i - 1], [fore, width, height] = sections[i];
+    if (z < aft || z > fore) continue;
+    const t = (z - aft) / (fore - aft);
+    if (Math.abs(x) <= w + (width - w) * t) return h + (height - h) * t;
+  }
+  return -Infinity;
+}
+
 function hullGeometry() {
   const vertices = [],
     indices = [];
-  for (const [z, w, h] of [
-    [-9, 3.2, 1.2],
-    [-3, 3.55, 1.4],
-    [3.8, 3.35, 1.6],
-    [7.5, 2.3, 2.1],
-    [10, 0.12, 2.65],
-  ]) {
+  for (const [z, w, h] of sections) {
     const start = vertices.length / 3;
     for (const [x, y] of [
       [-1, h],
@@ -143,7 +159,7 @@ export function createBoat(kind) {
   const cabin = merchant ? -5 : 1;
   box(steel, 0, 1.67, cabin, 4.75, 1.1, 5.9);
   box(glass, 0, 2.85, cabin, 4.4, 1.45, 4.95, 0, -0.085);
-  box(paint, 0, 3.64, cabin, 4.8, 0.36, 5.4);
+  box(paint, 0, cabinRoof.y, cabin, cabinRoof.width, cabinRoof.height, cabinRoof.length);
   box(accent, 0, 3.91, cabin, 1.6, 0.2, 5.45);
   box(steel, 0, 5.5, cabin - 1, 0.23, 3.5, 0.23);
   box(rail, 0, 6.5, cabin - 1, 2.8, 0.18, 0.35);

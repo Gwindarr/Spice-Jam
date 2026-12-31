@@ -538,12 +538,14 @@ updateSurfaceVisibility();
 renderer.render(scene, camera);
 frameTimer.reset();
 // Admin panel (admin.js): solo-play test switches.
+const caladanStart = "solo&planet=caladan";
 const adminPanel = createAdminPanel({
   available: () => !mp.connected,
   testSite: TEST_SITE,
-  activity: () => operation ? "solo&mission&team=" + offlineTeam : PAGE_PARAMS.has("solo") ? "solo" : "",
+  activity: () => operation ? "solo&mission&team=" + offlineTeam
+    : onCaladan(player.position.x, player.position.z) ? caladanStart : PAGE_PARAMS.has("solo") ? "solo" : "",
   activities: [["Multiplayer", ""], ["Solo", "solo"], ["Fremen mission", "solo&mission&team=fremen"],
-    ["Harkonnen mission", "solo&mission&team=harkonnen"], ["Caladan", "solo&caladan"]],
+    ["Harkonnen mission", "solo&mission&team=harkonnen"], ["Caladan", caladanStart]],
   team: () => (offlineTeam === "harkonnen" ? "harkonnen" : "fremen"),
   setTeam: (team) => {
     if (offlineTeam !== team) {
@@ -700,25 +702,31 @@ async function visitCaladan(at) {
   state.spawnProtectionTimer = 0;
   updateCameraRig(1);
 }
-if (queryParams.has("solo") && queryParams.get("planet") === "caladan") await visitCaladan(queryParams.get("at"));
 if (queryParams.has("solo")) {
   const { createAtlasView } = await import("./atlas-view.js");
-  const { createCaladan } = await import("./caladan.js");
-  const port = ThopterKit.field;
-  caladan = createCaladan({
-    renderer, camera, player, controls, port, sfx, mobile: IS_MOBILE, clearInput: clearMovementInput,
-    arriveByLighter: flight.arriveByLighter,
-  });
-  if (queryParams.has("port") || queryParams.has("caladan")) {
+  // Only test starts bypass the Heighliner. The standalone flight prototype
+  // has its own controls and camera and must not run during normal play.
+  const preview = TEST_SITE && queryParams.has("caladan");
+  if (TEST_SITE && queryParams.get("planet") === "caladan") {
+    await visitCaladan(queryParams.get("at"));
+  } else if (queryParams.has("port") || preview) {
+    const port = ThopterKit.field;
     player.position.set(port.x, port.y + CONFIG.playerStandHeight, port.z);
     player.rotation.y = Math.PI;
     camera.rotation.set(-0.05, 0, 0, "YXZ");
     updateCameraRig(1);
     updateTerrainTiles(port.x, port.z, Infinity);
-    if (queryParams.has("caladan")) caladan.preview(queryParams);
+    if (preview) {
+      const { createCaladan } = await import("./caladan.js");
+      caladan = createCaladan({
+        renderer, camera, controls, sfx, mobile: IS_MOBILE, clearInput: clearMovementInput,
+        arriveByLighter: flight.arriveByLighter,
+      });
+      caladan.preview(queryParams);
+    }
   }
   atlasDialog = createAtlasView({
-    terrain, player, controls, startOpen: queryParams.has("atlas") && !queryParams.has("caladan"),
+    terrain, player, controls, startOpen: queryParams.has("atlas") && !caladan,
     blocked: () => {
       if (glider.active || glider.wormLeap) return "Land before changing locations.";
       if (flight.piloting || wormRide.active) return "Dismount before changing locations.";
@@ -781,8 +789,6 @@ function animate() {
     return;
   }
   if (!overseas) updateDayNight(delta);
-  caladan?.checkPort(keyState.KeyE, !flight.piloting && !glider.active && !wormRide.active &&
-    climbing.state.mode === "none" && !isPlayerDown());
   spaceSystem.update(delta, {
     overseas,
     zone: overseas ? (player.position.y > 950 ? "CALADAN ORBIT" : player.position.y > 450 ? "CALADAN · STRATOSPHERE" : "CALADAN") : "",

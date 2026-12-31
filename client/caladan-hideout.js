@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { addLampHalos } from "./caladan-spray.js";
 import { reflectOvercast } from "./caladan-wet.js";
-import { createBoat } from "./caladan-boats.js";
+import { createBoat, skiffDeck } from "./caladan-boats.js";
 
 const { sin, cos, PI, hypot, abs } = Math;
 const TAU = PI * 2;
@@ -25,7 +25,8 @@ const timber = 0x211c18,
   canvas = 0x30352f,
   crate = 0x3a3024,
   amber = 0xff9436;
-const inside = (x, z, w, d) => abs(x) <= w / 2 && abs(z) <= d / 2;
+// Adjacent planks share an edge even after converting from world coordinates.
+const inside = (x, z, w, d) => abs(x) <= w / 2 + 1e-6 && abs(z) <= d / 2 + 1e-6;
 
 // Runs with the other coasts, before the islands are indexed and meshed.
 export function buildHideoutCoast(island) {
@@ -95,18 +96,46 @@ export function buildHideout(scene, batch) {
     box(x, deck + 1.7, z, 0.35, 3.4, 0.35, tar);
     glow(x, deck + 3.5, z, 0.6, 0.7, 0.6);
   }
+  // The skiff is moored parallel to a low landing with its aft deck clear.
+  const skiff = createBoat("skiff");
+  skiff.setCargo(false);
+  const mooring = skiff.group.position.set(cx - 6.5, 1.4, cz + pier.z + 8);
+  scene.add(skiff.group);
+
+  // Walk down from the pier, or swim up from either end. The bottom
+  // treads are submerged so the swimmer's feet can reach the first one.
+  const landing = { x: -1, z: pier.z + 2.5, width: 5.2, depth: 5.6, y: 2.8 };
+  const stairs = [];
+  function tread(x, z, w, d, top) {
+    box(x, top - 0.22, z, w, 0.44, d, plank);
+    stairs.push({ x, z, w, d, top });
+  }
+  const { x, z, width, depth, y } = landing;
+  tread(x, z, width, depth, y);
+  const steps = 20;
+  const run = (pier.x - pier.w / 2 - (x + width / 2)) / steps;
+  for (let i = 0; i < steps; i++) {
+    const mid = x + width / 2 + (i + 0.5) * run;
+    const top = y + (deck - y) * (i + 1) / steps;
+    tread(mid, z, run, depth, top);
+    if (i % 7 === 4) {
+      for (const side of [-1, 1]) box(mid, (top - 10) / 2, z + side * 2.4, 0.45, top + 10, 0.45, tar);
+    }
+  }
+  for (const side of [-1, 1]) {
+    const edge = z + side * depth / 2;
+    for (let i = 0; i < 18; i++)
+      tread(x, edge + side * (i + 0.5) * 0.8, width, 0.8, y - (i + 1) / 3);
+    for (const dx of [-2.4, 2.4]) {
+      box(x + dx, -2, edge, 0.3, 13, 0.3, tar);
+      glow(x + dx, 4.7, edge, 0.42, 0.5, 0.42);
+    }
+  }
   // Without this the shared renderer gives the wet planks a sand-coloured sheen.
   reflectOvercast(batch(new THREE.BoxGeometry(), slabs));
   const lamps = batch(new THREE.BoxGeometry(), lights, scene, true);
   lamps.material.toneMapped = false;
   addLampHalos(scene, lights);
-
-  // A runner lies alongside the pier, ready to go.
-  const skiff = createBoat("skiff");
-  reflectOvercast(skiff.group);
-  skiff.group.position.set(cx + pier.x - 9, 1.4, cz + pier.z + 8);
-  skiff.group.rotation.y = 0.12;
-  scene.add(skiff.group);
 
   function onDeck(x, z) {
     const u = x - cx,
@@ -114,9 +143,14 @@ export function buildHideout(scene, batch) {
     return inside(u - yard.x, v - yard.z, yard.w, yard.d) || inside(u - pier.x, v - pier.z, pier.w, pier.d);
   }
   function ground(x, z) {
-    if (!onDeck(x, z)) return -Infinity;
     const u = x - cx,
       v = z - cz;
+    if (!onDeck(x, z)) {
+      if (abs(u) > pier.x || abs(v - pier.z) > pier.d / 2) return -Infinity;
+      for (const step of stairs)
+        if (inside(u - step.x, v - step.z, step.w, step.d)) return step.top;
+      return mooring.y + skiffDeck(x - mooring.x, z - mooring.z);
+    }
     let h = deck;
     for (const b of solids) if (inside(u - b.x, v - b.z, b.w, b.d)) h = Math.max(h, b.top);
     return h;
