@@ -249,12 +249,15 @@ test('the moving body crushes a player in its path without swallowing bystanders
 
 test('a worm victim returns to the far side of their own rock base', () => {
   for (const [team, base] of Object.entries(World.CONFIG.bases)) {
-    for (const [dx, dz] of [[40, 0], [-40, 0], [0, -40], [1000, 180]]) {
+    for (const [dx, dz] of [[40, 0], [-40, 0], [0, -40], [40, -340], [1000, 180]]) {
       const site = { x: base.x + dx, z: base.z + dz };
       const spawn = World.wormRespawnPoint(team, site);
       assert.ok(World.isOnBasePlatform(spawn.x, spawn.z));
       assert.ok(Math.hypot(spawn.x - base.x, spawn.z - base.z) <= 18);
       assert.ok(Math.hypot(spawn.x - site.x, spawn.z - site.z) > Tuning.wormKillRadius);
+      for (const [x, z] of [[0, -10], [-14, 7], [-16, 3]]) {
+        assert.ok(Math.hypot(spawn.x - base.x - x, spawn.z - base.z - z) >= 10);
+      }
     }
   }
 });

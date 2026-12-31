@@ -525,10 +525,13 @@ function createRockPatches() {
     return false;
   }
 
-  // Pick the far side of the team's rock plateau, clear of the bank at z - 10.
+  // Choose a clear spot across the plateau from the strike. Keep the bank
+  // (0, -10) and the training targets (-14, 7 and -16, 3) out of the way.
   function wormRespawnPoint(team, death) {
     const base = CONFIG.bases[team] || CONFIG.bases.fremen;
-    return { x: base.x + (death.x > base.x ? -14 : 14), z: base.z + (death.z > base.z ? -6 : 6) };
+    const west = death.x > base.x, south = death.z < base.z;
+    if (west && south) return { x: base.x - 4, z: base.z + 15 };
+    return { x: base.x + (west ? -12 : 12), z: base.z + (south ? 12 : -12) };
   }
 
   return {Atlas, CONFIG, isBedrock, isOnBasePlatform, wormRespawnPoint, recordWormTrail, wormHeadContact, wormBodyContact, wormSandSpeed, wormAttackStyle, wormLeadPoint, wormRideSpeed, stepWormRide, wormEnergyDrain, wormTire, wormFeed, RAPTOR_PADS, aircraftPads, craftWeapons, HEIGHLINER, heighlinerDeckHeight, heighlinerFloor, isOnHeighlinerDeck, isInsideHeighliner, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
