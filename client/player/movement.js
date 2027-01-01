@@ -49,7 +49,7 @@ export function updateMovement(delta) {
     state.wormPhase !== "devour" && state.wormPhase !== "recover" && !state.lasgunFiring &&
     !state.knifeTimer && climbing.state.mode === "none" && player.userData.cliff !== "grip" &&
     !inCaladanWater(player.position.x, player.position.z, player.position.y);
-  const rolling = stepRoll(player, camera, delta, canAct);
+  const rolling = stepRoll(player, camera, delta, canAct, keyState, shiftActive);
   const hiding = updateCloak(player.userData, keyState, canAct && !rolling &&
     getClimbStyle() === "hands" && state.surfaceType === "sand" && !state.shieldActive &&
     !state.harvestNode && !onCaladan(player.position.x, player.position.z), player.position);
@@ -233,12 +233,16 @@ function moveOnFoot(delta, style, forward, lowering, runActive, crouchActive, gr
 
   // Keep takeoff speed available through turns. A standing jump gets enough
   // lateral control to reach a nearby ledge without accelerating to a sprint.
-  if (groundJump) player.userData.airSpeed = Math.max(stepSpeed, Math.hypot(velocity.x, velocity.z));
-  else if (player.userData.grounded) player.userData.airSpeed = 0;
+  if (groundJump) player.userData.airSpeed = Math.max(CONFIG.playerSpeed * .85, Math.hypot(velocity.x, velocity.z));
+  // Grabbing a wall spends the jump. Carry the speed of the vault itself
+  // across the lip, even when the climb began with a fast running jump.
+  else if (climb.steer || player.userData.grounded) player.userData.airSpeed = 0;
   if (!swimming && !player.userData.grounded && hasMovementInput) {
     const currentSpeed = Math.hypot(velocity.x, velocity.z);
     const targetMag = Math.hypot(targetVelocityX, targetVelocityZ);
-    const speedCap = Math.max(currentSpeed, player.userData.airSpeed || 4);
+    // At a hull, let the hands catch before driving under an overhang.
+    const facingHull = player.userData.raptorContact && tempInput.dot(player.userData.collisionNormal) < -.5;
+    const speedCap = facingHull ? stepSpeed : Math.max(currentSpeed, player.userData.airSpeed || 4);
     if (targetMag > speedCap && targetMag > 0.0001) {
       const scale = speedCap / targetMag;
       targetVelocityX *= scale;

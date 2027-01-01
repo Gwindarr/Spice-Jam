@@ -455,7 +455,18 @@ One rule for everything ridden or flown: the view points where you go, up and do
 | Shift | run | | | jet | spur |
 | Space | jump | leap off | fold | straight up | leap off, hold to glide |
 | C | crouch | | dive | straight down | |
+| Ctrl | hold to crouch, double-tap to roll forward | | | straight down | |
+| V | hold to hide on sand as Fremen | | | | |
 | E | use | | | in / out (landed) | on / off |
+
+On foot, steer a jump with the movement keys. A forward roll follows the view
+and lets you turn a little with **A/D**. Hold **W + Shift** to run out of it.
+
+For cover, stand still on sand with the shield off and hold **V**. The cloak
+takes just over a second to settle. It hides you from distant guards for up
+to 15 seconds. Moving or releasing **V** ends it, followed by a 10-second
+cooldown. Nearby guards still see you. The cloak gives no damage protection
+against weapons, explosions, vehicles or worms.
 
 ## Visuals
 

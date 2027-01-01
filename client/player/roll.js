@@ -1,8 +1,9 @@
 import { poseCloak } from "./sand-cloak.js";
-import { Group, MathUtils, Vector3 } from "three";
+import { MathUtils, Group } from "three";
+import { CONFIG } from "../config.js";
 
-const duration = .62;
-const forward = new Vector3();
+const duration = .48;
+const turnLimit = .68;
 
 export function tapControl(data, now) {
   if (now - data.controlTap <= 300) {
@@ -17,7 +18,7 @@ export function cancelRoll(data) {
   data.rollPhase = 0;
 }
 
-export function stepRoll(player, camera, dt, eligible) {
+export function stepRoll(player, camera, dt, eligible, keys, sprint) {
   const data = player.userData;
   data.rollCooldown = Math.max(0, (data.rollCooldown || 0) - dt);
   if (!eligible) {
@@ -27,26 +28,30 @@ export function stepRoll(player, camera, dt, eligible) {
   const start = data.rollQueued && !data.rollCooldown;
   data.rollQueued = false;
   if (start) {
-    camera.getWorldDirection(forward);
-    forward.y = 0;
-    if (forward.lengthSq() < .0001) return false;
-    forward.normalize();
-    data.rollYaw = Math.atan2(forward.x, forward.z);
-    data.rollCooldown = duration + .5;
+    const facing = camera.rotation.y + Math.PI;
+    data.rollAxis = data.rollYaw = Math.atan2(Math.sin(facing), Math.cos(facing));
+    data.rollSpeed = MathUtils.clamp(Math.hypot(data.velocity.x, data.velocity.z),
+      24, CONFIG.playerSpeed * CONFIG.playerRunMultiplier);
+    data.rollCooldown = duration + .32;
     data.rollPhase = 0;
     data.jumpBuffer = 0;
   } else if (!data.rollPhase) return false;
-  data.rollPhase = Math.min(1, data.rollPhase + dt / duration);
-  if (data.rollPhase >= 1) {
-    data.rollPhase = 0;
-    data.velocity.x = data.velocity.z = 0;
-    return false;
-  }
+
+  const t = Math.min(1, data.rollPhase + dt / duration);
+  // Turn a little with the view or strafe keys, without reversing a tumble.
+  const side = Number(keys.KeyD) - Number(keys.KeyA);
+  const turn = camera.rotation.y + Math.PI - data.rollAxis - side * .54;
+  const yaw = data.rollAxis + MathUtils.clamp(Math.atan2(Math.sin(turn), Math.cos(turn)), -turnLimit, turnLimit);
+  data.rollYaw = MathUtils.damp(data.rollYaw, yaw, 9, dt);
   player.rotation.y = data.rollYaw;
-  const speed = 22 * Math.sin(Math.PI * data.rollPhase);
+
+  // Push off immediately. Release into the next stride or coast to a stop.
+  const exit = keys.KeyW && !keys.KeyS ? CONFIG.playerSpeed * (sprint ? CONFIG.playerRunMultiplier : 1) : 0;
+  const speed = MathUtils.lerp(data.rollSpeed, exit, MathUtils.smoothstep(t, .42, 1));
   data.velocity.x = Math.sin(data.rollYaw) * speed;
   data.velocity.z = Math.cos(data.rollYaw) * speed;
-  return true;
+  data.rollPhase = t < 1 ? t : 0;
+  return t < 1;
 }
 
 // Rotate only the articulated figure around a tucked center. The camera,

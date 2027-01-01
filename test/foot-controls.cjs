@@ -5,7 +5,7 @@ module.exports = async function checkFootControls() {
   const { animateStride } = await import('/client/player/player-model.js');
   const { solveFigure } = await import('/client/player/arms.js');
   const { samplePlayerGroundHeight } = await import('/client/world/arrakis/terrain.js');
-  const d = player.userData, home = player.position.clone();
+  const d = player.userData, home = GameWorld.CONFIG.bases.fremen;
   const check = (ok, why) => { if (!ok) throw Error(why); };
   controls.isLocked = true;
   state.paused = false;
@@ -15,8 +15,8 @@ module.exports = async function checkFootControls() {
   };
   function reset() {
     climbing.reset();
-    player.position.copy(home);
-    player.position.y = samplePlayerGroundHeight(home.x, home.z);
+    player.position.set(home.x, samplePlayerGroundHeight(home.x, home.z), home.z);
+    player.rotation.y = 0;
     d.velocity.set(0, 0, 0);
     Object.assign(d, { grounded:true, rollCooldown:0, controlTap:undefined, jumpBuffer:0, crouchPhase:0 });
     camera.rotation.set(-.2, 0, 0, 'YXZ');
@@ -38,23 +38,46 @@ module.exports = async function checkFootControls() {
     const travel = start.z - player.position.z;
     check(tucked && !d.rollPhase && travel > 7 && travel < 10, 'Forward roll at ' + fps + ' FPS: ' + travel);
     reset();
+    keyState.KeyW = keyState.ShiftLeft = true;
+    for (let i = 0; i < fps * .12; i++) updateMovement(1/fps);
+    tap();
+    tap();
+    keyState.KeyD = true;
+    const from = player.position.clone();
+    let slowest = Infinity;
+    for (let i = 0; i < fps * .45; i++) {
+      updateMovement(1/fps);
+      slowest = Math.min(slowest, Math.hypot(d.velocity.x, d.velocity.z));
+    }
+    keyState.KeyD = false;
+    for (let i = 0; i < fps * .08; i++) updateMovement(1/fps);
+    check(!d.rollPhase && slowest > 22 && d.velocity.z < -20, 'Roll lost running speed at ' + fps + ' FPS, minimum ' + slowest);
+    check(player.position.x - from.x > 2 && from.z - player.position.z > 8, 'Could not steer a forward roll');
+    keyState.KeyW = keyState.ShiftLeft = false;
+    reset();
     animateStride(player, 0, true, 1/fps);
     d.jumpBuffer = .12;
     updateMovement(1/fps);
     keyState.KeyD = true;
+    let airborneFrames = 0;
     function jumpFrame() {
+      airborneFrames++;
       updateMovement(1/fps);
       animateStride(player, Math.hypot(d.velocity.x,d.velocity.z), d.grounded, 1/fps);
       solveFigure(player);
     }
     for (let i = 0; i < fps * .25; i++) jumpFrame();
     keyState.KeyD = false;
-    check(!d.grounded && d.velocity.x > 8, 'Standing jump steering');
+    check(!d.grounded && d.velocity.x > 12, 'Standing jump steering');
     const [a,b] = d.legRig.legs;
     const knees = a.knee.z - b.knee.z;
     check(Math.abs(knees) > 1, 'Missing knee drive on ascent');
-    for (let i = 0; i < fps * .39; i++) jumpFrame();
-    check(!d.grounded && (a.knee.z - b.knee.z) * knees < 0, 'Legs must exchange on descent');
+    keyState.KeyA = true;
+    for (let i = 0; i < fps * .14; i++) jumpFrame();
+    keyState.KeyA = false;
+    check(!d.grounded && d.velocity.x < -9, 'Could not change direction in the air');
+    while (airborneFrames < fps * .63) jumpFrame();
+    check(!d.grounded && (a.knee.z - b.knee.z) * knees < 0, 'Legs must exchange on descent at ' + fps + ' FPS');
     for (let i = 0; i < fps && !d.grounded; i++) jumpFrame();
     check(d.grounded && d.landFlex > .1, 'Missing landing compression');
   }
@@ -96,7 +119,9 @@ module.exports = async function checkFootControls() {
     animateStride(player, 0, true, 1/60);
     solveFigure(player);
   }
-  check(d.sandCover?.visible && d.rollPivot.rotation.x > 1, 'Prone cloak pose');
+  // Check the prone pose relative to the slope.
+  const onDune = d.coverSlope.clone().invert().multiply(d.rollPivot.quaternion);
+  check(d.sandCover?.visible && new THREE.Euler().setFromQuaternion(onDune).x > 1.4, 'Prone cloak pose on the dune');
   const guard = {root:{position:player.position.clone()}, headDot:{position:{y:4}}};
   guard.root.position.x += 9;
   check(npcClearView(guard) && !npcSpotsPlayer(guard), 'Concealment should affect sight only');
