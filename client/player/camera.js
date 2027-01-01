@@ -1,4 +1,5 @@
 // Third-person camera and its obstruction checks.
+import { seaHeight } from "./swimming.js";
 import * as THREE from "three";
 import { raptorObstruction, raycastWorldCollision } from "../world/collision.js";
 import { CONFIG } from "../config.js";
@@ -321,6 +322,8 @@ export function updateCameraRig(delta) {
     camera.position.y += ((Math.sin((e * 38) + 0.4) * 0.08) + (Math.sin(e * 1.9) * 0.5)) * k;
     camera.position.z += (Math.cos(e * 29) + (Math.cos((e * 43.1) + 0.7) * 0.6)) * 0.07 * k;
   }
+
+  camera.position.y = Math.max(camera.position.y, seaHeight(camera.position.x, camera.position.z) + .65);
 
   // Widen the chase view as the thopter accelerates beyond cruise.
   const baseFov = flight.pilot?.armed ? chaseView.fov(flight.speed) : CAMERA_BASE_FOV;

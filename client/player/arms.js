@@ -345,6 +345,11 @@ export function solveFigure(figure, glider) {
       leftPole.lerp(HANG_POLE.left, state.stow);
     }
   }
+  if (data.swimming) {
+    const sweep = Math.cos(data.stroke), lift = Math.sin(data.stroke);
+    leftHand.set(1.2, 3.7 + .65 * lift, .48 + 1.1 * sweep);
+    rightHand.set(-1.2, 3.7 - .65 * lift, .48 - 1.1 * sweep);
+  }
   if (data.cloakReach) {
     leftHand.lerp(tA.set(.65, 4.65, .06), data.cloakReach);
     rightHand.lerp(tA.set(-.65, 4.65, .06), data.cloakReach);

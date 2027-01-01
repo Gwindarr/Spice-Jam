@@ -2,7 +2,7 @@
 // shared scene, so the same character, camera and weapons work on both worlds.
 import * as THREE from "three";
 import { buildIslands, sailingRadius } from "./caladan-islands.js";
-import { createSea, cloudDeck, horizon } from "./caladan-sea.js";
+import { createSea, cloudDeck, horizon, waveHeight } from "./caladan-sea.js";
 import { weatherEffects } from "./caladan-flight.js";
 import { createCaladanOrbit } from "./caladan-orbit.js";
 import { CALADAN } from "../planets.js";
@@ -42,6 +42,7 @@ export function createCaladanWorld({ scene, renderer, mobile }) {
   let time = 0, active = false;
   return {
     island,
+    wave: (x, z) => waveHeight(x - CALADAN.x, z - CALADAN.z, time, 0),
     wind: new THREE.Vector2(-.44, -.96).normalize(),
     fog,
     sky,

@@ -1,4 +1,5 @@
 // Walking, jumping, climbing and landing.
+import { climbOut, floatPlayer } from "./swimming.js";
 import { fitCloak, updateCloak } from "./sand-cloak.js";
 import { stepRoll } from "./roll.js";
 import { caladanStep, inCaladanWater, onCaladan } from "../world/planets.js";
@@ -31,7 +32,7 @@ export let climbState = noClimb;
 // Offline, ?team=harkonnen tries the belt.
 // Weapons are put away by choice (H) and always while both hands are on the rock.
 export function isHolstered() {
-  return glider.active || !!player.userData.cloakUntil || !!player.userData.rollPhase || Boolean(state.holstered) || climbing.state.mode === "hands" || climbing.state.mode === "mantle"
+  return glider.active || player.userData.swimming || !!player.userData.shore || !!player.userData.cloakUntil || !!player.userData.rollPhase || Boolean(state.holstered) || climbing.state.mode === "hands" || climbing.state.mode === "mantle"
     || Boolean(spaceSystem?.isGuildPeaceActive?.());
 }
 
@@ -98,6 +99,11 @@ export function updateMovement(delta) {
     return;
   }
 
+  if (climbOut(player, camera, keyState.Space && controls.isLocked && !state.paused, delta)) {
+    climbState = { rate: 1, steer: true };
+    state.surfaceType = "rock";
+    return;
+  }
   if (rolling) {
     climbState = noClimb;
     player.userData.jumpBuffer = 0;
@@ -107,7 +113,7 @@ export function updateMovement(delta) {
 
   // Climbing: hold jump against rock (by hand) or in the air (lift belt). See climbing.js.
   const style = getClimbStyle();
-  updateGlideInput(delta, style === "belt");
+  if (!player.userData.swimming) updateGlideInput(delta, style === "belt");
   const forward = (keyState.KeyW ? 1 : 0) - (keyState.KeyS ? 1 : 0)
     + (IS_MOBILE && mobileInput.active ? mobileInput.moveY : 0);
   const lowering = style === "hands" && forward > 0 &&
@@ -127,7 +133,8 @@ export function updateMovement(delta) {
 
 function moveOnFoot(delta, style, forward, lowering, runActive, crouchActive, groundJump) {
   const velocity = player.userData.velocity;
-  const climb = climbState = climbing.step(delta, {
+  const swimming = player.userData.swimming;
+  const climb = climbState = swimming ? noClimb : climbing.step(delta, {
     style,
     held: keyState.Space,
     groundJump,
@@ -149,7 +156,7 @@ function moveOnFoot(delta, style, forward, lowering, runActive, crouchActive, gr
   if (climb.leapt) emitNoiseImpulse(CONFIG.noiseJumpImpulseRock);
   if (climb.noise > 0) emitNoiseImpulse(climb.noise);
 
-  if (!player.userData.grounded && !climb.active) {
+  if (!swimming && !player.userData.grounded && !climb.active) {
     // Asymmetric gravity — heavier on the way down for snappier falls
     const gravMult = velocity.y < 0 ? CONFIG.playerFallGravityMultiplier : 1;
     velocity.y -= CONFIG.playerGravity * gravMult * delta;
@@ -191,7 +198,7 @@ function moveOnFoot(delta, style, forward, lowering, runActive, crouchActive, gr
         ? sampleSlopeFactor(player.position.x, player.position.z, player.position.y) : 0;
       const slopeSpeedMult = 1 - slopeFactor * (1 - CONFIG.slopeSpeedMin);
       // Swimming is slow going.
-      const pace = inCaladanWater(player.position.x, player.position.z, player.position.y) ? 0.35 : 1;
+      const pace = swimming ? 0.35 : 1;
       targetVelocityX = tempInput.x * CONFIG.playerSpeed * stanceMultiplier * slopeSpeedMult * pace;
       targetVelocityZ = tempInput.z * CONFIG.playerSpeed * stanceMultiplier * slopeSpeedMult * pace;
 
@@ -220,7 +227,7 @@ function moveOnFoot(delta, style, forward, lowering, runActive, crouchActive, gr
   // lateral control to reach a nearby ledge without accelerating to a sprint.
   if (groundJump) player.userData.airSpeed = Math.max(stepSpeed, Math.hypot(velocity.x, velocity.z));
   else if (player.userData.grounded) player.userData.airSpeed = 0;
-  if (!player.userData.grounded && hasMovementInput) {
+  if (!swimming && !player.userData.grounded && hasMovementInput) {
     const currentSpeed = Math.hypot(velocity.x, velocity.z);
     const targetMag = Math.hypot(targetVelocityX, targetVelocityZ);
     const speedCap = Math.max(currentSpeed, player.userData.airSpeed || 4);
@@ -271,7 +278,12 @@ function finishMovement(delta, wasGrounded, lowering, runActive, crouchActive) {
   const supportY = Math.max(rockY, hull.y);
   const onHull = hull.craft && hull.y === supportY;
   const impactSpeed = onHull ? Math.max(0, hull.craft.hullVy - incomingY) : Math.max(0, -incomingY, -velocity.y);
-  if (!overseas && resolveCliff(terrain, player, stepStart, player.userData.grounded, lowering, climbing, climb, delta)) {
+  player.userData.swimming = overseas && supportY < player.position.y && floatPlayer(player, delta);
+  if (player.userData.swimming) {
+    if (glider.active || glider.wormLeap) foldGlider();
+    glider.hold = -1;
+    climbing.reset();
+  } else if (!overseas && resolveCliff(terrain, player, stepStart, player.userData.grounded, lowering, climbing, climb, delta)) {
     player.userData.grounded = false;
   } else {
     resolveFooting(velocity);
@@ -294,6 +306,7 @@ function finishMovement(delta, wasGrounded, lowering, runActive, crouchActive) {
   const horizSpeed = Math.hypot(velocity.x, velocity.z);
   state.surfaceType = glider.active || glider.wormLeap ? "air" : getPlayerSurfaceType(player.position.y, velocity.y);
   if (climb.steer || supported) state.surfaceType = "rock";
+  if (player.userData.swimming) state.surfaceType = "water";
 
   if (!wasGrounded && player.userData.grounded && impactSpeed > 1.0) {
     const landingSurface = state.surfaceType;

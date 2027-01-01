@@ -19,8 +19,15 @@ export function updateLocalPose(player, climbing, delta, wind, windGust) {
     vy: velocity.y,
     vz: velocity.z,
   });
+  const data = player.userData;
+  if (data.swimming) {
+    data.stroke = (data.stroke || 0) + delta * (groundSpeed > 1 ? 5 : 2.4);
+    data.legs[0].rotation.x = .54 + .38 * Math.sin(data.stroke * 2);
+    data.legs[1].rotation.x = .54 - .38 * Math.sin(data.stroke * 2);
+    data.upperBody.rotation.x = .42;
+  }
   updateRidePose(delta);
-  applyClimbPose(player, climbing.state.mode === "hands", climbState.rate, delta);
+  applyClimbPose(player, climbing.state.mode === "hands" || !!data.shore, climbState.rate, delta);
   applyHolster(player, isHolstered(), state.equippedWeapon, state.launcher.kind);
   solveFigure(player, glider);
   glider.enabled = getClimbStyle() === "hands";

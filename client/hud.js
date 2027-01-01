@@ -253,8 +253,8 @@ export function refreshHud(delta = 0) {
   } else if (caladan.world?.active && !flight.piloting) {
     const { x, y, z } = player.position;
     const inCove = caladan.world.cove.within(x - CALADAN.x, z - CALADAN.z);
-    ui.hudStatus.textContent = inCaladanWater(x, z, y)
-      ? (inCove ? "Swim to the lit steps beside the skiff" : "Swimming")
+    ui.hudStatus.textContent = player.userData.shore ? "Climbing out" : player.userData.swimming || inCaladanWater(x, z, y)
+      ? (inCove ? "Swim to the lit steps beside the skiff" : "Swim to an edge · Hold jump facing it to climb out")
       : (inCove ? "Smugglers’ Cove" : "Caladan");
   } else if (state.nearDepot && state.spiceCarry > 0) {
     ui.hudStatus.textContent = "At Sietch Bank — Press E to deposit";

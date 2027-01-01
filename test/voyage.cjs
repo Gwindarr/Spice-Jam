@@ -27,12 +27,13 @@ const staticFiles = require("../server/static-files");
     };
     const read = () =>
       page.evaluate(async () => {
-        const { player, flight, scene } = await import("/client/main.js");
+        const { player, flight, scene, camera } = await import("/client/main.js");
         const { CALADAN, onCaladan, caladanGround } = await import("/client/world/planets.js");
         const { x, y, z } = player.position;
         return {
           x, y, z, overseas: onCaladan(x, z), mist: Boolean(scene.fog.isFogExp2), shown: player.visible,
-          grounded: player.userData.grounded, sea: caladanGround(x, z, y) < CALADAN.waterline, waterline: CALADAN.waterline,
+          swimming: player.userData.swimming, boot: player.userData.legRig.legs[0].ankle.z,
+          cameraY: camera.position.y, grounded: player.userData.grounded, sea: caladanGround(x, z, y) < CALADAN.waterline, waterline: CALADAN.waterline,
           lighter: flight.isLighter, mode: flight.mode, speed: flight.speed, deck: GameWorld.isOnHeighlinerDeck(x, y, z),
           menu: document.querySelector("#foldMenu").innerText,
         };
@@ -58,7 +59,9 @@ const staticFiles = require("../server/static-files");
     assert.ok(ashore.shown && !ashore.sea && ashore.y > 6, "Third-person character on the deck");
     // Off the edge the sea carries them, and swimming is slower than running.
     await page.keyboard.down("w");
-    const afloat = await until("floats in the lagoon", (s) => s.sea && Math.abs(s.y - s.waterline) < 0.01);
+    await until("boots move on deck", (s) => s.grounded && Math.abs(s.boot - ashore.boot) > .15);
+    const afloat = await until("floats in the lagoon", (s) => s.sea && s.swimming && !s.grounded);
+    assert.ok(afloat.cameraY > 0 && Math.abs(afloat.y - afloat.waterline) < 2);
     assert.match(await page.locator("#hudStatus").textContent(), /lit steps beside the skiff/);
     await page.waitForTimeout(2000);
     const swum = await read();
@@ -121,6 +124,8 @@ const staticFiles = require("../server/static-files");
     await until("admin arrives on foot", s => s.overseas && s.shown && s.grounded && s.mist);
     assert.equal(await page.locator("#caladan").count(), 0);
     console.log("Admin starts third-person Caladan");
+    await page.evaluate(require("./caladan-shore.cjs"));
+    console.log("Harbour plunge, surface camera and climb-out passed");
 
     // From the Arrakis Heighliner the Guild offers a list. Nothing happens until one is chosen.
     await start("");
