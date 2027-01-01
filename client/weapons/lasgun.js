@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { getWorldCollisionHitNormal, raycastWorldCollision } from "../world/collision.js";
 import { CONFIG } from "../config.js";
-import { getWorldAimPoint, segmentHitsSphere } from "./targeting.js";
+import { getWorldAimPoint, segmentHitsSphere, snapWeaponAim } from "./targeting.js";
 import {
   camera, controls, flight, player, sfx,
   shieldedDummies, thumper,
@@ -14,7 +14,7 @@ import { emitNoiseImpulse } from "../worms/noise.js";
 import { npcs } from "../missions/npcs.js";
 import { bodyCenter } from "../player/player-model.js";
 import {
-  tempForward, tempKnifeDir, tempKnifeOffset, tempLasgunAimPoint, tempMaulaOrigin,
+  tempForward, tempKnifeDir, tempLasgunAimPoint, tempMaulaOrigin,
   tempProjectileCenter, tempSupportNormal,
 } from "../scratch.js";
 import { cutLasgun, triggerHoltzmanDetonation } from "../shield.js";
@@ -81,53 +81,10 @@ export function updateLasgunBeam(delta, hitRock) {
 
   // Screen-space aim: cast from camera to world point, fire from muzzle toward it
   const aimPoint = getWorldAimPoint(camera, tempLasgunAimPoint);
-  // Snap aim to NPC hitboxes along camera ray (prevents muzzle parallax misses)
   camera.getWorldDirection(tempForward);
-  let lasgunAimDist = aimPoint.distanceTo(camera.position);
-  const snapAim = (pivot, radius) => {
-    pivot.getWorldPosition(tempProjectileCenter);
-    const t = tempKnifeOffset.subVectors(tempProjectileCenter, camera.position).dot(tempForward);
-    if (t < 0.5 || t >= lasgunAimDist) return;
-    tempKnifeDir.copy(camera.position).addScaledVector(tempForward, t);
-    if (tempKnifeDir.distanceTo(tempProjectileCenter) < radius + 0.6) {
-      lasgunAimDist = t;
-      aimPoint.copy(tempProjectileCenter);
-    }
-  };
-  for (const npc of npcs) {
-    if (npc.dead) continue;
-    snapAim(npc.headDot, npc.headHitRadius);
-    snapAim(npc.targetPivot, npc.bodyHitRadius);
-  }
-  for (const dummy of getAllTrainingDummies()) {
-    if (!dummy || dummy.dead) continue;
-    snapAim(dummy.headDot, CONFIG.trainingDummyHeadRadius);
-    snapAim(dummy.targetPivot, CONFIG.trainingDummyHitRadius);
-  }
-  for (const sd of shieldedDummies) {
-    if (!sd || sd.dead) continue;
-    snapAim(sd.headDot, CONFIG.trainingDummyHeadRadius);
-    snapAim(sd.targetPivot, CONFIG.trainingDummyHitRadius);
-  }
-    for (const [, rp] of remotePlayers) {
-      if (rp.dead || rp.data.vehicle) continue;
-      bodyCenter(rp.mesh, tempProjectileCenter);
-      const tB = tempKnifeOffset.subVectors(tempProjectileCenter, camera.position).dot(tempForward);
-      if (tB >= 0.5 && tB < lasgunAimDist) {
-        tempKnifeDir.copy(camera.position).addScaledVector(tempForward, tB);
-        if (tempKnifeDir.distanceTo(tempProjectileCenter) < 1.4 + 1.2) {
-          lasgunAimDist = tB; aimPoint.copy(tempProjectileCenter);
-        }
-      }
-      rp.mesh.userData.headAnchor.getWorldPosition(tempProjectileCenter);
-      const tH = tempKnifeOffset.subVectors(tempProjectileCenter, camera.position).dot(tempForward);
-      if (tH >= 0.5 && tH < lasgunAimDist) {
-        tempKnifeDir.copy(camera.position).addScaledVector(tempForward, tH);
-        if (tempKnifeDir.distanceTo(tempProjectileCenter) < 0.55 + 1.0) {
-          lasgunAimDist = tH; aimPoint.copy(tempProjectileCenter);
-        }
-      }
-    }
+  snapWeaponAim(camera.position, tempForward, aimPoint, "lasgun", {
+    npcs, dummies: getAllTrainingDummies(), shieldedDummies, remotePlayers,
+  });
   player.rotation.y = Math.atan2(tempForward.x, tempForward.z);
   const origin = aimAndGetMuzzle(player.userData.lasgunMuzzle, aimPoint, tempMaulaOrigin);
   const strikeDir = tempKnifeDir.subVectors(aimPoint, origin).normalize();

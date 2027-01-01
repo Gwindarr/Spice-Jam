@@ -195,6 +195,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
     await page.goto(new URL('/?solo&sandbox&seed=abcdef',site).href, {waitUntil:'domcontentloaded',timeout:60000});
     await page.locator('#overlayCta').click();
     await page.waitForFunction(() => document.pointerLockElement);
+    await page.evaluate(require('./weapon-aim.cjs'));
     await page.evaluate(require('./weapon-feedback.cjs'));
     console.log('Trigger, recoil, reload, hit timing, batched rifle damage and simulated multiplayer feedback passed');
     assert.deepEqual(errors,[]);
