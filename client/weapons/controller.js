@@ -2,13 +2,19 @@ import { CONFIG } from "../config.js";
 import { glider, mp, state } from "../state.js";
 import { tryKnifeAttack } from "./knife.js";
 import { tryLasgunAttack } from "./lasgun.js";
-import { tryProjectileAttack } from "./maula.js";
-import { releaseTrigger } from "./trigger.js";
+import { projectileWeapons, tryProjectileAttack } from "./projectiles.js";
+import { releaseTrigger, updateTrigger } from "./trigger.js";
 import { setLauncherModel } from "./weapon-models.js";
 
-export function createWeaponController({ climbing, flight, player, raptorWeapons, sfx, spaceSystem }) {
+export function createWeaponController(context) {
+  const { climbing, flight, player, raptorWeapons, sfx, spaceSystem } = context;
+
+  function fireProjectile() {
+    return tryProjectileAttack(context);
+  }
+
   function equipWeapon(weapon) {
-    if (!["knife", "maula", "lasgun", "rifle", "launcher"].includes(weapon)) return false;
+    if (weapon !== "knife" && weapon !== "lasgun" && !Object.hasOwn(projectileWeapons, weapon)) return false;
     if (weapon === state.equippedWeapon) return false;
     const switchingOffMaula = state.equippedWeapon === "maula" && weapon !== "maula";
     if (switchingOffMaula && state.maulaReloadTimer > 0) {
@@ -54,11 +60,11 @@ export function createWeaponController({ climbing, flight, player, raptorWeapons
     if (state.equippedWeapon === "lasgun") {
       return tryLasgunAttack();
     }
-    if (["rifle", "maula", "launcher"].includes(state.equippedWeapon)) {
-      return tryProjectileAttack();
+    if (Object.hasOwn(projectileWeapons, state.equippedWeapon)) {
+      return fireProjectile();
     }
     return tryKnifeAttack();
   }
 
-  return { equipWeapon, tryPrimaryAttack };
+  return { equipWeapon, tryPrimaryAttack, updateTrigger: () => updateTrigger(fireProjectile) };
 }

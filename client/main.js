@@ -55,7 +55,6 @@ import { updateDeaths } from "./player/death.js";
 import { updateLasgunDeaths } from "./weapons/lasgun-death.js";
 import { createNpc, npcs, updateNpcs } from "./missions/npcs.js";
 import { wreckBlast } from "./blast.js";
-import { updateTrigger } from "./weapons/trigger.js";
 import { createPlayerModels, updateCrouch } from "./player/player-model.js";
 import { CALADAN, caladan as planetCaladan, caladanFooting, onCaladan } from "./world/planets.js";
 import { createPortalSystem } from "./world/space/portal.js";
@@ -462,7 +461,6 @@ export const harvester = createHarvester({
 });
 export const thumper = createThumper();
 export const raptorWeapons = createRaptorWeapons();
-export const weaponController = createWeaponController({ climbing, flight, player, raptorWeapons, sfx, spaceSystem });
 export const patrol = createPatrolView({
   camera, player, flight, weapons: raptorWeapons, ground: sampleGroundHeight,
   team: () => mp.connected ? mp.team : offlineTeam || "fremen",
@@ -494,6 +492,10 @@ export const shieldedDummies = [
   createTrainingDummy({ offsetX: -200, offsetZ: 0, hasShield: true }),
   createTrainingDummy({ offsetX: -250, offsetZ: 0, hasShield: true }),
 ];
+
+export const weaponController = createWeaponController({
+  camera, climbing, controls, flight, player, raptorWeapons, sfx, shieldedDummies, spaceSystem,
+});
 
 const mesaWeaponSign = createMesaWeaponSign();
 const holtzmanWarningSign = createHoltzmanWarningSign();
@@ -827,7 +829,7 @@ function animate() {
   raptorWeapons.update(delta);
   updateNpcs(delta);
   updateKnifeCombat(delta);
-  updateTrigger();
+  weaponController.updateTrigger();
   updateMaulaCombat(delta);
   updateMaulaProjectiles(delta);
   updatePlayerArms(delta);
