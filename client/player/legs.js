@@ -107,7 +107,8 @@ export function solveLegs(data) {
     } else {
       // In the air, on a wall or riding, the pose drives the thigh directly.
       const thigh = hips[i].rotation.x - 0.13 - 0.32 * climb - 0.3 * ride;
-      const shin = thigh + 0.34 + 1.03 * climb + 0.48 * ride;
+      const fold = climb || ride || data.swimming ? 0 : data.kneeFold || 0;
+      const shin = thigh + 0.34 + 1.03 * climb + 0.48 * ride + fold * (data.leadLeg === i ? 1.45 : .85);
       knee.set(leg.side * 0.047, -Math.cos(thigh) * THIGH, -Math.sin(thigh) * THIGH).add(hip);
       ankle.set(0, -Math.cos(shin) * SHIN, -Math.sin(shin) * SHIN).add(knee);
       leg.foot.rotation.set(0.26 * (1 - climb), 0, 0);

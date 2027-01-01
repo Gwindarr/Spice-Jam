@@ -38,12 +38,25 @@ module.exports = async function checkFootControls() {
     const travel = start.z - player.position.z;
     check(tucked && !d.rollPhase && travel > 7 && travel < 10, 'Forward roll at ' + fps + ' FPS: ' + travel);
     reset();
+    animateStride(player, 0, true, 1/fps);
     d.jumpBuffer = .12;
     updateMovement(1/fps);
     keyState.KeyD = true;
-    for (let i = 0; i < fps * .25; i++) updateMovement(1/fps);
+    function jumpFrame() {
+      updateMovement(1/fps);
+      animateStride(player, Math.hypot(d.velocity.x,d.velocity.z), d.grounded, 1/fps);
+      solveFigure(player);
+    }
+    for (let i = 0; i < fps * .25; i++) jumpFrame();
     keyState.KeyD = false;
     check(!d.grounded && d.velocity.x > 8, 'Standing jump steering');
+    const [a,b] = d.legRig.legs;
+    const knees = a.knee.z - b.knee.z;
+    check(Math.abs(knees) > 1, 'Missing knee drive on ascent');
+    for (let i = 0; i < fps * .39; i++) jumpFrame();
+    check(!d.grounded && (a.knee.z - b.knee.z) * knees < 0, 'Legs must exchange on descent');
+    for (let i = 0; i < fps && !d.grounded; i++) jumpFrame();
+    check(d.grounded && d.landFlex > .1, 'Missing landing compression');
   }
   reset();
   const patch = ROCK_PATCHES[0], vertices = worldCollisionMesh.geometry.attributes.position;

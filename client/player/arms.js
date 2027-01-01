@@ -313,6 +313,7 @@ export function solveFigure(figure, glider) {
   if (data.deathBody) return data.deathBody.pose(); // limp: death.js places every joint
   const spread = glider?.active ? glider.spread : 0;
   if (spread > 0) {
+    data.kneeFold = 0;
     data.legs[0].rotation.x = (0.46 + glider.bank * 0.24) * spread;
     data.legs[1].rotation.x = (0.58 - glider.bank * 0.24) * spread;
   }
@@ -375,6 +376,7 @@ export function solveFigure(figure, glider) {
     rightPole.lerp(tA.set(-1, -0.5, -0.2), climb);
   }
   if (spread > 0) {
+    data.kneeFold = 0;
     // Both suspension lines follow the actual fists as the pilot banks.
     leftHand.lerp(tA.set(1.44, 4.62 + glider.bank * 0.52, 0.87), spread);
     rightHand.lerp(tA.set(-1.44, 4.62 - glider.bank * 0.52, 0.87), spread);

@@ -553,18 +553,28 @@ export function animateStride(figure, groundSpeed, grounded, delta, env = null) 
   data.strideReach = THREE.MathUtils.damp(data.strideReach ?? 0, reach, 10, delta);
   data.strideAmount = THREE.MathUtils.damp(data.strideAmount ?? 0, moving, 10, delta);
   const swing = Math.sin(data.stride) * 0.53 * data.strideAmount * (1 - 0.5 * crouch);
-  data.strideGrounded = grounded;
-
+  // Keep the leading foot from takeoff. Drive that knee up, fold the
+  // trailing shin, then reach out for the landing with the other boot.
+  const vy = env?.vy ?? data.velocity?.y ?? 0;
   if (grounded) {
+    if (data.strideGrounded === false && data.airVy < -5)
+      data.landFlex = Math.min(.36, -data.airVy * .014);
     data.legs[0].rotation.x = swing;
     data.legs[1].rotation.x = -swing;
+    data.kneeFold = 0;
   } else {
-    // Athletic airborne jump/fall leg stance
-    const vy = env?.vy ?? data.velocity.y;
-    const airPose = THREE.MathUtils.clamp(vy * 0.03, -0.35, 0.35);
-    data.legs[0].rotation.x = THREE.MathUtils.damp(data.legs[0].rotation.x, 0.34 - airPose, 8, delta);
-    data.legs[1].rotation.x = THREE.MathUtils.damp(data.legs[1].rotation.x, -0.26 + airPose, 8, delta);
+    if (data.strideGrounded !== false) data.leadLeg = swing > 0 ? 1 : 0;
+    const lead = data.leadLeg ?? 0;
+    const drive = THREE.MathUtils.smoothstep(vy, -13, 13);
+    const tuck = 1 - THREE.MathUtils.smoothstep(Math.abs(vy), 1, 19);
+    data.kneeFold = .32 * drive + .58 * tuck;
+    const front = data.legs[lead].rotation, back = data.legs[1 - lead].rotation;
+    front.x = THREE.MathUtils.damp(front.x, .26 - 1.36 * drive - .54 * tuck, 17, delta);
+    back.x = THREE.MathUtils.damp(back.x, -.35 + .93 * drive, 15, delta);
   }
+  data.airVy = vy;
+  data.strideGrounded = grounded;
+  data.landFlex = THREE.MathUtils.damp(data.landFlex || 0, 0, 12, delta);
 
   // Subtle idle breathing, sprint forward lean, and torso counter-twist
   data.clothTime = (data.clothTime ?? 0) + delta;
@@ -575,7 +585,7 @@ export function animateStride(figure, groundSpeed, grounded, delta, env = null) 
     const stepBob = grounded ? -(0.042 + Math.cos(2 * data.stride) * 0.059) * data.strideAmount * (1 - 0.65 * crouch) : 0;
     // Sit back over the heels. The ankle targets stay on the ground and
     // the existing two-bone leg solver folds the knees to take up the drop.
-    const drop = 1.14 * crouch, back = -0.48 * crouch;
+    const drop = 1.14 * crouch + data.landFlex * (1 - crouch), back = -0.48 * crouch;
     const lean = 0.5 * crouch;
     const idle = 1 - Math.min(1, data.strideAmount * 2);
     const shift = idle * (0.045 + 0.022 * Math.sin(data.clothTime * 1.27));
@@ -597,7 +607,6 @@ export function animateStride(figure, groundSpeed, grounded, delta, env = null) 
     const windZ = env?.windZ ?? 0.39;
     const gust = env?.gust ?? 0.6;
     const vx = env?.vx ?? (data.velocity ? data.velocity.x : 0);
-    const vy = env?.vy ?? (data.velocity ? data.velocity.y : 0);
     const vz = env?.vz ?? (data.velocity ? data.velocity.z : 0);
 
     // Relative airflow in world space: wind blowing past minus player travel velocity
