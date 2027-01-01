@@ -13,6 +13,7 @@ const Tuning = require('../tuning');
 const WORMS = 4;
 const SHOTS = process.env.WORM_SHOTS || '';
 const HOOK = `
+import * as __fleet from "./worms/worm-fleet.js";
 window.__w = { fleet: __fleet, state, mp, player, remotePlayers, controls, camera, worm, wormRide, thumper, spiceObjective, renderer, THREE, sampleGroundHeight, ui, terrain, ROCK_PATCHES };
 animate();
 `;
@@ -43,7 +44,7 @@ animate();
         const response = await route.fetch();
         const body = await response.text();
         assert.ok(body.includes('\nanimate();\n'), 'startup hook');
-        await route.fulfill({ response, body: 'import * as __fleet from "./worms/worm-fleet.js";\n' + body.replace('\nanimate();\n', () => HOOK) });
+        await route.fulfill({ response, body: body.replace('\nanimate();\n', () => HOOK) });
       });
       await page.goto(base + '/?seed=abcdef', { waitUntil: 'load' });
       await page.waitForFunction(() => window.__w?.mp.connected);
