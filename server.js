@@ -1,5 +1,3 @@
-const { createServer } = require("http");
-const { Server } = require("socket.io");
 const World = require("./shared/world");
 const Rules = require("./server/game-rules");
 const Tuning = require("./shared/tuning");
@@ -7,7 +5,11 @@ const Race = require("./server/race");
 const Storm = require("./shared/storm");
 const Harvester = require("./shared/harvester");
 const crypto = require("node:crypto");
-const staticFiles = require("./server/static-files");
+const { createTransport } = require("./server/transport");
+const sanitizePlayerName = require("./shared/player-name");
+const {
+  sanitizePlayerToken, fallbackPlayerName, getPlayerSpiceCarry, setPlayerSpiceCarry, publicPlayer, movedPayload,
+} = require("./server/player-state");
 const { createVehicles } = require("./server/vehicles");
 const Kit = require("./shared/thopter-kit");
 const Patrol = require("./shared/patrol");
@@ -174,29 +176,6 @@ function surfaceAt(x, z) {
   return terrain.rockPatches.some(patch => Math.hypot(x - patch.x, z - patch.z) <= patch.radius) ? "rock" : "sand";
 }
 
-function sanitizePlayerName(raw) {
-  if (typeof raw !== "string") return "";
-  return raw
-    .replace(/\s+/g, " ")
-    .replace(/[^\w .'-]/g, "")
-    .trim()
-    .slice(0, 24);
-}
-
-function sanitizePlayerToken(raw) {
-  if (typeof raw !== "string") return "";
-  const token = raw.trim().slice(0, 64);
-  if (!/^[a-z0-9_-]{12,64}$/i.test(token)) return "";
-  return token;
-}
-
-function fallbackPlayerName(socketId, playerToken = "") {
-  const stableSuffix = playerToken
-    ? playerToken.slice(-4).toUpperCase()
-    : String(socketId).slice(-4).toUpperCase();
-  return `Pilgrim-${stableSuffix}`;
-}
-
 function pickPlayerSpawnPoint(excludeId = null, team = "fremen", deathSite = null) {
   const base = baseFor(team);
   const others = [];
@@ -301,57 +280,6 @@ function dist2(ax, az, bx, bz) {
   const dx = ax - bx;
   const dz = az - bz;
   return (dx * dx) + (dz * dz);
-}
-
-function getPlayerSpiceCarry(player) {
-  if (!player) return 0;
-  return clamp(Math.floor(Number(player.spiceCarry) || 0), 0, SPICE_MAX_CARRY);
-}
-
-function setPlayerSpiceCarry(player, amount) {
-  if (!player) return 0;
-  player.spiceCarry = clamp(Math.floor(Number(amount) || 0), 0, SPICE_MAX_CARRY);
-  if (!player.spiceCarry) player.plumeCarry = 0;
-  return player.spiceCarry;
-}
-
-// The fields clients render; internal anti-cheat state (shots, budgets, timers) stays on the server.
-function publicPlayer(player) {
-  return {
-    ...movedPayload(player),
-    name: player.name,
-    team: player.team,
-    health: player.health,
-    darts: player.darts,
-    rifleAmmo: player.rifleAmmo,
-    spawnProtectedUntil: player.spawnProtectedUntil,
-  };
-}
-
-// What other clients see of a player's movement and visible actions.
-function movedPayload(player) {
-  return {
-    id: player.id,
-    vehicle: player.vehicle || null,
-    vehicleMode: player.vehicle ? (player.vehicleMode || "landed") : null,
-    raptorSupport: player.raptorSupport || null,
-    x: player.x,
-    y: player.y,
-    z: player.z,
-    rotY: player.rotY,
-    spiceCarry: getPlayerSpiceCarry(player),
-    equipped: player.equipped,
-    climbing: Boolean(player.climbing),
-    crouching: Boolean(player.crouching && !player.vehicle),
-    gliding: Boolean(player.gliding),
-    holstered: Boolean(player.holstered),
-    aimPitch: player.aimPitch || 0,
-    aimYaw: player.aimYaw ?? player.rotY,
-    swing: player.swing || 0,
-    shieldActive: player.shieldActive,
-    beamEnd: player.beamEnd || null,
-    thumper: player.thumperActive ? { x: player.thumperX, z: player.thumperZ } : null,
-  };
 }
 
 function emitPlayerCarry(player, targetSocket = null) {
@@ -768,26 +696,7 @@ setInterval(() => {
 
 // ── Socket.io ─────────────────────────────────────────────────────────────────
 
-// Report the revision of the running process, even if the release symlink moves.
-const fs = require("node:fs");
-const revisionFile = require("node:path").join(__dirname, "REVISION");
-const revision = fs.existsSync(revisionFile) ? fs.readFileSync(revisionFile, "utf8").trim() : "development";
-if (!/^(development|[a-f0-9]{40})$/.test(revision)) throw new Error("Invalid release revision");
-
-// The page asks for the map seed before it builds anything, so it builds the right desert first time.
-const serveFiles = staticFiles(__dirname);
-const httpServer = createServer((req, res) => {
-  if (req.url.split("?")[0] !== "/seed.js") return serveFiles(req, res);
-  res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "no-store", "X-Spice-Revision": revision });
-  res.end(`window.SPICE_SERVER_SEED = ${MAP_SEED};`);
-});
-
-const io = new Server(httpServer, {
-  maxHttpBufferSize: 8192,
-  // Prefer WebSocket, fall back to polling
-  transports: ["websocket", "polling"],
-});
-
+const { httpServer, io } = createTransport(__dirname, MAP_SEED);
 const patrol = Patrol.create({
   ground: (x, z) => World.groundHeight(terrain, x, z),
   obstacle: (p, d, length) => City.hit(terrain.city, p, d, length),

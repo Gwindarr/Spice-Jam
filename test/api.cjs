@@ -56,7 +56,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       'client/weapons/lasgun-death.js',
       'client/worms/worm.js','client/worms/worm-ride.js','client/worms/noise.js','client/worms/thumper.js',
       'client/worms/sand-funnel.js','client/worms/worm-breach.js','client/worms/worm-fleet.js',
-      'shared/tuning.js','shared/storm.js','shared/arrakeen.js','shared/city-kit.js','client/weapons/knife.js','client/targets.js',
+      'shared/player-name.js','shared/tuning.js','shared/storm.js','shared/arrakeen.js','shared/city-kit.js','client/weapons/knife.js','client/targets.js',
       'client/base.css','client/world/arrakis/atlas.css','client/world/caladan/caladan.css',
       'shared/atlas.js','client/world/arrakis/atlas-view.js','client/world/arrakis/arrakeen-view.js',
       'client/world/planets.js','client/world/collision.js','client/world/space/space.js','client/world/caladan/caladan-world.js',
@@ -191,7 +191,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
     await page.goto(new URL('/?solo&sandbox&seed=abcdef',site).href, {waitUntil:'domcontentloaded',timeout:60000});
     await page.locator('#overlayCta').click();
     await page.waitForFunction(() => document.pointerLockElement);
-    await page.evaluate(require('./weapon-feedback'));
+    await page.evaluate(require('./weapon-feedback.cjs'));
     console.log('Trigger, recoil, reload, hit timing, batched rifle damage and simulated multiplayer feedback passed');
     assert.deepEqual(errors,[]);
     console.log('Both factions, team switch, clean pause, resume and multiplayer passed',fleet);

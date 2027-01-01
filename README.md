@@ -86,6 +86,8 @@ live in `client/missions/race-hud.js`.
 
 ## Code layout
 
+Keep private rules and network handlers in `server/`. The browser can request every module in `shared/`, including the player-name filter, terrain data and simulation rules. Keep credentials and private session data out of that directory.
+
 - `server.js` runs the multiplayer game. `server/game-rules.js`, `server/race.js`, `server/vehicles.js`, `server/raptor-weapons.js`, `server/worms.js` and `server/worm-rules.js` hold its rules. Start it with `WORMS=4` (1 to 16, default 1) for several worms.
 - The page and server share the geography in `shared/world.js` and `shared/atlas.js` and the gameplay values in `shared/tuning.js`.
 - `client/` is everything the browser runs. `main.js` builds the world in order and runs the

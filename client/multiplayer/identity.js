@@ -1,11 +1,6 @@
-export function sanitizePlayerName(raw) {
-  if (typeof raw !== "string") return "";
-  return raw
-    .replace(/\s+/g, " ")
-    .replace(/[^\w .'-]/g, "")
-    .trim()
-    .slice(0, 24);
-}
+import "../../shared/player-name.js";
+
+export const sanitizePlayerName = globalThis.sanitizePlayerName;
 
 export function getPreferredPlayerName(queryParams) {
   const candidates = ["utm_name", "name", "player_name", "player"];
