@@ -706,6 +706,7 @@ setInterval(() => {
 const { httpServer, io } = createTransport(__dirname, MAP_SEED, getWorldTimeSeconds);
 const boats = createBoats(terrain.caladan, (event, data) => io.emit(event, data));
 const patrol = Patrol.create({
+  observers: () => players.values(),
   ground: (x, z) => World.groundHeight(terrain, x, z),
   obstacle: (p, d, length) => City.hit(terrain.city, p, d, length),
   shoot: data => io.emit("raptorFired", data),

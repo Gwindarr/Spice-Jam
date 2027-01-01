@@ -21,7 +21,7 @@ function encounter(options = {}) {
 test('only uninterrupted exposure outside base and field airspace summons a patrol', () => {
   const { pilot, p, advance } = encounter();
   for (const state of [{ mode: 'landed' }, { armed: false }, { occupant: null },
-    World.CONFIG.bases.fremen, World.CONFIG.bases.harkonnen, Kit.field]) {
+    World.CONFIG.bases.fremen, World.CONFIG.bases.harkonnen, Kit.field, World.CALADAN]) {
     advance(29, [{ ...pilot, ...state }]);
     assert.equal(p.snapshot(), null);
   }
@@ -71,7 +71,47 @@ test('scouts give warning, alternate bursts and turn back for another attack pas
   advance(55);
   assert.equal(p.phase, 'leaving');
   advance(10);
+  assert.ok(p.snapshot(), 'still in view after breaking off');
+  advance(12);
   assert.equal(p.snapshot(), null);
+});
+
+test('a retreating patrol remains a live target during a chase, including after landing', () => {
+  const observer = { x: 0, y: 80, z: 0, health: 100 };
+  const { pilot, p, advance } = encounter({ observers: () => [observer] });
+  assert.equal(p.start({ ...pilot, ...World.CALADAN }), false);
+  p.start(pilot);
+  advance(8);
+  p.withdraw();
+  const lead = p.wing[0];
+  for (let i = 0; i < 24; i++) {
+    Object.assign(observer, { x: lead.x, y: i > 20 ? 0 : lead.y, z: lead.z - 80 });
+    advance(1, []);
+    assert.equal(p.phase, 'leaving');
+    assert.ok(!lead.down);
+  }
+  observer.x = -5000;
+  advance(3, []);
+  lead.health -= 10;
+  advance(3, []);
+  assert.equal(p.phase, 'leaving', 'a late hit kept the wing in play');
+  advance(2, []);
+  assert.equal(p.phase, 'idle');
+});
+
+test('the last scout can still be brought down more than nine seconds into withdrawal', () => {
+  const { pilot, p, advance } = encounter();
+  p.start(pilot);
+  p.withdraw();
+  p.wing[0].down = true;
+  for (let i = 0; i < 14; i++) {
+    Object.assign(pilot, { x: p.wing[1].x, z: p.wing[1].z });
+    advance(1);
+  }
+  assert.equal(p.phase, 'leaving');
+  p.wing[1].down = true;
+  advance(.1);
+  assert.equal(p.phase, 'cleared');
 });
 
 test('cover, lateral evasion and landing can stop incoming fire', () => {
@@ -231,7 +271,8 @@ test('raid alternates between the outpost and a defender who can dodge incoming 
   const moving = defendOnFoot({ move: (d, t) => { d.z = 35 + Math.sin(t * .55) * 60; } });
   const foot = hits => hits.filter(([id]) => id === 'foot').length;
   assert.ok(stationary.some(([id]) => id === 'post'));
-  assert.ok(foot(stationary) > 0);
+  assert.ok(stationary.reduce((total, [id, amount]) => total + (id === 'foot' ? amount : 0), 0) >= 100,
+    'stationary, unshielded infantry can be killed by direct patrol fire');
   assert.ok(foot(moving) < foot(stationary));
   assert.deepEqual(defendOnFoot({ raid: false }), []);
 });

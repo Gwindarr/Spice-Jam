@@ -12,7 +12,7 @@ export function createPatrolView({ camera, player, flight, weapons, ground, team
   // Keep identity stable so rounds in flight trace against the updated position.
   const defender = Object.assign(new THREE.Vector3(), { id: "mission-defender", infantry: true });
   const local = HarkonnenPatrol.create({
-    wing, ground,
+    wing, ground, observers: () => [player.position],
     obstacle: (p, d, length) => raycastWorldCollision(origin.copy(p), direction.copy(d), length)?.distance,
     shoot: shot => weapons.remoteShot(shot),
     damage(craft, amount, shooter) {
@@ -113,7 +113,7 @@ export function createPatrolView({ camera, player, flight, weapons, ground, team
       mark.classList.toggle("shielded", c.shield.active);
       bar.style.transform = "scaleX(" + (c.shield.active ? c.shield.charge : c.health / c.frame.hp) + ")";
     });
-    hud.hidden = !state.hasPlayed || (nearest ? range > 1250 : phase !== "cleared");
+    hud.hidden = !state.hasPlayed || (nearest ? range > HarkonnenPatrol.contactRange : phase !== "cleared");
     if (hud.hidden) return;
     needle.hidden = !nearest;
     if (nearest) {

@@ -603,7 +603,9 @@ Strafe across their three-round bursts, shoot down both scouts or boost clear.
 Landing stops the attacks. The patrol also holds fire within 170 m of either base
 and 180 m of the landing field. Harkonnen pilots, people on foot and Guild
 Lighters are safe. The scouts leave after losing contact for 16 seconds or
-after 75 seconds on station. Another patrol can form after a 150-second cooldown.
+after 75 seconds on station. You can pursue and destroy retreating scouts.
+They leave play once clear of all players and recent hits. Another patrol
+can form after a 150-second cooldown.
 
 In **solo** play, fly out as Fremen, press **Esc**, then choose **Admin → Call
 patrol** and click the game to resume. **Clear patrol** ends the encounter.

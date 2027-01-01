@@ -13,6 +13,7 @@
   const limit = World.CONFIG.worldSize / 2 - 40;
   const warning = 6, duration = 75, cooldown = 150;
   const bases = Object.values(World.CONFIG.bases);
+  const contactRange = 1250;
 
   function ships() {
     return [0, 1].map(i => ({
@@ -23,12 +24,12 @@
 
   function exposed(c) {
     return c.armed && !c.down && c.occupant && c.mode !== "landed" && Number.isFinite(c.y)
-      && distance(c, Kit.field) > 180 && bases.every(b => distance(c, b) > 170);
+      && !World.onCaladan(c.x, c.z) && distance(c, Kit.field) > 180 && bases.every(b => distance(c, b) > 170);
   }
 
-  function create({ wing = ships(), ground, obstacle, shoot, damage }) {
+  function create({ wing = ships(), ground, obstacle, shoot, damage, observers }) {
     let phase = "idle", age = 0, wait = 0, serial = 0, lost = 0, anchor, target;
-    let approach, objective;
+    let approach, objective, outOfSight;
     let nextBurst = 0, turn = 0, exposure = 0, exitYaw = 0;
     const rounds = [];
 
@@ -43,7 +44,7 @@
     }
 
     function start(p, defendedSite = null) {
-      if (phase !== "idle") return false;
+      if (phase !== "idle" || World.onCaladan(p.x, p.z)) return false;
       objective = defendedSite;
       serial++;
       phase = "inbound";
@@ -89,7 +90,7 @@
       if (phase === "leaving") {
         desired = exitYaw + c.side * 0.08;
         speed = 100;
-        height = c.y + 12;
+        height = objective ? c.y + 12 : ground(c.x, c.z) + 135;
       } else if (age < c.evadeUntil) {
         desired = c.evadeYaw;
         speed = 90;
@@ -173,8 +174,26 @@
       exitYaw = objective ? Math.atan2(anchor.x - approach.x, anchor.z - approach.z)
         : Math.atan2(home.x - anchor.x, home.z - anchor.z);
       phase = "leaving";
+      outOfSight = 0;
       target = null;
       age = 0;
+    }
+
+    // Withdrawing ends their attack. A normal patrol can still be followed
+    // and shot down. Give distant players' last rounds time to reach it too.
+    function gone(dt, pilots) {
+      if (objective) return age >= 9;
+      const viewers = observers ? observers() : pilots;
+      for (const p of viewers) {
+        if (p.health <= 0 || p.down || !Number.isFinite(p.y)) continue;
+        if (wing.some(c => !c.down && Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) <= contactRange)) {
+          outOfSight = 0;
+          return false;
+        }
+      }
+      const hit = wing.some(c => !c.down && (c.health < c.lastHealth || c.shield.hits > c.lastHits));
+      outOfSight = hit ? 0 : outOfSight + dt;
+      return age >= 9 && outOfSight >= 4;
     }
 
     const inSector = p => distance(p, anchor) <= 1100;
@@ -219,7 +238,12 @@
         lost = target ? 0 : lost + dt;
         if (age >= duration || lost > 16) withdraw();
       }
-      if (phase === "leaving" && age >= 9) { clear(cooldown); return; }
+      if (phase === "leaving") {
+        if (gone(dt, pilots)) { clear(cooldown); return; }
+        // Lead a pursuer back into the map instead of circling at its edge.
+        if (!objective && Math.max(Math.abs(leader.x), Math.abs(leader.z)) > limit - 140)
+          exitYaw = Math.atan2(-leader.x, -leader.z);
+      }
       wing.forEach((c, i) => {
         if (c.down) return;
         if (c.raiseShield || (phase === "sweep" && !c.shield.active && c.shield.charge >= .6)) {
@@ -255,5 +279,5 @@
     return { wing, start, step, snapshot, clear, withdraw, dismiss: () => clear(cooldown), get phase() { return phase; },
       get objective() { return objective; }, get target() { return target?.id; } };
   }
-  return { ships, create, duration };
+  return { ships, create, duration, contactRange };
 });
