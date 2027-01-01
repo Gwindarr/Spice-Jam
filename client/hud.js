@@ -10,6 +10,7 @@ import { getSynchronizedWorldTimeSeconds } from "./multiplayer/clock.js";
 import { CALADAN, caladan, inCaladanWater } from "./world/planets.js";
 import { getShieldHotspotStrength, isShieldOperational } from "./shield.js";
 import { formatCycleTime } from "./effects/sky.js";
+import { cloakStatus } from "./player/sand-cloak.js";
 import { glider, keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";
 import { ridingTowardRock } from "./worms/worm-ride.js";
 import { focusWorm } from "./worms/worm-fleet.js";
@@ -270,6 +271,8 @@ export function refreshHud(delta = 0) {
     ui.hudStatus.textContent = strikeDistance <= radius
       ? (maw ? "Inside the maw · run!" : "Worm strike · run!")
       : "Sand collapsing · sprint and jump away";
+  } else if (player.userData.cloakUntil) {
+    ui.hudStatus.textContent = cloakStatus(player.userData);
   } else if (knifeHint) {
     ui.hudStatus.textContent = knifeHint;
   } else if (canGlide(true)) {
@@ -304,7 +307,9 @@ export function refreshHud(delta = 0) {
       : (state.launcher.turn ? "Guided · Aim at aircraft for lock" : "Unguided · Aim at the lead marker");
   } else {
     ui.hudStatus.textContent = player.userData.raptorContact && state.surfaceType === "rock"
-      ? "Craft hull" : state.surfaceType === "rock" ? "Rock is safe" : "Open sand";
+      ? "Craft hull" : state.surfaceType === "rock" ? "Rock is safe"
+      : !IS_MOBILE && state.surfaceType === "sand" && getClimbStyle() === "hands" && horizontalSpeed < .5
+        ? cloakStatus(player.userData) : "Open sand";
   }
 }
 

@@ -1,3 +1,4 @@
+import { poseCloak } from "./sand-cloak.js";
 import { Group, MathUtils, Vector3 } from "three";
 
 const duration = .62;
@@ -53,7 +54,7 @@ export function stepRoll(player, camera, dt, eligible) {
 export function poseRoll(figure) {
   const data = figure.userData;
   const t = data.deathBody ? 0 : data.rollPhase || 0;
-  if (!t && !data.rollPivot) return;
+  if (!t && !data.cloakUntil && !data.rollPivot) return;
   if (!data.rollPivot) {
     const pivot = data.rollPivot = new Group();
     figure.add(pivot);
@@ -68,4 +69,5 @@ export function poseRoll(figure) {
   pivot.position.set(0, -center, -.35 * tuck).applyQuaternion(pivot.quaternion);
   pivot.position.y += center + .2 * tuck;
   pivot.position.z += .35 * tuck;
+  poseCloak(figure, pivot);
 }

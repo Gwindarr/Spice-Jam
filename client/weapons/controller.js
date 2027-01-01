@@ -1,5 +1,5 @@
 import { CONFIG } from "../config.js";
-import { glider, mp, state } from "../state.js";
+import { glider, keyState, mp, state } from "../state.js";
 import { tryKnifeAttack } from "./knife.js";
 import { tryLasgunAttack } from "./lasgun.js";
 import { projectileWeapons, tryProjectileAttack } from "./projectiles.js";
@@ -52,6 +52,10 @@ export function createWeaponController(context) {
   }
 
   function tryPrimaryAttack() {
+    if (player.userData.cloakUntil) {
+      keyState.KeyV = false;
+      return false;
+    }
     if (player.userData.rollPhase) return false;
     if (climbing.state.mode === "hands" || climbing.state.mode === "mantle") return false; // both hands are on the rock
     if (flight.piloting) return raptorWeapons.pull();

@@ -58,6 +58,7 @@ function movedPayload(player) {
     equipped: player.equipped,
     climbing: Boolean(player.climbing),
     crouching: Boolean(player.crouching && !player.vehicle),
+    cloakMs: player.cloakUntil ? Math.max(0, player.cloakUntil - Date.now()) : 0,
     rollPhase: player.crouching && !player.vehicle ? player.rollPhase || 0 : 0,
     gliding: Boolean(player.gliding),
     holstered: Boolean(player.holstered),

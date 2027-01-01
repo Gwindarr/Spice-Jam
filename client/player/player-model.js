@@ -250,6 +250,7 @@ export function createPlayerModels({ CONFIG, scene, createShieldVisual }) {
     packGroup.position.set(0, 0.885, -0.634);
     packGroup.scale.setScalar(0.84);
     upperBody.add(packGroup);
+    root.userData.packGroup = packGroup;
 
     const packMaterial = new THREE.MeshStandardMaterial({ color: 0x625546, roughness: 0.84, metalness: 0.08, flatShading: true });
     const packBody = makeMesh(contour([

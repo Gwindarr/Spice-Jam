@@ -8,7 +8,7 @@ import { startDeath } from "../player/death.js";
 import { applyGliderPose } from "../player/glider-model.js";
 import { triggerKnifeImpact } from "../weapons/knife.js";
 import { flight, player, sfx } from "../main.js";
-import { npcClearView, npcFacingPlayer } from "./npcs.js";
+import { npcClearView, npcFacingPlayer, npcSpotsPlayer } from "./npcs.js";
 import { animateStride, applyHolster, bodyCenter, updateCrouch } from "../player/player-model.js";
 import { isShieldOperational } from "../shield.js";
 import { mp, state } from "../state.js";
@@ -177,7 +177,7 @@ export function createRaiderCombat(f, ordnance, report) {
       return false;
     }
     const visible = memory > 0 && p.distanceToSquared(player.position) < 72 ** 2
-      && npcFacingPlayer(npc) > -.15 && npcClearView(npc);
+      && npcFacingPlayer(npc) > -.15 && npcSpotsPlayer(npc);
     if (visible) {
       last.copy(player.position);
       memory = 4;

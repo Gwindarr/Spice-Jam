@@ -1,4 +1,5 @@
 // Walking, jumping, climbing and landing.
+import { fitCloak, updateCloak } from "./sand-cloak.js";
 import { stepRoll } from "./roll.js";
 import { caladanStep, inCaladanWater, onCaladan } from "../world/planets.js";
 import * as THREE from "three";
@@ -19,7 +20,7 @@ import { emitNoiseImpulse, updateNoiseSystem } from "../worms/noise.js";
 import { carryOnSand } from "../worms/sand-funnel.js";
 import { tempForward, tempRight, tempUp } from "../scratch.js";
 import { glider, keyState, mp, state, wormRide } from "../state.js";
-import { footstepSurface, samplePlayerGroundHeight, sampleSlopeFactor } from "../world/arrakis/terrain.js";
+import { sampleGroundHeight, footstepSurface, samplePlayerGroundHeight, sampleSlopeFactor } from "../world/arrakis/terrain.js";
 
 const tempInput = new THREE.Vector3();
 const stepStart = new THREE.Vector3();
@@ -30,7 +31,7 @@ export let climbState = noClimb;
 // Offline, ?team=harkonnen tries the belt.
 // Weapons are put away by choice (H) and always while both hands are on the rock.
 export function isHolstered() {
-  return glider.active || !!player.userData.rollPhase || Boolean(state.holstered) || climbing.state.mode === "hands" || climbing.state.mode === "mantle"
+  return glider.active || !!player.userData.cloakUntil || !!player.userData.rollPhase || Boolean(state.holstered) || climbing.state.mode === "hands" || climbing.state.mode === "mantle"
     || Boolean(spaceSystem?.isGuildPeaceActive?.());
 }
 
@@ -41,14 +42,19 @@ export function getClimbStyle() {
 export function updateMovement(delta) {
   const velocity = player.userData.velocity;
   const shiftActive = keyState.Shift || keyState.ShiftLeft || keyState.ShiftRight;
-  const rolling = stepRoll(player, camera, delta, controls.isLocked && !state.paused &&
+  const canAct = controls.isLocked && !state.paused &&
     player.userData.grounded && !glider.active && !glider.wormLeap && !wormRide.active &&
     !flight.piloting && !state.pvpDead && state.playerHealth > 0 && state.holtzmanDeathTimer <= 0 &&
     state.wormPhase !== "devour" && state.wormPhase !== "recover" && !state.lasgunFiring &&
     !state.knifeTimer && climbing.state.mode === "none" && player.userData.cliff !== "grip" &&
-    !inCaladanWater(player.position.x, player.position.z, player.position.y));
+    !inCaladanWater(player.position.x, player.position.z, player.position.y);
+  const rolling = stepRoll(player, camera, delta, canAct);
+  const hiding = updateCloak(player.userData, keyState, canAct && !rolling &&
+    getClimbStyle() === "hands" && state.surfaceType === "sand" && !state.shieldActive &&
+    !state.harvestNode && !onCaladan(player.position.x, player.position.z), player.position);
+  fitCloak(player, sampleGroundHeight);
   const controlActive = keyState.Control || keyState.ControlLeft || keyState.ControlRight;
-  const crouchActive = !glider.active && (rolling || keyState.KeyC || controlActive);
+  const crouchActive = !glider.active && (rolling || hiding || keyState.KeyC || controlActive);
   const mobileRunActive = IS_MOBILE && mobileInput.magnitude > 0.82;
   const runActive = !glider.active && (shiftActive || mobileRunActive) && !crouchActive;
 

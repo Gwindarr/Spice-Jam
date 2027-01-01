@@ -163,6 +163,7 @@ export const keyState = {
   ControlLeft: false,
   ControlRight: false,
   KeyC: false,
+  KeyV: false,
   KeyE: false,
   KeyQ: false,
 };

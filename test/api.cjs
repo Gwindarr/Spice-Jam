@@ -27,7 +27,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
     assert.equal(seed.headers()['x-spice-revision'], expected, 'Running API process must be the candidate revision');
     for (const file of ['index.html','client/main.js','client/styles.css',
       'client/player/player-model.js','client/player/head.js','client/player/arms.js','client/player/legs.js',
-      'client/player/limb-skin.js','client/player/figure-shape.js','client/player/movement.js','client/player/roll.js','client/player/climbing.js',
+      'client/player/limb-skin.js','client/player/figure-shape.js','client/player/movement.js','client/player/roll.js','client/player/sand-cloak.js','shared/sand-cloak.js','client/player/climbing.js',
       'client/player/cliff-motion.js','client/player/glider.js','client/player/glider-model.js','client/player/spawn.js',
       'client/player/death.js','client/player/camera.js','client/player/input.js','client/player/mobile-controls.js',
       'client/player/look-guard.js',

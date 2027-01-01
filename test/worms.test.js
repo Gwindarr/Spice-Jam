@@ -236,12 +236,14 @@ test('the moving body crushes a player in its path without swallowing bystanders
   worms.mount(driver);
   assert.equal(w.worm.riderId, driver.id, 'still possible to mount from the side');
   for (let i = 0; i < 16; i++) tick();
-  const flank = { id: 'flank', x: 21, z: 8, surfaceType: 'sand', health: 100 };
+  const flank = { id: 'flank', x: 21, z: 8, surfaceType: 'sand', health: 100,
+    crouching: true, holstered: true, cloakUntil: Date.now() + 12000 };
   const beside = { ...flank, id: 'beside', z: 45 };
   players.set(flank.id, flank);
   players.set(beside.id, beside);
   tick();
-  assert.equal(flank.crushed, true);
+  assert.equal(flank.crushed, true, 'a sand cloak cannot protect against the body of a passing worm');
+  assert.equal(flank.health, 0);
   assert.equal(beside.health, 100);
   assert.equal(driver.health, 100);
   assert.equal(w.worm.riderId, driver.id);

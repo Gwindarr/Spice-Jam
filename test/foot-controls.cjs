@@ -62,7 +62,45 @@ module.exports = async function checkFootControls() {
     check(Math.abs(camera.rotation.x + .2) < .001, 'Stationary orbit changed pitch at ' + i + ' degrees to ' + camera.rotation.x);
   }
   reset();
-  const { mp } = await import('/client/state.js');
+  const { concealed } = await import('/client/player/sand-cloak.js');
+  const { npcSpotsPlayer, npcClearView } = await import('/client/missions/npcs.js');
+  player.position.set(740, samplePlayerGroundHeight(740, 260), 260);
+  state.surfaceType = 'sand';
+  state.shieldActive = false;
+  keyState.KeyV = true;
+  updateMovement(1/60);
+  check(d.cloakUntil > performance.now(), 'V did not start cover');
+  check(!concealed(d, 20), 'Instant concealment');
+  d.cloakUntil -= 2000;
+  for (let i=0; i<20; i++) {
+    updateMovement(1/60);
+    animateStride(player, 0, true, 1/60);
+    solveFigure(player);
+  }
+  check(d.sandCover?.visible && d.rollPivot.rotation.x > 1, 'Prone cloak pose');
+  const guard = {root:{position:player.position.clone()}, headDot:{position:{y:4}}};
+  guard.root.position.x += 9;
+  check(npcClearView(guard) && !npcSpotsPlayer(guard), 'Concealment should affect sight only');
+  guard.root.position.x -= 6;
+  check(npcSpotsPlayer(guard), 'Nearby guard missed cloak');
+  keyState.KeyW = true;
+  updateMovement(1/60);
+  solveFigure(player);
+  check(!d.sandCover.visible && !d.cloakUntil && d.cloakReady > performance.now(), 'Walking must break cover');
+  keyState.KeyV = keyState.KeyW = false;
+  const { mp, remotePlayers } = await import('/client/state.js');
+  const { addRemotePlayer, removeRemotePlayer, updateRemotePlayers } = await import('/client/multiplayer/remote-players.js');
+  addRemotePlayer({ id:'hidden', name:'Scout', team:'fremen', x:player.position.x+12,
+    y:player.position.y, z:player.position.z, rotY:0, equipped:'knife', health:100,
+    crouching:true, holstered:true, cloakMs:12000 });
+  const remote = remotePlayers.get('hidden');
+  updateRemotePlayers(1/60);
+  const other = remote.mesh.userData;
+  check(other.sandCover?.visible && !other.teamIndicator.visible, 'Remote cloak and marker');
+  other.cloakUntil = performance.now() - 1;
+  updateRemotePlayers(1/60);
+  check(!other.sandCover.visible && other.teamIndicator.visible, 'Remote expiry without another packet');
+  removeRemotePlayer('hidden');
   const { updateDayNight } = await import('/client/effects/sky.js');
   mp.connected = true;
   Object.assign(state, { serverWorldTimeBase:600, serverWorldTimeStamp:performance.now()/1000,

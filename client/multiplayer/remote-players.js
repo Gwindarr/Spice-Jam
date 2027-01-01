@@ -1,6 +1,7 @@
 // Other players: their models, darts, beams and thumpers.
 import * as THREE from "three";
 import { getWorldCollisionHitNormal, raptorFootPosition, raycastWorldCollision } from "../world/collision.js";
+import { concealed, fitCloak } from "../player/sand-cloak.js";
 import { CONFIG } from "../config.js";
 import { endDeath } from "../player/death.js";
 import { updatePlayerCount } from "../hud.js";
@@ -126,6 +127,7 @@ export function addRemotePlayer(data) {
     pendingRemoteCarry.delete(data.id);
   }
   const mesh = createRemotePlayerMesh(data.team, data.id, data.name || "");
+  mesh.userData.cloakUntil = data.cloakMs ? performance.now() + data.cloakMs : 0;
   mesh.position.set(data.x, data.y, data.z);
   mesh.rotation.y = data.rotY ?? 0;
   scene.add(mesh);
@@ -269,6 +271,10 @@ export function updateRemotePlayers(delta) {
     rp.mesh.rotation.x = 0;
     updateCrouch(rp.mesh, Boolean(rp.data.crouching && !rp.data.vehicle && !isWormRider(rp.data.id)), delta);
     rp.mesh.userData.rollPhase = rp.mesh.userData.crouching ? rp.data.rollPhase || 0 : 0;
+    fitCloak(rp.mesh, sampleGroundHeight);
+    const showMarker = !rp.mesh.userData.crouching || !concealed(rp.mesh.userData, player.position.distanceTo(rp.mesh.position));
+    rp.mesh.userData.teamIndicator.visible = showMarker;
+    if (rp.mesh.userData.nameplate) rp.mesh.userData.nameplate.visible = showMarker;
     const crouch = rp.mesh.userData.crouchAmount;
     if (rp.mesh.userData.nameplate) rp.mesh.userData.nameplate.position.y = 5.4 - crouch * 1.35;
     rp.mesh.userData.teamIndicator.position.y = 3.8 - crouch * 1.3;

@@ -1072,6 +1072,7 @@ io.on("connection", (socket) => {
     p.climbing = Boolean(data.climbing);
     p.crouching = data.crouching === true && !p.climbing && !p.vehicle && !worms.driving(p.id);
     p.holstered = Boolean(data.holstered);
+    Rules.updateSandCloak(p, data, terrain);
     // For drawing the arms on other screens only; hits are judged from position and facing.
     p.aimPitch = Rules.finite(data.aimPitch) ? clamp(data.aimPitch, -1.6, 1.6) : 0;
     p.aimYaw = Rules.finite(data.aimYaw) ? clamp(data.aimYaw, -Math.PI, Math.PI) : data.rotY;

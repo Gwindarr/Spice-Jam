@@ -7,6 +7,7 @@ import { bodyCenter } from "../player/player-model.js";
 import { tempCapsuleHit, tempPlayerCapsule } from "../scratch.js";
 import { spawnDroppedSpice } from "./spice.js";
 import { mp, state } from "../state.js";
+import { concealed } from "../player/sand-cloak.js";
 import { hitTarget, resetDamageableTargetState } from "../targets.js";
 import { samplePlayerGroundHeight } from "../world/arrakis/terrain.js";
 import { broadcastWormRadio } from "../worms/worm.js";
@@ -277,6 +278,10 @@ export function npcFacingPlayer(npc) {
 }
 
 const eyes = new THREE.Vector3(), torso = new THREE.Vector3();
+export function npcSpotsPlayer(npc) {
+  return !concealed(player.userData, npc.root.position.distanceTo(player.position)) && npcClearView(npc);
+}
+
 export function npcClearView(npc) {
   eyes.copy(npc.root.position).y += npc.headDot.position.y;
   return clearPath(eyes, bodyCenter(player, torso)) && (!npc.onAlert || !flight.hitTest(eyes, torso));
@@ -293,7 +298,7 @@ function updateAwareness(npc) {
   // A 120-degree view for first contact. Once engaged, keep track of a
   // nearby opponent even if they circle behind, until they break contact.
   const close = npc.alertUntil > state.elapsed && distance <= 10;
-  if ((close || npcFacingPlayer(npc) >= .5) && npcClearView(npc)) alertNpc(npc, "sight");
+  if ((close || npcFacingPlayer(npc) >= .5) && npcSpotsPlayer(npc)) alertNpc(npc, "sight");
   else if (heard) alertNpc(npc, "sound");
 }
 

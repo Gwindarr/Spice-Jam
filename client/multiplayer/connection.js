@@ -97,6 +97,7 @@ export function sendMoveUpdate() {
     harvestActive: Boolean(state.harvestNode),
     climbing: climbing.state.mode === "hands",
     crouching: Boolean(player.userData.crouching),
+    cloak: Boolean(player.userData.cloakUntil),
     rollPhase: player.userData.rollPhase || undefined,
     gliding: glider.active || undefined,
     holstered: isHolstered(),
@@ -328,6 +329,7 @@ function connectMultiplayer(serverUrl) {
         rp.mesh.rotation.y = data.rotY;
       }
       Object.assign(rp.data, data);
+      rp.mesh.userData.cloakUntil = data.cloakMs ? performance.now() + data.cloakMs : 0;
       if (Number.isFinite(Number(data.spiceCarry))) {
         setSpiceCargoVisual(rp.mesh, Number(data.spiceCarry) > 0);
       }

@@ -1,3 +1,4 @@
+const SandCloak = require('../shared/sand-cloak');
 const World = require('../shared/world');
 const Tuning = require('../shared/tuning');
 const Attraction = require('../shared/worm-attraction');
@@ -24,6 +25,9 @@ function footCeiling(player, at, terrain) {
 }
 
 function reset(player, now = Date.now()) {
+  player.cloakUntil = 0;
+  player.cloakLatch = false;
+  player.rollPhase = 0;
   player.moveBudget = 3;
   player.cliffDescent = null;
   player.gliding = false;
@@ -293,4 +297,12 @@ function hit(player, target, type, terrain, now = Date.now(), random = Math.rand
   return Tuning.lasgunDPS * duration;
 }
 
-module.exports = { footCeiling, RAPTOR_MODES, fallDamage, crashDamage, record, finite, WEAPONS, distance, reset, move, visible, fireDart, hit, shield, noiseFloor };
+function updateSandCloak(p, data, terrain, now = Date.now()) {
+  const eligible = data.cloak === true && p.team === 'fremen' && p.health > 0 &&
+    p.crouching && p.holstered && !p.rollPhase && !p.shieldActive && !p.harvest &&
+    !p.vehicle && !p.gliding && !p.climbing && p.surfaceType === 'sand' &&
+    Math.abs(p.y - World.groundHeight(terrain, p.x, p.z)) < .6;
+  return SandCloak.step(p, data.cloak === true, eligible, p, now);
+}
+
+module.exports = { updateSandCloak, footCeiling, RAPTOR_MODES, fallDamage, crashDamage, record, finite, WEAPONS, distance, reset, move, visible, fireDart, hit, shield, noiseFloor };

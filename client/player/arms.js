@@ -345,6 +345,10 @@ export function solveFigure(figure, glider) {
       leftPole.lerp(HANG_POLE.left, state.stow);
     }
   }
+  if (data.cloakReach) {
+    leftHand.lerp(tA.set(.65, 4.65, .06), data.cloakReach);
+    rightHand.lerp(tA.set(-.65, 4.65, .06), data.cloakReach);
+  }
   if (data.rollTuck) {
     leftHand.lerp(tA.set(.56, 3.64, 1.12), data.rollTuck);
     rightHand.lerp(tA.set(-.56, 3.64, 1.12), data.rollTuck);
