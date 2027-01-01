@@ -24,7 +24,10 @@ async function checkTraversal() {
       const body = source.replace(hook, `
         window.game = { THREE, state, controls, keyState, player, camera, climbing, glider, worldCollisionMesh,
           ROCK_PATCHES, updateMovement, updateCameraRig, raycastWorldCollision,
-          updateDesertFX, footprints, sampleGroundHeight, updateTerrainTiles, updateDayNight, renderer, renderFrame };
+          updateDesertFX(dt) {
+            const wind = desertWind(state.elapsed);
+            updateDesertFX(dt, updateLocalPose(player, climbing, dt, wind, windGust));
+          }, footprints, sampleGroundHeight, updateTerrainTiles, updateDayNight, renderer, renderFrame };
       `);
       await route.fulfill({ response, body });
     });

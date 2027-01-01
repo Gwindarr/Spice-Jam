@@ -42,6 +42,7 @@ export function createCaladanWorld({ scene, renderer, mobile }) {
   let time = 0, active = false;
   return {
     island,
+    wind: new THREE.Vector2(-.44, -.96).normalize(),
     fog,
     sky,
     get active() { return active; },

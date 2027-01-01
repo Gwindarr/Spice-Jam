@@ -31,7 +31,8 @@ import {
 import { CONFIG, DAY_NIGHT_KEYS, IS_MOBILE, MOON_RENDER_LAYER, OPERATION, PAGE_PARAMS, TEST_SITE } from "./config.js";
 import { buildSettlements, safra, safraPad, sites } from "./world/arrakis/strongholds.js";
 import { createOperation } from "./missions/operation.js";
-import { updateDesertFX } from "./effects/desert-fx.js";
+import { updateLocalPose } from "./player/local-pose.js";
+import { desertWind, windGust, updateDesertFX } from "./effects/desert-fx.js";
 import { foldGlider } from "./player/glider.js";
 import { createFlight } from "./vehicles/flight.js";
 import { createPatrolView } from "./missions/patrol-view.js";
@@ -799,6 +800,7 @@ function animate() {
     return;
   }
   if (!overseas) updateDayNight(delta);
+  else state.elapsed += delta;
   spaceSystem.update(delta, {
     overseas,
     zone: overseas ? (player.position.y > 950 ? "CALADAN ORBIT" : player.position.y > 450 ? "CALADAN · STRATOSPHERE" : "CALADAN") : "",
@@ -849,7 +851,9 @@ function animate() {
   if (!mp.connected) updateWormActor(delta);
   updateWormBreach(delta);
   craftFX.update(delta, flight.combatants);
-  if (!overseas) updateDesertFX(delta);
+  const wind = overseas ? caladanWorld.wind : desertWind(state.elapsed);
+  const previousStep = updateLocalPose(player, climbing, delta, wind, overseas ? 0.6 : windGust);
+  if (!overseas) updateDesertFX(delta, previousStep);
   updateTerrainTiles(camera.position.x, camera.position.z);
   updateSpiceObjective(delta);
   portalSystem.update(delta);

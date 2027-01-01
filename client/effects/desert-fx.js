@@ -1,19 +1,14 @@
 // Dust, footprints, blowing sand, wind and the worm's wake.
 import * as THREE from "three";
-import { foldGlider } from "../player/glider.js";
 import { applyGliderPose } from "../player/glider-model.js";
 import { createRidgeSand } from "./ridge-sand.js";
 import { IS_MOBILE } from "../config.js";
 import {
   blowingSand, camera, climbing, dustFX, flight, footprints, moonLight, player, sandMaterial, scene, sun, terrain,
 } from "../main.js";
-import { climbState, getClimbStyle, isHolstered } from "../player/movement.js";
-import { solveFigure } from "../player/arms.js";
-import { animateStride, applyClimbPose, applyHolster } from "../player/player-model.js";
 import { glider, mp, remotePlayers, state, wormRide } from "../state.js";
 import { getSurfaceType, sampleGroundHeight } from "../world/arrakis/terrain.js";
 import { drawWorms, isWormRider } from "../worms/worm-fleet.js";
-import { updateRidePose } from "../worms/worm-ride.js";
 
 // Prevailing wind: sand veils, crest spray, cloak sway and dust all move this way.
 const WIND = new THREE.Vector2(0.92, 0.39).normalize();
@@ -77,7 +72,19 @@ function stampBoot(figure, index, vx, vz, impact = 0) {
   }
 }
 
-export function updateDesertFX(delta) {
+export function desertWind(t) {
+  // Wind comes in gusts: a slow swell with a faster flutter on top.
+  windGust = THREE.MathUtils.clamp(
+    0.55 + (0.35 * Math.sin(t * 0.21)) + (0.2 * Math.sin((t * 0.67) + 1.3)), 0.12, 1
+  );
+  // A storm overhead drives the sand far harder than any ordinary gust.
+  windGust += 1.5 * (state.stormLocal || 0);
+  return WIND;
+}
+
+export { windGust };
+
+export function updateDesertFX(delta, previousStep) {
   // Dust takes its brightness from the sun so clouds dim at dusk and go dark at night.
   const lightLevel = THREE.MathUtils.clamp(0.1 + (sun.intensity * 0.62), 0.1, 1);
   tempSunDir.copy(sun.position).sub(sun.target.position).normalize();
@@ -86,13 +93,7 @@ export function updateDesertFX(delta) {
   dustFX.material.uniforms.uColor.value.copy(dustTint);
   dustFX.material.uniforms.uShade.value.copy(dustTint).multiplyScalar(0.6);
 
-  // Wind comes in gusts: a slow swell with a faster flutter on top.
   const t = state.elapsed;
-  windGust = THREE.MathUtils.clamp(
-    0.55 + (0.35 * Math.sin(t * 0.21)) + (0.2 * Math.sin((t * 0.67) + 1.3)), 0.12, 1
-  );
-  // A storm overhead drives the sand far harder than any ordinary gust.
-  windGust += 1.5 * (state.stormLocal || 0);
   const sandUniforms = sandMaterial.userData.uniforms;
   sandUniforms.uTime.value = t % 3600;
   sandUniforms.uWind.value.copy(WIND);
@@ -104,26 +105,9 @@ export function updateDesertFX(delta) {
 
   drawWorms(delta); // bodies, wakes and breach dust, one per worm
 
-  // Local player stride, dynamic cloak/scarf sway, and sand footfalls.
+  // Stamp the boots after the player has moved.
   const velocity = player.userData.velocity;
-  const groundSpeed = Math.hypot(velocity.x, velocity.z);
   const grounded = Boolean(player.userData.grounded);
-  const previousStep = Math.floor(player.userData.stride / Math.PI);
-  animateStride(player, groundSpeed, grounded, delta, {
-    windX: WIND.x,
-    windZ: WIND.y,
-    gust: windGust,
-    vx: velocity.x,
-    vy: velocity.y,
-    vz: velocity.z,
-  });
-  updateRidePose(delta);
-  applyClimbPose(player, climbing.state.mode === "hands", climbState.rate, delta);
-  applyHolster(player, isHolstered(), state.equippedWeapon, state.launcher.kind);
-  solveFigure(player, glider);
-  glider.enabled = getClimbStyle() === "hands";
-  if (!glider.enabled && glider.active) foldGlider();
-  applyGliderPose(player, glider, delta);
 
   // A close camera can hide the player while the boots are still on sand.
   const canPrintLocal = !flight.piloting
