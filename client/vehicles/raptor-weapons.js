@@ -9,7 +9,7 @@ import {
   camera, controls, craftFX, dustFX, flight, player, scene, sfx, shieldedDummies, trainingDummy,
 } from "../main.js";
 import { triggerMaulaDustPuff } from "../weapons/maula.js";
-import { sendMoveUpdate } from "../multiplayer.js";
+import { sendMoveUpdate } from "../multiplayer/connection.js";
 import { emitNoiseHotspot, emitNoiseImpulse } from "../worms/noise.js";
 import { npcs } from "../missions/npcs.js";
 import { mp, remotePlayers, state, ui } from "../state.js";

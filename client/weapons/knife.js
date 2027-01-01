@@ -8,7 +8,7 @@ import {
   camera, climbing, controls, flight, knifeHitFX, player, raptorWeapons, scene, sfx, shieldedDummies, spaceSystem, thumper,
 } from "../main.js";
 import { getAllTrainingDummies, tryProjectileAttack } from "./maula.js";
-import { sendMoveUpdate } from "../multiplayer.js";
+import { sendMoveUpdate } from "../multiplayer/connection.js";
 import { emitNoiseImpulse } from "../worms/noise.js";
 import { npcClearView, npcFacingPlayer, npcs } from "../missions/npcs.js";
 import { tempKnifeDir, tempKnifeOffset, tempProjectileCenter, tempProjectileDelta } from "../scratch.js";

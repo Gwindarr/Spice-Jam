@@ -43,7 +43,7 @@ import {
 } from "./weapons/lasgun.js";
 import { createMaulaDustFX, updateMaulaCombat, updateMaulaDustFX, updateMaulaProjectiles } from "./weapons/maula.js";
 import { updateMovement } from "./player/movement.js";
-import { initMultiplayer, sendMoveUpdate, tickMultiplayer } from "./multiplayer.js";
+import { initMultiplayer, sendMoveUpdate, tickMultiplayer } from "./multiplayer/connection.js";
 import { emitNoiseHotspot, emitNoiseImpulse, updateNoiseHotspots, updateNoiseSystem } from "./worms/noise.js";
 import { updateBlood } from "./effects/blood.js";
 import { updateDeaths } from "./player/death.js";

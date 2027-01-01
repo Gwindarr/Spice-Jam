@@ -5,7 +5,7 @@ import { camera, craftFX, flight, player, scene, sfx, shieldedDummies } from "..
 import { clearPath, raycastWorldCollision } from "../world/collision.js";
 import { getAllTrainingDummies } from "../weapons/maula.js";
 import { isHolstered } from "../player/movement.js";
-import { sendMoveUpdate } from "../multiplayer.js";
+import { sendMoveUpdate } from "../multiplayer/connection.js";
 import { emitNoiseImpulse } from "../worms/noise.js";
 import { npcs } from "../missions/npcs.js";
 import { bodyCenter } from "../player/player-model.js";

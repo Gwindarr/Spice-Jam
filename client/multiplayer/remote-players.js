@@ -1,19 +1,19 @@
 // Other players: their models, darts, beams and thumpers.
 import * as THREE from "three";
-import { getWorldCollisionHitNormal, raptorFootPosition, raycastWorldCollision } from "./world/collision.js";
-import { CONFIG } from "./config.js";
-import { endDeath } from "./player/death.js";
-import { updatePlayerCount } from "./hud.js";
-import { createPlayer, flight, player, sandMaterial, scene, sfx, worldCollisionMesh } from "./main.js";
-import { isWormRider, riderMount } from "./worms/worm-fleet.js";
-import { createMaulaProjectileMesh, maulaTrailGeo, maulaTrailMat, triggerMaulaDustPuff } from "./weapons/maula.js";
-import { getPlayerAccentColor, sanitizePlayerName } from "./multiplayer.js";
-import { animateStride, applyClimbPose, applyHolster, setPlayerTeamColor, updateCrouch } from "./player/player-model.js";
-import { tempSupportNormal, tempUp, tempWormTarget } from "./scratch.js";
-import { disposeObject3D, setSpiceCargoVisual } from "./missions/spice.js";
-import { pendingRemoteCarry, remoteDarts, remotePlayers, state } from "./state.js";
-import { sampleGroundHeight } from "./world/arrakis/terrain.js";
-import { noteRemoteShot, updateRemoteArms } from "./weapons/weapon-pose.js";
+import { getWorldCollisionHitNormal, raptorFootPosition, raycastWorldCollision } from "../world/collision.js";
+import { CONFIG } from "../config.js";
+import { endDeath } from "../player/death.js";
+import { updatePlayerCount } from "../hud.js";
+import { createPlayer, flight, player, sandMaterial, scene, sfx, worldCollisionMesh } from "../main.js";
+import { isWormRider, riderMount } from "../worms/worm-fleet.js";
+import { createMaulaProjectileMesh, maulaTrailGeo, maulaTrailMat, triggerMaulaDustPuff } from "../weapons/maula.js";
+import { getPlayerAccentColor, sanitizePlayerName } from "./connection.js";
+import { animateStride, applyClimbPose, applyHolster, setPlayerTeamColor, updateCrouch } from "../player/player-model.js";
+import { tempSupportNormal, tempUp, tempWormTarget } from "../scratch.js";
+import { disposeObject3D, setSpiceCargoVisual } from "../missions/spice.js";
+import { pendingRemoteCarry, remoteDarts, remotePlayers, state } from "../state.js";
+import { sampleGroundHeight } from "../world/arrakis/terrain.js";
+import { noteRemoteShot, updateRemoteArms } from "../weapons/weapon-pose.js";
 
 const remoteFxParts = {
   beamCoreGeo: new THREE.CylinderGeometry(0.05, 0.05, 1, 8),

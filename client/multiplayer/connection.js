@@ -1,37 +1,37 @@
 // Socket.IO connection: sending moves and applying what the server says.
 import * as THREE from "three";
-import { CONFIG, PAGE_PARAMS } from "./config.js";
-import { pushKillFeedMessage, updatePlayerCount } from "./hud.js";
+import { CONFIG, PAGE_PARAMS } from "../config.js";
+import { pushKillFeedMessage, updatePlayerCount } from "../hud.js";
 import {
   MAP_SEED, camera, climbing, flight, harvester, homeDepot, patrol, player, scene, queryParams, raptorWeapons, sfx, spiceObjective, stormSystem, thumper,
-} from "./main.js";
-import { triggerKnifeImpact } from "./weapons/knife.js";
-import { tempKnifeDir } from "./scratch.js";
-import { endDeath, startDeath } from "./player/death.js";
-import { spillBlood } from "./effects/blood.js";
-import { bodyCenter } from "./player/player-model.js";
-import { refillMaulaToFull } from "./weapons/maula.js";
-import { isHolstered } from "./player/movement.js";
+} from "../main.js";
+import { triggerKnifeImpact } from "../weapons/knife.js";
+import { tempKnifeDir } from "../scratch.js";
+import { endDeath, startDeath } from "../player/death.js";
+import { spillBlood } from "../effects/blood.js";
+import { bodyCenter } from "../player/player-model.js";
+import { refillMaulaToFull } from "../weapons/maula.js";
+import { isHolstered } from "../player/movement.js";
 import {
   addRemotePlayer, removeRemotePlayer, spawnRemoteDart, updateRemoteCombatFx, updateRemotePlayers,
 } from "./remote-players.js";
-import { rememberServerSeed, stripSeedFromUrl } from "./world/seed.js";
-import { isShieldOperational, showReaction } from "./shield.js";
-import { respawnAtBase } from "./player/spawn.js";
+import { rememberServerSeed, stripSeedFromUrl } from "../world/seed.js";
+import { isShieldOperational, showReaction } from "../shield.js";
+import { respawnAtBase } from "../player/spawn.js";
 import {
   applyNetworkSpiceNodeState, cancelHarvest, droppedSpicePickups, removeDropById, setDropAmountById,
   setSpiceCargoVisual, setSpiceNodeActive, spawnDroppedSpice, triggerSpicePickupNumber, showCargoDelivery,
-} from "./missions/spice.js";
-import { glider, mp, pendingRemoteCarry, remotePlayers, state, ui, wormRide } from "./state.js";
-import { triggerDamageNumberAtPosition, triggerRemoteShieldBlockFeedback } from "./targets.js";
-import { sampleGroundHeight } from "./world/arrakis/terrain.js";
-import { setThumperActive } from "./worms/thumper.js";
-import { applyNetworkWormJolt, applyNetworkWormRide, applyNetworkWorms, resetWormList } from "./worms/worm-fleet.js";
-import { noteWormFed, stopLocalRide } from "./worms/worm-ride.js";
+} from "../missions/spice.js";
+import { glider, mp, pendingRemoteCarry, remotePlayers, state, ui, wormRide } from "../state.js";
+import { triggerDamageNumberAtPosition, triggerRemoteShieldBlockFeedback } from "../targets.js";
+import { sampleGroundHeight } from "../world/arrakis/terrain.js";
+import { setThumperActive } from "../worms/thumper.js";
+import { applyNetworkWormJolt, applyNetworkWormRide, applyNetworkWorms, resetWormList } from "../worms/worm-fleet.js";
+import { noteWormFed, stopLocalRide } from "../worms/worm-ride.js";
 import {
   applyNetworkWormState, applyNetworkWormStrike, broadcastWormRadio, isLocalWormDeathPhase,
   startNetworkWormDevour, startWormCrush,
-} from "./worms/worm.js";
+} from "../worms/worm.js";
 
 export function getSynchronizedWorldTimeSeconds() {
   if (mp.connected && state.serverWorldTimeBase !== null) {

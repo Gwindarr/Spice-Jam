@@ -10,7 +10,7 @@ import {
 } from "../main.js";
 import { getAllTrainingDummies } from "./maula.js";
 import { isHolstered } from "../player/movement.js";
-import { sendMoveUpdate } from "../multiplayer.js";
+import { sendMoveUpdate } from "../multiplayer/connection.js";
 import { emitNoiseImpulse } from "../worms/noise.js";
 import { npcs } from "../missions/npcs.js";
 import { bodyCenter } from "../player/player-model.js";

@@ -8,7 +8,7 @@ module.exports = async function checkWeaponFeedback() {
   const { updatePlayerArms } = await import('/client/weapons/weapon-pose.js');
   const { updateTrigger } = await import('/client/weapons/trigger.js');
   const { refreshHud } = await import('/client/hud.js');
-  const { addRemotePlayer, spawnRemoteDart, updateRemoteCombatFx } = await import('/client/remote-players.js');
+  const { addRemotePlayer, spawnRemoteDart, updateRemoteCombatFx } = await import('/client/multiplayer/remote-players.js');
   const check = (ok, message) => { if (!ok) throw Error(message); };
   check(!mp.connected && !mp.socket, 'Expected an isolated solo tab');
   const events = [];
