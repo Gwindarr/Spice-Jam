@@ -81,19 +81,19 @@ earns five extra points. Dropped and recovered plume spice still counts.
 When time runs out, harvesting and pickups close. Couriers have 20 seconds to
 deliver what they already carry. The higher bank total wins. After ten seconds of
 results, everyone returns to base for the next race. Offline play has no round timer.
-The server runs the clock and scoring in `race.js`. The compass and distant plume
+The server runs the clock and scoring in `server/race.js`. The compass and distant plume
 live in `client/missions/race-hud.js`.
 
 ## Code layout
 
-- `server.js` runs the multiplayer game. `game-rules.js`, `race.js`, `vehicles.js`, `raptor-weapons.js`, `worms.js` and `worm-rules.js` hold its rules. Start it with `WORMS=4` (1 to 16, default 1) for several worms.
-- The page and server share the geography in `world.js` and `client/world/arrakis/atlas.js` and the gameplay values in `tuning.js`.
+- `server.js` runs the multiplayer game. `server/game-rules.js`, `server/race.js`, `server/vehicles.js`, `server/raptor-weapons.js`, `server/worms.js` and `server/worm-rules.js` hold its rules. Start it with `WORMS=4` (1 to 16, default 1) for several worms.
+- The page and server share the geography in `shared/world.js` and `shared/atlas.js` and the gameplay values in `shared/tuning.js`.
 - `client/` is everything the browser runs. `main.js` builds the world in order and runs the
   frame loop. Feature modules handle individual systems.
 - `client/world/` contains the planet boundaries, seed helpers and collision queries. Its `arrakis/`, `caladan/` and `space/` directories contain the locations and travel systems.
 - `client/multiplayer/` contains the Socket.IO connection, remote player models and combat effects, player identity helpers and the synchronized world clock.
-- `client/missions/` groups spice objectives, the race HUD, patrols, solo encounters and the Caladan convoy. The server also loads `patrol.js` from this directory.
-- `client/vehicles/` contains flight, aircraft systems and the harvester display. The browser and server both use `thopter-hitboxes.js` and `thopter-kit.js` in that directory.
+- `client/missions/` groups spice objectives, the race HUD, patrols, solo encounters and the Caladan convoy. Both runtimes load `shared/patrol.js`.
+- `client/vehicles/` contains flight, aircraft systems and the harvester display. The browser and server both use `shared/thopter-hitboxes.js` and `shared/thopter-kit.js`.
 - `client/worms/` handles worm behavior, breaches, riding, sand funnels, noise and thumpers.
   Online, `worm-fleet.js` keeps one record per worm the server reports, each with its own body,
   breach visuals and reins, and draws them all. The single-worm values the HUD, camera and riding
@@ -157,7 +157,7 @@ rides. Eight spice fields lie outside the basin in the original 8 km sector.
 Another twelve fill the new 2 km border. Old chart links keep their painted
 terrain in the centre and generate the surrounding desert automatically.
 
-The 49 × 49 control points in `client/world/arrakis/atlas.js` sit 250 m apart. The terrain
+The 49 × 49 control points in `shared/atlas.js` sit 250 m apart. The terrain
 sampler blends neighbouring rules at world coordinates. A bounded cache holds
 seeded outcrop descriptions. The client builds and releases meshes around the
 camera through `client/world/arrakis/terrain.js`, while the server uses the same functions
@@ -173,10 +173,10 @@ Residency, the bazaar street crosses it, and the east gate leads to the landing 
 where a Raptor Scout waits beside a parked lighter. Stairs inside the main gate climb to
 the top of the wall, and house walls can be climbed like rock.
 
-`client/world/arrakis/arrakeen.js` holds the layout, in metres from the city's centre, and
-`client/world/arrakis/city-kit.js` builds and merges the shapes and their collision. `world.js` levels
+`shared/arrakeen.js` holds the layout, in metres from the city's centre, and
+`shared/city-kit.js` builds and merges the shapes and their collision. `shared/world.js` levels
 the ground wherever a terrain's `city` is set. The server uses the same solid geometry
-for building height limits and line of sight in `city-collision.js`.
+for building height limits and line of sight in `server/city-collision.js`.
 
 ## Caladan in solo play
 
@@ -396,7 +396,7 @@ The server runs it online, so everyone sees the same machine in the same place.
 - The admin panel shows what it is doing. In solo play you can go to it or bring it to you.
 - `HARVESTER_AT="x,z,heading"` on the server starts it at a chosen spot, for tests.
 
-The rules are in `harvester.js` (shared), the model in `assets/sandcomb.js`, and the
+The rules are in `shared/harvester.js` (shared), the model in `assets/sandcomb.js`, and the
 on-screen side in `client/vehicles/harvester.js`.
 
 ## Storm
@@ -405,9 +405,9 @@ A storm never starts by itself. In solo play the Admin panel has **Call storm**,
 
 - The storm is a round cell of blowing sand, turning slowly, that travels down the prevailing wind (north-west to south-east) and off the map in about three and a half minutes. It is wider than the map, so from the ground its edge is a wall from horizon to horizon with no way round; from orbit it is a spiral disc. **Call storm** sends it across the middle of the map; **Jump to peak** puts its middle over you. A line at the top of the screen says which way it lies and how far off its wall is.
 - Inside it you can see about 70 m. On foot in the open you lose health, and die in about 14 seconds at its thickest. Shelter is the lee of a rock formation or cliff, a wall close upwind of you, the sietch, Arrakeen, or the Heighliner. An ordinary dune is no shelter.
-- The landmark rock formations come in eight shapes and many sizes: wall, horseshoe, mesa, outcrop, spires, arch, pinnacle and stacks. The first four are solid and shelter anyone close in their lee (a wall lies across the wind; a horseshoe opens downwind and is calm inside). The wind goes straight through the other four. `world.js` picks each landmark's shape from its seed, so the server and every page agree.
+- The landmark rock formations come in eight shapes and many sizes: wall, horseshoe, mesa, outcrop, spires, arch, pinnacle and stacks. The first four are solid and shelter anyone close in their lee (a wall lies across the wind; a horseshoe opens downwind and is calm inside). The wind goes straight through the other four. `shared/world.js` picks each landmark's shape from its seed, so the server and every page agree.
 - A pilot takes no damage, but the craft is pushed downwind and buffeted. The storm is full strength up to 240 m and gone by 440 m, so it can be flown over.
-- `storm.js` is shared by the server and the page: it answers "how strong is the storm at this point now" for a travelling cell and for a ring that closes on a point. The ring is not used in play yet.
+- `shared/storm.js` is shared by the server and the page: it answers "how strong is the storm at this point now" for a travelling cell and for a ring that closes on a point. The ring is not used in play yet.
 
 ## Worm riding
 
@@ -417,11 +417,11 @@ Leap to jump off. In solo play, hold **Space** or **Leap** to glide off
 the worm, or tap Jump a second time during the leap. **G** and the touch
 **Glide** button launch directly. Build up speed first for more lift.
 Watch for the rock warning when approaching a bank.
-A ride lasts while the worm has energy (`wormEnergy*` in `tuning.js`: 90 seconds to start, more for
+A ride lasts while the worm has energy (`wormEnergy*` in `shared/tuning.js`: 90 seconds to start, more for
 each spice patch it eats, less when spurred), the worm will not cross rock, and it dives when the ride
 ends. One rider per worm, standing where they climbed on, anywhere
-from head to tail. The worm is about 456 units long and 63 across (`wormBody*` in `tuning.js`). Against a moving target the worm usually lunges: its warning circle runs ahead of the
-runner until just before it comes up (`wormChase*` in `tuning.js`); otherwise it settles on
+from head to tail. The worm is about 456 units long and 63 across (`wormBody*` in `shared/tuning.js`). Against a moving target the worm usually lunges: its warning circle runs ahead of the
+runner until just before it comes up (`wormChase*` in `shared/tuning.js`); otherwise it settles on
 a spot early and rises there. The server owns the ride (`wormMount`, `wormSteer`,
 `wormDismount`); offline play runs the same rules in the page.
 
@@ -507,7 +507,7 @@ to a folder to keep screenshots.
 
 The server owns spice positions/yields, harvest timing, movement limits, damage,
 projectile ammunition, and weapon cooldowns. Clients submit actions and render the
-result. The deterministic terrain/placement model lives in `world.js`.
+result. The deterministic terrain/placement model lives in `shared/world.js`.
 
 Local training NPCs have no shared authoritative health state: their kills award spice
 in offline play only. Multiplayer atomic damage requires a validated hit on a shielded
@@ -541,14 +541,14 @@ but hard acceleration can slide you off the back. You keep some of the craft's
 momentum when you leave the roof, and normal fall damage applies.
 Moving wings and landing gear do not provide footing. Combat uses a separate hitbox.
 
-The server tracks each aircraft's health (`vehicles.js`). The hull protects its pilot
+The server tracks each aircraft's health (`server/vehicles.js`). The hull protects its pilot
 until it breaks. Hull hits flash and scorch the armor. Engines trail smoke at
 65% hull or less and catch fire below 30%. These effects and the blast on destruction
 are visual only (`client/effects/craft-fx.js`).
 Flying into rock damages it by closing speed, and two craft that touch while either is
 flying destroy each other. The worm swallows a craft, and its pilot, that is on sand or
 less than 90 units above it; a craft on its pad is left alone. A destroyed craft takes
-its pilot with it and is back on its pad 30 seconds later. The numbers are in `tuning.js`.
+its pilot with it and is back on its pad 30 seconds later. The numbers are in `shared/tuning.js`.
 
 ### Thopter combat and outfitting
 
@@ -616,7 +616,7 @@ off and drops when the pilot exits. Each craft has its own charge.
 
 An active personal or vehicle shield cuts the beam on contact. The shooter must
 release and fire again after 0.8 seconds. Each contact gets one roll, shared by
-all players. The gameplay odds are set in `tuning.js`.
+all players. The gameplay odds are set in `shared/tuning.js`.
 
 | Outcome | Chance |
 |---|---:|
@@ -743,7 +743,7 @@ Get out after landing to return the stranded craft to its pad.
 For solo testing, **Admin → Board thopter** lets you pick a craft while on foot or parked.
 **Admin → All weapons** lets you switch kits in flight.
 **Admin → Arrakeen field** takes you to the outfitter. The shared rules and balance
-values live in `client/vehicles/thopter-kit.js`.
+values live in `shared/thopter-kit.js`.
 
 ### Flight balance
 
@@ -766,7 +766,7 @@ With drag power proportional to speed cubed, the speed multiplier at fixed power
 `cbrt((1 - 0.34L) / (0.66D))`. A full Raptor cargo hold and its mounting hardware
 add 338 kg, bringing boost down to about 98 m/s and raising cruise burn by 22%.
 
-The Guild Lighter remains unarmed. See `raptor-weapons.js` for the server checks
+The Guild Lighter remains unarmed. See `server/raptor-weapons.js` for the server checks
 and `client/vehicles/raptor-weapons.js` for aiming and effects.
 
 See [Vultr deployment](deploy/README.md) for the service layout and rollback procedure.

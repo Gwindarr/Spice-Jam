@@ -1,9 +1,9 @@
 // Every worm on the server. A wild worm hunts noise inside its own range and keeps away from
 // the others; a player can climb onto a travelling worm and drive it anywhere. Two worms that
 // touch jolt each other (see worm-rules.js). server.js only asks; every decision is made here.
-const World = require('./world');
+const World = require('../shared/world');
 const Rules = require('./game-rules');
-const Tuning = require('./tuning');
+const Tuning = require('../shared/tuning');
 const WormRules = require('./worm-rules');
 
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));

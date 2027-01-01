@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const World = require('../world');
-const Harvester = require('../harvester');
+const World = require('../shared/world');
+const Harvester = require('../shared/harvester');
 
 const SEED = 0xabcdef;
 const terrain = World.createTerrain(SEED);

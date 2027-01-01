@@ -6,8 +6,8 @@ const http = require('node:http');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const { io } = require('socket.io-client');
-const World = require('../world');
-const Tuning = require('../tuning');
+const World = require('../shared/world');
+const Tuning = require('../shared/tuning');
 const terrain = World.createTerrain(0xabcdef);
 const delay = ms => new Promise(r => setTimeout(r, ms));
 const event = (s, name, timeout = 5000) => new Promise((resolve, reject) => {
@@ -43,17 +43,23 @@ function request(port,url) {
 
 test('public routes work; dotfiles, source, raw/encoded traversal and symlink escape do not', async t=>{
   const f=await fixture(t);
-  // Every browser file must be served, so a new module cannot be forgotten.
-  const root = path.resolve(__dirname, '../client');
-  const entries = await fs.readdir(root, { recursive: true, withFileTypes: true });
-  const client = entries.filter(entry => entry.isFile()).map(entry => {
-    const relative = path.relative(root, path.join(entry.parentPath, entry.name));
-    return '/client/' + relative.split(path.sep).join('/');
-  });
+  async function routes(folder) {
+    const root = path.resolve(__dirname, '..', folder);
+    const entries = await fs.readdir(root, { recursive: true, withFileTypes: true });
+    return entries.filter(entry => entry.isFile()).map(entry => {
+      const relative = path.relative(root, path.join(entry.parentPath, entry.name));
+      return '/' + folder + '/' + relative.split(path.sep).join('/');
+    });
+  }
+  const client = await routes('client');
+  const shared = await routes('shared');
+  const server = await routes('server');
   assert.ok(client.includes('/client/audio/bank.js'));
   assert.ok(client.includes('/client/main.js'));
-  for(const url of ['/','/world.js','/tuning.js','/storm.js','/harvester.js',...client,'/assets/raptor-scout.js','/assets/dragonfly-thopter.js','/vendor/socket.io.min.js','/vendor/three/three.core.js','/vendor/three/three.module.js','/vendor/three-mesh-bvh/index.module.js']) assert.equal((await request(f.port,url)).status,200,url);
-  for(const url of ['/.git/HEAD','/.env','/server.js','/race.js','/vehicles.js','/game-rules.js','/package.json','/review/server-checks.json','/missing.js','/../server.js','/%2e%2e/server.js','/assets/%2e%2e/server.js','/client/%2e%2e/server.js','/assets/..%5cserver.js']) {
+  assert.ok(shared.includes('/shared/world.js'));
+  assert.ok(server.includes('/server/game-rules.js'));
+  for(const url of ['/',...shared,...client,'/assets/raptor-scout.js','/assets/dragonfly-thopter.js','/vendor/socket.io.min.js','/vendor/three/three.core.js','/vendor/three/three.module.js','/vendor/three-mesh-bvh/index.module.js']) assert.equal((await request(f.port,url)).status,200,url);
+  for(const url of [...server,'/.git/HEAD','/.env','/server.js','/race.js','/vehicles.js','/game-rules.js','/package.json','/review/server-checks.json','/missing.js','/../server.js','/%2e%2e/server.js','/assets/%2e%2e/server.js','/client/%2e%2e/server.js','/assets/..%5cserver.js']) {
     assert.equal((await request(f.port,url)).status,404,url);
   }
   assert.equal((await request(f.port,'/%ZZ')).status,400);
@@ -464,7 +470,7 @@ test('a player can mount the worm as it leaves a breach, steer it, feed it spice
   a.s.emit('wormSteer',{yaw:-Math.PI/2});
   a.s.emit('move',{x:base.x,y:0,z:base.z,rotY:0,equipped:'knife'});await delay(150);
   const observer=await f.connect();const seen=observer.w.snapshot.players.find(p=>p.id===a.w.id);
-  assert.ok(Math.hypot(seen.x-worm.position.x,seen.z-worm.position.z)<require('../tuning').wormSeatMax+30,'rider is carried on the body, own moves ignored');
+  assert.ok(Math.hypot(seen.x-worm.position.x,seen.z-worm.position.z)<require('../shared/tuning').wormSeatMax+30,'rider is carried on the body, own moves ignored');
   a.s.emit('wormDismount');await delay(400);
   const end=rides.at(-1);assert.equal(end.riderId,null);assert.equal(end.lastRiderId,a.w.id);assert.equal(end.reason,'jump');
   // The worm swims on after a leap, and the rider is left on its back, not set down beside it.
@@ -621,7 +627,7 @@ test('a pilot shoots someone on foot through the server, shields stop the darts,
   const empty=event(a.s,'raptorThumperRefused');
   a.s.emit('raptorThumper',{x:out.x,z:out.z});
   assert.equal((await empty).reason,'empty');
-  const {field}=require('../client/vehicles/thopter-kit');
+  const {field}=require('../shared/thopter-kit');
   terrain.city=World.CONFIG.arrakeen;
   await go(field.x,field.z,{up:170,step:12,vehicleMode:'jet'});
   await go(field.x,field.z,{up:4,vehicleMode:'landed'});
@@ -647,7 +653,7 @@ test('a pilot shoots someone on foot through the server, shields stop the darts,
 });
 
 test('four worms each keep a range of their own, and a thumper brings only the worm whose range it is in', {timeout:70000}, async t=>{
-  const WormRules=require('../worm-rules');
+  const WormRules=require('../server/worm-rules');
   const f=await fixture(t,false,{WORMS:'4'}),a=await f.connect(),b=await f.connect();
   assert.equal(a.w.snapshot.worms.length,4,'the welcome lists every worm');assert.equal(a.w.snapshot.worm.wormId,0);
   let all=null;const up=new Set(),first=[];

@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const path = require('node:path');
 const { chromium } = require('playwright');
-const staticFiles = require('../static-files');
+const staticFiles = require('../server/static-files');
 
 async function checkTraversal() {
   const server = http.createServer(staticFiles(path.resolve(__dirname, '..')));
@@ -345,7 +345,7 @@ async function checkTraversal() {
     });
     console.log('All four knife strokes, hit timing, grip and recovery passed');
 
-    await page.evaluate(require('./raptor-collision.cjs'));
+    await page.evaluate(require('./raptor-collision'));
     console.log('Raptor hull traversal, takeoff, camera, flyover and hitboxes, and Dragonfly and Lighter footing, passed at 20, 60 and 144 FPS');
 
   } finally {

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const Race = require('../race');
-const World = require('../world');
+const Race = require('../server/race');
+const World = require('../shared/world');
 
 test('each base ramp meets its local sand and the shared plume is equidistant', () => {
   for (const seed of [0xabcdef, ...Array.from({length: 100}, (_, i) => i)]) {

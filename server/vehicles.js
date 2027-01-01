@@ -3,10 +3,10 @@
 // A craft has health: weapons, flying into rock and touching another craft in the air wear it
 // down. At zero it is destroyed with its pilot and is back on its pad after a while. The page
 // only asks; every decision is made here.
-const World = require('./world');
+const World = require('../shared/world');
 const Rules = require('./game-rules');
-const Tuning = require('./tuning');
-const Kit = require('./client/vehicles/thopter-kit');
+const Tuning = require('../shared/tuning');
+const Kit = require('../shared/thopter-kit');
 
 const BOARD_RANGE = 19;          // units from the craft a player may board from
 

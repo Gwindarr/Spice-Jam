@@ -1,10 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const Patrol = require('../client/missions/patrol');
-const Kit = require('../client/vehicles/thopter-kit');
-const World = require('../world');
-const { createVehicles } = require('../vehicles');
-const { createRaptorWeapons } = require('../raptor-weapons');
+const Patrol = require('../shared/patrol');
+const Kit = require('../shared/thopter-kit');
+const World = require('../shared/world');
+const { createVehicles } = require('../server/vehicles');
+const { createRaptorWeapons } = require('../server/raptor-weapons');
 
 function encounter(options = {}) {
   const pilot = { armed: true, occupant: 'pilot', id: 'fremen', mode: 'hover',

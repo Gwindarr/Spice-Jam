@@ -1,10 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const Kit = require('../client/vehicles/thopter-kit');
-const World = require('../world');
-const Tuning = require('../tuning');
-const { createVehicles } = require('../vehicles');
-const { createRaptorWeapons } = require('../raptor-weapons');
+const Kit = require('../shared/thopter-kit');
+const World = require('../shared/world');
+const Tuning = require('../shared/tuning');
+const { createVehicles } = require('../server/vehicles');
+const { createRaptorWeapons } = require('../server/raptor-weapons');
 
 const ahead = { x: 0, y: 0, z: 1 };
 function setup(model = 'dragonfly', hooks = {}) {
@@ -313,7 +313,7 @@ test('the mounted lasgun strikes the nearest target instantly and reacts with sh
 });
 
 test('Arrakeen walls stop fire online while the main gate stays open', () => {
-  const Rules = require('../game-rules');
+  const Rules = require('../server/game-rules');
   const terrain = World.createTerrain(0xabcdef);
   const city = terrain.city = World.CONFIG.arrakeen;
   const clear = offset => Rules.visible(terrain,
@@ -594,7 +594,7 @@ test('server chooses the faction launcher and enforces ammo, origin, and reload 
     const { w, pilot, target, players, fly, events } = setup();
     fly();
     const walker = { id: 'walker', team, health: 100, equipped: 'rifle', x: pilot.x, y: pilot.y, z: pilot.z + 25 };
-    require('../game-rules').reset(walker);
+    require('../server/game-rules').reset(walker);
     players.set(walker.id, walker);
     assert.equal(walker.rockets, capacity);
     assert.ok(!w.fireRocket(walker, ahead));

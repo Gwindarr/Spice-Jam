@@ -756,7 +756,7 @@ animate();
 
     // ── Two connected players ──
     const a = await open('');
-    await require('./online-rifle.cjs')(a);
+    await require('./online-rifle')(a);
     const b = await open('');
     // Socket.IO connects before the welcome packet assigns a team and home aircraft.
     const joined = () => window.__t.mp.connected && Boolean(window.__t.mp.team);

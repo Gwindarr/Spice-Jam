@@ -1,11 +1,14 @@
 // Entry point: builds the world in order, then runs the frame loop. Everything else is in the
 // other modules. Startup order matters here: the map is drawn from one shared random sequence.
 // The atlas supplies world geography, which the flight and patrol rules read on load.
-import "./world/arrakis/atlas.js";
-import "../world.js";
-import "./vehicles/thopter-hitboxes.js";
-import "./vehicles/thopter-kit.js";
-import "./missions/patrol.js";
+import "../shared/tuning.js";
+import "../shared/storm.js";
+import "../shared/harvester.js";
+import "../shared/atlas.js";
+import "../shared/world.js";
+import "../shared/thopter-hitboxes.js";
+import "../shared/thopter-kit.js";
+import "../shared/patrol.js";
 import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { guardLook } from "./player/look-guard.js";

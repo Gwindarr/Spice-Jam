@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const World = require('../world');
-const Tuning = require('../tuning');
+const World = require('../shared/world');
+const Tuning = require('../shared/tuning');
 
 test('spurring a worm burns its energy faster', () => {
   assert.equal(World.wormEnergyDrain(0, Tuning), 1);

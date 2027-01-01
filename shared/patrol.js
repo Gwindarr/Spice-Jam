@@ -2,7 +2,7 @@
 // at skid height, in metres. Patrol aircraft never take a player's parking spot.
 (function (root, factory) {
   if (typeof module === "object" && module.exports) {
-    module.exports = factory(require("../../world"), require("../../tuning"), require("../vehicles/thopter-kit"));
+    module.exports = factory(require("./world"), require("./tuning"), require("./thopter-kit"));
   } else root.HarkonnenPatrol = factory(root.GameWorld, root.GameTuning, root.ThopterKit);
 })(globalThis, function (World, Tuning, Kit) {
   "use strict";

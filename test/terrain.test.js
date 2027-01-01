@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
-const World = require('../world');
+const World = require('../shared/world');
 
 test('dunes leave both starting platforms level and clear on different seeds', () => {
   for (const seed of [0xabcdef, 0x758d98, ...Array.from({length: 100}, (_, i) => i)]) {

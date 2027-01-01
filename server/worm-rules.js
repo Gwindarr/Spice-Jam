@@ -1,6 +1,6 @@
 // Rules for several worms that need no server: home ranges, sizes, how tightly a worm turns,
 // and what happens when two worms come together. Everything here takes plain data.
-const { mulberry32 } = require('./world');
+const { mulberry32 } = require('../shared/world');
 
 // Home ranges. One worm has the whole map. More split the core into a grid (two = halves,
 // four = quadrants); a short last row is stretched so the core is always fully covered.

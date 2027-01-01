@@ -1,10 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const World = require('../world');
-const Tuning = require('../tuning');
-const Rules = require('../game-rules');
-const Kit = require('../client/vehicles/thopter-kit');
-const { raptorMaxElevation } = require('../tuning');
+const World = require('../shared/world');
+const Tuning = require('../shared/tuning');
+const Rules = require('../server/game-rules');
+const Kit = require('../shared/thopter-kit');
+const { raptorMaxElevation } = require('../shared/tuning');
 const terrain = World.createTerrain(0xabcdef);
 const BASE = World.CONFIG.playerStart, EDGE = World.CONFIG.worldSize / 2 - 70;
 function player(id = 'a', x = BASE.x, z = BASE.z) {
@@ -302,7 +302,7 @@ test('flight limits need a server-side boarding; claiming a vehicle in the move 
 });
 
 test('only the light Dragonfly can sustain its 118 m/s boost on the server', () => {
-  const { createVehicles } = require('../vehicles');
+  const { createVehicles } = require('../server/vehicles');
   const v = createVehicles({ terrain, broadcast() {} });
   for (const model of ['dragonfly-solo', 'dragonfly', 'raptor']) {
     const pad = World.RAPTOR_PADS.find(p => p.model === model);
@@ -317,7 +317,7 @@ test('only the light Dragonfly can sustain its 118 m/s boost on the server', () 
 });
 
 test('craft: boarding rules, exit only where a player could stand, and it stays where it is left', () => {
-  const { createVehicles } = require('../vehicles');
+  const { createVehicles } = require('../server/vehicles');
   const v = createVehicles({ terrain, broadcast() {} });
   const pad = World.RAPTOR_PADS[0];
   const pilot = { ...player('p', pad.x + 3, pad.z), team: 'fremen' };
@@ -341,7 +341,7 @@ test('craft: boarding rules, exit only where a player could stand, and it stays 
     if (terrain.rockPatches.every(r => Math.hypot(x - r.x, 300 - r.z) > r.radius + 200)) open = { x, z: 300 };
   }
   const ground = World.groundHeight(terrain, open.x, open.z);
-  Object.assign(pilot, { x: open.x, z: open.z, y: ground + require('../tuning').raptorWormReach + 30 });
+  Object.assign(pilot, { x: open.x, z: open.z, y: ground + require('../shared/tuning').raptorWormReach + 30 });
   assert.equal(v.onMove(pilot, { vehicleMode: 'glide' }), true, 'airborne');
   assert.equal(pilot.flying, true);
   assert.ok(Rules.noiseFloor({ ...pilot, surfaceType: 'air' }, 0.05).noise > Rules.noiseFloor({ ...pilot, flying: false, surfaceType: 'air' }, 0.05).noise + 0.3, 'wings are loud');
@@ -362,8 +362,8 @@ test('craft: boarding rules, exit only where a player could stand, and it stays 
 });
 
 test('craft: weapons, crashes and mid-air collisions destroy it, and it comes back on its pad', () => {
-  const { createVehicles } = require('../vehicles');
-  const Tuning = require('../tuning');
+  const { createVehicles } = require('../server/vehicles');
+  const Tuning = require('../shared/tuning');
   const destroyed = [], timers = [];
   const v = createVehicles({ terrain, broadcast() {}, onDestroyed: e => destroyed.push(e), later: (fn, ms) => timers.push({ fn, ms }) });
   const [padA, padB] = World.RAPTOR_PADS.filter(p => p.model === 'raptor');
@@ -438,8 +438,8 @@ test('craft: weapons, crashes and mid-air collisions destroy it, and it comes ba
 });
 
 test('craft: the worm swallows a craft on or low over sand, and height is the way out', () => {
-  const { createVehicles } = require('../vehicles');
-  const Tuning = require('../tuning');
+  const { createVehicles } = require('../server/vehicles');
+  const Tuning = require('../shared/tuning');
   const destroyed = [];
   const v = createVehicles({ terrain, broadcast() {}, onDestroyed: e => destroyed.push(e), later() {} });
   const pad = World.RAPTOR_PADS[0];
@@ -473,7 +473,7 @@ test('craft: the worm swallows a craft on or low over sand, and height is the wa
 });
 
 test('worm: a runner is usually lunged at, and a lunge aims ahead of them', () => {
-  const Tuning = require('../tuning');
+  const Tuning = require('../shared/tuning');
   assert.equal(World.wormAttackStyle(27, 0.1, 0.1, Tuning), 'lunge');
   assert.equal(World.wormAttackStyle(27, 0.9, 0.1, Tuning), 'rise', 'not every attack on a runner is a lunge');
   assert.equal(World.wormAttackStyle(27, 0.9, 0.9, Tuning), 'gulp');
@@ -502,7 +502,7 @@ test('a ridden worm turns around without reversing through its own body', () => 
 });
 
 test('worm: a rider sets its speed with the throttle', () => {
-  const Tuning = require('../tuning');
+  const Tuning = require('../shared/tuning');
   const speeds = [-1, 0, 1, 2].map(t => World.wormRideSpeed(t, Tuning));
   assert.equal(speeds[1], Tuning.wormRideSpeed);
   assert.ok(speeds[0] < speeds[1] && speeds[1] < speeds[2] && speeds[2] < speeds[3]);
@@ -510,7 +510,7 @@ test('worm: a rider sets its speed with the throttle', () => {
 });
 
 test('dragonfly thopter pads: board, fly, exit, and return to pad cleanly alongside Raptor Scouts', () => {
-  const { createVehicles } = require('../vehicles');
+  const { createVehicles } = require('../server/vehicles');
   const v = createVehicles({ terrain, broadcast: () => {} });
   const dfPad = World.RAPTOR_PADS.find(p => p.model === 'dragonfly');
   assert.ok(dfPad, 'a dragonfly pad exists');
@@ -531,7 +531,7 @@ test('dragonfly thopter pads: board, fly, exit, and return to pad cleanly alongs
     if (terrain.rockPatches.every(r => Math.hypot(x - r.x, 300 - r.z) > r.radius + 200)) open = { x, z: 300 };
   }
   const ground = World.groundHeight(terrain, open.x, open.z);
-  Object.assign(pilot, { x: open.x, z: open.z, y: ground + require('../tuning').raptorWormReach + 10 });
+  Object.assign(pilot, { x: open.x, z: open.z, y: ground + require('../shared/tuning').raptorWormReach + 10 });
   assert.equal(v.onMove(pilot, { vehicleMode: 'jet' }), true, 'dragonfly airborne in jet mode');
   assert.equal(v.exit(pilot), false, 'cannot exit dragonfly mid-air');
 
@@ -543,7 +543,7 @@ test('dragonfly thopter pads: board, fly, exit, and return to pad cleanly alongs
 });
 
 test('guild lighter pads: orbital ceiling, Heighliner deck exit, on-foot sanctum walk, and Guild Peace', () => {
-  const { createVehicles } = require('../vehicles');
+  const { createVehicles } = require('../server/vehicles');
   let clock = 8000;
   const v = createVehicles({ terrain, broadcast: () => {} });
   const lighterPads = World.RAPTOR_PADS.filter(p => p.model === 'lighter');
@@ -742,8 +742,8 @@ test('raptor thumper: one per trip, dropped from the air, less exact from higher
 
 // A pilot gliding 100 units over open sand, facing +Z.
 function airborne(model = 'raptor') {
-  const { createVehicles } = require('../vehicles');
-  const { createRaptorWeapons } = require('../raptor-weapons');
+  const { createVehicles } = require('../server/vehicles');
+  const { createRaptorWeapons } = require('../server/raptor-weapons');
   const v = createVehicles({ terrain, broadcast() {}, later() {} });
   const surfaceAt = (x, z) => (World.isBedrock(terrain, x, z) || terrain.rockPatches.some(p => Math.hypot(x - p.x, z - p.z) <= p.radius) ? 'rock' : 'sand');
   const w = createRaptorWeapons({ terrain, vehicles: v, surfaceAt });
@@ -761,7 +761,7 @@ function airborne(model = 'raptor') {
 }
 
 test('only server-confirmed missile travel in the impact direction augments boost', () => {
-  const { createVehicles } = require('../vehicles');
+  const { createVehicles } = require('../server/vehicles');
   function atSpeed(direction, time) {
     const v = createVehicles({ terrain, broadcast() {} });
     const pad = World.RAPTOR_PADS.find(p => p.model === 'dragonfly-solo');

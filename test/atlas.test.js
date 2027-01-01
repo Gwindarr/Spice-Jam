@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const World = require('../world');
+const World = require('../shared/world');
 const { Atlas } = World;
 const seed = 0xabcdef;
 

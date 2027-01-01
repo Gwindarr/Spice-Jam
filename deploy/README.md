@@ -32,8 +32,8 @@ filesystem view and cannot access home directories. Its definition is in
    `npm test`, `npm run test:operation`, `npm run test:play` and `npm run test:caladan`.
 3. Run `npm run package:api -- <active-commit>` from a clean checkout. It checks
    ancestry and creates `review/release-<revision>/` containing the runtime archive,
-   the base revision and two SHA-256 manifests. The archive includes the server,
-   `harvester.js`, `worms.js`, `worm-rules.js`, client, assets and pinned dependencies' lockfile.
+   the base revision and two SHA-256 manifests. The archive includes the entry points,
+   `server/`, `shared/`, `client/`, `vendor/`, `assets/` and the package manifest and lockfile.
 4. On the test host, compare the live files in `/opt/spice-jam-test/current`
    with `base.sha256` using `sha256sum -c`. Stop on any difference and merge
    those changes first. Extract `api.tar.gz` into a new release directory,

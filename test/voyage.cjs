@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
-const staticFiles = require("../static-files");
+const staticFiles = require("../server/static-files");
 
 (async () => {
   const server = http.createServer(staticFiles(path.resolve(__dirname, "..")));

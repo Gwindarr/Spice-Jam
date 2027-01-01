@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const Storm = require('../storm');
-const World = require('../world');
+const Storm = require('../shared/storm');
+const World = require('../shared/world');
 
 test('a storm cell crosses the map and ends', () => {
   const storm = Storm.cell();

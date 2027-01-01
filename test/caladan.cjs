@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
-const staticFiles = require("../static-files");
+const staticFiles = require("../server/static-files");
 
 async function checkConvoy(page, base) {
   await page.goto(base + "/?solo&caladan&boat&convoy&seed=abcdef");

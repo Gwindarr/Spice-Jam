@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { bindAtmosphere } from "../../effects/fx.js";
-import "./city-kit.js";
-import "./arrakeen.js";
+import "../../../shared/city-kit.js";
+import "../../../shared/arrakeen.js";
 
 function createCityMaterial(baseY) {
   const bounce = { value: 0 }; // daylight reflected between the walls, so shade is not black

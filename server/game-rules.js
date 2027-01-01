@@ -1,6 +1,6 @@
-const World = require('./world');
-const Tuning = require('./tuning');
-const Kit = require('./client/vehicles/thopter-kit');
+const World = require('../shared/world');
+const Tuning = require('../shared/tuning');
+const Kit = require('../shared/thopter-kit');
 const City = require('./city-collision');
 const WEAPONS = new Set(['knife', 'maula', 'lasgun', 'rifle', 'launcher']);
 const WORLD_EDGE = World.CONFIG.walkLimit;

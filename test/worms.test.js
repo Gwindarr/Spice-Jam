@@ -1,9 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const World = require('../world');
-const Tuning = require('../tuning');
-const R = require('../worm-rules');
-const { createWorms } = require('../worms');
+const World = require('../shared/world');
+const Tuning = require('../shared/tuning');
+const R = require('../server/worm-rules');
+const { createWorms } = require('../server/worms');
 
 const CORE = World.CONFIG.raceSize, WORLD = World.CONFIG.worldSize;
 const area = r => (r.maxX - r.minX) * (r.maxZ - r.minZ);

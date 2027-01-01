@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const path = require('node:path');
 const { chromium } = require('playwright');
-const staticFiles = require('../static-files');
-const World = require('../world');
+const staticFiles = require('../server/static-files');
+const World = require('../shared/world');
 
 // Drive the actual player controller with fixed timesteps so a monitor's
 // refresh rate cannot hide a snap-to-ground regression on the escarpment.
@@ -535,7 +535,7 @@ async function checkGlider(page) {
       }
       return { high, clearance, endY: player.position.y, endZ: player.position.z };
     });
-    assert.equal(crossing.high, require('../tuning').raptorMaxElevation);
+    assert.equal(crossing.high, require('../shared/tuning').raptorMaxElevation);
     assert.ok(crossing.endZ > -1610 && crossing.clearance > 60 && crossing.endY > crossing.high - 10, JSON.stringify(crossing));
     console.log('Raptor crossed the Shield Wall with', Math.round(crossing.clearance), 'm clearance');
     await page.close();

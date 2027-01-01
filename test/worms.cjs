@@ -8,7 +8,7 @@ const { spawn } = require('node:child_process');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const Tuning = require('../tuning');
+const Tuning = require('../shared/tuning');
 
 const WORMS = 4;
 const SHOTS = process.env.WORM_SHOTS || '';

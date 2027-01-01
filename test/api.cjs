@@ -32,13 +32,13 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       'client/player/death.js','client/player/camera.js','client/player/input.js','client/player/mobile-controls.js',
       'client/player/look-guard.js',
       'client/missions/operation.js','client/missions/ambush.js','client/missions/squad.js',
-      'client/missions/raider.js','client/missions/npcs.js','client/missions/patrol.js',
+      'client/missions/raider.js','client/missions/npcs.js','shared/patrol.js',
       'client/missions/patrol-view.js','client/missions/race-hud.js','client/missions/spice.js',
       'client/missions/caladan-convoy.js','client/missions/caladan-convoy-run.js','client/missions/caladan-patrol.js',
       'client/vehicles/aircraft-sight.js','client/vehicles/aircraft.js','client/vehicles/flight-camera.js',
       'client/vehicles/flight-damage.js','client/vehicles/flight-impact.js','client/vehicles/flight-motion.js',
       'client/vehicles/flight.js','client/vehicles/harvester.js','client/vehicles/raptor-weapons.js',
-      'client/vehicles/thopter-guns.js','client/vehicles/thopter-hitboxes.js','client/vehicles/thopter-kit.js',
+      'client/vehicles/thopter-guns.js','shared/thopter-hitboxes.js','shared/thopter-kit.js',
       'client/vehicles/thopter-ordnance.js','client/vehicles/thopter-outfitter.js','client/vehicles/vehicle-shield.js',
       'client/multiplayer/connection.js','client/multiplayer/remote-players.js',
       'client/multiplayer/identity.js','client/multiplayer/clock.js',
@@ -56,11 +56,11 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       'client/weapons/lasgun-death.js',
       'client/worms/worm.js','client/worms/worm-ride.js','client/worms/noise.js','client/worms/thumper.js',
       'client/worms/sand-funnel.js','client/worms/worm-breach.js','client/worms/worm-fleet.js',
-      'tuning.js','client/weapons/knife.js','client/targets.js',
+      'shared/tuning.js','shared/storm.js','shared/arrakeen.js','shared/city-kit.js','client/weapons/knife.js','client/targets.js',
       'client/base.css','client/world/arrakis/atlas.css','client/world/caladan/caladan.css',
-      'client/world/arrakis/atlas.js','client/world/arrakis/atlas-view.js','client/world/arrakis/arrakeen-view.js',
+      'shared/atlas.js','client/world/arrakis/atlas-view.js','client/world/arrakis/arrakeen-view.js',
       'client/world/planets.js','client/world/collision.js','client/world/space/space.js','client/world/caladan/caladan-world.js',
-      'client/world/caladan/caladan.js','assets/sandcomb.js','harvester.js','world.js']) {
+      'client/world/caladan/caladan.js','assets/sandcomb.js','shared/harvester.js','shared/world.js']) {
       const response = await page.request.get(new URL(file === 'index.html' ? '/' : '/' + file,site).href);
       assert.ok(response.ok() && (await response.body()).equals(readFileSync(file)), file + ' differs from candidate');
     }
@@ -191,7 +191,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
     await page.goto(new URL('/?solo&sandbox&seed=abcdef',site).href, {waitUntil:'domcontentloaded',timeout:60000});
     await page.locator('#overlayCta').click();
     await page.waitForFunction(() => document.pointerLockElement);
-    await page.evaluate(require('./weapon-feedback.cjs'));
+    await page.evaluate(require('./weapon-feedback'));
     console.log('Trigger, recoil, reload, hit timing, batched rifle damage and simulated multiplayer feedback passed');
     assert.deepEqual(errors,[]);
     console.log('Both factions, team switch, clean pause, resume and multiplayer passed',fleet);
