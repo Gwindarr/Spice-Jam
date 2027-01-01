@@ -42,6 +42,7 @@ module.exports = async function checkFootControls() {
   }
   for (const fps of [30,60,120]) {
     reset();
+    player.rotation.y = Math.PI;
     tap();
     updateMovement(1/fps);
     check(!d.rollPhase, 'One Ctrl tap started a roll');
@@ -56,7 +57,32 @@ module.exports = async function checkFootControls() {
     }
     const travel = start.z - player.position.z;
     check(tucked && !d.rollPhase && travel > 7 && travel < 10, 'Forward roll at ' + fps + ' FPS: ' + travel);
+    // The character faces local +Z. Look across or back at them and orbit
+    // during the roll, including while a strafe key is held.
+    for (const yaw of [0, Math.PI / 2, -.73, -Math.PI + .01]) {
+      reset();
+      player.rotation.y = yaw;
+      tap();
+      tap();
+      const origin = player.position.clone();
+      const direction = new THREE.Vector3(0, 0, 1).applyQuaternion(player.quaternion);
+      keyState.KeyD = true;
+      let distance = 0;
+      for (let i = 0; i < fps; i++) {
+        camera.rotation.y += 5 / fps;
+        updateMovement(1/fps);
+        if (!d.rollPhase) break;
+        const offset = player.position.clone().sub(origin);
+        check(Math.abs(offset.x * direction.z - offset.z * direction.x) < .02 && offset.dot(direction) > 0,
+          'Roll departed from model facing at ' + yaw + ' rad, ' + fps + ' FPS');
+        check(Math.cos(player.rotation.y - yaw) > .99999, 'Roll turned the model to the camera');
+        distance = offset.dot(direction);
+      }
+      check(distance > 7 && !d.rollPhase, 'Roll failed to finish along model facing');
+      keyState.KeyD = false;
+    }
     reset();
+    player.rotation.y = Math.PI;
     keyState.KeyW = keyState.ShiftLeft = true;
     for (let i = 0; i < fps * .12; i++) updateMovement(1/fps);
     tap();
@@ -71,7 +97,7 @@ module.exports = async function checkFootControls() {
     keyState.KeyD = false;
     for (let i = 0; i < fps * .08; i++) updateMovement(1/fps);
     check(!d.rollPhase && slowest > 22 && d.velocity.z < -20, 'Roll lost running speed at ' + fps + ' FPS, minimum ' + slowest);
-    check(player.position.x - from.x > 2 && from.z - player.position.z > 8, 'Could not steer a forward roll');
+    check(Math.abs(player.position.x - from.x) < .1 && from.z - player.position.z > 8, 'Strafe pulled a sprint roll sideways');
     keyState.KeyW = keyState.ShiftLeft = false;
     reset();
     animateStride(player, 0, true, 1/fps);

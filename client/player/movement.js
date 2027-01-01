@@ -49,7 +49,7 @@ export function updateMovement(delta) {
     state.wormPhase !== "devour" && state.wormPhase !== "recover" && !state.lasgunFiring &&
     !state.knifeTimer && climbing.state.mode === "none" && player.userData.cliff !== "grip" &&
     !inCaladanWater(player.position.x, player.position.z, player.position.y);
-  const rolling = stepRoll(player, camera, delta, canAct, keyState, shiftActive);
+  const rolling = stepRoll(player, delta, canAct, keyState, shiftActive);
   const hiding = updateCloak(player.userData, keyState, canAct && !rolling &&
     getClimbStyle() === "hands" && state.surfaceType === "sand" && !state.shieldActive &&
     !state.harvestNode && !onCaladan(player.position.x, player.position.z), player.position);

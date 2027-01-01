@@ -3,10 +3,13 @@ import { MathUtils, Group } from "three";
 import { CONFIG } from "../config.js";
 
 const duration = .48;
-const turnLimit = .68;
 
-export function tapControl(data, now) {
-  if (now - data.controlTap <= 300) {
+export function tapControl(player, now) {
+  const data = player.userData;
+  if (now - data.controlTap <= 300 && !data.rollCooldown && !data.rollQueued) {
+    // Local +Z is forward. Keep the facing visible on the second press
+    // even if the player orbits the camera before the next frame.
+    data.rollYaw = player.rotation.y;
     data.rollQueued = true;
     data.controlTap = undefined;
   } else data.controlTap = now;
@@ -18,7 +21,7 @@ export function cancelRoll(data) {
   data.rollPhase = 0;
 }
 
-export function stepRoll(player, camera, dt, eligible, keys, sprint) {
+export function stepRoll(player, dt, eligible, keys, sprint) {
   const data = player.userData;
   data.rollCooldown = Math.max(0, (data.rollCooldown || 0) - dt);
   if (!eligible) {
@@ -28,8 +31,6 @@ export function stepRoll(player, camera, dt, eligible, keys, sprint) {
   const start = data.rollQueued && !data.rollCooldown;
   data.rollQueued = false;
   if (start) {
-    const facing = camera.rotation.y + Math.PI;
-    data.rollAxis = data.rollYaw = Math.atan2(Math.sin(facing), Math.cos(facing));
     data.rollSpeed = MathUtils.clamp(Math.hypot(data.velocity.x, data.velocity.z),
       24, CONFIG.playerSpeed * CONFIG.playerRunMultiplier);
     data.rollCooldown = duration + .32;
@@ -38,15 +39,11 @@ export function stepRoll(player, camera, dt, eligible, keys, sprint) {
   } else if (!data.rollPhase) return false;
 
   const t = Math.min(1, data.rollPhase + dt / duration);
-  // Turn a little with the view or strafe keys, without reversing a tumble.
-  const side = Number(keys.KeyD) - Number(keys.KeyA);
-  const turn = camera.rotation.y + Math.PI - data.rollAxis - side * .54;
-  const yaw = data.rollAxis + MathUtils.clamp(Math.atan2(Math.sin(turn), Math.cos(turn)), -turnLimit, turnLimit);
-  data.rollYaw = MathUtils.damp(data.rollYaw, yaw, 9, dt);
   player.rotation.y = data.rollYaw;
 
   // Push off immediately. Release into the next stride or coast to a stop.
-  const exit = keys.KeyW && !keys.KeyS ? CONFIG.playerSpeed * (sprint ? CONFIG.playerRunMultiplier : 1) : 0;
+  const moving = !!keys.KeyW !== !!keys.KeyS || !!keys.KeyA !== !!keys.KeyD;
+  const exit = moving ? CONFIG.playerSpeed * (sprint ? CONFIG.playerRunMultiplier : 1) : 0;
   const speed = MathUtils.lerp(data.rollSpeed, exit, MathUtils.smoothstep(t, .42, 1));
   data.velocity.x = Math.sin(data.rollYaw) * speed;
   data.velocity.z = Math.cos(data.rollYaw) * speed;

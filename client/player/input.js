@@ -193,7 +193,7 @@ export function bindEvents() {
 
     if ((event.code === "ControlLeft" || event.code === "ControlRight") && !event.repeat &&
         controls.isLocked && !state.paused && !flight.piloting && !wormRide.active && player.userData.grounded) {
-      tapControl(player.userData, performance.now());
+      tapControl(player, performance.now());
     }
     if (event.code === "KeyG" && !event.repeat) deployWing();
     if (event.code === "Space") {
