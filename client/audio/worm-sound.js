@@ -1,7 +1,7 @@
 // The hiss of sand pouring off the worm as it travels. It gets louder and clearer as the
 // worm nears, and pans toward it so the player can tell which way to run.
 
-const HEARING_RANGE = 380;  // the worm appears 300 to 500 units out, so it starts faint
+const HEARING_RANGE = 620;  // the worm appears 300 to 500 units out, so it starts faint
 const FULL_RANGE = 25;
 const LOOP_FADE = 0.8;      // seconds blended at the seam
 

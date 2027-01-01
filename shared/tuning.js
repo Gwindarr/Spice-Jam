@@ -83,6 +83,7 @@
     wormSpawnMinDistance: 300,
     wormSpawnMaxDistance: 500,
     wormInboundSpeed: 48,
+    wormThumperApproachSpeed: 32,
     wormHuntingSpeed: 58,
     wormRetreatSlowSeconds: 10,
     wormRetreatMinSeconds: 5,

@@ -63,3 +63,20 @@ test('redirecting a retreat preserves the dive timer and releases the lure', () 
   assert.equal(P.shouldDive(w, Infinity, true), true);
   assert.equal(P.shouldDive(w, 0, true), false);
 });
+
+test('new thumper approaches leave time to retreat and still arrive within the lure lifetime', () => {
+  for (const source of ['thumper', 'plantedThumper']) {
+    for (const range of [T.wormSpawnMinDistance, T.wormSpawnMaxDistance]) {
+      const worm = hunter(), signal = { ...lure, source, x: range };
+      worm.state = 'inbound';
+      let elapsed = 0;
+      while (elapsed < 24) {
+        const next = P.pursue(worm, signal, 0, .1);
+        elapsed += .1;
+        if (next === 'warning') break;
+        if (next) worm.state = next;
+      }
+      assert.ok(elapsed >= 8 && elapsed + T.wormWarningDuration < T.raptorThumperSeconds, String(elapsed));
+    }
+  }
+});

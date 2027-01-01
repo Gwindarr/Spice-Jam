@@ -113,7 +113,9 @@
     track(worm, hotspot, dt);
     // A distant worm can coast to the last signal. A hunter needs a live one.
     if (!worm.targetHotspot || (!inbound && !hotspot)) return "retreat";
-    const distance = steer(worm, inbound ? T.wormInboundSpeed : T.wormHuntingSpeed,
+    const lure = worm.targetSource === "thumper" || worm.targetSource === "plantedThumper";
+    const inboundSpeed = lure ? T.wormThumperApproachSpeed : T.wormInboundSpeed;
+    const distance = steer(worm, inbound ? inboundSpeed : T.wormHuntingSpeed,
       T.wormSteering * (inbound ? .8 : 1) * turn, dt);
     if (inbound) return distance <= T.wormWarningRadius * 1.35 ? "hunting" : null;
     if (cooldown <= 0 && hotspot.signLevel >= T.wormAttackMinSign &&

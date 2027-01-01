@@ -2,6 +2,7 @@
 // final colour pass. Rendering only: nothing here touches game rules or network state.
 import * as THREE from "three";
 import { wallMaterial } from "../world/arrakis/wall-material.js";
+import { wakeUniforms, wakeShader } from "../worms/sand-wake.js";
 import { createSandTextures } from "../world/arrakis/sand-texture.js";
 
 // ── Atmosphere ────────────────────────────────────────────────────────────────
@@ -119,6 +120,7 @@ export function installAtmosphere() {
 export function createSandMaterial({ detail = 1 } = {}) {
   const { ripple, noise } = createSandTextures();
   const uniforms = {
+    ...wakeUniforms,
     uSietch: { value: new THREE.Vector3(1e6, 0, 0) },
     uSietchOpen: { value: new THREE.Vector2(0, 0) }, // how far each door seal has slid aside
     uRippleMap: { value: ripple },
@@ -144,6 +146,7 @@ export function createSandMaterial({ detail = 1 } = {}) {
     bindAtmosphere(shader);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>
+        ${wakeShader}
         attribute float aRock;
         attribute vec4 aRegion;
         attribute float aRidge;
@@ -152,9 +155,14 @@ export function createSandMaterial({ detail = 1 } = {}) {
         varying vec3 vSandNormal;
         varying vec4 vRegion;
         varying float vSandRock;`)
+      .replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>
+        vec3 swell = wormSwell(position.xz, aRock);
+        objectNormal.xz -= swell.yz * objectNormal.y;
+        objectNormal = normalize(objectNormal);`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
+        transformed.y += swell.x;
         vSandPos = transformed;
-        vSandNormal = normal;
+        vSandNormal = objectNormal;
         vRegion = aRegion;
         vSandRidge = aRidge;
         vSandRock = aRock;`);

@@ -134,6 +134,10 @@ animate();
     await page.keyboard.press('KeyQ');
     s = await until(page, 'thumper planted', s => s.thumper, 5000);
     const thumper = s.thumper;
+    await page.waitForFunction(id => {
+      const r = [...window.__w.fleet.wormRecords()].find(w => w.id === id);
+      return r.state === 'inbound' && r.wake?.strength > .3 && !r.body.group.visible;
+    }, owner, { timeout: 10000 });
     // Step back out of the strike circle, toward the base.
     const spawnSide = await page.evaluate(([t]) => {
       const w = window.__w, b = GameWorld.CONFIG.bases[w.mp.team], d = Math.hypot(b.x - t.x, b.z - t.z);
@@ -265,7 +269,7 @@ animate();
           const t = (performance.now() - began) / 1000;
           w.fleet.applyNetworkWorms(template.map((d, i) => {
             const depth = lanes[i], side = (((t * speed) + (i * 170)) % span) - (span / 2), up = i < shown;
-            return { ...d, state: up ? 'hunting' : 'off_map', phase: 'idle', timer: 0, riderId: null, rideSeat: 0, rideLeft: 0, targetHotspot: null,
+            return { ...d, state: up ? 'retreat' : 'off_map', phase: 'idle', timer: 0, riderId: null, rideSeat: 0, rideLeft: 0, targetHotspot: null,
               position: { x: p.x + (ahead.x * depth) + (across.x * side), z: p.z + (ahead.z * depth) + (across.z * side) },
               velocity: { x: across.x * speed, z: across.z * speed } };
           }));

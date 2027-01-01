@@ -58,7 +58,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       'assets/audio/custom/maula-rack.wav','assets/audio/custom/maula-ready.wav',
       'client/weapons/lasgun-death.js',
       'client/worms/worm.js','client/worms/worm-ride.js','client/worms/noise.js','client/worms/thumper.js',
-      'client/worms/sand-funnel.js','client/worms/worm-breach.js','client/worms/worm-fleet.js',
+      'client/worms/sand-wake.js','client/worms/sand-funnel.js','client/worms/worm-breach.js','client/worms/worm-fleet.js',
       'shared/player-name.js','shared/tuning.js','shared/worm-attraction.js','shared/worm-pursuit.js','shared/storm.js','shared/arrakeen.js','shared/city-kit.js','client/weapons/knife.js','client/targets.js',
       'client/base.css','client/world/arrakis/atlas.css','client/world/caladan/caladan.css',
       'shared/atlas.js','client/world/arrakis/atlas-view.js','client/world/arrakis/arrakeen-view.js',

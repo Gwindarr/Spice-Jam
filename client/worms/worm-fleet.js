@@ -7,6 +7,7 @@ import { CONFIG, IS_MOBILE } from "../config.js";
 import { createWormBody } from "../effects/fx.js";
 import { breachStyle, dustFX, player, rideReins, scene, sfx, wormBody, wormHazard, wormMaterials } from "../main.js";
 import { emitNoiseImpulse } from "./noise.js";
+import { beginWakes, updateWake } from "./sand-wake.js";
 import { drawSandFlow } from "./sand-funnel.js";
 import { glider, mp, state, worm, wormRide } from "../state.js";
 import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "../world/arrakis/terrain.js";
@@ -292,6 +293,7 @@ let coastRecord = null;
 
 // The worms under way: plates arc out of the sand and throw dust where they cut it.
 export function drawWorms(delta) {
+  beginWakes();
   const online = mp.connected;
   const focused = focusWorm();
   for (const r of wormRecords()) {
@@ -331,6 +333,9 @@ export function drawWorms(delta) {
       }
       visible = travelling || (departing && coastLeft > 0.45);
     }
+    const approaching = travelling && (wormState === "inbound" || wormState === "hunting");
+    updateWake(r, source, approaching, delta);
+    if (approaching) visible = false;
     const wormBody = r.body;
     const cuts = wormBody.update(delta, body.position, body.velocity, visible,
       r === focused && (wormRide.canMount || wormRide.chase > 0));
