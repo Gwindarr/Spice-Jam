@@ -272,8 +272,10 @@ export function updateRemotePlayers(delta) {
     rp.mesh.rotation.x = 0;
     rp.mesh.userData.swimming = !!rp.data.swimming;
     rp.mesh.userData.sailing = !!rp.data.boatId;
+    // Ease between snapshots with the body. Stop on the authoritative release.
+    rp.mesh.userData.rollPhase = rp.data.rollPhase
+      ? THREE.MathUtils.damp(rp.mesh.userData.rollPhase || 0, rp.data.rollPhase, 26, delta) : 0;
     updateCrouch(rp.mesh, Boolean(rp.data.crouching && !rp.data.vehicle && !isWormRider(rp.data.id)), delta);
-    rp.mesh.userData.rollPhase = rp.mesh.userData.crouching ? rp.data.rollPhase || 0 : 0;
     fitCloak(rp.mesh, sampleGroundHeight);
     const showMarker = !rp.mesh.userData.crouching || !concealed(rp.mesh.userData, player.position.distanceTo(rp.mesh.position));
     rp.mesh.userData.teamIndicator.visible = showMarker;
@@ -320,7 +322,8 @@ export function updateRemotePlayers(delta) {
       raptorFootPosition(flight.crafts, rp.data.raptorSupport, rp.mesh.position);
     if (!onHull) rp.mesh.position.lerp(tempWormTarget, 1 - Math.exp(-18 * delta));
     const diff = ((targetRotY - rp.mesh.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-    rp.mesh.rotation.y += diff * (1 - Math.exp(-14 * delta));
+    if (rp.mesh.userData.rollPhase) rp.mesh.rotation.y = targetRotY;
+    else rp.mesh.rotation.y += diff * (1 - Math.exp(-14 * delta));
     // Walk cycle from how far the figure really moved. A worm rider's legs are posed in worm-ride.js.
     const moved = Math.hypot(rp.mesh.position.x - walkedX, rp.mesh.position.z - walkedZ) / Math.max(delta, 0.001);
     const vertical = Math.abs(rp.mesh.position.y - walkedY) / Math.max(delta, 0.001);

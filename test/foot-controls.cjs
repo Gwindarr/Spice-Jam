@@ -3,7 +3,7 @@ module.exports = async function checkFootControls() {
   const { THREE, state, controls, keyState, player, camera, climbing, updateMovement,
     updateCameraRig, ROCK_PATCHES, worldCollisionMesh } = window.game;
   const { animateStride } = await import('/client/player/player-model.js');
-  const { solveFigure } = await import('/client/player/arms.js');
+  const { solveFigure, advanceArms } = await import('/client/player/arms.js');
   const { samplePlayerGroundHeight, sampleGroundHeight, getSurfaceType } = await import('/client/world/arrakis/terrain.js');
   const d = player.userData, home = GameWorld.CONFIG.bases.fremen;
   const check = (ok, why) => { if (!ok) throw Error(why); };
@@ -48,15 +48,31 @@ module.exports = async function checkFootControls() {
     check(!d.rollPhase, 'One Ctrl tap started a roll');
     tap();
     const start = player.position.clone();
-    let tucked = false;
+    let planted, shoulder = false, tucked = false, exitFoot = false;
+    const hand = new THREE.Vector3(), bound = new THREE.Box3();
+    const bottom = mesh => bound.setFromObject(mesh, true).min.y - player.position.y;
     for (let i = 0; i < fps; i++) {
       updateMovement(1/fps);
+      advanceArms(player, {weapon:'knife', holstered:!!d.rollPhase, swing:1, recoil:0, reload:0}, 1/fps);
       animateStride(player, d.velocity.length(), d.grounded, 1/fps);
       solveFigure(player);
-      if (d.rollTuck > .9 && d.rollPivot.rotation.x > 3) tucked = true;
+      if (!d.rollPhase) continue;
+      player.updateMatrixWorld(true);
+      const t = d.rollPhase;
+      check(bottom(d.head) > 0, 'Head contacted ground during roll at ' + [t,fps,bottom(d.head),d.head.rotation.order]);
+      if (t > .19 && t < .32) {
+        d.armState.arms.left.hand.getWorldPosition(hand);
+        planted ??= hand.z;
+        check(Math.abs(hand.z - planted) < .15 && Math.abs(hand.y - player.position.y - .16) < .05,
+          'Support palm slid or floated during roll at ' + t + ' at ' + fps + ' FPS ' + [hand.z-planted, hand.y-player.position.y]);
+      }
+      if (t > .34 && t < .49 && bottom(d.armState.arms.right.skin.group) < .13) shoulder = true;
+      if (t > .49 && t < .58 && d.rollTuck > .9 && d.rollPivot.rotation.x > 3) tucked = true;
+      if (t > .73 && t < .86 && bottom(d.legRig.legs[1].foot) < .08) exitFoot = true;
     }
     const travel = start.z - player.position.z;
-    check(tucked && !d.rollPhase && travel > 7 && travel < 10, 'Forward roll at ' + fps + ' FPS: ' + travel);
+    check(planted !== undefined && shoulder && exitFoot, 'Missing hand, shoulder or boot contact at ' + fps + ' FPS');
+    check(tucked && !d.rollPhase && d.crouchAmount < .01 && travel > 7 && travel < 10, 'Forward roll at ' + fps + ' FPS: ' + travel);
     // The character faces local +Z. Look across or back at them and orbit
     // during the roll, including while a strafe key is held.
     for (const yaw of [0, Math.PI / 2, -.73, -Math.PI + .01]) {
@@ -96,7 +112,7 @@ module.exports = async function checkFootControls() {
     }
     keyState.KeyD = false;
     for (let i = 0; i < fps * .08; i++) updateMovement(1/fps);
-    check(!d.rollPhase && slowest > 22 && d.velocity.z < -20, 'Roll lost running speed at ' + fps + ' FPS, minimum ' + slowest);
+    check(!d.rollPhase && d.crouchAmount < .05 && slowest > 22 && d.velocity.z < -20, 'Roll lost running speed at ' + fps + ' FPS, minimum ' + slowest);
     check(Math.abs(player.position.x - from.x) < .1 && from.z - player.position.z > 8, 'Strafe pulled a sprint roll sideways');
     keyState.KeyW = keyState.ShiftLeft = false;
     reset();
@@ -155,6 +171,9 @@ module.exports = async function checkFootControls() {
   stepAt(patch.x + patch.radius - .25, patch.z);
   stepAt(patch.x, patch.z);
   stepAt(top.x, top.z, top.y);
+  d.rollPhase = .4;
+  stepAt(patch.x, patch.z);
+  d.rollPhase = 0;
   [sfx.sandStep.play, sfx.rockStep.play, audioState.enabled] = original;
   check(heard.join() === 'sand,rock,rock', 'Dune edge, exposed rock and arch footsteps: ' + heard);
   const last = new THREE.Vector3();
@@ -209,6 +228,15 @@ module.exports = async function checkFootControls() {
   other.cloakUntil = performance.now() - 1;
   updateRemotePlayers(1/60);
   check(!other.sandCover.visible && other.teamIndicator.visible, 'Remote expiry without another packet');
+  Object.assign(remote.data, {rollPhase:.49, rotY:1.2});
+  updateRemotePlayers(1/60);
+  const first = other.rollPhase;
+  updateRemotePlayers(1/60);
+  check(remote.mesh.rotation.y === 1.2 && first > 0 && first < other.rollPhase && other.rollPhase < .49,
+    'Remote roll must follow the same heading and move between packets');
+  Object.assign(remote.data, {rollPhase:0, crouching:false});
+  updateRemotePlayers(1/60);
+  check(!other.rollTuck && other.rollPivot.rotation.x === 0, 'Remote roll stuck at end');
   removeRemotePlayer('hidden');
   const { updateDayNight } = await import('/client/effects/sky.js');
   mp.connected = true;

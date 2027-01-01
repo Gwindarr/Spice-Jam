@@ -55,12 +55,13 @@ export function updateMovement(delta) {
     !state.harvestNode && !onCaladan(player.position.x, player.position.z), player.position);
   fitCloak(player, sampleGroundHeight);
   const controlActive = keyState.Control || keyState.ControlLeft || keyState.ControlRight;
-  const crouchActive = !glider.active && (rolling || hiding || keyState.KeyC || controlActive);
+  const stayLow = hiding || keyState.KeyC || controlActive;
+  const crouchActive = !glider.active && (rolling || stayLow);
   const mobileRunActive = IS_MOBILE && mobileInput.magnitude > 0.82;
   const runActive = !glider.active && (shiftActive || mobileRunActive) && !crouchActive;
 
   const wasGrounded = player.userData.grounded;
-  updateCrouch(player, Boolean(crouchActive && wasGrounded && climbing.state.mode === "none" && player.userData.cliff !== "grip"), delta);
+  updateCrouch(player, Boolean(crouchActive && wasGrounded && climbing.state.mode === "none" && player.userData.cliff !== "grip"), delta, stayLow);
 
   // Tick coyote timer down
   if (wasGrounded) {

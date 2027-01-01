@@ -149,7 +149,7 @@ export function updateFootstepAudio(delta, horizSpeed, crouchActive, runActive) 
     !audioState.enabled ||
     state.paused ||
     !controls.isLocked ||
-    !player.userData.grounded ||
+    !player.userData.grounded || player.userData.rollPhase ||
     state.surfaceType === "water" ||
     state.wormPhase !== "idle" ||
     horizSpeed < CONFIG.footstepMinSpeed

@@ -23,7 +23,7 @@ const RINGS = [
 ];
 const vec = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const HINGE = vec(1, 0, 0);
-const hip = vec(), knee = vec(), ankle = vec(), tuck = vec();
+const hip = vec(), knee = vec(), ankle = vec();
 
 // Round the toe and narrow the heel around the ankle. Keep the same
 // forward offset as the centre of the sole stamped on sand.
@@ -76,16 +76,37 @@ function groundStep(leg, data) {
   const z = travel * (data.strideReach ?? 0) + leg.side * 0.21 * idle;
   const toeOff = THREE.MathUtils.smoothstep(-travel, 0.28, 0.96);
   const pitch = Math.min(1, walk) * (0.65 * toeOff + 0.58 * swing) * (1 - 0.5 * data.crouchAmount);
-  // Advancing leg bends at the knee. Limit extension without stretching either bone.
   const ankleHeight = HEEL * Math.cos(pitch) + 0.38 * Math.sin(pitch);
-  const dy = hip.y - (SOLE + ankleHeight + lift * 0.4);
-  const dz = z - hip.z;
-  const length = Math.min(THIGH + SHIN - 0.005, Math.hypot(dy, dz));
+  ankle.set(leg.side * .3, SOLE + ankleHeight + lift * .4, z);
+  leg.foot.rotation.set(pitch, leg.side * idle * 0.14, 0, "YXZ");
+  if (data.rollTuck) rollStep(leg, data);
+
+  // Both a stride and a roll use the same two-bone bend from the ankle.
+  const dy = hip.y - ankle.y, dz = ankle.z - hip.z;
+  const length = THREE.MathUtils.clamp(Math.hypot(dy, dz), .3, THIGH + SHIN - .005);
   const angle = Math.atan2(dz, dy);
   const bend = Math.acos((THIGH ** 2 + length ** 2 - SHIN ** 2) / (2 * THIGH * length));
   knee.set((hip.x + leg.side * 0.346) / 2 + leg.side * 0.12 * data.crouchAmount, hip.y - THIGH * Math.cos(angle + bend), hip.z + THIGH * Math.sin(angle + bend));
-  ankle.set(leg.side * 0.3, hip.y - length * Math.cos(angle), hip.z + length * Math.sin(angle));
-  leg.foot.rotation.set(pitch, leg.side * idle * 0.14, 0, "YXZ");
+  ankle.y = hip.y - length * Math.cos(angle);
+  ankle.z = hip.z + length * Math.sin(angle);
+}
+
+// Push off the trailing boot and bring the leading knee through first.
+// Transform each ground contact back into leg space before folding the ankle in.
+function rollStep(leg, { rollPhase: t, rollPivot: pivot, rollTuck: amount }) {
+  const { smoothstep, lerp } = THREE.MathUtils;
+  const lead = leg.side > 0;
+  const up = smoothstep(t, lead ? .15 : .24, lead ? .36 : .46);
+  const fold = up * (1 - smoothstep(t, lead ? .53 : .61, lead ? .74 : .84));
+  const plantZ = t < .5 ? (lead ? 1.18 : -.18) - 7 * t : (lead ? .89 : -.25) - 5 * (t - .77);
+  const pitch = lerp(leg.foot.rotation.x, t < .5 ? .95 : lead ? 0 : .65, amount);
+  const heel = HEEL * Math.cos(pitch) + .40 * Math.sin(pitch);
+  const { x: turn, z: bank } = pivot.rotation;
+  const y = (heel - pivot.position.y - Math.sin(bank) * ankle.x) / Math.cos(bank);
+  const z = lerp(ankle.z, plantZ, amount) - pivot.position.z;
+  ankle.y = lerp(SOLE + y * Math.cos(turn) + z * Math.sin(turn), hip.y - .56, fold);
+  ankle.z = lerp(z * Math.cos(turn) - y * Math.sin(turn), hip.z + (lead ? .8 : .52), fold);
+  leg.foot.rotation.x = lerp(pitch + (t < .5 ? 0 : 2 * Math.PI) - turn, .72, fold);
 }
 
 // Draws one leg from its joints. `hinge` is the knee's axis, square to the leg.
@@ -112,10 +133,6 @@ export function solveLegs(data) {
       knee.set(leg.side * 0.047, -Math.cos(thigh) * THIGH, -Math.sin(thigh) * THIGH).add(hip);
       ankle.set(0, -Math.cos(shin) * SHIN, -Math.sin(shin) * SHIN).add(knee);
       leg.foot.rotation.set(0.26 * (1 - climb), 0, 0);
-    }
-    if (data.rollTuck) {
-      knee.lerp(tuck.set(hip.x + leg.side * .08, hip.y + .5, hip.z + 1.03), data.rollTuck);
-      ankle.lerp(tuck.set(hip.x, hip.y - .55, hip.z + .7), data.rollTuck);
     }
     leg.hip.copy(hip);
     leg.knee.copy(knee);

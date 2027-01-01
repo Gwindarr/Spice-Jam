@@ -3,6 +3,7 @@
 // the walk, breathing, cloth sway and climb animations. Rendering only.
 import * as THREE from "three";
 import { createArms, solveFigure } from "./arms.js";
+import { rollFold } from "./roll.js";
 import { createHead } from "./head.js";
 import { contour } from "./figure-shape.js";
 import { createLegs, HIP_Y, SOLE, WAIST_Y } from "./legs.js";
@@ -531,11 +532,13 @@ export function bodyCenter(figure, out) {
 
 // A single stance curve controls the collision capsule, camera and joints.
 // Reversing direction mid-step keeps the current height and never overshoots.
-export function updateCrouch(figure, active, delta) {
+export function updateCrouch(figure, active, delta, stayLow = false) {
   const data = figure.userData;
   data.crouching = active;
   if (!active) data.rollPhase = 0;
   data.crouchPhase = THREE.MathUtils.clamp((data.crouchPhase ?? 0) + (active ? 1 : -1) * delta / 0.25, 0, 1);
+  // Begin rising on the exit footfall unless crouch is still held.
+  if (!stayLow && data.rollPhase > .58) data.crouchPhase = Math.min(data.crouchPhase, (1 - data.rollPhase) / .42);
   data.crouchAmount = THREE.MathUtils.smoothstep(data.crouchPhase, 0, 1);
 }
 
@@ -550,12 +553,13 @@ export function animateStride(figure, groundSpeed, grounded, delta, env = null) 
     data.stroke = (data.stroke || 0) + delta * (groundSpeed > 1 ? 5 : 2.4);
   }
   const crouch = data.crouchAmount;
+  const roll = rollFold(data.rollPhase);
   const moving = grounded ? THREE.MathUtils.clamp(groundSpeed / 12, 0, 1.45) : 0.2;
   // Each half-cycle is a footfall. Match the planted boot's backwards
   // speed to travel and keep the trail continuous at running speed.
   const stepLength = THREE.MathUtils.lerp(Math.min(4.7, 2.45 + 0.077 * groundSpeed), 2.3, crouch);
   const cadence = Math.min(5.8, groundSpeed / stepLength);
-  data.stride += delta * Math.PI * cadence;
+  if (!data.rollPhase) data.stride += delta * Math.PI * cadence;
   const reach = stepLength / Math.PI * Math.min(1, groundSpeed / 6);
   data.strideReach = THREE.MathUtils.damp(data.strideReach ?? 0, reach, 10, delta);
   data.strideAmount = THREE.MathUtils.damp(data.strideAmount ?? 0, moving, 10, delta);
@@ -597,7 +601,7 @@ export function animateStride(figure, groundSpeed, grounded, delta, env = null) 
     // Sit back over the heels. The ankle targets stay on the ground and
     // the existing two-bone leg solver folds the knees to take up the drop.
     const drop = 1.14 * crouch + data.landFlex * (1 - crouch), back = -0.48 * crouch;
-    const lean = 0.5 * crouch;
+    const lean = THREE.MathUtils.lerp(.5 * crouch, .95, roll);
     const idle = 1 - Math.min(1, data.strideAmount * 2);
     const shift = idle * (0.045 + 0.022 * Math.sin(data.clothTime * 1.27));
     data.pelvis.position.set(shift, HIP_Y - SOLE + stepBob - drop, back);
@@ -606,7 +610,7 @@ export function animateStride(figure, groundSpeed, grounded, delta, env = null) 
     upper.position.set(shift, WAIST_Y - SOLE + breath + stepBob - drop, back);
     upper.rotation.z = -shift * 0.4;
     data.motionLean = THREE.MathUtils.damp(data.motionLean ?? 0, sprintLean, 9, delta);
-    upper.rotation.x = data.swimming ? .42 : lean + (1 - crouch) * data.motionLean;
+    upper.rotation.x = data.swimming ? .42 : lean + (1 - crouch) * (1 - roll) * data.motionLean;
     // Move the weapon and hand targets with the shoulders, keeping aim independent of torso pitch.
     data.armState.rig.position.set(0, -SOLE - drop - 1.4 * (1 - Math.cos(lean)), back + 1.4 * Math.sin(lean));
     data.strideTwist = THREE.MathUtils.damp(data.strideTwist ?? 0, -swing * 0.14, 10, delta);
@@ -634,6 +638,9 @@ export function animateStride(figure, groundSpeed, grounded, delta, env = null) 
     );
 
     const speedFactor = THREE.MathUtils.clamp((groundSpeed / 18) + (gust * 0.45), 0.18, 1.85);
+    // Gather loose cloth against the pack as the shoulder takes the weight.
+    data.cloakMesh?.scale.set(1, 1 - roll * .43, 1 - roll * .63);
+    data.scarfTailMesh?.scale.set(1, 1 - roll * .33, 1 - roll * .70);
     updateClothDeform(data.cloakMesh, _clothWindLocal.x, _clothWindLocal.y, speedFactor, vy, data.clothTime, false);
     updateClothDeform(data.scarfTailMesh, _clothWindLocal.x, _clothWindLocal.y, speedFactor, vy, data.clothTime + 0.7, true);
   }

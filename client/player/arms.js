@@ -125,6 +125,28 @@ function bend(shoulder, wrist, pole) {
 const tWrist = vec(0, 0, 0), tAxis = vec(0, 0, 0);
 
 const bladeTurn = new THREE.Quaternion();
+const tPalm = new THREE.Quaternion();
+
+// Plant the leading hand, then push off with the other as the feet come through.
+// Hand targets live in the arm rig. A planted palm stays in ground space.
+function rollHands(data) {
+  const { rollPhase: t, rollTuck: fold, rollPivot: pivot, armState } = data;
+  const forward = smoothstep(t, .49, .73);
+  leftHand.lerp(tA.set(.64, 2.61 - .25 * forward, .87 + .49 * forward), fold);
+  rightHand.lerp(tA.set(-.18 - .64 * forward, 2.62 - .76 * forward, .64), fold);
+  rightPole.lerp(tA.set(-.7, -.54, -.15), fold);
+  const support = smoothstep(t, .04, .19) * (1 - smoothstep(t, .32, .46));
+  const push = smoothstep(t, .5, .61) * (1 - smoothstep(t, .71, .87));
+  if (support || push) {
+    if (support) tA.set(.67, .16, 1.24 - 12 * (t - .23));
+    else tA.set(-1.04, .18, -.54 - 8 * (t - .64));
+    tA.sub(pivot.position).applyQuaternion(tPalm.copy(pivot.quaternion).invert()).sub(armState.rig.position);
+    const hand = support ? leftHand : rightHand;
+    hand.lerp(tA, support || push);
+    const rod = support ? leftRod : rightRod;
+    rod.lerp(SIDE, support || push);
+  }
+}
 
 // Bends one arm so the fist is at `target`, closed around the direction `rod`.
 function reach(arm, target, rod, pole, blade = false) {
@@ -319,12 +341,18 @@ export function solveFigure(figure, glider) {
   }
   solveLegs(data);
   const chest = state.chest;
-  chest.rotation.y = state.twist + (data.strideTwist ?? 0);
+  chest.rotation.y = (state.twist + (data.strideTwist ?? 0)) * (1 - (data.rollTuck || 0));
   for (const side of ["left", "right"]) {
     state.arms[side].shoulder.copy(SHOULDER[side]).applyQuaternion(chest.quaternion)
       .add(chest.position).sub(state.rig.position);
   }
   poseHead(data.head, state);
+  if (data.rollTuck) {
+    data.head.rotation.order = "YXZ";
+    const chin = lerp(1.94, .67, smoothstep(data.rollPhase, .48, .76));
+    data.head.rotation.x = lerp(data.head.rotation.x, chin, data.rollTuck);
+    data.head.rotation.y = lerp(data.head.rotation.y, .48, data.rollTuck);
+  }
   const swing = Math.sin(data.stride ?? 0) * 0.7 * (data.strideAmount ?? 0) * (1 - 0.55 * data.crouchAmount);
   const hang = (side, out) => {
     const shoulder = side === 1 ? state.arms.left.shoulder : state.arms.right.shoulder;
@@ -355,10 +383,7 @@ export function solveFigure(figure, glider) {
     leftHand.lerp(tA.set(.65, 4.65, .06), data.cloakReach);
     rightHand.lerp(tA.set(-.65, 4.65, .06), data.cloakReach);
   }
-  if (data.rollTuck) {
-    leftHand.lerp(tA.set(.56, 3.64, 1.12), data.rollTuck);
-    rightHand.lerp(tA.set(-.56, 3.64, 1.12), data.rollTuck);
-  }
+  if (data.rollTuck) rollHands(data);
   const ride = data.ridePose ?? 0;
   if (ride > 0) {
     leftHand.lerp(tA.set(0.55, 2.7, 1.75), ride);
