@@ -338,6 +338,14 @@ export function sampleSlopeFactor(worldX, worldZ, feetY) {
   return THREE.MathUtils.clamp(sampleSlopeAngle(worldX, worldZ, feetY) / CONFIG.slopeSpeedAngleMax, 0, 1);
 }
 
+// A rock patch protects the entire ramp, including the sand covering its edge.
+// Use the same rock blend as the dune tiles only when the feet touch that mesh.
+export function footstepSurface({ x, y, z }, surface) {
+  if (surface !== "rock" || onCaladan(x, z) || GameWorld.isBedrock(terrain, x, z)) return surface;
+  if (sampleRockPatchBlend(x, z, ROCK_PATCHES) >= .45) return "rock";
+  return Math.abs(y - sampleGroundHeight(x, z, y)) < .15 ? "sand" : "rock";
+}
+
 export function getSurfaceType(worldX, worldZ) {
   if (onCaladan(worldX, worldZ)) return "rock";
   if (GameWorld.isBedrock(terrain, worldX, worldZ) || sampleRockPatchHeight(worldX, worldZ) > -Infinity) return "rock";

@@ -1,6 +1,7 @@
 // Sound effects and footsteps.
 import * as THREE from "three";
 import { CONFIG, randomRange } from "../config.js";
+import { footstepSurface } from "../world/arrakis/terrain.js";
 import { createFootstep } from "./footsteps.js";
 import { createLasgunHum } from "./lasgun-hum.js";
 import { audioState, controls, player, sfx } from "../main.js";
@@ -168,7 +169,7 @@ export function updateFootstepAudio(delta, horizSpeed, crouchActive, runActive) 
   audioState.footstepTimer = Math.max(0, audioState.footstepTimer - delta);
   if (audioState.footstepTimer > 0) return;
 
-  const surfaceType = state.surfaceType;
+  const surfaceType = footstepSurface(player.position, state.surfaceType);
   const cadenceMultiplier = surfaceType === "sand"
     ? CONFIG.footstepSandCadenceMultiplier
     : 1;

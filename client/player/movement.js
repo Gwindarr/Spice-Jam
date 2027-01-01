@@ -18,7 +18,7 @@ import { emitNoiseImpulse, updateNoiseSystem } from "../worms/noise.js";
 import { carryOnSand } from "../worms/sand-funnel.js";
 import { tempForward, tempRight, tempUp } from "../scratch.js";
 import { glider, keyState, mp, state, wormRide } from "../state.js";
-import { samplePlayerGroundHeight, sampleSlopeFactor } from "../world/arrakis/terrain.js";
+import { footstepSurface, samplePlayerGroundHeight, sampleSlopeFactor } from "../world/arrakis/terrain.js";
 
 const tempInput = new THREE.Vector3();
 const stepStart = new THREE.Vector3();
@@ -299,10 +299,11 @@ function finishMovement(delta, wasGrounded, lowering, runActive, crouchActive) {
       : CONFIG.noiseLandImpulseSand;
     const landingStrength = THREE.MathUtils.clamp(impactSpeed / CONFIG.playerJumpVelocity, 0, 1);
     emitNoiseImpulse(landingImpulse * landingStrength);
+    const sound = footstepSurface(player.position, landingSurface);
     playSurfaceFootstep(
-      landingSurface,
+      sound,
       THREE.MathUtils.lerp(0.72, 1.12, landingStrength),
-      landingSurface === "rock"
+      sound === "rock"
         ? randomRange(0.78, 0.9)
         : randomRange(0.86, 0.96)
     );
