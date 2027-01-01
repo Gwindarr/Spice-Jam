@@ -5,21 +5,19 @@ import { buildHarbour } from "./caladan-harbour.js";
 import { noise } from "./caladan-sea.js";
 import { wetGround } from "./caladan-wet.js";
 import { addShoreMist } from "./caladan-spray.js";
-import { buildCoasts } from "./caladan-routes.js";
-import { buildOuterCoast, sailingRadius, shelteredRadius } from "./caladan-coast.js";
-import { buildHideout, buildHideoutCoast } from "./caladan-hideout.js";
+import { buildGeography, archZ, ruins } from "../../../shared/caladan/islands.js";
+import { sailingRadius, shelteredRadius } from "../../../shared/caladan/coast.js";
+import { buildHideout } from "./caladan-hideout.js";
 import { mulberry32 } from "../seed.js";
 
 const { sin, cos, hypot, PI } = Math;
 const { smoothstep } = THREE.MathUtils;
 const TAU = PI * 2;
-const archZ = -86;
-export const ruins = { x: 0, z: 244, y: -25 };
-export { sailingRadius };
+export { sailingRadius, ruins };
 
 export function buildIslands(scene, mobile) {
-  const rand = mulberry32(0x5eacca);
-  const distant = mulberry32(0xc0a57);
+  const geography = buildGeography(mulberry32);
+  const { islands, keep, falls, rand, distant, profile, seabed, land, ground, roof } = geography;
   const rock = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.49, flatShading: true });
   const coast = wetGround();
   const waterTime = { value: 0 };
@@ -76,96 +74,6 @@ export function buildIslands(scene, mobile) {
   const conifers = [],
     boulders = [],
     kelp = [];
-  const islands = [];
-  const keep = island(-225, -194, 150, 124, 47);
-  const falls = island(184, -55, 94, 90, 127);
-  island(-119, -205, 51, 66, 51);
-  island(252, -234, 93, 104, 63);
-  island(-293, 113, 131, 96, 63);
-  island(322, 244, 141, 85, 47);
-  island(34, 548, 205, 110, 121);
-  island(-423, -413, 145, 184, 218);
-  island(-267, -663, 159, 108, 166);
-  island(611, -360, 189, 249, 228);
-  island(-695, 33, 169, 346, 251);
-  for (const [x, z, w, h] of [
-    [-67, -85, 26, 56],
-    [67, -86, 28, 55],
-    [-96, 31, 20, 28],
-    [134, 82, 19, 35],
-    [118, 85, 8, 17],
-    [-142, 118, 20, 19],
-    [145, 202, 28, 43],
-    [-33, -264, 18, 49],
-    [-59, -299, 35, 19],
-    [109, -343, 36, 74],
-    [-368, 264, 48, 75],
-  ]) {
-    island(x, z, w, w * 1.1, h);
-  }
-  for (let i = 0; i < 21; i++) {
-    const a = (i * TAU) / 21,
-      r = 1040 + rand() * 360;
-    if (cos(a) < -0.91) continue;
-    island(r * sin(a), r * cos(a), 185 + rand() * 225, 161 + rand() * 168, 105 + rand() * 245);
-  }
-  // The old horizon is now a belt of navigable straits. A second belt
-  // breaks up the open ocean, leaving a northern and eastern trade route.
-  const outer = mulberry32(7917);
-  for (let i = 0; i < 42; i++) {
-    const a = ((i + outer() * 0.35) * TAU) / 42;
-    const r = 1740 + outer() * 610;
-    island(r * sin(a), r * cos(a), 65 + outer() * 135, 75 + outer() * 155, 65 + outer() * 240);
-  }
-  buildCoasts(island, mulberry32(0x5a11));
-  buildOuterCoast(island);
-  buildHideoutCoast(island);
-
-  // The water depth map, projectiles and flight probes sample this often.
-  // Index the complete irregular shoreline, including the submerged shelf.
-  const cells = new Map();
-  const cell = (x) => Math.floor(x / 256);
-  const key = (i, j) => i * 128 + j;
-  for (const i of islands) {
-    for (let u = cell(i.x - 1.7 * i.w); u <= cell(i.x + 1.7 * i.w); u++) {
-      for (let v = cell(i.z - 1.7 * i.d); v <= cell(i.z + 1.7 * i.d); v++) {
-        const id = key(u, v);
-        if (!cells.has(id)) cells.set(id, []);
-        cells.get(id).push(i);
-      }
-    }
-  }
-  function island(x, z, w, d, h) {
-    const phase = (hypot(x, z) > shelteredRadius ? distant() : rand()) * TAU;
-    const data = { x, z, w, d, h, phase };
-    islands.push(data);
-    return data;
-  }
-  function profile(i, x, z) {
-    const u = (x - i.x) / i.w,
-      v = (z - i.z) / i.d;
-    const t = Math.atan2(v, u) + i.phase;
-    const r = hypot(u, v) * (1 + 0.085 * sin(4 * t) + 0.057 * cos(7 * t) + 0.032 * sin(13 * t) + 0.018 * cos(25 * t));
-    const cliff = 1 - smoothstep(r, 0.67, 1.02);
-    const summit = 0.77 + 0.23 * (1 - smoothstep(r, 0.12, 0.74));
-    const crag = (sin(11 * u + 3 * v) + sin(17 * v - 8 * u) * 0.57 + cos(27 * v + 13 * u) * 0.43) * 0.062;
-    const ridge = i.h * (cliff * summit + crag * smoothstep(r, 0.13, 0.52) * smoothstep(cliff, 0, 0.3));
-    return ridge - 34 * smoothstep(r, 0.91, 1.36);
-  }
-  function seabed(x, z) {
-    const basin = -34 + 2.3 * cos(x * 0.065 + sin(z * 0.28)) + 2.6 * sin(z * 0.04 + x * 0.056);
-    return THREE.MathUtils.lerp(ruins.y, basin, smoothstep(hypot(x - ruins.x, z - ruins.z), 22, 54));
-  }
-  function land(x, z) {
-    let y = seabed(x, z);
-    const local = cells.get(key(cell(x), cell(z)));
-    if (!local) return y;
-    for (const i of local) {
-      if (Math.abs(i.x - x) > 1.7 * i.w || Math.abs(i.z - z) > 1.7 * i.d) continue;
-      y = Math.max(y, profile(i, x, z));
-    }
-    return y;
-  }
   function patch(x, z, width, depth, count, height, under = false) {
     const scatter = hypot(x, z) > shelteredRadius ? distant : rand;
     const g = new THREE.PlaneGeometry(width, depth, count, count);
@@ -235,7 +143,6 @@ export function buildIslands(scene, mobile) {
   // A vaulted basalt bridge with a clear opening on the arrival flight path.
   const arch = new THREE.Group();
   scene.add(arch);
-  const archRange = (x) => Math.sqrt(Math.max(0, 1 - (x / 55) ** 2)) * 65;
   const ribs = 100,
     sides = 16;
   const vertices = [],
@@ -322,8 +229,8 @@ export function buildIslands(scene, mobile) {
   }
   batch(new THREE.ConeGeometry(1, 1, 6).translate(0, 0.5, 0), conifers);
   batch(new THREE.DodecahedronGeometry(1), boulders);
-  const harbour = buildHarbour(scene, keep, batch);
-  const cove = buildHideout(scene, batch);
+  const harbour = buildHarbour(scene, keep, batch, geography.harbour);
+  const cove = buildHideout(scene, batch, geography.cove);
   batch(new THREE.CylinderGeometry(0.8, 1, 1, 10), columns, submerged);
   batch(new THREE.CylinderGeometry(1, 1, 1, 12), carved, submerged);
   batch(new THREE.BoxGeometry(), steps, submerged);
@@ -455,17 +362,6 @@ export function buildIslands(scene, mobile) {
     }
     fish.instanceMatrix.needsUpdate = true;
     fish.frustumCulled = false;
-  }
-  function ground(x, z, y) {
-    let height = land(x, z);
-    if (Math.abs(z - archZ) < 20 && Math.abs(x) < 65 && y > archRange(x) - 3) {
-      height = Math.max(height, 90 * Math.sqrt(1 - (x / 65) ** 2));
-    }
-    return Math.max(height, harbour.ground(x, z, y), cove.ground(x, z));
-  }
-  function roof(x, z) {
-    if (Math.abs(z - archZ) > 21 || Math.abs(x) > 56) return Infinity;
-    return archRange(x) - 5;
   }
   function inRuins(x, y, z) {
     if (y >= 0 || Math.abs(x) > 9 || Math.abs(z - ruins.z) > 61) return false;

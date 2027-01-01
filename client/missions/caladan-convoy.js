@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { createBoat } from "../world/caladan/caladan-boats.js";
 import { createConvoyRun, pulseRange, safeWater } from "./caladan-convoy-run.js";
 import { clearPath } from "./caladan-patrol.js";
-import { escapeRoute } from "../world/caladan/caladan-routes.js";
+import { escapeRoute } from "../../shared/caladan/routes.js";
 import { slowAlongside } from "../world/caladan/caladan-trade.js";
 import { createBlast } from "../vehicles/flight-impact.js";
 import { waveHeight } from "../world/caladan/caladan-sea.js";

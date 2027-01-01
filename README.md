@@ -292,7 +292,7 @@ Smugglers' Cove** before launch or [start there on foot](http://127.0.0.1:3001/?
 A ring of crags encloses a lagoon. Boats enter round either end of the rock that screens
 the one sea gap on the southern side. Thopters drop in over the cliffs and land on the
 deck with **E**. From the deck, **B** takes the boat from the pier and **E** calls your
-thopter. **X** returns you to the deck. `client/world/caladan/caladan-hideout.js` holds the layout.
+thopter. **X** returns you to the deck. `shared/caladan/cove.js` holds the layout.
 
 Pick a **Target** and launch **Pirate pursuit** in either thopter or the boat.
 Each chase starts by a raided freighter in the trade lanes. Recover its

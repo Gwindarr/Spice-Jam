@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { createBoat } from "./caladan-boats.js";
-import { escapeRoute, raids } from "./caladan-routes.js";
+import { escapeRoute, raids } from "../../../shared/caladan/routes.js";
 
 const saveKey = (kind) => "caladan.shipping." + kind;
 

@@ -5,12 +5,9 @@ import { noise } from "./caladan-sea.js";
 import { wetGround, reflectOvercast } from "./caladan-wet.js";
 import { addLampHalos } from "./caladan-spray.js";
 import { createGuildLighter } from "../../../assets/guild-lighter.js";
+import { apron, radius, berth, scale, inside } from "../../../shared/caladan/harbour.js";
 
-const { sin, cos, PI, hypot, abs } = Math;
-const apron = 161,
-  radius = 59,
-  berth = 23,
-  scale = 3.5;
+const { sin, cos, PI, abs } = Math;
 const stone = 0x70777c,
   light = 0x879095,
   basalt = 0x282e34,
@@ -19,7 +16,6 @@ const brass = 0x71614f,
   amber = 0xff9436,
   gold = 0xffaa4c,
   red = 0x522d26;
-const inside = (x, z, w, d) => abs(x) <= w / 2 && abs(z) <= d / 2;
 
 // Lay out the masonry in metres so joints line up between instanced slabs
 // of different sizes. Fade them out in the distance to avoid moiré.
@@ -48,24 +44,18 @@ function masonry(shader) {
     );
 }
 
-export function buildHarbour(scene, keep, batch) {
-  const deck = keep.h + 9;
+export function buildHarbour(scene, keep, batch, layout) {
+  const { deck, pad, orientation } = layout;
   const paving = wetGround(deck);
   const slabs = [],
     roofs = [],
     lights = [],
-    drums = [],
-    solids = [];
+    drums = [];
   const box = (x, y, z, w, h, d, c, yaw = 0) => slabs.push([keep.x + x, deck + y, keep.z + z, w, h, d, c, yaw]);
   const glow = (x, y, z, w, h, d, c = amber, yaw = 0) =>
     lights.push([keep.x + x, deck + y, keep.z + z, w, h, d, c, yaw]);
   const drum = (x, y, z, r, h, c) => drums.push([keep.x + x, deck + y, keep.z + z, r, h, r, c]);
-  function block(x, z, w, d, top) {
-    solids.push({ x, z, w, d, top: deck + top });
-  }
-  function spire(x, z, w, h) {
-    const cap = w * 0.78;
-    block(x, z, w + 1.5, w + 1.5, h + cap);
+  function spire({ x, z, w, h, cap }) {
     box(x, h / 2 - 9, z, w, h + 18, w, stone);
     box(x, h * 0.5, z, w + 0.9, h * 0.92, w + 0.9, light);
     for (const s of [-1, 1]) {
@@ -105,7 +95,6 @@ export function buildHarbour(scene, keep, batch) {
   box(0, -0.4, 0, 185, 0.8, 146, 0x434a50);
   // Main hall and its asymmetric cluster of tall copper roofs.
   box(-4, 31, -30, 102, 62, 53, stone);
-  block(-4, -30, 102, 53, 62);
   for (let j = -2; j <= 2; j++) {
     box(j * 5.5, 46, -3.3, 3.2, 19, 1, basalt);
     glow(j * 5.5, 46, -2.75, 1.6, 16.5, 0.18, amber);
@@ -113,21 +102,11 @@ export function buildHarbour(scene, keep, batch) {
   box(0, 32, -2, 31, 2.3, 5.5, basalt);
   box(0, 33.4, -2, 32, 0.65, 6, brass);
   box(0, 60, -3, 102, 2, 3, basalt);
-  spire(-18, -37, 41, 109);
-  spire(16, -45, 26, 94);
-  spire(-52, -35, 24, 77);
-  spire(46, -29, 25, 71);
+  layout.spires.forEach(spire);
   for (const s of [-1, 1]) {
-    spire(28 * s, -1, 24, s === 1 ? 62 : 55);
-    spire(s * 74, -49, 23, s === 1 ? 58 : 52);
-    spire(s * 77, 8, 17, 42);
-    spire(s * 79, 56, 22, 35);
-    spire(s * 21, 60, 17, 38);
     // Curtain walls leave a clear central gate to the causeway.
     box(s * 80, 10, 0, 9, 20, 119, stone);
-    block(s * 80, 0, 9, 119, 20);
     box(s * 49, 10, 61, 49, 20, 10, light);
-    block(s * 49, 61, 49, 10, 20);
     box(s * 49, 19, 61, 49, 2, 12, basalt);
     for (let j = 0; j < 7; j++) {
       const x = s * (29 + j * 6.4);
@@ -141,29 +120,24 @@ export function buildHarbour(scene, keep, batch) {
     for (let i = 0; i < 6; i++) {
       const z = 8 + i * 9;
       box(12 * s, 1, z, 2, 2, 2, stone);
-      block(12 * s, z, 2.4, 2.4, 2.4);
       glow(12 * s, 2.2, z, 1.6, 0.42, 1.6);
     }
   }
   box(0, 13, -2, 16, 26, 4, slate);
-  block(0, -2, 28, 6.4, 34);
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < layout.stairs.length; i++) {
     box(i * 1.8 - 7.2, 11, 0.12, 0.25, 22, 0.35, brass);
     // The narrowing staircase meets the doors without a high collision step.
-    const width = 22 - i * 0.52;
-    box(0, i * 0.44 + 0.22, 10 - i * 1.22, width, 0.44, 1.25, light);
-    block(0, 10 - i * 1.22, width, 1.25, (i + 1) * 0.44);
+    const { width, top, z } = layout.stairs[i];
+    box(0, top - 0.22, z, width, 0.44, 1.25, light);
   }
   for (const s of [-1, 1]) {
     for (let j = 0; j < 5; j++) box(s * (11 - j * 0.8), 14 + j, 62, 3, 2, 9, basalt);
     box(s * 10.5, 7, 62, 2, 14, 9, basalt);
-    block(s * 10.5, 62, 2.6, 9.4, 19);
   }
   box(0, 22, 62, 28, 6, 9, basalt);
   box(0, 25, 62, 31, 0.9, 10, brass);
   banner(0, 22, 67, 6);
   box(0, 19, -63, 148, 38, 9, stone);
-  block(0, -63, 148, 9, 38);
 
   // A viaduct links the gate to the round landing deck. Approach lights
   // continue onto the apron so the way back is visible in a storm.
@@ -177,7 +151,6 @@ export function buildHarbour(scene, keep, batch) {
       if (i % 2 === 0) box(8 * s, -deck * 0.5, z, 5, deck + 6, 5, basalt);
     }
   }
-  for (const s of [-1, 1]) block(10 * s, 90, 1, 35, 1.7);
   drum(0, -6, apron, radius - 3, 9, basalt);
   drum(0, -2, apron, radius, 3, stone);
   drum(0, -0.3, apron, radius, 0.6, 0x3a4249);
@@ -213,8 +186,7 @@ export function buildHarbour(scene, keep, batch) {
     for (let j = 0; j < 10; j++) glow(s * 7, 0.08, apron - 48 + j * 3.5, 0.38, 0.08, 1.6, gold);
   }
   // Control tower, observation gallery, fuel silos and cargo sheds.
-  const tx = -31,
-    tz = apron - 27;
+  const { x: tx, z: tz } = layout.tower;
   drum(tx, 18, tz, 5.8, 36, stone);
   drum(tx, 3, tz, 7.3, 6, basalt);
   for (const height of [7, 29, 31]) drum(tx, height, tz, 6.25, 0.85, brass);
@@ -225,25 +197,21 @@ export function buildHarbour(scene, keep, batch) {
   drum(tx, 35, tz, 9, 4, basalt);
   drum(tx, 38, tz, 8, 3, 0x245569);
   drum(tx, 40, tz, 9, 1.5, brass);
-  block(tx, tz, 13, 13, 41);
   for (let i = 0; i < 18; i++) {
     const a = (i * PI) / 9;
     glow(tx + 8 * sin(a), 38, tz + 8 * cos(a), 2.1, 0.72, 0.36, gold, a);
   }
   box(tx, 46, tz, 0.7, 12, 0.7, basalt);
   glow(tx, 52, tz, 1.2, 1.4, 1.2, amber);
-  for (const z of [apron, apron + 19]) {
+  for (const z of layout.sheds) {
     box(-40, 6, z, 18, 12, 16, stone);
     box(-40, 12, z, 19, 1.5, 17, slate);
     box(-31, 4.5, z, 0.8, 9, 12, basalt);
     glow(-30.5, 9.5, z, 0.3, 0.42, 12);
-    block(-40, z, 19, 17, 13);
   }
-  for (let k = 0; k < 3; k++) {
-    const x = -30 + k * 7;
+  for (const x of layout.silos) {
     drum(x, 4, apron + 37, 3, 8, light);
     drum(x, 6, apron + 37, 3.1, 0.8, brass);
-    block(x, apron + 37, 6, 6, 8);
   }
   const walls = batch(new THREE.BoxGeometry(), slabs);
   const tiles = batch(new THREE.ConeGeometry(1, 1, 4).rotateY(PI / 4), roofs);
@@ -289,9 +257,6 @@ export function buildHarbour(scene, keep, batch) {
 
   const lighter = createGuildLighter(THREE, { mode: "landed", exhaustColor: amber });
   reflectOvercast(lighter.group);
-  const pad = new THREE.Vector3(keep.x + berth, deck + scale * 1.58, keep.z + apron);
-  const arrival = new THREE.Vector3(keep.x - 6, deck + 2.3, pad.z + 22);
-  const orientation = PI * 0.53; // Prow points out along the east approach.
   lighter.group.scale.setScalar(scale);
   scene.add(lighter.group);
   function park() {
@@ -301,21 +266,6 @@ export function buildHarbour(scene, keep, batch) {
     lighter.update(0, { mode: "landed" });
   }
   park();
-  function onApron(x, z, padding = 0) {
-    return hypot(x - keep.x, z - pad.z) <= radius + padding;
-  }
-  function ground(x, z, y) {
-    const u = x - keep.x,
-      v = z - keep.z;
-    if (abs(u) > 96 || v < -76 || v > apron + radius) return -Infinity;
-    let h = -Infinity;
-    if (inside(u, v, 185, 146) || inside(u, v - 94, 22, 48) || onApron(x, z)) h = deck;
-    if (abs(u) < 14 && abs(v - 62) < 5 && y > deck + 19) h = deck + 25.5;
-    for (const b of solids) {
-      if (inside(u - b.x, v - b.z, b.w, b.d)) h = Math.max(h, b.top);
-    }
-    return h;
-  }
   // Walk to the hull from any side. Stay clear of the landing struts.
   function nearHull(x, z, padding) {
     const dx = x - pad.x,
@@ -327,5 +277,5 @@ export function buildHarbour(scene, keep, batch) {
       5.55 * scale + 2 * padding
     );
   }
-  return { deck, pad, arrival, lighter, orientation, park, onApron, nearHull, ground, paving };
+  return { ...layout, lighter, park, nearHull, paving };
 }

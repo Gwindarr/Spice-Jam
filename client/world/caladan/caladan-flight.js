@@ -7,12 +7,12 @@ import { createDamageTrail, damageStage } from "../../vehicles/flight-damage.js"
 import { crashDamage, createBlast } from "../../vehicles/flight-impact.js";
 import { mulberry32 } from "../seed.js";
 import { buildIslands, ruins, sailingRadius } from "./caladan-islands.js";
-import { outerRegion, westLaunch } from "./caladan-coast.js";
+import { outerRegion, westLaunch } from "../../../shared/caladan/coast.js";
 import { createBoat } from "./caladan-boats.js";
 import { createCaladanGuns } from "./caladan-guns.js";
 import { createPatrol } from "../../missions/caladan-patrol.js";
 import { createConvoy } from "../../missions/caladan-convoy.js";
-import { raids } from "./caladan-routes.js";
+import { raids } from "../../../shared/caladan/routes.js";
 import { createShipping, slowAlongside } from "./caladan-trade.js";
 import { createSea, swellHeight, cloudDeck, horizon } from "./caladan-sea.js";
 import { reflectOvercast } from "./caladan-wet.js";

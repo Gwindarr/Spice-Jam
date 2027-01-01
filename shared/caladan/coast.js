@@ -1,7 +1,7 @@
 import * as THREE from "three";
-import { mulberry32 } from "../seed.js";
+import { CALADAN } from "./locations.js";
 
-export const sailingRadius = 9200;
+export const sailingRadius = CALADAN.radius;
 export const shelteredRadius = 4700;
 export const westLaunch = { x: -6650, z: 3200 };
 
@@ -42,7 +42,7 @@ export function westernSound(shortcut = false) {
   return line;
 }
 
-export function buildOuterCoast(island) {
+export function buildOuterCoast(island, mulberry32) {
   const random = mulberry32(0x5ea5);
   const sound = westernSound();
   const length = sound.getLength();

@@ -11,7 +11,7 @@ async function checkConvoy(page, base) {
   const outcomes = await page.evaluate(async () => {
     const { Scene } = await import("three");
     const { createConvoyRun } = await import("/client/missions/caladan-convoy-run.js");
-    const { escapeRoute } = await import("/client/world/caladan/caladan-routes.js");
+    const { escapeRoute } = await import("/shared/caladan/routes.js");
     const { buildIslands } = await import("/client/world/caladan/caladan-islands.js");
     const islands = buildIslands(new Scene(), true);
     const route = escapeRoute("corsair");
@@ -97,7 +97,7 @@ async function checkHideout(page, base) {
   const site = await page.evaluate(async () => {
     const { Scene } = await import("three");
     const { buildIslands } = await import("/client/world/caladan/caladan-islands.js");
-    const { hideout } = await import("/client/world/caladan/caladan-hideout.js");
+    const { hideout } = await import("/shared/caladan/cove.js");
     const islands = buildIslands(new Scene(), true);
     const { x, z, ring, screen } = hideout;
     const { berth, pad, deck } = islands.cove;
@@ -408,7 +408,7 @@ async function checkCaladan() {
       const { createIntercept, createCounterfire, escapeRoute, raids } = await import("/client/missions/caladan-patrol.js");
       const { buildIslands, sailingRadius } = await import("/client/world/caladan/caladan-islands.js");
       const islands = buildIslands(new Scene(), false);
-      const { westernSound } = await import("/client/world/caladan/caladan-coast.js");
+      const { westernSound } = await import("/shared/caladan/coast.js");
       const { createBoat } = await import("/client/world/caladan/caladan-boats.js");
       const { swellHeight } = await import("/client/world/caladan/caladan-sea.js");
       for (const sound of [westernSound(), westernSound(true)]) {

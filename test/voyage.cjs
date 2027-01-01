@@ -77,7 +77,7 @@ const staticFiles = require("../server/static-files");
       const { keyState } = await import("/client/state.js");
       const { updateMovement } = await import("/client/player/movement.js");
       const { CALADAN, caladanFooting } = await import("/client/world/planets.js");
-      const { hideout } = await import("/client/world/caladan/caladan-hideout.js");
+      const { hideout } = await import("/shared/caladan/cove.js");
       const x = CALADAN.x + hideout.x, z = CALADAN.z + hideout.z;
       const p = player.position;
       function stand(u, v) {
