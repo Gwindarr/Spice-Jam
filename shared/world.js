@@ -69,8 +69,27 @@
     navigatorPos: { x: 0, y: 1420, z: -700 },
     orbitalCeiling: 2400,
   };
+  // The two worlds share a coordinate system. Caladan's Heighliner is rotated
+  // a quarter turn so its tunnel faces the Lighter pad at the harbour.
+  const CALADAN = {
+    x: 24576, z: 0, radius: 9200, waterline: -3.1,
+    keep: { x: -225, z: -194, h: 47 }, apron: 161, berth: 23,
+  };
+  const CALADAN_SHIP = {
+    yaw: Math.PI / 2,
+    x: CALADAN.x + CALADAN.keep.x + CALADAN.berth - HEIGHLINER.bay.z,
+    z: CALADAN.z + CALADAN.keep.z + CALADAN.apron - 310 - HEIGHLINER.halfWidth,
+  };
+  function onCaladan(x, z) {
+    return Math.abs(x - CALADAN.x) < CALADAN.radius + 400 &&
+      Math.hypot(x - CALADAN.x, z - CALADAN.z) < CALADAN.radius + 400;
+  }
+  function inArrakisShipFrame(x, z) {
+    return [HEIGHLINER.x + CALADAN_SHIP.z - z, HEIGHLINER.z + x - CALADAN_SHIP.x];
+  }
   // Height of the hold's deck, the bay tunnel's floor or the sanctum ramp at (x, z), or -Infinity.
   function heighlinerDeckHeight(x, z) {
+    if (onCaladan(x, z)) [x, z] = inArrakisShipFrame(x, z);
     const dx = x - HEIGHLINER.x, dz = z - HEIGHLINER.z, bay = HEIGHLINER.bay;
     const inHold = Math.abs(dx) <= HEIGHLINER.deckHalfWidth && Math.abs(dz) <= HEIGHLINER.deckHalfLength;
     const along = dx * bay.side;
@@ -85,6 +104,7 @@
   }
   // The Heighliner surface someone at height y stands on: the deck inside, or the flat roof outside.
   function heighlinerFloor(x, y, z) {
+    if (onCaladan(x, z)) [x, z] = inArrakisShipFrame(x, z);
     const deck = heighlinerDeckHeight(x, z);
     if (deck > -Infinity && y >= deck - 4 && y <= deck + 48) return deck;
     const dz = z - HEIGHLINER.z;
@@ -95,6 +115,7 @@
     return heighlinerFloor(x, y, z) > -Infinity;
   }
   function isInsideHeighliner(x, y, z) {
+    if (onCaladan(x, z)) [x, z] = inArrakisShipFrame(x, z);
     return Math.abs(x - HEIGHLINER.x) <= HEIGHLINER.halfWidth + 2 && Math.abs(z - HEIGHLINER.z) <= HEIGHLINER.length / 2 + 4
       && y >= HEIGHLINER.bottom - 2 && y <= HEIGHLINER.top + 80;
   }
@@ -376,7 +397,10 @@ function createRockPatches() {
     const t = (p.radius - distance) / (p.radius - p.plateauRadius);
     return sand + (top - sand) * t;
   }
-  function groundHeight(terrain, x, z) {
+  function groundHeight(terrain, x, z, y = Infinity) {
+    if (terrain.caladan && onCaladan(x, z)) {
+      return Math.max(CALADAN.waterline, terrain.caladan.ground(x - CALADAN.x, z - CALADAN.z, y));
+    }
     const sand = duneHeight(terrain, x, z);
     let h = sand;
     for (const p of terrain.rockPatches) {
@@ -534,5 +558,5 @@ function createRockPatches() {
     return { x: base.x + (west ? -12 : 12), z: base.z + (south ? 12 : -12) };
   }
 
-  return {Atlas, CONFIG, isBedrock, isOnBasePlatform, wormRespawnPoint, recordWormTrail, wormHeadContact, wormBodyContact, wormSandSpeed, wormAttackStyle, wormLeadPoint, wormRideSpeed, stepWormRide, wormEnergyDrain, wormTire, wormFeed, RAPTOR_PADS, aircraftPads, craftWeapons, HEIGHLINER, heighlinerDeckHeight, heighlinerFloor, isOnHeighlinerDeck, isInsideHeighliner, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
+  return {Atlas, CONFIG, isBedrock, isOnBasePlatform, wormRespawnPoint, recordWormTrail, wormHeadContact, wormBodyContact, wormSandSpeed, wormAttackStyle, wormLeadPoint, wormRideSpeed, stepWormRide, wormEnergyDrain, wormTire, wormFeed, RAPTOR_PADS, aircraftPads, craftWeapons, CALADAN, CALADAN_SHIP, onCaladan, HEIGHLINER, heighlinerDeckHeight, heighlinerFloor, isOnHeighlinerDeck, isInsideHeighliner, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
 });

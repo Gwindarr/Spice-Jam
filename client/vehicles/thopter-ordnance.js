@@ -116,7 +116,9 @@ export function createOrdnance() {
     part(rack, tube(.17, .2), trim, side * 1.01, -.59, 2.71).name = "Barrel";
     part(rack, tube(0.16, 0.1), flame, side * 1.01, -0.59, 1.68).name = "Emitter";
   }
-  const racks = flight.crafts.filter(c => c.armed).map(c => {
+  const racks = [];
+  flight.onCraftReady(c => {
+    if (!c.armed || c.pad.patrol) return;
     const mount = rack.clone();
     const cabin = new THREE.Group(), lamps = [];
     const count = kit.bays(c.modelType);
@@ -131,7 +133,7 @@ export function createOrdnance() {
       cabin.add(section);
     }
     c.model.body.add(mount, cabin);
-    return { craft: c, mount, cabin, lamps, barrels: mount.children.filter(m => m.name === "Barrel"), tips: mount.children.filter(m => m.name === "Emitter") };
+    racks.push({ craft: c, mount, cabin, lamps, barrels: mount.children.filter(m => m.name === "Barrel"), tips: mount.children.filter(m => m.name === "Emitter") });
   });
 
   const outfitter = createOutfitter();

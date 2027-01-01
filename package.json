@@ -19,7 +19,8 @@
     "test:worms": "node test/worms.cjs",
     "test:traversal": "node test/rock-traversal.cjs",
     "test:lighter": "node test/lighter.cjs",
-    "vendor:three": "node scripts/vendor-three.js"
+    "vendor:three": "node scripts/vendor-three.js",
+    "test:passage": "node test/passage.cjs"
   },
   "dependencies": {
     "socket.io": "^4.7.5",

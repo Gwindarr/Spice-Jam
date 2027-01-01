@@ -1,3 +1,4 @@
+const { nearbyLedge, shoreSpeed } = require('../shared/caladan/shore');
 const SandCloak = require('../shared/sand-cloak');
 const World = require('../shared/world');
 const Tuning = require('../shared/tuning');
@@ -22,6 +23,39 @@ const nearRock = (terrain, at) => terrain.rockPatches.some(p => Math.hypot(at.x 
 function footCeiling(player, at, terrain) {
   const base = nearRock(terrain, at) ? CEILING_ROCK : (player.team === 'harkonnen' ? CEILING_BELT : CEILING_OPEN);
   return Math.max(base, City.height(terrain.city, at) + 10);
+}
+
+function overWater(terrain, p) {
+  return World.onCaladan(p.x, p.z) &&
+    World.groundHeight(terrain, p.x, p.z, p.y) <= World.CALADAN.waterline;
+}
+
+function resumeHeight(terrain, p) {
+  const floor = World.heighlinerFloor(p.x, p.y, p.z);
+  return finite(floor) ? floor : World.groundHeight(terrain, p.x, p.z, p.y);
+}
+
+// Only accepted movement can change what the server sees under a player.
+function applyMotion(p, data, now, terrain, vehicles, riding, surfaceAt) {
+  const dt = p.moveTime > 0 ? Math.min(.25, Math.max(.016, now - p.moveTime)) : 0;
+  p.vx = dt ? (data.x - p.x) / dt : 0;
+  p.vz = dt ? (data.z - p.z) / dt : 0;
+  const { x, y, z, rotY, equipped } = data;
+  Object.assign(p, { x, y, z, rotY, equipped, moveTime: now });
+  p.swimming = !p.vehicle && !p.boatId && y < 0 && overWater(terrain, p);
+  if (p.boatId || p.swimming) p.surfaceType = 'water';
+  else if (vehicles.onMove(p, data) || p.gliding) p.surfaceType = 'air';
+  else if (p.raptorSupport || (riding && y > World.groundHeight(terrain, x, z) + 4)) p.surfaceType = 'rock';
+  else p.surfaceType = surfaceAt(x, z);
+  return dt;
+}
+
+function atShore(terrain, player, data, dt) {
+  const { x, z, waterline } = World.CALADAN;
+  if (data.y > player.y + 1 + shoreSpeed * Math.min(dt, .5)) return false;
+  const ledge = nearbyLedge(terrain.caladan.ground, data.x - x, data.z - z, waterline,
+    terrain.caladan.harbour.deck + 1, data.rotY - Math.PI);
+  return ledge && data.y <= ledge.y + 1;
 }
 
 function reset(player, now = Date.now()) {
@@ -112,9 +146,15 @@ function hullContact(player, data, crafts) {
 
 function move(player, data, terrain, now = Date.now(), deckSpeed = 0, crafts = [], sandFlow = null) {
   if (!record(data) || !['x', 'y', 'z', 'rotY'].every(k => finite(data[k]))
-      || !WEAPONS.has(data.equipped) || player.health <= 0
-      || Math.abs(data.x) > WORLD_EDGE || Math.abs(data.z) > WORLD_EDGE) return false;
-  const ground = World.groundHeight(terrain, data.x, data.z);
+      || !WEAPONS.has(data.equipped) || player.health <= 0) return false;
+  // Only the Guild can change planets. Choose bounds from the last accepted
+  // position, never from the proposed move.
+  const abroad = World.onCaladan(player.x, player.z);
+  if (abroad) {
+    const { x, z, radius } = World.CALADAN;
+    if (!terrain.caladan || Math.hypot(data.x - x, data.z - z) > radius) return false;
+  } else if (Math.abs(data.x) > WORLD_EDGE || Math.abs(data.z) > WORLD_EDGE) return false;
+  const ground = World.groundHeight(terrain, data.x, data.z, data.y);
   // Height limit: players can climb tall rock formations, which the heightfield does not
   // include, and a lift belt carries Harkonnen through open air. Elsewhere stay near the dunes.
   const byRock = nearRock(terrain, data);
@@ -146,6 +186,8 @@ function move(player, data, terrain, now = Date.now(), deckSpeed = 0, crafts = [
     if (data.y > World.heighlinerFloor(data.x, data.y, data.z) + CEILING_OPEN) return false;
   } else if (gliding) {
     // Checked above.
+  } else if (abroad && data.y > ground + CEILING_OPEN && atShore(terrain, player, data, sinceMove)) {
+    // The hands are on the quay while the feet are still over the water.
   } else if (glideFall && data.y > ground + footCeiling(player, data, terrain)) {
     const seconds = (now - glideFall.start) / 1000;
     if (data.y > glideFall.y + 6 - 6 * Math.max(0, seconds - 1) ** 2) return false;
@@ -155,7 +197,9 @@ function move(player, data, terrain, now = Date.now(), deckSpeed = 0, crafts = [
     // the local limit. Anchor the falling ceiling to the last valid pose.
     descent = player.cliffDescent;
     if (!descent) {
-      if (!World.Atlas.sample(terrain.atlas, player.x, player.z).cliff ||
+      if (abroad) {
+        if (data.y > player.y + 3) return false;
+      } else if (!World.Atlas.sample(terrain.atlas, player.x, player.z).cliff ||
           ground >= World.groundHeight(terrain, player.x, player.z)) return false;
       descent = { y: player.y, start: now };
     }
@@ -231,7 +275,7 @@ function visible(terrain, a, b) {
     const t = i / steps;
     const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
     const y = start + dy * t;
-    if (World.groundHeight(terrain, x, z) > y + 1) return false;
+    if (World.groundHeight(terrain, x, z, y) > y + 1) return false;
   }
   return true;
 }
@@ -305,4 +349,4 @@ function updateSandCloak(p, data, terrain, now = Date.now()) {
   return SandCloak.step(p, data.cloak === true, eligible, p, now);
 }
 
-module.exports = { updateSandCloak, footCeiling, RAPTOR_MODES, fallDamage, crashDamage, record, finite, WEAPONS, distance, reset, move, visible, fireDart, hit, shield, noiseFloor };
+module.exports = { overWater, resumeHeight, applyMotion, updateSandCloak, footCeiling, RAPTOR_MODES, fallDamage, crashDamage, record, finite, WEAPONS, distance, reset, move, visible, fireDart, hit, shield, noiseFloor };

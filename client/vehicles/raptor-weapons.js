@@ -63,7 +63,8 @@ export function createRaptorWeapons() {
 
   // Mount the weapons on the hull so they bank and pitch with it.
   const mounts = new Map();
-  for (const craft of flight.combatants.filter((c) => c.armed)) {
+  flight.onCraftReady(craft => {
+    if (!craft.armed) return;
     const { body } = craft.model;
     // The Dragonfly's chin sits higher above the gun pivots.
     if (craft.modelType === "dragonfly" || craft.modelType === "dragonfly-solo") body.add(mesh(parts.bracket, steel, 0, -0.78, PIVOT.z - 0.09));
@@ -85,7 +86,7 @@ export function createRaptorWeapons() {
     }
     Object.assign(craft, { heat: 0, jammed: false, quiet: 1 });
     mounts.set(craft, { body, guns, canister, next: 0 });
-  }
+  });
 
   // ── Darts, drawn together ──
   const darts = [];

@@ -3,10 +3,10 @@
 import { Vector3 } from "three";
 
 const { hypot, abs } = Math;
-export const apron = 161, radius = 59, berth = 23, scale = 3.5;
+export const radius = 59, scale = 3.5;
 export const inside = (x, z, w, d) => abs(x) <= w / 2 && abs(z) <= d / 2;
 
-export function harbourLayout(keep) {
+export function harbourLayout(keep, { apron, berth }) {
   const deck = keep.h + 9;
   const pad = new Vector3(keep.x + berth, deck + scale * 1.58, keep.z + apron);
   const arrival = new Vector3(keep.x - 6, deck + 2.3, pad.z + 22);
@@ -64,5 +64,5 @@ export function harbourLayout(keep) {
     }
     return h;
   }
-  return { deck, pad, arrival, orientation, onApron, ground, spires, stairs, tower, sheds, silos };
+  return { apron, berth, deck, pad, arrival, orientation, onApron, ground, spires, stairs, tower, sheds, silos };
 }

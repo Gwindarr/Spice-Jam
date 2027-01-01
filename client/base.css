@@ -1316,6 +1316,18 @@ body #overlay.briefing .cta {
   pointer-events: auto;
 }
 #foldMenu.show { display: block; }
+#foldMenu.open {
+  width: min(390px, 94vw);
+  max-height: 90dvh;
+  box-sizing: border-box;
+  overflow-y: auto;
+  bottom: 50%;
+  transform: translate(-50%, 50%);
+}
+@media (max-height: 420px), (max-width: 440px) {
+  #foldMenu.open { padding: 5px 8px; font-size: 11px; letter-spacing: .05em; }
+  #foldMenu.open [data-route] { padding: 5px 7px; }
+}
 #foldMenu h2 { margin: 2px 0 8px; font-size: 12px; opacity: 0.7; }
 #foldMenu.open div {
   margin: 4px 0;

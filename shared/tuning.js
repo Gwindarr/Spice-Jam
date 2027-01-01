@@ -190,6 +190,7 @@
     raptorRamRange: 9,            // two craft this close, with one of them flying, destroy each other
     raptorRamHeight: 6,
     raptorSkidOffset: 1.58 * thopterScale, // height of the model origin above its skids
+    pilotStepOut: 8.5,          // distance to the clear side of a parked craft
     raptorFootGripSpeed: 12,     // maximum horizontal speed transferred to loose footing
     raptorHullHalfWidth: 5.5,
     raptorHullHalfLength: 11.5,

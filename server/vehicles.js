@@ -16,7 +16,8 @@ function createVehicles({ terrain, broadcast, patrol = [], getPlayer = () => nul
     onReaction = () => {}, onDestroyed = () => {}, onPassengerExit = () => {},
     onLoaded = () => {}, onDelivery = () => false, onSpill = () => {},
     later = (fn, ms) => { setTimeout(fn, ms).unref(); } }) {
-  const crafts = World.aircraftPads(terrain).map(pad => ({ pad, id: pad.id, occupant: null, mode: 'landed',
+  const pads = [...World.aircraftPads(terrain), ...(terrain.caladan?.pads ?? [])];
+  const crafts = pads.map(pad => ({ pad, id: pad.id, occupant: null, mode: 'landed',
     frame: Kit.frames[pad.model], ...World.craftWeapons(pad.model) }));
   const toPad = craft => Object.assign(craft, { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, mode: 'landed',
     ...Kit.supplies(craft.pad.model), shield: Kit.newShield(), kick: null, nextSpecial: 0, nextDartAt: 0, fuelAt: null,
@@ -49,7 +50,7 @@ function createVehicles({ terrain, broadcast, patrol = [], getPlayer = () => nul
     // sets them down on the terrain below, with their own spice and equipment.
     const along = (seat - 1) * 4;
     const sin = Math.sin(craft.yaw), cos = Math.cos(craft.yaw);
-    const x = craft.x - cos * 8.5 + sin * along, z = craft.z + sin * 8.5 + cos * along;
+    const x = craft.x - cos * Tuning.pilotStepOut + sin * along, z = craft.z + sin * Tuning.pilotStepOut + cos * along;
     const ground = World.groundHeight(terrain, x, z);
     const y = craft.mode === 'landed' ? Math.max(ground, heightOf(craft)) : ground;
     Object.assign(p, { vehicle: null, vehicleMode: null, flying: false, x, y, z,
@@ -65,7 +66,7 @@ function createVehicles({ terrain, broadcast, patrol = [], getPlayer = () => nul
   // Only a pilot can control a craft. Teammates may join a parked transport.
   function board(player, id) {
     const craft = crafts.find(c => c.id === id);
-    if (!player || !craft || player.health <= 0 || player.vehicle) return 'dead';
+    if (!player || !craft || player.health <= 0 || player.vehicle || player.boatId) return 'dead';
     if (craft.down) return 'down';
     const riding = Boolean(craft.occupant);
     if (riding) {
@@ -73,7 +74,7 @@ function createVehicles({ terrain, broadcast, patrol = [], getPlayer = () => nul
       if (craft.passengers.length >= Kit.bays(craft.pad.model, craft.thumper)) return 'full';
     }
     if (Math.hypot(player.x - craft.x, player.z - craft.z) > BOARD_RANGE) return 'far';
-    if (craft.y !== null && Math.abs(player.y - craft.y) > 9) return 'far';
+    if ((craft.y !== null || World.onCaladan(craft.x, craft.z)) && Math.abs(player.y - heightOf(craft)) > 9) return 'far';
     if (riding) {
       craft.passengers.push(player);
       craft.bags += player.spiceCarry || 0;
@@ -105,9 +106,12 @@ function createVehicles({ terrain, broadcast, patrol = [], getPlayer = () => nul
     if (!craft || craft.mode !== 'landed') return false;
     const deckY = World.heighlinerFloor(player.x, player.y, player.z);
     const onDeck = deckY > -Infinity && Math.abs(player.y - deckY) <= 6;
-    const ground = World.groundHeight(terrain, player.x, player.z);
+    const ground = World.groundHeight(terrain, player.x, player.z, player.y);
     if (!onDeck && player.y > ground + Rules.footCeiling(player, player, terrain)) return false;
+    const pilot = craft.occupant === player.id;
     release(player, { home: craft.fuel === 0 });
+    // The first walking packet starts beside a skid, not at the controls.
+    if (pilot) player.moveBudget = Math.max(player.moveBudget, Tuning.pilotStepOut + 1);
     return true;
   }
 
@@ -148,8 +152,8 @@ function createVehicles({ terrain, broadcast, patrol = [], getPlayer = () => nul
     const craft = craftOf(player);
     if (!craft?.armed || craft.down || craft.mode !== 'landed' || player.health <= 0) return false;
     const workshop = terrain.city && Kit.atField(player);
-    if (!workshop && (weapon !== undefined || thumper !== undefined || !Kit.padAt(player, World.RAPTOR_PADS, player.team) ||
-        Math.abs(player.y - World.groundHeight(terrain, player.x, player.z)) > 8)) return false;
+    if (!workshop && (weapon !== undefined || thumper !== undefined || !Kit.padAt(player, pads, player.team) ||
+        Math.abs(player.y - World.groundHeight(terrain, player.x, player.z, player.y)) > 8)) return false;
     if (weapon !== undefined && (!Kit.choices.includes(weapon) || Kit.refitBlocked(craft, weapon))) return false;
     const changingRack = thumper !== undefined && thumper !== craft.thumper;
     if (changingRack) {
@@ -199,7 +203,7 @@ function createVehicles({ terrain, broadcast, patrol = [], getPlayer = () => nul
       destroy(craft, otherPilot || player.id, 'ram');
       return false;
     }
-    const ground = World.groundHeight(terrain, player.x, player.z);
+    const ground = World.groundHeight(terrain, player.x, player.z, player.y);
     return World.isOnHeighlinerDeck(player.x, player.y, player.z) || player.y > ground + Tuning.raptorWormReach; // high enough to be out of the worm's reach
   }
 

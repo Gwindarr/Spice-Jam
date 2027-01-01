@@ -1,12 +1,13 @@
 import * as THREE from "three";
 import { createHeighliner } from "../../../assets/heighliner.js";
-import { inGuildBay } from "../space/space.js";
+import { inGuildBay } from "../../../shared/caladan/passage.js";
 
 // Turn the port-side tunnel toward the spaceport. A pilot can climb
 // straight up from the pad, level off and fly north into the hold.
 export function createCaladanOrbit(scene, pad) {
   const ship = GameWorld.HEIGHLINER;
-  const centre = new THREE.Vector3(pad.x - ship.bay.z, ship.y, pad.z - 310 - ship.halfWidth);
+  const { CALADAN_SHIP, CALADAN } = GameWorld;
+  const centre = new THREE.Vector3(CALADAN_SHIP.x - CALADAN.x, ship.y, CALADAN_SHIP.z - CALADAN.z);
   const bay = new THREE.Vector3(pad.x, ship.deckY + ship.bay.height / 2, centre.z + ship.halfWidth);
   const berth = bay.clone();
   berth.z = centre.z;
@@ -16,7 +17,7 @@ export function createCaladanOrbit(scene, pad) {
     if (!liner && visible) {
       liner = createHeighliner(THREE, ship);
       liner.group.position.copy(centre);
-      liner.group.rotation.y = Math.PI / 2;
+      liner.group.rotation.y = CALADAN_SHIP.yaw;
       scene.add(liner.group);
     }
     if (!liner) return;
@@ -38,7 +39,7 @@ export function createCaladanOrbit(scene, pad) {
       Math.abs(along - ship.bay.z) < ship.bay.halfWidth - margin && y < ship.deckY + ship.bay.height - margin;
     return !hold && !tunnel;
   }
-  const aboard = (p) => inGuildBay(centre.z - p.z, p.x - centre.x, p.y);
+  const aboard = (p) => inGuildBay(ship, centre.z - p.z, p.x - centre.x, p.y);
   const projected = new THREE.Vector3();
   function waypoint(camera, p, inbound) {
     const onApproach = p.z < bay.z + 40 && Math.abs(p.x - bay.x) < 40 && Math.abs(p.y - bay.y) < 35;

@@ -10,6 +10,8 @@ const sanitizePlayerName = require("./shared/player-name");
 const {
   sanitizePlayerToken, fallbackPlayerName, getPlayerSpiceCarry, setPlayerSpiceCarry, publicPlayer, movedPayload,
 } = require("./server/player-state");
+const { createBoats } = require("./server/boats");
+const { buildCaladan, connectGuild } = require("./server/guild-passage");
 const { createVehicles } = require("./server/vehicles");
 const Kit = require("./shared/thopter-kit");
 const Patrol = require("./shared/patrol");
@@ -83,6 +85,7 @@ function parseMapSeed(value) {
 const MAP_SEED = parseMapSeed(process.env.MAP_SEED) ?? DEFAULT_MAP_SEED;
 const terrain = World.createTerrain(MAP_SEED);
 terrain.city = World.CONFIG.arrakeen;
+terrain.caladan = buildCaladan();
 const initialNodes = World.initialNodes(MAP_SEED, terrain);
 
 function rollSpiceYield(type, nodeId, cycle = 0) {
@@ -172,6 +175,7 @@ function getWorldTimeSeconds() {
 }
 
 function surfaceAt(x, z) {
+  if (World.onCaladan(x, z)) return "rock";
   if (World.isBedrock(terrain, x, z)) return "rock";
   return terrain.rockPatches.some(patch => Math.hypot(x - patch.x, z - patch.z) <= patch.radius) ? "rock" : "sand";
 }
@@ -227,6 +231,7 @@ function getWorldSnapshot() {
     scores,
     seed: MAP_SEED,
     raptors: vehicles.state(),
+    boats: boats.state(),
     patrol: patrol.snapshot(),
     ordnance: raptorWeapons.snapshot(),
     worm: worms.first(),
@@ -392,6 +397,8 @@ function dropPlayerCarriedSpice(player) {
 
 function clearPlayerTransientState(player, { clearCarry = true } = {}) {
   if (!player) return;
+  boats.release(player);
+  player.swimming = false;
   player.crouching = false;
   player.poisonTimer = 0;
   player.poisonAttackerId = null;
@@ -677,7 +684,7 @@ setInterval(() => {
   if (age > Storm.lifetime(storm)) return setStorm(null);
   for (const p of players.values()) {
     // A craft's hull keeps its pilot safe; the wind is the pilot's problem, not the sand.
-    if (p.health <= 0 || p.vehicle || isSpawnProtected(p)) continue;
+    if (p.health <= 0 || p.vehicle || World.onCaladan(p.x, p.z) || isSpawnProtected(p)) continue;
     const { intensity } = Storm.sample(storm, p.x, p.y, p.z, age, stormSample);
     const rate = Storm.damageRate(intensity);
     if (rate <= 0 || Storm.sheltered(storm, World, terrain, p.x, p.y, p.z)) continue;
@@ -697,6 +704,7 @@ setInterval(() => {
 // ── Socket.io ─────────────────────────────────────────────────────────────────
 
 const { httpServer, io } = createTransport(__dirname, MAP_SEED, getWorldTimeSeconds);
+const boats = createBoats(terrain.caladan, (event, data) => io.emit(event, data));
 const patrol = Patrol.create({
   ground: (x, z) => World.groundHeight(terrain, x, z),
   obstacle: (p, d, length) => City.hit(terrain.city, p, d, length),
@@ -907,7 +915,7 @@ io.on("connection", (socket) => {
     id: socket.id,
     name,
     team,
-    x: spawn.x, y: World.groundHeight(terrain, spawn.x, spawn.z), z: spawn.z,
+    x: spawn.x, y: Rules.resumeHeight(terrain, saved || spawn), z: spawn.z,
     rotY: 0,
     spiceCarry: saved ? saved.spiceCarry : 0,
     plumeCarry: saved?.plumeCarry || 0,
@@ -939,7 +947,7 @@ io.on("connection", (socket) => {
   if (RACE_ENABLED && !race) race = Race.start(getWorldTimeSeconds());
   players.set(socket.id, player);
   // Drop malformed and excessive events before any handler dereferences input.
-  const objectEvents = new Set(["stormControl", "move", "wormSteer", "noiseHotspot", "harvestNode", "beginHarvest", "hitPlayer", "weaponFired", "rifleFire", "rocketFire", "equipWeapon", "boardRaptor", "hitRaptor", "raptorCrash", "raptorFire", "raptorHit", "thopterFit", "thopterFire", "raptorThumper", "fallDamage"]);
+  const objectEvents = new Set(["boatSeat", "guildPassage", "stormControl", "move", "wormSteer", "noiseHotspot", "harvestNode", "beginHarvest", "hitPlayer", "weaponFired", "rifleFire", "rocketFire", "equipWeapon", "boardRaptor", "hitRaptor", "raptorCrash", "raptorFire", "raptorHit", "thopterFit", "thopterFire", "raptorThumper", "fallDamage"]);
   const limits = new Map();
   socket.use(([event, data], next) => {
     if (objectEvents.has(event) && !Rules.record(data)) return;
@@ -951,6 +959,8 @@ io.on("connection", (socket) => {
     if (++limit.count > cap) return;
     next();
   });
+  connectGuild(socket, player, terrain, vehicles, boats);
+  boats.connect(socket, player);
   socket.on("wormMount", () => {
     if (player.health <= 0 || player.vehicle || World.isOnBasePlatform(player.x, player.z)) return;
     worms.mount(player);
@@ -988,7 +998,7 @@ io.on("connection", (socket) => {
     socket.emit("rocketAmmo", { rounds: player.rockets, cooldownMs: Math.max(0, player.nextRocketAt - Date.now()) });
   });
   socket.on("weaponFired", (data) => {
-    if (player.vehicle) return; // both hands are on the controls
+    if (player.vehicle || player.boatId) return; // both hands are on the controls
     if (!Rules.fireDart(player, data)) return;
     socket.broadcast.emit("dartFired", { id: socket.id, darts: player.darts, x: player.x, y: player.y, z: player.z, direction: { x: player.shot.direction.x, y: player.shot.direction.y, z: player.shot.direction.z } });
   });
@@ -1031,34 +1041,19 @@ io.on("connection", (socket) => {
     // Someone on the harvester's deck is carried along with it.
     const riding = harvester && Number.isFinite(data?.x) && Harvester.aboard(harvester, data.x, data.z, 6);
     const deckSpeed = riding ? Harvester.SPEED + 2 : 0;
-    if (!Rules.move(p, data, terrain, Date.now(), deckSpeed, vehicles.crafts, worms.sandFlow(p))) {
+    // Ignore a last walking or sailing packet while a seat change is in flight.
+    if ((data.boatId ?? null) !== (p.boatId ?? null)) return;
+    const accepted = p.boatId ? boats.move(p, data)
+      : Rules.move(p, data, terrain, Date.now(), deckSpeed, vehicles.crafts, worms.sandFlow(p));
+    if (!accepted) {
       if (!p.lastCorrectionAt || Date.now() - p.lastCorrectionAt > 200) {
         p.lastCorrectionAt = Date.now();
         socket.emit("positionCorrection", { x: p.x, y: p.y, z: p.z });
       }
       return;
     }
-    const x = Number(data.x) || 0;
-    const z = Number(data.z) || 0;
     const nowSec = getWorldTimeSeconds();
-    const dt = p.moveTime > 0 ? Math.min(0.25, Math.max(0.016, nowSec - p.moveTime)) : 0;
-    if (dt > 0) {
-      p.vx = (x - p.x) / dt;
-      p.vz = (z - p.z) / dt;
-    } else {
-      p.vx = 0;
-      p.vz = 0;
-    }
-    p.moveTime = nowSec;
-	    p.x = x;
-	    p.y = data.y;
-	    p.z = z;
-	    p.rotY = data.rotY;
-	    p.equipped = data.equipped;
-    // A glider overhead is out of the sand, as someone in a craft is.
-    // The harvester's deck is off the sand, like standing on a craft.
-    const onDeck = riding && data.y > World.groundHeight(terrain, x, z) + 4;
-    p.surfaceType = vehicles.onMove(p, data) || p.gliding ? "air" : p.raptorSupport || onDeck ? "rock" : surfaceAt(x, z);
+    const dt = Rules.applyMotion(p, data, nowSec, terrain, vehicles, riding, surfaceAt);
     // The pilot's movement is sufficient to render everyone in the cabin.
     // Passengers send no moves, but still need the same fuel snapshots as the pilot.
     if (p.vehicle === "raptor" && nowSec >= (p.syncFuelAt || 0)) {
@@ -1070,7 +1065,7 @@ io.on("connection", (socket) => {
     p.shieldActive = Rules.shield(p, Boolean(data.shieldActive) && !p.vehicle);
     p.harvestActive = Boolean(p.harvest);
     p.climbing = Boolean(data.climbing);
-    p.crouching = data.crouching === true && !p.climbing && !p.vehicle && !worms.driving(p.id);
+    p.crouching = data.crouching === true && !p.climbing && !p.vehicle && !p.swimming && !p.boatId && !worms.driving(p.id);
     p.holstered = Boolean(data.holstered);
     Rules.updateSandCloak(p, data, terrain);
     // For drawing the arms on other screens only; hits are judged from position and facing.
@@ -1110,6 +1105,7 @@ io.on("connection", (socket) => {
     if (!p || p.health <= 0 || p.vehicle || worms.driving(socket.id)) return;
     const now = Date.now();
     if (now - (p.lastFallAt || 0) < 800) return;
+    if (p.boatId || Rules.overWater(terrain, p)) return;
     p.lastFallAt = now;
     const damage = Rules.fallDamage(Number(data?.speed), p.surfaceType === "sand");
     if (damage > 0) applyPlayerDamage(socket.id, damage, socket.id, "fall");
@@ -1285,7 +1281,7 @@ io.on("connection", (socket) => {
   function handleHit({ targetId, attackType }) {
     const attacker = players.get(socket.id);
     const target = players.get(targetId);
-    if (attacker?.vehicle) return;
+    if (attacker?.vehicle || attacker?.boatId) return;
     const lastKnifeAt = attacker?.lastKnifeAt;
     const damage = Rules.hit(attacker, target, attackType, terrain);
     if (!damage) {
@@ -1378,6 +1374,7 @@ io.on("connection", (socket) => {
     const sessionTokenOnDisconnect = socketSessionTokens.get(socket.id);
     socketSessionTokens.delete(socket.id);
     const leftPlayer = players.get(socket.id);
+    boats.release(leftPlayer);
     vehicles.release(leftPlayer, { home: true });
     if (sessionTokenOnDisconnect) {
       const sessionState = playerSessions.get(sessionTokenOnDisconnect);
@@ -1390,6 +1387,7 @@ io.on("connection", (socket) => {
         if (fled) dropPlayerCarriedSpice(leftPlayer);
         sessionState.saved = leftPlayer && leftPlayer.health > 0 && !fled ? {
           x: leftPlayer.x,
+          y: leftPlayer.y,
           z: leftPlayer.z,
           health: leftPlayer.health,
           spiceCarry: getPlayerSpiceCarry(leftPlayer),

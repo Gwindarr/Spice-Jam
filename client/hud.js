@@ -259,7 +259,7 @@ export function refreshHud(delta = 0) {
     else if (player.userData.swimming || inCaladanWater(x, z, y)) {
       hint = inCove ? "Swim to the lit steps beside the skiff" : "Face the shore · Hold jump to climb out";
     } else if (inCove) hint = "Smugglers’ Cove · Boat at pier";
-    else if (caladan.world.harbour.onApron(x - CALADAN.x, z - CALADAN.z)) hint = "Raptor west · Boat at east edge";
+    else if (caladan.world.harbour.onApron(x - CALADAN.x, z - CALADAN.z)) hint = "Raptor west · Boat east · Guild at gold ring";
     ui.hudStatus.textContent = hint;
   } else if (state.nearDepot && state.spiceCarry > 0) {
     ui.hudStatus.textContent = "At Sietch Bank — Press E to deposit";

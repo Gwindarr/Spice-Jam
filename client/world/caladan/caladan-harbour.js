@@ -5,7 +5,7 @@ import { noise } from "./caladan-sea.js";
 import { wetGround, reflectOvercast } from "./caladan-wet.js";
 import { addLampHalos } from "./caladan-spray.js";
 import { createGuildLighter } from "../../../assets/guild-lighter.js";
-import { apron, radius, berth, scale, inside } from "../../../shared/caladan/harbour.js";
+import { radius, scale, inside } from "../../../shared/caladan/harbour.js";
 
 const { sin, cos, PI, abs } = Math;
 const stone = 0x70777c,
@@ -45,7 +45,7 @@ function masonry(shader) {
 }
 
 export function buildHarbour(scene, keep, batch, layout) {
-  const { deck, pad, orientation } = layout;
+  const { apron, berth, deck, pad, orientation } = layout;
   const paving = wetGround(deck);
   const slabs = [],
     roofs = [],

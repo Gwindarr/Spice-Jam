@@ -1,68 +1,115 @@
+import { airfield } from "../../../shared/caladan/passage.js";
 import * as THREE from "three";
+import { canBoard, disembark, moorings, maxBoatSpeed } from "../../../shared/caladan/boats.js";
+import { remotePlayers } from "../../state.js";
 import { CALADAN } from "../planets.js";
 import { createBoat } from "./caladan-boats.js";
 import { createShipping } from "./caladan-trade.js";
 import { driveBoat, steerBoat } from "./boat-motion.js";
 
-export function createHarbourTransport(surface, island, flight, directStart) {
-  const { harbour, cove } = island;
-  const { pad, arrival } = harbour;
-  const park = (id, model, x, z, yaw) =>
-    flight.parkLocal({ id: "caladan-" + id, model, x: CALADAN.x + x, z: CALADAN.z + z, yaw });
-  // A ship coming through the Guild already has its own Lighter.
-  if (directStart) park("lighter", "lighter", pad.x, pad.z, harbour.orientation);
-  park("harbour", "raptor", arrival.x - 21, pad.z, Math.PI);
-  park("cove", "dragonfly-solo", cove.pad.x, cove.pad.z, 0);
+export function createHarbourTransport(surface, island, flight, directStart, mp) {
+  const { harbour } = island;
+  for (const spot of airfield(GameWorld, island)) {
+    if (directStart || spot.model !== "lighter") flight.addPad(spot);
+  }
 
   const shipping = createShipping(surface);
   const local = new THREE.Vector3();
-  function moor(p, yaw) {
+  const boats = moorings(island).map(({ id, x, z, yaw }) => {
     const boat = createBoat("patrol");
     surface.add(boat.group);
-    return { boat, p, v: new THREE.Vector3(), yaw, helm: 0 };
+    return { id, boat, p: new THREE.Vector3(x, 2, z), v: new THREE.Vector3(), yaw, helm: 0, occupant: null };
+  });
+  let aboard = null, pending = false;
+  function applyState(list) {
+    for (const data of list || []) {
+      const b = boats.find(b => b.id === data.id);
+      if (!b) continue;
+      b.occupant = data.occupant;
+      if (b === aboard && data.occupant === mp.socket?.id) continue;
+      b.p.set(data.x, 2, data.z);
+      b.v.set(0, 0, 0);
+      b.yaw = data.yaw;
+      b.helm = 0;
+    }
   }
-  const boats = [moor(new THREE.Vector3(pad.x + 48, 2, pad.z + 32), -Math.PI / 2), moor(cove.berth.clone(), cove.seaward)];
-  let aboard = null;
+  function correct({ x, z }) {
+    if (!aboard) return;
+    aboard.p.set(x - CALADAN.x, 2, z - CALADAN.z);
+    aboard.v.set(0, 0, 0);
+  }
+  function takeHelm(b, player, camera) {
+    const d = player.userData;
+    aboard = b;
+    camera.rotation.set(-.16, b.yaw, 0, "YXZ");
+    d.grounded = d.swimming = false;
+    d.velocity.set(0, 0, 0);
+    d.jumpBuffer = d.coyoteTimer = 0;
+    d.sailing = true;
+    d.boatId = b.id;
+  }
+  function leave(player) {
+    aboard?.v.set(0, 0, 0);
+    if (aboard) aboard.helm = 0;
+    aboard = null;
+    player.userData.boatId = null;
+    player.userData.sailing = false;
+  }
+  async function requestSeat(b, player, camera) {
+    pending = true;
+    try {
+      const reply = await mp.socket.timeout(4000).emitWithAck("boatSeat", { id: b?.id ?? null });
+      if (!reply) return flight.say("Boat unavailable", 1.5);
+      if (b) takeHelm(b, player, camera);
+      else leave(player);
+      player.position.set(reply.x, reply.y, reply.z);
+      player.rotation.y = reply.rotY;
+    } catch {
+      flight.say("Boat connection lost", 1.5);
+    } finally {
+      pending = false;
+    }
+  }
   function update(dt, time, eye) {
     shipping.update(dt, time, 0, eye, false);
     for (const b of boats) {
+      const helm = b.occupant && remotePlayers.get(b.occupant);
+      if (helm?.data.boatId === b.id) {
+        const { x, z } = helm.mesh.position;
+        b.v.set(x - CALADAN.x - b.p.x, 0, z - CALADAN.z - b.p.z).divideScalar(Math.max(.001, dt)).clampLength(0, maxBoatSpeed);
+        b.p.set(x - CALADAN.x, 2, z - CALADAN.z);
+        b.yaw = helm.mesh.rotation.y - Math.PI;
+      }
       b.boat.update(dt, time, 0, b.p, b.yaw + Math.PI, b.v.length(), 0, -b.helm * .16);
     }
   }
   function step(dt, player, camera, keys, stick, active, interact) {
     const d = player.userData;
-    local.copy(player.position);
-    local.x -= CALADAN.x;
-    local.z -= CALADAN.z;
+    if (pending) return true;
+    if (aboard && !d.sailing) leave(player);
     if (!aboard) {
       if (d.shore || (!d.grounded && !d.swimming)) return false;
-      const near = boats.find(b => local.distanceTo(b.p) <= 18 ||
-        (harbour.onApron(local.x, local.z) && local.y === harbour.deck &&
-         Math.hypot(local.x - b.p.x, local.z - b.p.z) < 24));
+      local.copy(player.position);
+      local.x -= CALADAN.x;
+      local.z -= CALADAN.z;
+      const near = boats.find(b => !b.occupant && canBoard(harbour, local, b.p));
       if (!near) return false;
       if (!interact) {
         flight.say("E · Board patrol boat", .12);
         return false;
       }
-      aboard = near;
-      camera.rotation.set(-.16, near.yaw, 0, "YXZ");
-      d.grounded = d.swimming = false;
-      d.velocity.set(0, 0, 0);
-      d.jumpBuffer = d.coyoteTimer = 0;
-      d.sailing = true;
-    } else if (interact) {
-      const { p, yaw, v } = aboard;
-      v.set(0, 0, 0);
-      aboard.helm = 0;
-      for (const side of [1, -1]) {
-        const x = p.x + side * 7 * Math.cos(yaw), z = p.z - side * 7 * Math.sin(yaw);
-        if (island.ground(x, z, 2) < 1) {
-          player.position.set(x + CALADAN.x, 1, z + CALADAN.z);
-          break;
-        }
+      if (mp.connected) {
+        requestSeat(near, player, camera);
+        return true;
       }
-      aboard = null;
-      d.sailing = false;
+      takeHelm(near, player, camera);
+    } else if (interact) {
+      if (mp.connected) requestSeat(null, player, camera);
+      else {
+        const exit = disembark(island.ground, aboard.p, aboard.yaw);
+        player.position.set(exit.x + CALADAN.x, exit.y, exit.z + CALADAN.z);
+        leave(player);
+      }
       return true;
     }
     const b = aboard;
@@ -83,5 +130,5 @@ export function createHarbourTransport(surface, island, flight, directStart) {
     flight.say("Patrol boat · W/S throttle · A/D steer · E disembark", .12);
     return true;
   }
-  return { update, step, boats };
+  return { update, step, boats, applyState, correct, leave };
 }

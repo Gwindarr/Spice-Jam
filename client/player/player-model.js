@@ -542,6 +542,13 @@ export function updateCrouch(figure, active, delta) {
 export function animateStride(figure, groundSpeed, grounded, delta, env = null) {
   const data = figure.userData;
   if (!data.legs) return;
+  if (data.sailing) {
+    groundSpeed = 0;
+    grounded = true;
+  } else if (data.swimming) {
+    grounded = false;
+    data.stroke = (data.stroke || 0) + delta * (groundSpeed > 1 ? 5 : 2.4);
+  }
   const crouch = data.crouchAmount;
   const moving = grounded ? THREE.MathUtils.clamp(groundSpeed / 12, 0, 1.45) : 0.2;
   // Each half-cycle is a footfall. Match the planted boot's backwards
@@ -556,7 +563,11 @@ export function animateStride(figure, groundSpeed, grounded, delta, env = null) 
   // Keep the leading foot from takeoff. Drive that knee up, fold the
   // trailing shin, then reach out for the landing with the other boot.
   const vy = env?.vy ?? data.velocity?.y ?? 0;
-  if (grounded) {
+  if (data.swimming) {
+    data.legs[0].rotation.x = .54 + .38 * Math.sin(data.stroke * 2);
+    data.legs[1].rotation.x = .54 - .38 * Math.sin(data.stroke * 2);
+    data.kneeFold = 0;
+  } else if (grounded) {
     if (data.strideGrounded === false && data.airVy < -5)
       data.landFlex = Math.min(.36, -data.airVy * .014);
     data.legs[0].rotation.x = swing;
@@ -595,7 +606,7 @@ export function animateStride(figure, groundSpeed, grounded, delta, env = null) 
     upper.position.set(shift, WAIST_Y - SOLE + breath + stepBob - drop, back);
     upper.rotation.z = -shift * 0.4;
     data.motionLean = THREE.MathUtils.damp(data.motionLean ?? 0, sprintLean, 9, delta);
-    upper.rotation.x = lean + (1 - crouch) * data.motionLean;
+    upper.rotation.x = data.swimming ? .42 : lean + (1 - crouch) * data.motionLean;
     // Move the weapon and hand targets with the shoulders, keeping aim independent of torso pitch.
     data.armState.rig.position.set(0, -SOLE - drop - 1.4 * (1 - Math.cos(lean)), back + 1.4 * Math.sin(lean));
     data.strideTwist = THREE.MathUtils.damp(data.strideTwist ?? 0, -swing * 0.14, 10, delta);

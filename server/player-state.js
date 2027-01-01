@@ -48,6 +48,8 @@ function movedPayload(player) {
   return {
     id: player.id,
     vehicle: player.vehicle || null,
+    boatId: player.boatId || null,
+    swimming: !!player.swimming,
     vehicleMode: player.vehicle ? (player.vehicleMode || "landed") : null,
     raptorSupport: player.raptorSupport || null,
     x: player.x,

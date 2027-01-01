@@ -32,10 +32,10 @@ export function respawnAtBase(opts = {}) {
   player.position.x = spawnX;
   player.position.z = spawnZ;
   player.position.y = samplePlayerGroundHeight(
-    spawnX, spawnZ
+    spawnX, spawnZ, opts.spawnY
   ) + CONFIG.playerStandHeight;
   player.userData.velocity.set(0, 0, 0);
-  player.userData.grounded = true;
+  Object.assign(player.userData, { grounded: true, swimming: false, shore: null, sailing: false, boatId: null });
   player.userData.jumpBuffer = 0;
   state.spiceCarry = 0;
   setSpiceCargoVisual(player, false);

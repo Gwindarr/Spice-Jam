@@ -1,7 +1,8 @@
 // Ocean, cloud deck and reflections for Caladan. The mirrored camera only sees
 // geometry above the mean waterline. The sea itself never enters that pass.
 import * as THREE from "three";
-import { sailingRadius, shelteredRadius } from "../../../shared/caladan/coast.js";
+import { sailingRadius } from "../planets.js";
+import { shelteredRadius } from "../../../shared/caladan/coast.js";
 
 export const noise = `
   float hash(vec2 p) {

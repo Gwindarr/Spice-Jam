@@ -1,5 +1,5 @@
-import { CALADAN, onCaladan } from "../../shared/caladan/locations.js";
-export { CALADAN, onCaladan };
+export const { CALADAN, onCaladan } = GameWorld;
+export const sailingRadius = CALADAN.radius;
 
 // Set once the islands are built. Until then Caladan has no ground to stand on.
 export const caladan = { world: null };
@@ -10,7 +10,7 @@ export function caladanGround(x, z, y = Infinity) {
 
 // What someone on foot stands on: rock, a deck, or the water they float in.
 export function caladanFooting(x, z, y = Infinity) {
-  return Math.max(caladanGround(x, z, y), CALADAN.waterline);
+  return Math.max(caladanGround(x, z, y), CALADAN.waterline, GameWorld.heighlinerFloor(x, y, z));
 }
 
 // On foot, rock that rises faster than a stride is a wall, and the sea has an edge.

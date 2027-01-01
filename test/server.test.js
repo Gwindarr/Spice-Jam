@@ -52,14 +52,14 @@ test('public routes work; dotfiles, source, raw/encoded traversal and symlink es
     });
   }
   const client = await routes('client');
-  const shared = await routes('shared');
+  const shared = (await routes('shared')).filter(file => file !== '/shared/caladan/package.json');
   const server = await routes('server');
   assert.ok(client.includes('/client/audio/bank.js'));
   assert.ok(client.includes('/client/main.js'));
   assert.ok(shared.includes('/shared/world.js'));
   assert.ok(server.includes('/server/game-rules.js'));
   for(const url of ['/',...shared,...client,'/assets/raptor-scout.js','/assets/dragonfly-thopter.js','/vendor/socket.io.min.js','/vendor/three/three.core.js','/vendor/three/three.module.js','/vendor/three-mesh-bvh/index.module.js']) assert.equal((await request(f.port,url)).status,200,url);
-  for(const url of [...server,'/.git/HEAD','/.env','/server.js','/race.js','/vehicles.js','/game-rules.js','/package.json','/review/server-checks.json','/missing.js','/../server.js','/%2e%2e/server.js','/assets/%2e%2e/server.js','/client/%2e%2e/server.js','/assets/..%5cserver.js']) {
+  for(const url of [...server,'/shared/caladan/package.json','/.git/HEAD','/.env','/server.js','/race.js','/vehicles.js','/game-rules.js','/package.json','/review/server-checks.json','/missing.js','/../server.js','/%2e%2e/server.js','/assets/%2e%2e/server.js','/client/%2e%2e/server.js','/assets/..%5cserver.js']) {
     assert.equal((await request(f.port,url)).status,404,url);
   }
   assert.equal((await request(f.port,'/%ZZ')).status,400);
@@ -500,7 +500,11 @@ test('a player can mount the worm as it leaves a breach, steer it, feed it spice
 
 test('a Raptor Scout is boarded and left through the server, and a pilot cannot fight', {timeout:20000}, async t=>{
   const f=await fixture(t);const a=await f.connect(),b=await f.connect();
-  assert.deepEqual(a.w.snapshot.raptors.map(c => c.id), [...World.RAPTOR_PADS.map(p => p.id), 'arrakeen']);
+  assert.deepEqual(a.w.snapshot.raptors.map(c => c.id), [...World.RAPTOR_PADS.map(p => p.id), 'arrakeen',
+    'caladan-lighter', 'caladan-harbour', 'caladan-cove']);
+  assert.deepEqual(a.w.snapshot.boats.map(b => b.id), ['quay', 'cove']);
+  assert.equal(await a.s.timeout(2000).emitWithAck('guildPassage', {to:'caladan'}), null);
+  assert.equal(await a.s.timeout(2000).emitWithAck('boatSeat', {id:'quay'}), null);
   const pad=World.RAPTOR_PADS.find(p=>p.id===a.w.team);
   const y=(x,z)=>World.groundHeight(terrain,x,z);
   let pos={x:a.w.spawn.x,z:a.w.spawn.z};

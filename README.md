@@ -180,13 +180,25 @@ the top of the wall, and house walls can be climbed like rock.
 the ground wherever a terrain's `city` is set. The server uses the same solid geometry
 for building height limits and line of sight in `server/city-collision.js`.
 
-## Caladan in solo play
+## Guild travel to Caladan
 
-Board the Guild Lighter at either team base with **E**. Fly up to the Heighliner
-and follow the beacon through its side bay. Hover in the hold or land and walk
-to the Navigator. Press **E** and select **Caladan**. Fly out of the other
-Heighliner and descend to the islands. Your character and third-person camera
-stay with you. The Atlas **Spaceport** pin takes you to Arrakeen on Arrakis.
+Board a Guild Lighter with **E** at either team's base. Fly up to the Heighliner
+and follow the beacon through its side bay. In the hold, press **E** and select
+**5 · Caladan** to take the Lighter into Caladan orbit. Alternatively, land,
+walk to the Navigator and choose the same destination to arrive on foot at
+the harbour. Your team, health, equipment and cargo travel with you.
+
+The Raptor sits west of the gold ring, with a Lighter to the east and a
+Dragonfly at Smugglers' Cove. Go to the eastern rim of the quay or swim to a
+patrol boat and press **E** to board. Use **W/S** for throttle and **A/D** to
+steer. Press **E** to leave it. In the water, swim up to the quay, face it and
+hold **Space** to climb out. At the harbour's gold ring or in the orbital
+hold, press **E** and choose **1 · Arrakis** to return.
+
+The multiplayer server checks both ports, tracks the aircraft and boats,
+and uses the same island and dock heights as the renderer. Run
+`npm run test:passage` for the multiplayer round trip and `npm run test:voyage` for
+the solo controls and island checks.
 
 On API and localhost, **Admin → Test activities → Caladan** starts you on foot
 at [Caladan Spaceport](http://127.0.0.1:3001/?solo&planet=caladan).

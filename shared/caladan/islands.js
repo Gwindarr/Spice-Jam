@@ -12,11 +12,11 @@ const TAU = PI * 2;
 export const archZ = -86;
 export const ruins = { x: 0, z: 244, y: -25 };
 
-export function buildGeography(mulberry32) {
+export function buildGeography({ mulberry32, CALADAN }) {
   const rand = mulberry32(0x5eacca);
   const distant = mulberry32(0xc0a57);
   const islands = [];
-  const keep = island(-225, -194, 150, 124, 47);
+  const keep = island(CALADAN.keep.x, CALADAN.keep.z, 150, 124, CALADAN.keep.h);
   const falls = island(184, -55, 94, 90, 127);
   island(-119, -205, 51, 66, 51);
   island(252, -234, 93, 104, 63);
@@ -105,7 +105,7 @@ export function buildGeography(mulberry32) {
     }
     return y;
   }
-  const harbour = harbourLayout(keep);
+  const harbour = harbourLayout(keep, CALADAN);
   const cove = coveLayout();
   const archRange = (x) => Math.sqrt(Math.max(0, 1 - (x / 55) ** 2)) * 65;
   function ground(x, z, y) {

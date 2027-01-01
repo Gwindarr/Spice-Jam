@@ -27,6 +27,7 @@ export function createFoldMenu() {
   });
   return {
     get open() { return open; },
+    get available() { return Boolean(routes); },
     // Call every frame with the destinations on offer here, or null when there are none.
     offer(next, pressed) {
       routes = next?.length ? next : null;

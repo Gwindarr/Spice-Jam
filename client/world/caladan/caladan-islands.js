@@ -6,9 +6,9 @@ import { noise } from "./caladan-sea.js";
 import { wetGround } from "./caladan-wet.js";
 import { addShoreMist } from "./caladan-spray.js";
 import { buildGeography, archZ, ruins } from "../../../shared/caladan/islands.js";
-import { sailingRadius, shelteredRadius } from "../../../shared/caladan/coast.js";
+import { sailingRadius } from "../planets.js";
+import { shelteredRadius } from "../../../shared/caladan/coast.js";
 import { buildHideout } from "./caladan-hideout.js";
-import { mulberry32 } from "../seed.js";
 
 const { sin, cos, hypot, PI } = Math;
 const { smoothstep } = THREE.MathUtils;
@@ -16,7 +16,7 @@ const TAU = PI * 2;
 export { sailingRadius, ruins };
 
 export function buildIslands(scene, mobile) {
-  const geography = buildGeography(mulberry32);
+  const geography = buildGeography(GameWorld);
   const { islands, keep, falls, rand, distant, profile, seabed, land, ground, roof } = geography;
   const rock = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.49, flatShading: true });
   const coast = wetGround();

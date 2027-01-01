@@ -8,7 +8,7 @@ import { createCaladanOrbit } from "./caladan-orbit.js";
 import { createHarbourTransport } from "./harbour-transport.js";
 import { CALADAN } from "../planets.js";
 
-export function createCaladanWorld({ scene, renderer, mobile, flight, directStart }) {
+export function createCaladanWorld({ scene, renderer, mobile, flight, directStart, mp }) {
   const root = new THREE.Group();
   root.name = "Caladan";
   root.position.set(CALADAN.x, 0, CALADAN.z);
@@ -20,8 +20,17 @@ export function createCaladanWorld({ scene, renderer, mobile, flight, directStar
   const island = buildIslands(surface, mobile);
   // Your own Lighter lands on this pad, so the one that stood here as scenery goes.
   island.harbour.lighter.group.visible = false;
-  const transport = createHarbourTransport(surface, island, flight, directStart);
+  const transport = createHarbourTransport(surface, island, flight, directStart, mp);
   const orbit = createCaladanOrbit(root, island.harbour.pad);
+  // A small gold Guild seal marks the return passage on the upper quay.
+  const { arrival, deck } = island.harbour;
+  const brass = new THREE.MeshBasicMaterial({ color: 0xffbc54, toneMapped: false });
+  for (const [inner, outer, sides] of [[4.65, 4.8, 64], [4.2, 4.27, 64], [2.8, 3.05, 3], [1.08, 1.3, 32]]) {
+    const seal = new THREE.Mesh(new THREE.RingGeometry(inner, outer, sides, 1, Math.PI / 2), brass);
+    seal.rotation.x = -Math.PI / 2;
+    seal.position.set(arrival.x, deck + .08, arrival.z);
+    surface.add(seal);
+  }
   const fog = new THREE.FogExp2(horizon, 0.00255);
   const sunDir = new THREE.Vector3(-0.44, 0.54, -0.96).normalize();
   // The sky and water follow the camera, so they live in the scene itself.

@@ -159,14 +159,8 @@ export function playFoldspaceChord() {
   }
 }
 
-// Distances from the ship's centre across and along the hold, plus world altitude.
 import { createFoldMenu } from "./fold-menu.js";
-
-export function inGuildBay(across, along, altitude) {
-  const ship = GameWorld.HEIGHLINER;
-  return Math.abs(along) <= ship.deckHalfLength && Math.abs(across) < ship.deckHalfWidth &&
-    altitude >= ship.deckY && altitude < ship.deckY + ship.holdHeight;
-}
+import { atNavigator, inGuildBay } from "../../../shared/caladan/passage.js";
 
 export function createSpaceSystem(deps) {
   const {
@@ -468,7 +462,7 @@ export function createSpaceSystem(deps) {
   let foldTimer = 0;
   const FOLD_DURATION = 5.8;
   let foldShifted = false;
-  let foldTarget;
+  let foldTarget, awaitingArrival = false;
   const foldMenu = createFoldMenu();
   let bannerTimer = 0;
   let guildPeaceNoticeTimer = 0;
@@ -497,6 +491,13 @@ export function createSpaceSystem(deps) {
     return GameWorld.isInsideHeighliner(player.position.x, player.position.y, player.position.z);
   }
 
+  function finishFold(name) {
+    awaitingArrival = false;
+    bannerEl.textContent = name ? "FOLDSPACE COMPLETE · " + name : "FOLD CANCELLED · RETURN TO THE GUILD";
+    bannerEl.classList.add("show");
+    bannerTimer = 4.2;
+  }
+
   // The fold itself: the flash, the banner and the moment of arrival.
   function advanceFold(delta) {
     let warpFactor = 0;
@@ -517,19 +518,16 @@ export function createSpaceSystem(deps) {
 
       if (!foldShifted && elapsed >= 3.1) {
         foldShifted = true;
-        let name;
         if (foldTarget?.arrive) {
-          foldTarget.arrive();
-          name = foldTarget.name;
+          const target = foldTarget;
+          awaitingArrival = true;
+          target.arrive().then(ok => finishFold(ok && target.name), () => finishFold(null));
         } else {
           sectorIndex = Number.isInteger(foldTarget) ? foldTarget : (sectorIndex + 1) % SECTORS.length;
           planetUniforms.uLonOffset.value = SECTORS[sectorIndex].lonOffset / (Math.PI * 2);
           orbitalStars.rotation.y += 1.4;
-          name = SECTORS[sectorIndex].name;
+          finishFold(SECTORS[sectorIndex].name);
         }
-        bannerEl.textContent = `FOLDSPACE COMPLETE · ${name}`;
-        bannerEl.classList.add("show");
-        bannerTimer = 4.2;
       }
 
       // Subtle harmonic rumble on camera
@@ -559,7 +557,7 @@ export function createSpaceSystem(deps) {
       orbitalStars.visible = planetMesh.visible = haloMesh.visible = heighliner.group.visible = false;
       navPromptEl.classList.remove("show");
       beaconEl.style.display = "none";
-      foldMenu.offer(routes && foldTimer <= 0 ? offer(routes) : null, pressed && locked);
+      foldMenu.offer(routes && !awaitingArrival && foldTimer <= 0 ? offer(routes) : null, pressed && locked);
       orbitalHud.classList.toggle("show", isLighter);
       if (isLighter) orbitalHud.innerHTML = `ALT ${Math.max(0, Math.round(player.position.y))}m<div class="orb-sub">${abroad}</div>`;
       lastCamFar = lastCamNear = -1; // this world's view is put back on return
@@ -649,20 +647,13 @@ export function createSpaceSystem(deps) {
     interactWasDown = interact;
     guildPeaceNoticeTimer = Math.max(0, guildPeaceNoticeTimer - delta);
 
-    const navPos = heighlinerConfig.navigatorPos;
-    const navDist = Math.hypot(
-      player.position.x - navPos.x,
-      player.position.y - navPos.y,
-      player.position.z - navPos.z
-    );
-    const nearNavigator = !piloting && navDist < 24 && foldTimer <= 0;
-
-    const inBay = routes?.length && isLighter && !landed && inGuildBay(
+    const nearNavigator = !piloting && atNavigator(heighlinerConfig, player.position);
+    const inBay = routes?.length && isLighter && !landed && inGuildBay(heighlinerConfig,
       player.position.x - heighlinerConfig.x, player.position.z - heighlinerConfig.z, player.position.y);
     navPromptEl.classList.toggle("show", guildPeaceNoticeTimer > 0);
     if (guildPeaceNoticeTimer > 0) navPromptEl.textContent = "GUILD PEACE — WEAPONS SEALED ABOARD HEIGHLINER";
     // Other sectors of Arrakis first, then other worlds.
-    const choices = (nearNavigator || inBay) && foldTimer <= 0 && guildPeaceNoticeTimer <= 0 ? [
+    const choices = (nearNavigator || inBay) && !awaitingArrival && foldTimer <= 0 && guildPeaceNoticeTimer <= 0 ? [
       ...SECTORS.map((sector, index) => ({ label: sector.name, go: () => triggerFoldspace(index) }))
         .filter((_, index) => index !== sectorIndex),
       ...offer(routes ?? []),
@@ -704,6 +695,7 @@ export function createSpaceSystem(deps) {
   }
 
   return {
+    get choosing() { return foldMenu.available; },
     get spaceFactor() { return spaceFactor; },
     get sectorName() { return SECTORS[sectorIndex].name; },
     heighliner,

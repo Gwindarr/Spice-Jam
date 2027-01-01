@@ -27,6 +27,9 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
     assert.equal(seed.headers()['x-spice-revision'], expected, 'Running API process must be the candidate revision');
     for (const file of ['index.html','client/main.js','client/styles.css',
       'client/player/player-model.js','client/player/local-pose.js','client/player/swimming.js',
+      'client/world/space/guild-passage.js','client/world/space/fold-menu.js',
+      'shared/caladan/boats.js','shared/caladan/passage.js','shared/caladan/islands.js','shared/caladan/shore.js','shared/caladan/cove.js',
+      'shared/caladan/harbour.js','shared/caladan/routes.js','shared/caladan/coast.js','shared/caladan/skiff.js',
       'client/world/caladan/boat-motion.js','client/world/caladan/harbour-transport.js','client/player/head.js','client/player/arms.js','client/player/legs.js',
       'client/player/limb-skin.js','client/player/figure-shape.js','client/player/movement.js','client/player/roll.js','client/player/sand-cloak.js','shared/sand-cloak.js','client/player/climbing.js',
       'client/player/cliff-motion.js','client/player/glider.js','client/player/glider-model.js','client/player/spawn.js',
@@ -189,10 +192,11 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       socket.once('welcome',({snapshot}) => {
         clearTimeout(timer);
         socket.disconnect();
-        resolve({ aircraft:snapshot.raptors.length, fields:snapshot.spiceNodes.length, harvester:!!snapshot.harvester });
+        resolve({ aircraft:snapshot.raptors.length, boats:snapshot.boats.length,
+          harbour:snapshot.raptors.filter(c=>c.id.startsWith('caladan-')).map(c=>c.model).sort(), fields:snapshot.spiceNodes.length, harvester:!!snapshot.harvester });
       });
     }));
-    assert.deepEqual(fleet,{aircraft:9,fields:44,harvester:true});
+    assert.deepEqual(fleet,{aircraft:12,boats:2,harbour:['dragonfly-solo','lighter','raptor'],fields:44,harvester:true});
     await page.goto(new URL('/?solo&sandbox&seed=abcdef',site).href, {waitUntil:'domcontentloaded',timeout:60000});
     await page.locator('#overlayCta').click();
     await page.waitForFunction(() => document.pointerLockElement);

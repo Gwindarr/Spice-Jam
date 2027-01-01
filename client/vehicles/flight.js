@@ -96,6 +96,7 @@ export function createFlight(deps) {
     return Object.assign(craft, ship);
   });
   const combatants = [...crafts, ...patrol];
+  const outfitters = [];
 
   let pilot = null;        // the craft the local player is aboard
   let passenger = false;
@@ -108,9 +109,9 @@ export function createFlight(deps) {
   const groundN = new THREE.Vector3();
   // Which way the ground faces under a point. Rock tops and decks count as level.
   function groundNormal(x, z, floor) {
-    if (Math.abs(floor - groundAt(x, z)) > 0.5) return groundN.set(0, 1, 0);
+    if (Math.abs(floor - groundAt(x, z, floor)) > 0.5) return groundN.set(0, 1, 0);
     const e = 2;
-    return groundN.set(groundAt(x - e, z) - groundAt(x + e, z), 2 * e, groundAt(x, z - e) - groundAt(x, z + e)).normalize();
+    return groundN.set(groundAt(x - e, z, floor) - groundAt(x + e, z, floor), 2 * e, groundAt(x, z - e, floor) - groundAt(x, z + e, floor)).normalize();
   }
   let lastStrikeAt = 0;
   const api = {
@@ -138,7 +139,7 @@ export function createFlight(deps) {
       : -Infinity;
     // Above the hold's ceiling the deck is out of reach: there the hull's roof is the floor.
     if (deck > -Infinity && Number.isFinite(y) && y >= deck - 6 && y <= deck + GameWorld.HEIGHLINER.holdHeight) return deck;
-    const ground = groundAt(x, z);
+    const ground = groundAt(x, z, y);
     const from = Number.isFinite(y) ? y + 2.5 : ground + 400;
     origin.set(x, from, z);
     const hit = raycast(origin, DOWN, Math.max(4, from - ground));
@@ -215,12 +216,15 @@ export function createFlight(deps) {
     } else {
       Object.assign(craft, { x: here.x, y: here.y, z: here.z });
       // Step out beside a skid, on whichever side is level enough to stand on.
-      for (const side of [1, -1]) {
+      // In a Guild hold, step out on the Navigator side of the hull.
+      const across = onCaladan(here.x, here.z) ? Math.cos(craft.yaw) : -Math.sin(craft.yaw);
+      const first = GameWorld.isOnHeighlinerDeck(here.x, here.y, here.z) && across > 0 ? -1 : 1;
+      for (const side of [first, -first]) {
         const angle = craft.yaw + (side * Math.PI) / 2;
         const x = here.x + Math.sin(angle) * FLIGHT.stepOut;
         const z = here.z + Math.cos(angle) * FLIGHT.stepOut;
         const y = floorAt(x, here.y + 1.5, z);
-        if (Math.abs(y - here.y) < 2.5 || side === -1) {
+        if (Math.abs(y - here.y) < 2.5 || side === -first) {
           player.position.set(x, Math.abs(y - here.y) < 2.5 ? y : here.y, z);
           break;
         }
@@ -748,18 +752,36 @@ export function createFlight(deps) {
     far: "Too far from the craft",
   };
 
-  function parkLocal(pad) {
-    if (online()) return;
+  function addPad(pad) {
+    const parked = crafts.find(c => c.id === pad.id);
+    if (parked) return parked;
+    pads.push(pad);
     const craft = makeCraft(pad);
     crafts.push(craft);
     api.solids.push(craft);
     combatants.push(craft);
+    for (const equip of outfitters) equip(craft);
     seat(craft);
     return craft;
   }
 
   Object.assign(api, {
-    parkLocal,
+    addPad,
+    // A planet can load after the weapons systems were created.
+    onCraftReady(equip) {
+      combatants.forEach(equip);
+      outfitters.push(equip);
+    },
+    // A fold moves the existing hull. Retain damage, fuel and ownership.
+    foldLighter({ x, y, z, yaw, mode }) {
+      if (pilot?.modelType !== "lighter" || passenger) return;
+      Object.assign(pilot, { x, y, z, yaw, reentry: 0, power: 0, climbInput: 0, spacePitch: 0 });
+      seat(pilot);
+      takeSeat(pilot);
+      pilot.mode = mode;
+      api.cam = 1;
+      noticeTime = 0;
+    },
     // Come out of a fold in the Lighter: on the Arrakis Heighliner's deck, or hovering `at`
     // a berth elsewhere.
     arriveByLighter(at) {
@@ -770,7 +792,7 @@ export function createFlight(deps) {
       let craft = (pilot?.modelType === "lighter" && pilot) || crafts.find(c => c.modelType === "lighter" && !c.down &&
         GameWorld.isOnHeighlinerDeck(c.x, c.y, c.z)) || crafts.find(c => c.id === pad.id);
       if (pilot && pilot !== craft) leaveSeat();
-      if (!craft) craft = parkLocal(pad);
+      if (!craft) craft = addPad(pad);
       Object.assign(craft, { x: pad.x, y: at ? at.y : ship.deckY, z: pad.z, yaw: pad.yaw, health: craft.frame.hp,
         reentry: 0, power: 0, climbInput: 0, spacePitch: 0 });
       setDown(craft, false);

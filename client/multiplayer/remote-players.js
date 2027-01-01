@@ -270,6 +270,8 @@ export function updateRemotePlayers(delta) {
       continue; // death.js moves the body
     }
     rp.mesh.rotation.x = 0;
+    rp.mesh.userData.swimming = !!rp.data.swimming;
+    rp.mesh.userData.sailing = !!rp.data.boatId;
     updateCrouch(rp.mesh, Boolean(rp.data.crouching && !rp.data.vehicle && !isWormRider(rp.data.id)), delta);
     rp.mesh.userData.rollPhase = rp.mesh.userData.crouching ? rp.data.rollPhase || 0 : 0;
     fitCloak(rp.mesh, sampleGroundHeight);

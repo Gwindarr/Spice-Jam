@@ -1,7 +1,5 @@
 import * as THREE from "three";
-import { CALADAN } from "./locations.js";
 
-export const sailingRadius = CALADAN.radius;
 export const shelteredRadius = 4700;
 export const westLaunch = { x: -6650, z: 3200 };
 

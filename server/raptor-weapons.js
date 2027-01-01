@@ -197,7 +197,7 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map()
   // Clients send aim only. Team, muzzle, ammunition, lock and impact are
   // authoritative, just as for weapons mounted on a craft.
   function fireOnFoot(player, d, now, weapon) {
-    if (!player || player.vehicle || player.health <= 0 || player.equipped !== weapon ||
+    if (!player || player.vehicle || player.boatId || player.health <= 0 || player.equipped !== weapon ||
         World.isInsideHeighliner(player.x, player.y, player.z) ||
         !Rules.record(d) || ![d.x, d.y, d.z].every(Rules.finite) ||
         Math.abs(Math.hypot(d.x, d.y, d.z) - 1) > .01) return false;

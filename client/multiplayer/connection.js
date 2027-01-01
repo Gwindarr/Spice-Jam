@@ -1,3 +1,4 @@
+import { caladan, onCaladan } from "../world/planets.js";
 // Socket.IO connection: sending moves and applying what the server says.
 import * as THREE from "three";
 import { CONFIG, PAGE_PARAMS } from "../config.js";
@@ -83,7 +84,7 @@ function applyDepositAccepted({ amount, spiceCarry, scores, health, bonus }) {
 const aimDir = new THREE.Vector3();
 const knifeImpact = new THREE.Vector3();
 export function sendMoveUpdate() {
-  if (flight.passenger) return;
+  if (flight.passenger || mp.loadingPlanet) return;
   camera.getWorldDirection(aimDir);
   mp.emit("move", {
     x: player.position.x,
@@ -104,6 +105,7 @@ export function sendMoveUpdate() {
     aimPitch: Math.asin(THREE.MathUtils.clamp(aimDir.y, -1, 1)),
     aimYaw: Math.atan2(aimDir.x, aimDir.z),
     swing: state.knifeSwings,
+    boatId: player.userData.boatId || undefined,
     vehicleMode: flight.piloting ? flight.mode : undefined,
     raptorSupport: !wormRide.active && player.userData.grounded ? player.userData.raptorSupport : undefined,
     beamEnd: state.lasgunBeamTimer > 0
@@ -124,7 +126,7 @@ export function tickMultiplayer(delta) {
   }
 }
 
-export function initMultiplayer() {
+export function initMultiplayer(guild) {
   try {
     if (mp.connecting || mp.connected || mp.socket) return;
     mp.connecting = true;
@@ -147,7 +149,7 @@ export function initMultiplayer() {
     // Probe the server first — only connect if it's actually up.
     // Keep this fully isolated from local rendering startup.
     fetch(serverUrl, probeOptions)
-      .then(response => { if (!response.ok) throw new Error("Server unavailable"); connectMultiplayer(serverUrl); })
+      .then(response => { if (!response.ok) throw new Error("Server unavailable"); connectMultiplayer(serverUrl, guild); })
       .catch(() => {
         mp.connecting = false;
         console.log("[MP] Server not reachable — running offline");
@@ -158,7 +160,7 @@ export function initMultiplayer() {
   }
 }
 
-function connectMultiplayer(serverUrl) {
+function connectMultiplayer(serverUrl, guild) {
   if (mp.socket) return;
   const playerName = getPreferredPlayerName(queryParams);
   const playerToken = getOrCreatePlayerToken();
@@ -198,6 +200,8 @@ function connectMultiplayer(serverUrl) {
     }
     mp.connecting = false;
     mp.connected = false;
+    mp.loadingPlanet = false;
+    caladan.world?.transport.leave(player);
     mp.team = null;
     for (const id of [...remotePlayers.keys()]) removeRemotePlayer(id);
     pendingRemoteCarry.clear();
@@ -226,7 +230,7 @@ function connectMultiplayer(serverUrl) {
     window.location.search = params.toString();
   });
 
-  socket.on("welcome", ({ id, team, spawn, snapshot, rockets, rocketCooldownMs }) => {
+  socket.on("welcome", async ({ id, team, spawn, snapshot, rockets, rocketCooldownMs }) => {
     console.log(`[MP] Joined as ${team}`);
     mp.team = team;
     mp.race = snapshot.race || null;
@@ -244,6 +248,18 @@ function connectMultiplayer(serverUrl) {
       rememberServerSeed(snapshot.seed);
     }
     stripSeedFromUrl();
+    const loading = spawn && guild.prepareSpawn(spawn);
+    if (loading) {
+      mp.loadingPlanet = true;
+      const ready = await loading;
+      if (socket.id !== id) return;
+      mp.loadingPlanet = false;
+      if (!ready) {
+        flight.say("Could not load Caladan · Reconnect to try again", 8);
+        socket.disconnect();
+        return;
+      }
+    }
     for (const id of [...remotePlayers.keys()]) removeRemotePlayer(id);
     pendingRemoteCarry.clear();
     for (const drop of [...droppedSpicePickups]) removeDropById(drop.dropId);
@@ -267,6 +283,7 @@ function connectMultiplayer(serverUrl) {
     applyNetworkWormState(snapshot.worm);
     applyNetworkWorms(snapshot.worms);
     flight.applyState(snapshot.raptors);
+    caladan.world?.transport.applyState(snapshot.boats);
     patrol.reset();
     patrol.set(snapshot.patrol);
     raptorWeapons.ordnance.reset(snapshot.ordnance);
@@ -279,7 +296,8 @@ function connectMultiplayer(serverUrl) {
       applySpawnProtectionFromServer(self.spawnProtectedUntil);
     }
     if (spawn && Number.isFinite(spawn.x) && Number.isFinite(spawn.z)) {
-      respawnAtBase({ spawnX: spawn.x, spawnZ: spawn.z });
+      const afloat = onCaladan(spawn.x, spawn.z) || GameWorld.isOnHeighlinerDeck(spawn.x, self?.y, spawn.z);
+      respawnAtBase({ spawnX: spawn.x, spawnZ: spawn.z, spawnY: afloat ? self?.y : undefined });
       state.rifleAmmo = self?.rifleAmmo ?? CONFIG.rifleCapacity;
       state.rockets = rockets ?? state.launcher.capacity;
       state.nextRocketAt = performance.now() + (rocketCooldownMs ?? 0);
@@ -293,6 +311,7 @@ function connectMultiplayer(serverUrl) {
 
   });
 
+  socket.on("boatState", list => caladan.world?.transport.applyState(list));
   socket.on("raptorState", (list) => flight.applyState(list));
   socket.on("patrolState", patrol.set);
   socket.on("raptorBoarded", ({ id, passenger }) => flight.boarded(id, passenger));
@@ -311,6 +330,7 @@ function connectMultiplayer(serverUrl) {
   socket.on("positionCorrection", ({ x, y, z }) => {
     if (![x, y, z].every(Number.isFinite)) return;
     player.position.set(x, y, z);
+    caladan.world?.transport.correct({ x, z });
     player.userData.velocity.set(0, 0, 0);
     cancelHarvest();
   });
@@ -324,7 +344,7 @@ function connectMultiplayer(serverUrl) {
   socket.on("playerMoved", (data) => {
     const rp = remotePlayers.get(data.id);
     if (rp) {
-      if (!rp.data.vehicle && data.vehicle) {
+      if ((!rp.data.vehicle && data.vehicle) || onCaladan(rp.data.x, rp.data.z) !== onCaladan(data.x, data.z)) {
         rp.mesh.position.set(data.x, data.y, data.z);
         rp.mesh.rotation.y = data.rotY;
       }

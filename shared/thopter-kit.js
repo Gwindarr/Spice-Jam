@@ -227,7 +227,7 @@
     return true;
   }
   function padAt(position, pads, team) {
-    return pads.find(p => p.model !== "lighter" && p.id !== "arrakeen" && (!team || p.id === team || p.id.startsWith(team + "-"))
+    return pads.find(p => p.model !== "lighter" && p.id !== "arrakeen" && (!team || p.id.startsWith("caladan-") || p.id === team || p.id.startsWith(team + "-"))
       && Math.hypot(position.x - p.x, position.z - p.z) <= Tuning.raptorRearmRange);
   }
   function burn(craft, dt) {

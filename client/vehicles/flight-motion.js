@@ -6,7 +6,7 @@ export const FLIGHT = {
   scale: GameTuning.thopterScale,           // the model is built at human size; players here are about 5 units tall
   skidOffset: GameTuning.raptorSkidOffset,
   boardRange: 15,
-  stepOut: 8.5,         // how far to the side the pilot gets out
+  stepOut: GameTuning.pilotStepOut,
   climbSpeed: 22,
   sinkSpeed: 18,
   hullHalfWidth: GameTuning.raptorHullHalfWidth,   // flight clearance and weapon hits only

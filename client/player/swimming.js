@@ -1,3 +1,4 @@
+import { nearbyLedge, shoreSpeed } from "../../shared/caladan/shore.js";
 import { MathUtils } from "three";
 import { CALADAN, caladan, caladanGround, onCaladan } from "../world/planets.js";
 
@@ -25,24 +26,17 @@ export function climbOut(player, camera, held, dt) {
   const p = player.position, d = player.userData;
   if (!d.shore && d.swimming && held) {
     const yaw = camera.rotation.y;
-    const dx = -Math.sin(yaw), dz = -Math.cos(yaw);
-    for (let reach = .4; reach <= 2.5; reach += .4) {
-      const x = p.x + dx * reach, z = p.z + dz * reach;
-      const y = caladanGround(x, z, p.y);
-      if (y < p.y + 1.5) continue;
-      if (y <= caladan.world.harbour.deck + 1) {
-        d.shore = { x, y, z };
-        player.rotation.y = yaw + Math.PI;
-        d.swimming = false;
-      }
-      break;
+    d.shore = nearbyLedge(caladanGround, p.x, p.z, p.y, caladan.world.harbour.deck + 1, yaw);
+    if (d.shore) {
+      player.rotation.y = yaw + Math.PI;
+      d.swimming = false;
     }
   }
   if (!d.shore) return false;
   d.velocity.set(0, 0, 0);
   d.jumpBuffer = 0;
   d.grounded = false;
-  p.y = Math.min(d.shore.y, p.y + 12 * dt);
+  p.y = Math.min(d.shore.y, p.y + shoreSpeed * dt);
   if (p.y === d.shore.y) {
     const t = Math.min(1, 7 * dt / Math.max(.001, Math.hypot(d.shore.x - p.x, d.shore.z - p.z)));
     p.x += (d.shore.x - p.x) * t;
