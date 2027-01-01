@@ -18,6 +18,7 @@ import { getSurfaceType, samplePlayerGroundHeight } from "./terrain.js";
 // leave the ground too. spin: tumbling, radians a second. shake: seconds of convulsions. wind: how
 // hard the storm drags it. burn: seconds until the body turns to ash. swallow: taken by the worm.
 const SOURCES = {
+  crush: { away: true, shoulders: 3, hips: 1, head: 2, twist: 2, lift: 0, drop: 16, carry: 0.4, hold: 0, tone: 0.14 },
   crumple: { away: true, shoulders: 3, hips: 1, head: 2, twist: 1, lift: 0, drop: 0, carry: 0.6, hold: 0.4, tone: 0.4 },
   knife: { away: true, shoulders: 7, hips: 2, head: 9, twist: 6, lift: 0, drop: 0, carry: 0.5, hold: 0.5, tone: 0.5 },
   poison: { away: false, shoulders: 2.5, hips: 0, head: 4, twist: 1.5, lift: 0, drop: 0, carry: 0.4, hold: 0.85, tone: 1.1, shake: 1.5 },

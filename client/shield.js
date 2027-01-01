@@ -237,7 +237,7 @@ export function showReaction({ outcome, points }, ours) {
     }
     const aboard = flight.piloting;
     flight.blast(points);
-    if (!aboard) {
+    if (!aboard && state.playerHealth > 0 && state.holtzmanDeathTimer <= 0) {
       const amount = ThopterKit.reactionDamage(player.position, points);
       state.playerHealth = Math.max(0, state.playerHealth - amount);
       if (!state.playerHealth) {

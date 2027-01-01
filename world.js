@@ -495,5 +495,44 @@ function createRockPatches() {
     if (lead > maxLead) { lx *= maxLead / lead; lz *= maxLead / lead; }
     return { x: target.x + lx, z: target.z + lz };
   }
-  return {Atlas, CONFIG, isBedrock, isOnBasePlatform, wormSandSpeed, wormAttackStyle, wormLeadPoint, wormRideSpeed, stepWormRide, wormEnergyDrain, wormTire, wormFeed, RAPTOR_PADS, aircraftPads, craftWeapons, HEIGHLINER, heighlinerDeckHeight, heighlinerFloor, isOnHeighlinerDeck, isInsideHeighliner, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
+  // Only the path actually travelled counts. Never extend the tail through the
+  // player when a worm first appears, or connect a dive to its next surfacing.
+  function recordWormTrail(trail, head, tuning) {
+    const lead = trail[0];
+    const gap = lead ? Math.hypot(head.x - lead.x, head.z - lead.z) : Infinity;
+    if (gap > 180) trail.length = 0;
+    if (gap < tuning.wormBodySpacing) return;
+    trail.unshift({ x: head.x, z: head.z });
+    if (trail.length > 19) trail.pop();
+  }
+
+  // Sweep the moving mouth between simulation ticks.
+  function wormHeadContact(x, z, head, player, size, tuning) {
+    const dx = head.x - x, dz = head.z - z;
+    const d2 = dx * dx + dz * dz;
+    const along = d2 ? Math.max(0, Math.min(1, ((player.x - x) * dx + (player.z - z) * dz) / d2)) : 0;
+    const radius = tuning.wormMawRadius * size;
+    return (player.x - x - along * dx) ** 2 + (player.z - z - along * dz) ** 2 <= radius * radius;
+  }
+
+  function wormBodyContact(head, trail, player, size, tuning) {
+    let prev = head;
+    for (let i = 0; i < trail.length; i++) {
+      const tail = Math.max(0.34, Math.min(1, (20 - i) / 6));
+      if (wormHeadContact(prev.x, prev.z, trail[i], player, size * tail, tuning)) return true;
+      prev = trail[i];
+    }
+    return false;
+  }
+
+  // Choose a clear spot across the plateau from the strike. Keep the bank
+  // (0, -10) and the training targets (-14, 7 and -16, 3) out of the way.
+  function wormRespawnPoint(team, death) {
+    const base = CONFIG.bases[team] || CONFIG.bases.fremen;
+    const west = death.x > base.x, south = death.z < base.z;
+    if (west && south) return { x: base.x - 4, z: base.z + 15 };
+    return { x: base.x + (west ? -12 : 12), z: base.z + (south ? 12 : -12) };
+  }
+
+  return {Atlas, CONFIG, isBedrock, isOnBasePlatform, wormRespawnPoint, recordWormTrail, wormHeadContact, wormBodyContact, wormSandSpeed, wormAttackStyle, wormLeadPoint, wormRideSpeed, stepWormRide, wormEnergyDrain, wormTire, wormFeed, RAPTOR_PADS, aircraftPads, craftWeapons, HEIGHLINER, heighlinerDeckHeight, heighlinerFloor, isOnHeighlinerDeck, isInsideHeighliner, mulberry32, createTerrain, duneHeight, patchHeight, groundHeight, spicePosition, initialNodes};
 });

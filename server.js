@@ -197,7 +197,7 @@ function fallbackPlayerName(socketId, playerToken = "") {
   return `Pilgrim-${stableSuffix}`;
 }
 
-function pickPlayerSpawnPoint(excludeId = null, team = "fremen") {
+function pickPlayerSpawnPoint(excludeId = null, team = "fremen", deathSite = null) {
   const base = baseFor(team);
   const others = [];
   for (const p of players.values()) {
@@ -209,14 +209,16 @@ function pickPlayerSpawnPoint(excludeId = null, team = "fremen") {
   let best = null;
   let bestScore = -Infinity;
   const attempts = 24;
+  const preferred = deathSite && World.wormRespawnPoint(team, deathSite);
 
   for (let i = 0; i < attempts; i += 1) {
     // Face the starter from the open side of the plateau. Leave clearance
     // around the bank for the spawning player's camera and returning couriers.
     const angle = i === 0 ? 0 : (Math.random() - 0.5) * Math.PI;
     const dist = i === 0 ? 14 : Math.sqrt(Math.random()) * PLAYER_SPAWN_RADIUS;
-    const x = clampToPlayableBounds(base.x + (Math.cos(angle) * dist));
-    const z = clampToPlayableBounds(base.z + (Math.sin(angle) * dist));
+    const x = i === 0 && preferred ? preferred.x : clampToPlayableBounds(base.x + (Math.cos(angle) * dist));
+    const z = i === 0 && preferred ? preferred.z : clampToPlayableBounds(base.z + (Math.sin(angle) * dist));
+    if (deathSite && (surfaceAt(x, z) !== "rock" || Math.hypot(x - deathSite.x, z - deathSite.z) < Tuning.wormKillRadius)) continue;
     if (Math.hypot(x - base.x, z - base.z - SPICE_DEPOT_OFFSET_Z) < 10) continue;
 
     let nearestSq = Infinity;
@@ -263,7 +265,7 @@ function emitDeathEvent(victimId, killerId, cause = "combat", respawnSeconds = 3
     ? "Worm"
     : (killer?.name || `Player-${String(killerId).slice(-4)}`);
   const message = killerId === "worm"
-    ? `${victimName} was devoured by the worm`
+    ? (cause === "crush" ? `${victimName} was crushed by a worm` : `${victimName} was devoured by the worm`)
     : cause === "fall"
       ? `${victimName} fell to their death`
     : cause === "storm"
@@ -398,10 +400,10 @@ function pushNoiseHotspot(kind, x, z, strength = 1, opts = {}) {
   return hotspot;
 }
 
-function respawnPlayer(targetId, newRound = false) {
+function respawnPlayer(targetId, newRound = false, deathSite = null) {
   const target = players.get(targetId);
   if (!target) return;
-  const spawn = pickPlayerSpawnPoint(targetId, target.team);
+  const spawn = pickPlayerSpawnPoint(targetId, target.team, deathSite);
   target.health = 100;
   target.x = spawn.x;
   target.z = spawn.z;
@@ -420,10 +422,10 @@ function respawnPlayer(targetId, newRound = false) {
   });
 }
 
-function schedulePlayerRespawn(targetId, delayMs = 3000) {
+function schedulePlayerRespawn(targetId, delayMs = 3000, deathSite = null) {
   const round = race;
   setTimeout(() => {
-    if (round === race) respawnPlayer(targetId);
+    if (round === race) respawnPlayer(targetId, false, deathSite);
   }, delayMs);
 }
 
@@ -500,7 +502,7 @@ function isSpawnProtected(player, now = getWorldTimeSeconds()) {
   return Number(player.spawnProtectedUntil) > now;
 }
 
-function killPlayerByWorm(target, worm) {
+function killPlayerByWorm(target, worm, crushed = false) {
   if (!target || target.health <= 0 || isSpawnProtected(target)) return;
   const aboard = Boolean(target.vehicle);
 	  target.health = 0;
@@ -509,18 +511,12 @@ function killPlayerByWorm(target, worm) {
 	  clearPlayerTransientState(target, { clearCarry: true });
 	  emitPlayerCarry(target);
 	  io.emit("playerDamaged", { id: target.id, health: target.health, attackerId: "worm" });
-  io.emit("playerKilled", { id: target.id, killerId: "worm", attackType: "worm", aboard });
-  emitDeathEvent(
-    target.id,
-    "worm",
-    "worm",
-    (WORM_CFG.devourDuration + WORM_CFG.recoverDuration)
-  );
-  worm.emitDevourStart(target);
-  schedulePlayerRespawn(
-    target.id,
-    Math.round((WORM_CFG.devourDuration + WORM_CFG.recoverDuration) * 1000)
-  );
+  const attackType = crushed ? "crush" : "worm";
+  const delay = WORM_CFG.recoverDuration + (crushed ? 0 : WORM_CFG.devourDuration);
+  io.emit("playerKilled", { id: target.id, killerId: "worm", attackType, aboard });
+  emitDeathEvent(target.id, "worm", attackType, delay);
+  if (!crushed) worm.emitDevourStart(target);
+  schedulePlayerRespawn(target.id, Math.round(delay * 1000), { x: target.x, z: target.z });
 }
 
 // ── Server tick: respawn spice nodes ─────────────────────────────────────────
