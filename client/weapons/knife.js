@@ -1,26 +1,23 @@
-// Weapon switching and knife combat.
+// Knife combat.
 import * as THREE from "three";
 import { spillBlood } from "../effects/blood.js";
 import { raycastWorldCollision } from "../world/collision.js";
 import { CONFIG, randomRange } from "../config.js";
-import { tryLasgunAttack } from "./lasgun.js";
 import {
-  camera, climbing, controls, flight, knifeHitFX, player, raptorWeapons, scene, sfx, shieldedDummies, spaceSystem, thumper,
+  camera, controls, flight, knifeHitFX, player, scene, sfx, shieldedDummies, thumper,
 } from "../main.js";
-import { getAllTrainingDummies, tryProjectileAttack } from "./maula.js";
+import { resolveImpactDamage } from "./damage.js";
+import { getAllTrainingDummies } from "./training-dummies.js";
 import { sendMoveUpdate } from "../multiplayer/connection.js";
 import { emitNoiseImpulse } from "../worms/noise.js";
 import { npcClearView, npcFacingPlayer, npcs } from "../missions/npcs.js";
-import { tempKnifeDir, tempKnifeOffset, tempProjectileCenter, tempProjectileDelta } from "../scratch.js";
+import { tempKnifeDir, tempKnifeOffset, tempProjectileCenter } from "../scratch.js";
 import { cancelHarvest } from "../missions/spice.js";
-import { glider, mp, remotePlayers, state, wormRide } from "../state.js";
+import { mp, remotePlayers, state, wormRide } from "../state.js";
 import { hitTarget } from "../targets.js";
 import { setThumperActive } from "../worms/thumper.js";
-import { releaseTrigger } from "./trigger.js";
-import { setLauncherModel } from "./weapon-models.js";
 import { broadcastWormRadio } from "../worms/worm.js";
 
-const tempProjectileClosest = new THREE.Vector3();
 const tempKnifeRayOrigin = new THREE.Vector3();
 const tempKnifeAimCenter = new THREE.Vector3();
 
@@ -82,71 +79,6 @@ function evaluateKnifeTarget(basePosition, aimCenter, targetRadius = 0, strikeDi
     dot,
     score: distance - (dot * 1.6),
   };
-}
-
-export function resolveImpactDamage(baseDamage, { headshot = false } = {}) {
-  const isCritical = !headshot && Math.random() < CONFIG.critChance;
-  const multiplier = headshot
-    ? CONFIG.headshotMultiplier
-    : isCritical ? CONFIG.critMultiplier : 1;
-  return {
-    damage: Math.round(baseDamage * multiplier),
-    isCritical: headshot || isCritical,
-    headshot,
-  };
-}
-
-export function equipWeapon(weapon) {
-  if (!["knife", "maula", "lasgun", "rifle", "launcher"].includes(weapon)) return false;
-  if (weapon === state.equippedWeapon) return false;
-  const switchingOffMaula = state.equippedWeapon === "maula" && weapon !== "maula";
-  if (switchingOffMaula && state.maulaReloadTimer > 0) {
-    state.maulaReloadTimer = 0;
-  }
-
-  releaseTrigger();
-  state.equippedWeapon = weapon;
-  mp.emit("equipWeapon", { weapon });
-  state.knifeTimer = 0;
-  state.knifeHasHit = false;
-  player.userData.armState.shotWeapon = null;
-  state.lasgunFireTimer = 0;
-  if (
-    weapon === "maula" &&
-    !state.maulaLoaded &&
-    state.maulaReserveAmmo > 0 &&
-    state.maulaReloadTimer <= 0
-  ) {
-    state.maulaReloadTimer = CONFIG.maulaReloadDuration;
-  }
-  const knifeRoot = player.userData.knifeRoot;
-  const maulaRoot = player.userData.maulaRoot;
-  const lasgunRoot = player.userData.lasgunRoot;
-  if (knifeRoot) knifeRoot.visible = weapon === "knife";
-  if (maulaRoot) maulaRoot.visible = weapon === "maula";
-  player.userData.rifleRoot.visible = weapon === "rifle";
-  player.userData.launcherRoot.visible = weapon === "launcher";
-  if (weapon === "launcher") setLauncherModel(player.userData.launcherRoot, state.launcher.kind);
-  if (lasgunRoot) lasgunRoot.visible = weapon === "lasgun";
-  if (weapon === "knife") {
-    sfx.knifeDraw.play({ volumeMultiplier: 0.9 });
-  }
-  return true;
-}
-
-export function tryPrimaryAttack() {
-  if (climbing.state.mode === "hands" || climbing.state.mode === "mantle") return false; // both hands are on the rock
-  if (flight.piloting) return raptorWeapons.pull();
-  if (glider.active) return false; // both hands are on the controls
-  if (spaceSystem?.isGuildPeaceActive?.()) { spaceSystem.notifyGuildPeace(); return false; }
-  if (state.holstered) { state.holstered = false; return false; } // the first click draws
-  if (state.equippedWeapon === "lasgun") {
-    return tryLasgunAttack();
-  }
-  if (["rifle", "maula", "launcher"].includes(state.equippedWeapon)) {
-    return tryProjectileAttack();
-  }
-  return tryKnifeAttack();
 }
 
 // Use the same reach, cover and facing checks for the hint and the actual
@@ -289,7 +221,7 @@ function performKnifeHit() {
   state.knifeHasHit = true;
 }
 
-function tryKnifeAttack() {
+export function tryKnifeAttack() {
   if (
     state.paused ||
     !controls.isLocked ||
@@ -316,22 +248,6 @@ function tryKnifeAttack() {
   }
   sfx.knifeSwing.play({ volumeMultiplier: 0.92 });
   return true;
-}
-
-export function segmentHitsSphere(start, end, center, radius) {
-  tempProjectileDelta.subVectors(end, start);
-  const lenSq = tempProjectileDelta.lengthSq();
-  if (lenSq < 0.000001) {
-    return start.distanceToSquared(center) <= radius * radius;
-  }
-
-  const t = THREE.MathUtils.clamp(
-    tempProjectileClosest.subVectors(center, start).dot(tempProjectileDelta) / lenSq,
-    0,
-    1
-  );
-  tempProjectileClosest.copy(start).addScaledVector(tempProjectileDelta, t);
-  return tempProjectileClosest.distanceToSquared(center) <= radius * radius;
 }
 
 export function updateKnifeCombat(delta) {

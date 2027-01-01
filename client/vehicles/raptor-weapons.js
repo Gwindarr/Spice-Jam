@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { getWorldCollisionHitNormal, raycastHull, raycastWorldCollision } from "../world/collision.js";
 import { CONFIG } from "../config.js";
-import { segmentHitsSphere } from "../weapons/knife.js";
+import { segmentHitsSphere } from "../weapons/targeting.js";
 import {
   camera, controls, craftFX, dustFX, flight, player, scene, sfx, shieldedDummies, trainingDummy,
 } from "../main.js";

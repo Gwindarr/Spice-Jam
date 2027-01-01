@@ -1,7 +1,6 @@
 // A desktop hold repeats only the rifle press that started it. A draw-only
 // click, boarding, or switching weapons must not leave the trigger down.
 import { controls, flight } from "../main.js";
-import { tryProjectileAttack } from "./maula.js";
 import { isHolstered } from "../player/movement.js";
 import { state } from "../state.js";
 
@@ -20,8 +19,8 @@ export function releaseTrigger() {
   held = false;
 }
 
-export function updateTrigger() {
+export function updateTrigger(fireProjectile) {
   if (!held) return;
   if (!canRepeat()) return releaseTrigger();
-  if (performance.now() >= state.nextRifleAt && !tryProjectileAttack()) releaseTrigger();
+  if (performance.now() >= state.nextRifleAt && !fireProjectile()) releaseTrigger();
 }

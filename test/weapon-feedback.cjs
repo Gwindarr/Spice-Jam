@@ -3,10 +3,9 @@
 module.exports = async function checkWeaponFeedback() {
   const { player, camera, sfx, raptorWeapons, trainingDummy } = await import('/client/main.js');
   const { state, mp, remotePlayers, remoteDarts } = await import('/client/state.js');
-  const { equipWeapon } = await import('/client/weapons/knife.js');
+  const { equipWeapon, tryPrimaryAttack, updateTrigger } = (await import('/client/main.js')).weaponController;
   const { updateMaulaCombat } = await import('/client/weapons/maula.js');
   const { updatePlayerArms } = await import('/client/weapons/weapon-pose.js');
-  const { updateTrigger } = await import('/client/weapons/trigger.js');
   const { refreshHud } = await import('/client/hud.js');
   const { addRemotePlayer, spawnRemoteDart, updateRemoteCombatFx } = await import('/client/multiplayer/remote-players.js');
   const check = (ok, message) => { if (!ok) throw Error(message); };
@@ -39,6 +38,17 @@ module.exports = async function checkWeaponFeedback() {
   updateTrigger();
   pointer('pointerup');
   check(state.rifleAmmo === rounds - 2, 'Held trigger transferred through weapon change');
+
+  equipWeapon('launcher');
+  Object.assign(state, { rockets: 2, nextRocketAt: 0 });
+  events.length = 0;
+  pointer('pointerdown');
+  pointer('pointerup');
+  check(state.rockets === 1 && events.join() === state.launcher.kind + 'Fire', 'Launcher shot missing');
+  check(!tryPrimaryAttack() && state.rockets === 1, 'Launcher ignored cooldown');
+  state.nextRocketAt = 0;
+  state.rockets = 0;
+  check(!tryPrimaryAttack() && state.rifleAmmo === rounds - 2, 'Empty launcher fired or consumed rifle ammo');
 
   events.length = 0;
   equipWeapon('maula');

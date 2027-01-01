@@ -42,10 +42,11 @@ import {
 } from "./effects/fx.js";
 import { refreshDeathFeedback, refreshHud } from "./hud.js";
 import { bindEvents, clearMovementInput, createMobileControlsShim, initMobileControlScheme, syncMobileLookFromCamera } from "./player/input.js";
+import { createWeaponController } from "./weapons/controller.js";
+import { registerTrainingDummy } from "./weapons/training-dummies.js";
 import { createKnifeHitFX, updateKnifeCombat, updateKnifeHitFX } from "./weapons/knife.js";
-import {
-  createLasgunBeam, createLasgunRockFX, updateLasgunBeam, updateLasgunCombat, updateLasgunRockFX,
-} from "./weapons/lasgun.js";
+import { createLasgunEffects } from "./effects/lasgun.js";
+import { updateLasgunBeam, updateLasgunCombat } from "./weapons/lasgun.js";
 import { createMaulaDustFX, updateMaulaCombat, updateMaulaDustFX, updateMaulaProjectiles } from "./weapons/maula.js";
 import { updateMovement } from "./player/movement.js";
 import { initMultiplayer, sendMoveUpdate, tickMultiplayer } from "./multiplayer/connection.js";
@@ -55,7 +56,6 @@ import { updateDeaths } from "./player/death.js";
 import { updateLasgunDeaths } from "./weapons/lasgun-death.js";
 import { createNpc, npcs, updateNpcs } from "./missions/npcs.js";
 import { wreckBlast } from "./blast.js";
-import { updateTrigger } from "./weapons/trigger.js";
 import { createPlayerModels, updateCrouch } from "./player/player-model.js";
 import { CALADAN, caladan as planetCaladan, caladanFooting, onCaladan } from "./world/planets.js";
 import { createPortalSystem } from "./world/space/portal.js";
@@ -482,6 +482,7 @@ export function homeDepot() {
 export const operation = OPERATION ? createOperation({ scene, camera, player, flight, patrol, ordnance: raptorWeapons.ordnance, dustFX, settlements, state, team: () => offlineTeam }) : null;
 export const portalSystem = createPortalSystem();
 export const trainingDummy = createTrainingDummy();
+registerTrainingDummy(trainingDummy);
 export const shieldedDummies = [
   createTrainingDummy({ offsetX: -16, offsetZ: 3, hasShield: true }),
   createTrainingDummy({ offsetX: -25, offsetZ: 0, hasShield: true }),
@@ -493,12 +494,16 @@ export const shieldedDummies = [
   createTrainingDummy({ offsetX: -250, offsetZ: 0, hasShield: true }),
 ];
 
+export const weaponController = createWeaponController({
+  camera, climbing, controls, flight, player, raptorWeapons, sfx, shieldedDummies, spaceSystem,
+});
+
 const mesaWeaponSign = createMesaWeaponSign();
 const holtzmanWarningSign = createHoltzmanWarningSign();
 const wormWarningSign = createWormWarningSign();
 const spiceCarrySign = createSpiceCarrySign();
-export const lasgunBeam = createLasgunBeam();
-export const lasgunRockFX = createLasgunRockFX();
+const lasgunEffects = createLasgunEffects(scene, player, state);
+export const lasgunBeam = lasgunEffects.beam;
 export const maulaDustFX = createMaulaDustFX();
 export const knifeHitFX = createKnifeHitFX();
 placePlayerOnGround();
@@ -825,7 +830,7 @@ function animate() {
   raptorWeapons.update(delta);
   updateNpcs(delta);
   updateKnifeCombat(delta);
-  updateTrigger();
+  weaponController.updateTrigger();
   updateMaulaCombat(delta);
   updateMaulaProjectiles(delta);
   updatePlayerArms(delta);
@@ -833,9 +838,9 @@ function animate() {
   updateThumper(delta);
   updateTrainingDummy(delta);
   for (const sd of shieldedDummies) updateShieldedDummy(delta, sd);
-  updateLasgunBeam(delta);
-  updateLasgunCombat(delta); // draws the beam, so it follows the update that aims it
-  updateLasgunRockFX(delta);
+  updateLasgunBeam(delta, lasgunEffects.hitRock);
+  updateLasgunCombat(delta);
+  lasgunEffects.update(delta);
   updateMaulaDustFX(delta);
   updateKnifeHitFX(delta);
   atomicFX.update(delta);

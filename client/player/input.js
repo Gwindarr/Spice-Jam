@@ -3,11 +3,10 @@ import * as THREE from "three";
 import { enableAudio } from "../audio/bank.js";
 import { CONFIG, IS_MOBILE, OPERATION, PAGE_PARAMS } from "../config.js";
 import { foldGlider, jumpFromWorm, openGlider } from "./glider.js";
-import { equipWeapon, tryPrimaryAttack } from "../weapons/knife.js";
 import { touchLook } from "./mobile-controls.js";
 import {
   CAMERA_BASE_FOV, camera, controls, blowingSand, dustFX, flight, mobileInput, player, portalSystem, postFX, raptorWeapons, renderer, sfx,
-  spiceObjective,
+  spiceObjective, weaponController,
 } from "../main.js";
 import { toggleShieldVisual } from "../shield.js";
 import { isNearDepot } from "../missions/spice.js";
@@ -118,7 +117,7 @@ function endPrimaryAttack() {
 
 function startPrimaryAttack() {
   enableAudio();
-  return tryPrimaryAttack();
+  return weaponController.tryPrimaryAttack();
 }
 
 function setInteractPressed(pressed) {
@@ -158,7 +157,7 @@ export async function initMobileControlScheme() {
     },
     onEquipWeapon: (weapon) => {
       enableAudio();
-      equipWeapon(weapon);
+      weaponController.equipWeapon(weapon);
     },
     onToggleShield: () => {
       enableAudio();
@@ -218,16 +217,16 @@ export function bindEvents() {
       if (event.code === "KeyF") { raptorWeapons.secondary(); return; }
     }
     if (event.code === "Digit1" && !event.repeat) {
-      equipWeapon("knife");
+      weaponController.equipWeapon("knife");
     }
     if (event.code === "Digit2" && !event.repeat) {
-      equipWeapon("maula");
+      weaponController.equipWeapon("maula");
     }
     if (event.code === "Digit3" && !event.repeat) {
-      equipWeapon("lasgun");
+      weaponController.equipWeapon("lasgun");
     }
-    if (event.code === "Digit4" && !event.repeat) equipWeapon("rifle");
-    if (event.code === "Digit5" && !event.repeat && !flight.piloting) equipWeapon("launcher");
+    if (event.code === "Digit4" && !event.repeat) weaponController.equipWeapon("rifle");
+    if (event.code === "Digit5" && !event.repeat && !flight.piloting) weaponController.equipWeapon("launcher");
     if (event.code === "KeyF" && !event.repeat) {
       toggleShieldVisual();
     }
@@ -258,7 +257,7 @@ export function bindEvents() {
       if (event.button === 2 && flight.pilot?.armed) raptorWeapons.secondary();
       if (event.button !== 0) return;
       holdTrigger();
-      tryPrimaryAttack();
+      weaponController.tryPrimaryAttack();
     });
 
     document.addEventListener("pointercancel", endPrimaryAttack);

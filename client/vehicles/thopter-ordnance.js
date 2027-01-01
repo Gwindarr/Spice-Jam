@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { camera, craftFX, flight, player, scene, sfx, shieldedDummies } from "../main.js";
 import { clearPath, raycastWorldCollision } from "../world/collision.js";
-import { getAllTrainingDummies } from "../weapons/maula.js";
+import { getAllTrainingDummies } from "../weapons/training-dummies.js";
 import { isHolstered } from "../player/movement.js";
 import { sendMoveUpdate } from "../multiplayer/connection.js";
 import { emitNoiseImpulse } from "../worms/noise.js";

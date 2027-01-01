@@ -3,7 +3,7 @@
 import { clearPath } from "./world/collision.js";
 import { startDeath } from "./player/death.js";
 import { flight, player, sfx, shieldedDummies } from "./main.js";
-import { getAllTrainingDummies } from "./weapons/maula.js";
+import { getAllTrainingDummies } from "./weapons/training-dummies.js";
 import { npcs } from "./missions/npcs.js";
 import { exposedPlayer } from "./missions/raider.js";
 import { isShieldOperational } from "./shield.js";
