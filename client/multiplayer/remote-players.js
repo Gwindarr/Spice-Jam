@@ -1,22 +1,21 @@
 // Other players: their models, darts, beams and thumpers.
 import * as THREE from "three";
 import { getWorldCollisionHitNormal, raptorFootPosition, raycastWorldCollision } from "../world/collision.js";
-import { remoteRollPhase } from "../player/roll.js";
-import { concealed, fitCloak } from "../player/sand-cloak.js";
+import { prepareRemotePose, updateRemotePose } from "../player/animation.js";
+import { concealed } from "../player/sand-cloak.js";
 import { CONFIG } from "../config.js";
-import { updateRemoteGlider } from "../player/glider-model.js";
 import { endDeath } from "../player/death.js";
 import { updatePlayerCount } from "../hud.js";
 import { createPlayer, flight, player, sandMaterial, scene, sfx, worldCollisionMesh } from "../main.js";
 import { isWormRider, riderMount } from "../worms/worm-fleet.js";
 import { createMaulaProjectileMesh, maulaTrailGeo, maulaTrailMat, triggerMaulaDustPuff } from "../weapons/maula.js";
 import { getPlayerAccentColor, sanitizePlayerName } from "./identity.js";
-import { animateStride, applyClimbPose, applyHolster, setPlayerTeamColor, updateCrouch } from "../player/player-model.js";
+import { setPlayerTeamColor } from "../player/player-model.js";
 import { tempSupportNormal, tempUp, tempWormTarget } from "../scratch.js";
 import { disposeObject3D, setSpiceCargoVisual } from "../missions/spice.js";
 import { pendingRemoteCarry, remoteDarts, remotePlayers, state } from "../state.js";
 import { sampleGroundHeight } from "../world/arrakis/terrain.js";
-import { noteRemoteShot, updateRemoteArms } from "../weapons/weapon-pose.js";
+import { noteRemoteShot } from "../player/weapon-pose.js";
 
 const remoteFxParts = {
   beamCoreGeo: new THREE.CylinderGeometry(0.05, 0.05, 1, 8),
@@ -265,21 +264,18 @@ export function updateRemoteCombatFx(delta) {
   }
 }
 
+function playRemoteSwing(origin) {
+  const dist = player.position.distanceTo(origin);
+  if (dist < 30) sfx?.knifeSwing?.play({ volumeMultiplier: 0.85 * (1 - dist / 30) });
+}
+
 export function updateRemotePlayers(delta) {
   for (const [, rp] of remotePlayers) {
     if (rp.dead) {
       continue; // death.js moves the body
     }
-    rp.mesh.rotation.x = 0;
-    rp.mesh.userData.swimming = !!rp.data.swimming;
-    rp.mesh.userData.sailing = !!rp.data.boatId;
     const riding = isWormRider(rp.data.id);
-    const onFoot = !rp.data.vehicle && !riding && !rp.data.boatId && !rp.data.swimming;
-    const rolling = onFoot && !rp.data.climbing && !rp.data.gliding && !rp.data.cloakMs
-      ? remoteRollPhase(rp.mesh.userData.rollPhase, rp.data.rollPhase, delta) : 0;
-    rp.mesh.userData.rollPhase = rolling;
-    updateCrouch(rp.mesh, Boolean(rolling || (onFoot && rp.data.crouching)), delta);
-    fitCloak(rp.mesh, sampleGroundHeight);
+    const rolling = prepareRemotePose(rp, delta, riding, sampleGroundHeight);
     const showMarker = !rp.mesh.userData.crouching || !concealed(rp.mesh.userData, player.position.distanceTo(rp.mesh.position));
     rp.mesh.userData.teamIndicator.visible = showMarker;
     if (rp.mesh.userData.nameplate) rp.mesh.userData.nameplate.visible = showMarker;
@@ -326,26 +322,15 @@ export function updateRemotePlayers(delta) {
     const diff = ((targetRotY - rp.mesh.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
     if (!rolling) rp.mesh.rotation.y += diff * (1 - Math.exp(-14 * delta));
     else if (rp.data.rollPhase) rp.mesh.rotation.y = targetRotY;
-    // Walk cycle from how far the figure really moved. A worm rider's legs are posed in worm-ride.js.
-    const moved = Math.hypot(rp.mesh.position.x - walkedX, rp.mesh.position.z - walkedZ) / Math.max(delta, 0.001);
-    const vertical = Math.abs(rp.mesh.position.y - walkedY) / Math.max(delta, 0.001);
-    const falling = !onHull && vertical > 14;
-    rp.walkSpeed = THREE.MathUtils.damp(rp.walkSpeed ?? 0, Math.min(moved, 30), 12, delta);
-    if (!riding) {
-      const wind = sandMaterial.userData.uniforms;
-      const dt = Math.max(delta, 0.001);
-      animateStride(rp.mesh, rp.walkSpeed, !falling, delta, {
-        windX: wind.uWind.value.x, windZ: wind.uWind.value.y, gust: wind.uGust.value,
-        vx: (rp.mesh.position.x - walkedX) / dt,
-        vy: (rp.mesh.position.y - walkedY) / dt,
-        vz: (rp.mesh.position.z - walkedZ) / dt,
-      });
-    }
-    applyClimbPose(rp.mesh, Boolean(rp.data.climbing), Math.min(1, (moved + vertical) / 6), delta);
-    updateRemotePlayerState(rp);
-    applyHolster(rp.mesh, Boolean(rp.data.holstered), rp.data.equipped, ThopterKit.launcher(rp.data.team).kind); // last: it hides the weapon in the hand
-    updateRemoteArms(rp, delta);
-    updateRemoteGlider(rp, delta);
+    const dt = Math.max(delta, 0.001);
+    const wind = sandMaterial.userData.uniforms;
+    updateRemotePlayerState(rp); // Set equipment visibility before the pose hides holstered weapons.
+    updateRemotePose(rp, delta, {
+      windX: wind.uWind.value.x, windZ: wind.uWind.value.y, gust: wind.uGust.value,
+      vx: (rp.mesh.position.x - walkedX) / dt,
+      vy: (rp.mesh.position.y - walkedY) / dt,
+      vz: (rp.mesh.position.z - walkedZ) / dt,
+    }, { riding, onHull, launcherKind: ThopterKit.launcher(rp.data.team).kind, onSwing: playRemoteSwing });
     // Poison visual (damage is server-authoritative)
     if (rp.poisonTimer > 0) {
       rp.poisonTimer = Math.max(0, rp.poisonTimer - delta);

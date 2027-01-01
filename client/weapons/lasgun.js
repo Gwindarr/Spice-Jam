@@ -22,7 +22,7 @@ import { cancelHarvest } from "../missions/spice.js";
 import { mp, remotePlayers, state } from "../state.js";
 import { hitTarget, triggerRemoteShieldBlockFeedback } from "../targets.js";
 import { setThumperActive } from "../worms/thumper.js";
-import { aimAndGetMuzzle } from "./weapon-pose.js";
+import { aimAndGetMuzzle } from "./muzzle.js";
 import { broadcastWormRadio } from "../worms/worm.js";
 
 const tempLasgunImpact = new THREE.Vector3();
@@ -86,7 +86,7 @@ export function updateLasgunBeam(delta, hitRock) {
     npcs, dummies: getAllTrainingDummies(), shieldedDummies, remotePlayers,
   });
   player.rotation.y = Math.atan2(tempForward.x, tempForward.z);
-  const origin = aimAndGetMuzzle(player.userData.lasgunMuzzle, aimPoint, tempMaulaOrigin);
+  const origin = aimAndGetMuzzle(player, state.equippedWeapon, player.userData.lasgunMuzzle, aimPoint, tempMaulaOrigin);
   const strikeDir = tempKnifeDir.subVectors(aimPoint, origin).normalize();
 
   let maxDistance = origin.distanceTo(aimPoint);

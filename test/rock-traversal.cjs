@@ -302,7 +302,7 @@ async function checkTraversal() {
       const { CONFIG } = await import('/client/config.js');
       const { animateStride } = await import('/client/player/player-model.js');
       const { advanceArms, solveFigure } = await import('/client/player/arms.js');
-      const { swingPhase } = await import('/client/weapons/weapon-pose.js');
+      const { swingPhase } = await import('/client/player/weapon-pose.js');
       const { weapons: { knife }, arms: { right } } = player.userData.armState;
       const tip = new THREE.Vector3(), previous = new THREE.Vector3();
       for (const fps of [30, 60, 120]) {

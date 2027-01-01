@@ -7,7 +7,7 @@ import {
 import { mp, remotePlayers, state } from "../state.js";
 import { getWorldAimPoint, snapWeaponAim } from "./targeting.js";
 import { getAllTrainingDummies } from "./training-dummies.js";
-import { aimAndGetMuzzle } from "./weapon-pose.js";
+import { aimAndGetMuzzle } from "./muzzle.js";
 import * as launcher from "./launcher.js";
 import * as maula from "./maula.js";
 import * as rifle from "./rifle.js";
@@ -46,7 +46,7 @@ export function tryProjectileAttack({ camera, controls, flight, player, raptorWe
   }
   const muzzle = dart ? player.userData.maulaMuzzle
     : player.userData.armState.weapons[state.equippedWeapon].userData.muzzle;
-  aimAndGetMuzzle(muzzle, tempLasgunAimPoint, tempMaulaOrigin);
+  aimAndGetMuzzle(player, state.equippedWeapon, muzzle, tempLasgunAimPoint, tempMaulaOrigin);
   // Online the server fires from the body, several units behind the barrel.
   // Aim from there too, while keeping the flash on the animated muzzle.
   const origin = !dart && mp.connected

@@ -5,7 +5,7 @@ module.exports = async function checkWeaponFeedback() {
   const { state, mp, remotePlayers, remoteDarts } = await import('/client/state.js');
   const { equipWeapon, tryPrimaryAttack, updateTrigger } = (await import('/client/main.js')).weaponController;
   const { updateMaulaCombat } = await import('/client/weapons/maula.js');
-  const { updatePlayerArms } = await import('/client/weapons/weapon-pose.js');
+  const { updatePlayerArms } = await import('/client/player/local-pose.js');
   const { refreshHud } = await import('/client/hud.js');
   const { addRemotePlayer, spawnRemoteDart, updateRemoteCombatFx } = await import('/client/multiplayer/remote-players.js');
   const check = (ok, message) => { if (!ok) throw Error(message); };
@@ -25,9 +25,9 @@ module.exports = async function checkWeaponFeedback() {
   pointer('pointerup');
   pointer('pointerdown');
   check(state.rifleAmmo === rounds - 1 && events.join() === 'rifleFire', 'Missing first rifle report');
-  updatePlayerArms(.03);
+  updatePlayerArms(player, camera, .03);
   check(arms.recoil > .8, 'No kick');
-  updatePlayerArms(.18);
+  updatePlayerArms(player, camera, .18);
   check(arms.recoil === 0, 'Rifle did not settle before next round');
   state.nextRifleAt = 0;
   updateTrigger();
@@ -59,7 +59,7 @@ module.exports = async function checkWeaponFeedback() {
   updateMaulaCombat(.6);
   check(events.length === 1, 'Reload before chamber stroke');
   updateMaulaCombat(.32);
-  updatePlayerArms(.92);
+  updatePlayerArms(player, camera, .92);
   check(arms.weapons.maula.userData.lever.rotation.z > -.1, 'Lever missed the chamber stroke');
   updateMaulaCombat(1.2);
   check(events.join() === 'maulaFire,maulaReload,maulaReady' && state.maulaLoaded, 'Reload cue sequence');

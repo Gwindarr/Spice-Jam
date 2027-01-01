@@ -31,7 +31,7 @@ import {
 import { CONFIG, DAY_NIGHT_KEYS, IS_MOBILE, MOON_RENDER_LAYER, OPERATION, PAGE_PARAMS, TEST_SITE } from "./config.js";
 import { buildSettlements, safra, safraPad, sites } from "./world/arrakis/strongholds.js";
 import { createOperation } from "./missions/operation.js";
-import { updateLocalPose } from "./player/local-pose.js";
+import { updatePlayerArms, updateLocalPose } from "./player/local-pose.js";
 import { desertWind, windGust, updateDesertFX } from "./effects/desert-fx.js";
 import { foldGlider } from "./player/glider.js";
 import { createFlight } from "./vehicles/flight.js";
@@ -88,7 +88,6 @@ import {
 } from "./world/arrakis/terrain.js";
 import { createThumper, updateThumper } from "./worms/thumper.js";
 import { createRaptorWeapons } from "./vehicles/raptor-weapons.js";
-import { updatePlayerArms } from "./weapons/weapon-pose.js";
 import { createWormHazard, updateWormBreach } from "./worms/worm-breach.js";
 import { createRideReins, updateWormRide } from "./worms/worm-ride.js";
 import { updateWormActor, updateWormHiss, updateWormUiTimers } from "./worms/worm.js";
@@ -824,7 +823,7 @@ function animate() {
   weaponController.updateTrigger();
   updateMaulaCombat(delta);
   updateMaulaProjectiles(delta);
-  updatePlayerArms(delta);
+  updatePlayerArms(player, camera, delta);
   updateShieldVisual(delta);
   updateThumper(delta);
   updateTrainingDummy(delta);

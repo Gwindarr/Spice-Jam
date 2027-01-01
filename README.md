@@ -106,10 +106,13 @@ Keep private rules and network handlers in `server/`. The browser can request ev
   `client/effects/blood.js` marks a knife cut, and `blast.js` handles area damage.
 - `client/player/` owns controls, camera, movement, climbing, gliding and spawning.
   `player-model.js` builds the figure from `head.js`, `arms.js` and `legs.js`. The `GRIPS`
-  table in `arms.js` defines where the hands hold each weapon.
+  table in `arms.js` defines where the hands hold each weapon. `animation.js` runs the same
+  stride, climbing, holster and joint sequence for local and remote players on both planets.
+  `weapon-pose.js` handles aim, recoil, reloads and knife timing, including the immediate
+  pose needed to place a shot before recoil.
 - `client/weapons/` groups handheld combat, trigger input and targeting. `weapon-models.js`
-  builds the guns and `weapon-pose.js` translates local and remote actions into poses for
-  `arms.js`. Aircraft weapons remain separate.
+  builds the guns and `muzzle.js` checks clearance from the chest to the muzzle.
+  Aircraft weapons remain separate.
 - `client/audio/` contains the sound bank (`bank.js`), surface footsteps and directional worm audio. Recordings live in `assets/audio/`.
 - The server, release package and public route test include nested files under `client/`. Update explicit file paths in `test/api.cjs` when moving modules.
 - Modules other than `config.js`, `state.js` and `scratch.js` import each other in circles, so they

@@ -55,7 +55,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       'client/effects/lasgun.js','client/audio/lasgun-hum.js',
       'client/weapons/launcher.js','client/weapons/rocket-sight.js','client/weapons/rifle.js','client/weapons/projectiles.js',
       'client/weapons/controller.js','client/weapons/damage.js','client/weapons/targeting.js','client/weapons/training-dummies.js',
-      'client/weapons/launcher-model.js','client/weapons/weapon-parts.js','client/weapons/rifle-targets.js','client/weapons/weapon-pose.js','client/weapons/knife-motion.js',
+      'client/weapons/launcher-model.js','client/weapons/weapon-parts.js','client/weapons/rifle-targets.js','client/weapons/muzzle.js','client/player/animation.js','client/player/weapon-pose.js','client/weapons/knife-motion.js',
       'client/weapons/weapon-models.js','client/weapons/maula.js','client/weapons/trigger.js','client/weapons/lasgun.js',
       'assets/audio/custom/lance-fire.wav','assets/audio/custom/hammer-fire.wav','assets/audio/custom/rocket-impact.wav',
       'assets/audio/custom/knife-swing.wav','assets/audio/custom/rifle-fire.wav','assets/audio/custom/rocket-launch.wav',
@@ -160,17 +160,18 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
     // Replay the same swing numbers that arrive in movement packets, including wraparound.
     const styles = await page.evaluate(async () => {
       const {createPlayer} = await import('/client/main.js');
-      const {updateRemoteArms} = await import('/client/weapons/weapon-pose.js');
+      const {updateRemotePose} = await import('/client/player/animation.js');
       const {CONFIG} = await import('/client/config.js');
       const mesh = createPlayer();
       mesh.removeFromParent();
       const rp = {mesh, lastSwing:252, data:{equipped:'knife', rotY:0}};
       const arms = mesh.userData.armState, knife = arms.weapons.knife;
+      const motion = {vx:0, vy:0, vz:0, windX:0, windZ:0, gust:0};
       const poses = [];
       for (const serial of [253,254,255,0,1]) {
         rp.data.swing = serial;
         for (let frame = 1; frame <= 24; frame++) {
-          updateRemoteArms(rp, CONFIG.knifeCooldown / 24);
+          updateRemotePose(rp, CONFIG.knifeCooldown / 24, motion);
           if (knife.position.distanceTo(arms.arms.right.hand.position) > .001) throw Error('Knife lost its grip');
           if (frame === 8) {
             if (!arms.trail?.mesh.visible) throw Error('No blade trail');
@@ -180,11 +181,20 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
         }
         if (arms.trail.mesh.visible) throw Error('Blade trail persisted in idle pose');
       }
+      // A changing stride counter alone does not prove that either leg moves.
+      motion.vz = 10;
+      const [left, right] = mesh.userData.legRig.legs;
+      const steps = [];
+      for (let frame = 0; frame < 60; frame++) {
+        updateRemotePose(rp, 1 / 60, motion);
+        steps.push(left.ankle.z - right.ankle.z);
+      }
+      if (Math.min(...steps) > -.35 || Math.max(...steps) < .35) throw Error('Remote boots did not alternate');
       return poses;
     });
     assert.equal(new Set(styles.slice(0,4)).size, 4);
     assert.equal(styles[4], styles[0]);
-    console.log('Four remote knife strokes, grip, trails and counter wrap passed');
+    console.log('Remote stride, four knife strokes, grip, trails and counter wrap passed');
     const fleet = await page.evaluate(() => new Promise((resolve,reject) => {
       const socket = io({forceNew:true,transports:['websocket'],reconnection:false});
       const timer = setTimeout(() => { socket.disconnect(); reject(Error('No multiplayer snapshot')); },15000);
