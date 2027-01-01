@@ -317,6 +317,11 @@ export function refreshDeathFeedback() {
   if (state.holtzmanDeathTimer > 0) {
     // Leaves the body in view first, then closes in before the respawn.
     ui.deathFlash.style.opacity = `${(0.9 - 0.5 * Math.min(1, state.holtzmanDeathTimer / 0.8)).toFixed(3)}`;
+    if (state.killedByRaider === "patrol") {
+      ui.deathText.textContent = "Killed by a Harkonnen patrol";
+      ui.deathHint.textContent = "Move across the line of fire, take cover or raise your shield";
+      return;
+    }
     if (state.killedByRaider) {
       ui.deathText.textContent = "Killed by a raider";
       ui.deathHint.textContent = state.killedByRaider === "knife" ? "Crysknife · Dodge the lunge"

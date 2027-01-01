@@ -213,3 +213,36 @@ test('a patrol hit moves the scout and tilts its network snapshot, then recovers
   p.start(pilot);
   assert.equal(scout.kick, null);
 });
+
+function defendOnFoot({ obstacle, ground, move, raid = true } = {}) {
+  const { p, hits } = encounter({ obstacle, ground: ground ?? (() => 0) });
+  const post = { id: 'post', x: 0, y: 0, z: 0, yaw: 0, frame: { size: .66 } };
+  const defender = { id: 'foot', infantry: true, x: 0, y: 2.56, z: 35 };
+  p.start({ ...post, y: 58, yaw: Math.PI / 2 }, raid ? post : null);
+  for (let i = 0; i < 75 * 30; i++) {
+    move?.(defender, i / 30);
+    p.step(1 / 30, [], false, defender);
+  }
+  return hits;
+}
+
+test('raid alternates between the outpost and a defender who can dodge incoming bursts', () => {
+  const stationary = defendOnFoot();
+  const moving = defendOnFoot({ move: (d, t) => { d.z = 35 + Math.sin(t * .55) * 60; } });
+  const foot = hits => hits.filter(([id]) => id === 'foot').length;
+  assert.ok(stationary.some(([id]) => id === 'post'));
+  assert.ok(foot(stationary) > 0);
+  assert.ok(foot(moving) < foot(stationary));
+  assert.deepEqual(defendOnFoot({ raid: false }), []);
+});
+
+test('obstacles and terrain stop patrol rounds before they reach infantry', () => {
+  const rock = defendOnFoot({ obstacle: () => 0 });
+  const ridge = defendOnFoot({ ground: (x, z) => {
+    const distance = Math.hypot(x, z - 35);
+    return distance >= 10 && distance < 24 ? 90 : 0;
+  } });
+  assert.deepEqual(rock, []);
+  assert.ok(ridge.some(([id]) => id === 'post'));
+  assert.ok(!ridge.some(([id]) => id === 'foot'));
+});

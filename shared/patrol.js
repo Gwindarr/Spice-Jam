@@ -127,9 +127,14 @@
       c.pitch += (Math.atan2(climb, c.speed) - c.pitch) * (1 - Math.exp(-3 * dt));
     }
 
+    // Infantry supply a body center. Aircraft and installations supply skid height.
+    function aimHeight(prey) {
+      return prey.infantry ? prey.y : prey.y + Tuning.raptorHullHeight * prey.frame.size / 2;
+    }
+
     function attack(c, prey, index) {
       const dx = prey.x - c.x, dz = prey.z - c.z;
-      const dy = prey.y + Tuning.raptorHullHeight * prey.frame.size / 2 - c.y - Tuning.raptorGunHeight * frame.size;
+      const dy = aimHeight(prey) - c.y - Tuning.raptorGunHeight * frame.size;
       const range = Math.hypot(dx, dy, dz);
       if (!c.ammo || range > 325 || range < 52 || age < c.evadeUntil || age < c.breakUntil ||
           Math.abs(wrap(Math.atan2(dx, dz) - c.yaw)) > Tuning.raptorGunYaw ||
@@ -148,15 +153,16 @@
       c.nextShot += 0.16;
       c.burst--;
       c.ammo--;
-      // Aim at the current hull. Rounds take time to cross the gap, so a
+      // Aim at the current position. Rounds take time to cross the gap, so a
       // pilot who breaks across the line of fire can dodge the whole burst.
       const d = { x: dx / range, y: dy / range, z: dz / range };
       rounds.push({ x: c.x + d.x * 8, y: c.y + Tuning.raptorGunHeight * frame.size + d.y * 8,
-        z: c.z + d.z * 8, d, left: Tuning.raptorGunRange, target: prey });
+        z: c.z + d.z * 8, d, left: Tuning.raptorGunRange, target: prey, shooter: c });
       shoot({ id: c.id, direction: d });
     }
 
-    function validTarget(p, pilots) {
+    function validTarget(p, pilots, defender) {
+      if (p.infantry) return p === defender;
       return p === objective ? !p.down : pilots.includes(p) && exposed(p);
     }
 
@@ -171,7 +177,9 @@
       age = 0;
     }
 
-    function step(dt, pilots, autoStart = true) {
+    const inSector = p => distance(p, anchor) <= 1100;
+
+    function step(dt, pilots, autoStart = true, defender = null) {
       if (phase === "idle") {
         if (!autoStart) return;
         wait = Math.max(0, wait - dt);
@@ -199,12 +207,14 @@
       target = null;
       if (phase === "sweep") {
         for (const p of pilots) {
-          if (!exposed(p) || distance(p, anchor) > 1100) continue;
+          if (!exposed(p) || !inSector(p)) continue;
           const d = distance(p, leader);
           if (d < nearest) { target = p; nearest = d; }
         }
-        // Attack the ground installation on alternate passes. Drawing fire
-        // in a fighter gives the defenders a respite, but never a free win.
+        // Only a raid can engage infantry. Keep ordinary patrols aircraft-only.
+        if (objective && !objective.down && defender && inSector(defender) &&
+            distance(defender, leader) < nearest) target = defender;
+        // Keep attacking the installation on alternate passes.
         if (objective && !objective.down && (!target || Math.floor(age / 12) % 2 === 0)) target = objective;
         lost = target ? 0 : lost + dt;
         if (age >= duration || lost > 16) withdraw();
@@ -224,12 +234,12 @@
       });
       for (let i = rounds.length - 1; i >= 0; i--) {
         const r = rounds[i], p = r.target;
-        if (!validTarget(p, pilots)) { rounds.splice(i, 1); continue; }
-        const hull = { hull: p, id: p.id, x: p.x, y: p.y + Tuning.raptorHullHeight * p.frame.size / 2, z: p.z, yaw: p.yaw };
+        if (!validTarget(p, pilots, defender)) { rounds.splice(i, 1); continue; }
+        const victim = p.infantry ? p : { hull: p, id: p.id, x: p.x, y: aimHeight(p), z: p.z, yaw: p.yaw };
         const length = Math.min(r.left, Tuning.raptorGunSpeed * dt);
-        const result = Kit.trace(r, length, [hull], ground, obstacle);
+        const result = Kit.trace(r, length, [victim], ground, obstacle);
         r.left -= length;
-        if (result.hit) damage(p, 8);
+        if (result.hit) damage(p, p.infantry ? Tuning.raptorGunFootDamage : 8, r.shooter);
         if (result.hit || result.blocked || r.left <= 0) rounds.splice(i, 1);
       }
     }

@@ -2,16 +2,21 @@ import * as THREE from "three";
 import { raycastWorldCollision } from "../world/collision.js";
 import { OPERATION } from "../config.js";
 import { updateVehicleShield } from "../vehicles/vehicle-shield.js";
+import { bodyCenter } from "../player/player-model.js";
+import { exposedPlayer, raiderHit } from "./raider.js";
 import { mp, state } from "../state.js";
 
 export function createPatrolView({ camera, player, flight, weapons, ground, team }) {
   const wing = flight.patrol;
   const origin = new THREE.Vector3(), direction = new THREE.Vector3();
+  // Keep identity stable so rounds in flight trace against the updated position.
+  const defender = Object.assign(new THREE.Vector3(), { id: "mission-defender", infantry: true });
   const local = HarkonnenPatrol.create({
     wing, ground,
     obstacle: (p, d, length) => raycastWorldCollision(origin.copy(p), direction.copy(d), length)?.distance,
     shoot: shot => weapons.remoteShot(shot),
-    damage(craft, amount) {
+    damage(craft, amount, shooter) {
+      if (craft === defender) return raiderHit("patrol", amount, shooter);
       flight.strike(craft, "patrol", amount);
       if (craft.down && !craft.stationary) state.deathByPatrol = true;
     },
@@ -61,7 +66,12 @@ export function createPatrolView({ camera, player, flight, weapons, ground, team
 
   function update(dt) {
     if (mp.connected) sincePacket = Math.min(0.16, sincePacket + dt);
-    else if (state.hasPlayed) local.step(dt, flight.pilot && (local.objective || team() === "fremen") ? [flight.pilot] : [], !OPERATION);
+    else if (state.hasPlayed) {
+      const pilots = flight.pilot && (local.objective || team() === "fremen") ? [flight.pilot] : [];
+      const onFoot = OPERATION && local.objective && team() === "fremen" && exposedPlayer();
+      if (onFoot) bodyCenter(player, defender);
+      local.step(dt, pilots, !OPERATION, onFoot ? defender : null);
+    }
     wing.forEach((c, i) => {
       const g = c.model.group;
       g.visible = !c.down;
@@ -111,7 +121,7 @@ export function createPatrolView({ camera, player, flight, weapons, ground, team
       const turn = Math.atan2(nearest.x - pos.x, pos.z - nearest.z) - Math.atan2(direction.x, -direction.z);
       needle.style.transform = "rotate(" + turn + "rad)";
     }
-    const targeted = event.target && event.target === flight.pilot?.id;
+    const targeted = event.target && (event.target === flight.pilot?.id || event.target === defender.id);
     const label = phase === "cleared" ? "Both scouts down" : phase === "leaving" ? "Breaking off"
       : friendly ? "Friendly" : phase === "inbound" ? "Inbound" : targeted ? "Evade or engage"
         : event.target ? "Engaged" : "Searching";

@@ -32,6 +32,8 @@ const { chromium } = require('playwright');
       page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
       await page.goto(base + '/?solo&mission&seed=abcdef' + (fremen ? '' : '&team=harkonnen'));
       if (fremen) {
+        await page.evaluate(require('./patrol-infantry.cjs'));
+        await page.reload();
         await page.evaluate(require('./thumper-return.cjs'));
         await page.reload();
       }
@@ -347,6 +349,9 @@ const { chromium } = require('playwright');
         const [west, east, crawler] = operation.targets;
         advance(70);
         const undefended = operation.phase;
+        // The accelerated raid skips the normal frame-loop death countdown.
+        if (st.holtzmanDeathTimer > 0) shield.updateHoltzmanDeath(st.holtzmanDeathTimer + .1);
+        if (!st.playerHealth) throw Error('Defender did not respawn before retry');
         operation.reset();
         approach();
         if (game.offlineTeam === 'fremen') {
