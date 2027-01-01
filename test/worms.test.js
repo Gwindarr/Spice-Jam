@@ -164,8 +164,8 @@ function world(count) {
     count, seed: 11259375, terrain, players, noiseHotspots: [], nodes: () => [],
     emit: (name, data) => events.push({ name, data }), surfaceAt: () => 'sand', worldTime: () => now,
     movedPayload: p => p, spiceCarry: () => 0, maxRunSpeed: 27, respawnSeconds: 32,
-    isSpawnProtected: () => false, consumeThumper: () => {}, strikeCraft: () => {},
-    killPlayer: player => { player.health = 0; },
+    isSpawnProtected: p => Boolean(p.protected), consumeThumper: () => {}, strikeCraft: () => {},
+    killPlayer: (player, worm, crushed) => { player.health = 0; player.crushed = !!crushed; },
   });
   const place = (w, x, z, vx, vz, state) => {
     Object.assign(w.worm, { state, phase: 'idle' });
@@ -181,6 +181,105 @@ function world(count) {
   const gap = (a, b) => R.contact(a.body(), b.body(), Tuning).gap;
   return { worms, events, players, place, rider, tick, gap };
 }
+
+test('a charging head takes exposed players on its first pass, even en route to a different lure', () => {
+  for (const mode of ['inbound', 'hunting']) {
+    const { worms, events, players, tick, place } = world(1);
+    const hunter = worms.all[0];
+    place(hunter, -24, 0, 48, 0, mode);
+    const target = { x: 200, z: 0 };
+    hunter.worm.targetHotspot = target;
+    const player = { id: 'runner', health: 100, surfaceType: 'sand', x: 0, z: 0,
+      thumperActive: true, thumperX: target.x, thumperZ: target.z, thumperSignal: 1 };
+    players.set(player.id, player);
+    tick();
+    assert.equal(player.health, 0, mode);
+    assert.equal(hunter.worm.phase, 'devour');
+    assert.deepEqual(hunter.worm.target, hunter.worm.position);
+    assert.ok(hunter.worm.target.x < 0);
+    assert.equal(events.filter(e => e.name === 'wormStrike').length, 0, 'no separate area strike');
+    for (let i = 0; i < 78; i++) tick();
+    assert.equal(hunter.worm.phase, 'recover');
+    for (let i = 0; i < 8; i++) tick();
+    assert.equal(hunter.worm.state, 'retreat');
+  }
+});
+
+test('mouth contact respects size, misses, rock, flight and protected spawns', () => {
+  const head = { x: 50, z: 0 }, crossing = { x: 0, z: 22 };
+  assert.equal(World.wormHeadContact(-50, 0, head, crossing, 1, Tuning), false);
+  assert.equal(World.wormHeadContact(-50, 0, head, crossing, 1.2, Tuning), true);
+  for (const surfaceType of ['rock', 'air', 'sand']) {
+    const { worms, players, tick, place } = world(1);
+    place(worms.all[0], -5, 0, 48, 0, 'inbound');
+    worms.all[0].worm.targetHotspot = head;
+    const p = { id: 'safe', x: 0, z: 0, health: 100, surfaceType, protected: surfaceType === 'sand' };
+    players.set(p.id, p);
+    tick();
+    assert.equal(p.health, 100);
+  }
+});
+
+test('the moving body crushes a player in its path without swallowing bystanders or the rider', () => {
+  const { worms, players, tick, place, rider } = world(1);
+  const w = worms.all[0];
+  place(w, 0, 0, 38, 0, 'retreat');
+  w.worm.targetHotspot = { x: 900, z: 0 };
+  const first = { id: 'first', x: 8, z: 0, surfaceType: 'sand', health: 100 };
+  players.set(first.id, first);
+  tick();
+  assert.equal(first.crushed, true);
+  assert.equal(w.worm.phase, 'idle');
+  const driver = rider('driver', w);
+  driver.surfaceType = 'sand';
+  driver.z += 40;
+  worms.mount(driver);
+  assert.equal(w.worm.riderId, driver.id, 'still possible to mount from the side');
+  for (let i = 0; i < 16; i++) tick();
+  const flank = { id: 'flank', x: 21, z: 8, surfaceType: 'sand', health: 100 };
+  const beside = { ...flank, id: 'beside', z: 45 };
+  players.set(flank.id, flank);
+  players.set(beside.id, beside);
+  tick();
+  assert.equal(flank.crushed, true);
+  assert.equal(beside.health, 100);
+  assert.equal(driver.health, 100);
+  assert.equal(w.worm.riderId, driver.id);
+});
+
+test('leaping from the back is safe only until the rider clears that worm', () => {
+  const { worms, rider, place, tick } = world(1);
+  const w = worms.all[0];
+  place(w, 0, 0, 38, 0, 'retreat');
+  const p = rider('jumper', w);
+  worms.mount(p);
+  for (let i = 0; i < 15; i++) tick();
+  worms.dismount(p.id);
+  assert.equal(w.worm.state, 'retreat');
+  for (let i = 0; i < 5; i++) tick();
+  assert.equal(p.health, 100);
+  p.z += 100;
+  tick();
+  Object.assign(p, w.worm.position);
+  tick();
+  assert.equal(p.health, 0);
+  assert.equal(p.crushed, true);
+});
+
+test('a worm victim returns to the far side of their own rock base', () => {
+  for (const [team, base] of Object.entries(World.CONFIG.bases)) {
+    for (const [dx, dz] of [[40, 0], [-40, 0], [0, -40], [40, -340], [1000, 180]]) {
+      const site = { x: base.x + dx, z: base.z + dz };
+      const spawn = World.wormRespawnPoint(team, site);
+      assert.ok(World.isOnBasePlatform(spawn.x, spawn.z));
+      assert.ok(Math.hypot(spawn.x - base.x, spawn.z - base.z) <= 18);
+      assert.ok(Math.hypot(spawn.x - site.x, spawn.z - site.z) > Tuning.wormKillRadius);
+      for (const [x, z] of [[0, -10], [-14, 7], [-16, 3]]) {
+        assert.ok(Math.hypot(spawn.x - base.x - x, spawn.z - base.z - z) >= 10);
+      }
+    }
+  }
+});
 
 test('sand pulls hardest near the center and only while the worm is coming up', () => {
   const { worms } = world(3);

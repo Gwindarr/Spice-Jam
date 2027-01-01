@@ -143,7 +143,6 @@ export const CONFIG = {
   wormTargetTrackStrength: 5.6,
   wormShakeWarning: 0.34,
   wormShakeBreach: 1.35,
-  wormRespawnDelayDuration: 2,
   wormDevourMessageDuration: 2.8,
   wormDevourCameraDistance: 67,
   wormDevourCameraHeight: 31,

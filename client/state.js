@@ -88,6 +88,7 @@ export const state = {
   wormNetVisualsEnabled: true,
   wormDevourId: 0, // which worm has this player, while one does
   wormRecoveryTimer: 0,
+  wormCrushed: false,
   spawnProtectionTimer: 0,
   wormRadioTimer: 0,
   wormRadioMessage: "",

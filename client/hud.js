@@ -1,7 +1,7 @@
 // On-screen meters, prompts and death feedback.
 import * as THREE from "three";
 import { CONFIG, IS_MOBILE } from "./config.js";
-import { camera, climbing, flight, homeDepot, operation, player, raptorWeapons, spiceObjective, thumper, updateRaceHud } from "./main.js";
+import { camera, climbing, flight, homeDepot, offlineTeam, operation, player, raptorWeapons, spiceObjective, thumper, updateRaceHud } from "./main.js";
 import { canGlide } from "./player/glider.js";
 import { npcKnifeHint } from "./weapons/knife.js";
 import { MAX_RIDGE_LIFT } from "./ridge-lift.js";
@@ -309,6 +309,11 @@ export function refreshHud(delta = 0) {
 }
 
 export function refreshDeathFeedback() {
+  const recovering = state.wormCrushed || state.wormPhase === "recover";
+  ui.deathFlash.classList.toggle("worm-death", recovering || state.wormPhase === "devour");
+  ui.deathFlash.classList.toggle("worm-return", recovering);
+  ui.deathFlash.classList.toggle("worm-arrival", state.wormRecoveryTimer > 0);
+  const base = (mp.team ?? offlineTeam) === "harkonnen" ? "Harkonnen base" : "Fremen base";
   if (state.holtzmanDeathTimer > 0) {
     // Leaves the body in view first, then closes in before the respawn.
     ui.deathFlash.style.opacity = `${(0.9 - 0.5 * Math.min(1, state.holtzmanDeathTimer / 0.8)).toFixed(3)}`;
@@ -339,22 +344,20 @@ export function refreshDeathFeedback() {
       : "Holtzman interaction — you were within the blast radius";
     return;
   }
-  if (state.wormPhase === "devour" || state.wormPhase === "recover") {
-    const phaseDuration = state.wormPhase === "recover"
-      ? CONFIG.wormRespawnDelayDuration
-      : CONFIG.wormDevourDuration;
-    const progress = 1 - (state.wormTimer / phaseDuration);
-    ui.deathFlash.style.opacity = `${(state.wormPhase === "recover" ? 0.5 + progress * 0.4 : 0.3).toFixed(3)}`;
-    ui.deathText.textContent = "Devoured";
-    ui.deathHint.textContent = "";
+  if (state.wormPhase === "devour" || recovering) {
+    const timer = state.wormCrushed ? state.pvpDeathTimer : state.wormTimer;
+    const seconds = Math.max(1, Math.ceil(timer - 0.001));
+    ui.deathFlash.style.opacity = recovering ? "1" : "0.75";
+    ui.deathText.textContent = state.wormCrushed ? "Crushed by a worm" : "Devoured";
+    ui.deathHint.textContent = recovering ? `Respawning at ${base} in ${seconds}s` : "";
     return;
   }
 
   if (state.wormRecoveryTimer > 0) {
     const fade = state.wormRecoveryTimer / CONFIG.wormDevourMessageDuration;
-    ui.deathFlash.style.opacity = `${0.26 * fade}`;
-    ui.deathText.textContent = "Respawned";
-    ui.deathHint.textContent = "Recovered on rock";
+    ui.deathFlash.style.opacity = `${Math.min(1, fade * 1.5)}`;
+    ui.deathText.textContent = base;
+    ui.deathHint.textContent = "Respawned";
     return;
   }
 

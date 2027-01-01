@@ -11,7 +11,7 @@ import { setThumperActive } from "./thumper.js";
 import { mirrorFocusWorm, refocusWorms, wormRecords } from "./worm-fleet.js";
 import {
   anchorWormAtStrikeTarget, beginDevour, beginRecoverFromDevour, broadcastWormRadio,
-  finishDevour, getWormThreatFactor,
+  canWormTakePlayer, finishDevour, getWormThreatFactor,
   isLocalWormDeathPhase, startWormRetreat, updateTrackedWormTarget, wormProximity,
 } from "./worm.js";
 
@@ -746,13 +746,13 @@ export function updateWormBreach(delta) {
     const dx = player.position.x - state.wormTarget.x;
     const dz = player.position.z - state.wormTarget.z;
     const distanceSq = (dx * dx) + (dz * dz);
-    if (distanceSq <= CONFIG.wormKillRadius * CONFIG.wormKillRadius && state.surfaceType === "sand") {
+    if (distanceSq <= CONFIG.wormKillRadius * CONFIG.wormKillRadius && canWormTakePlayer()) {
       beginDevour();
       return;
     }
     killTargetsInRadius(state.wormTarget, CONFIG.wormKillRadius, "worm");
     flight.wormStrike(state.wormTarget, CONFIG.wormKillRadius);
-  } else if (breachElapsed > CONFIG.wormStrikeDelay + CONFIG.wormStrikeWindow && state.surfaceType === "sand"
+  } else if (breachElapsed > CONFIG.wormStrikeDelay + CONFIG.wormStrikeWindow && canWormTakePlayer()
       && Math.hypot(player.position.x - state.wormTarget.x, player.position.z - state.wormTarget.z) <= CONFIG.wormMawRadius) {
     // The mouth itself stays deadly for the whole breach.
     beginDevour();
