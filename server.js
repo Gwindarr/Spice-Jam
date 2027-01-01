@@ -305,11 +305,6 @@ function isPlayerNearSpiceDepot(player) {
   return dist2(player.x, player.z, base.x, base.z + SPICE_DEPOT_OFFSET_Z) <= radius * radius;
 }
 
-function isInsideWorldBounds(x, z, padding = 0) {
-  const halfWorld = WORLD_HALF - padding;
-  return x >= -halfWorld && x <= halfWorld && z >= -halfWorld && z <= halfWorld;
-}
-
 function clampToPlayableBounds(value) {
   return clamp(value, -WORLD_HALF + 10, WORLD_HALF - 10);
 }
@@ -786,7 +781,7 @@ function landThumper(playerId, dropId, fall, round) {
   const works = !fall.broken && Boolean(p) && p.health > 0;
   if (works) {
     Object.assign(p, { thumperActive: true, thumperX: fall.to.x, thumperZ: fall.to.z, thumperSignal: 1 });
-    p.thumperUntil = Date.now() + Tuning.raptorThumperSeconds * 1000;
+    p.thumperUntil = Date.now() + Tuning.thumperDuration * 1000;
     p.thumperLandedAt = Date.now(); // their page needs a moment to start reporting it
   } else if (p) p.thumperUntil = 0;
   io.emit("raptorThumperLanded", { id: playerId, drop: dropId, x: fall.to.x, y: fall.to.y, z: fall.to.z, broken: !works });
@@ -1112,50 +1107,9 @@ io.on("connection", (socket) => {
     if (damage > 0) applyPlayerDamage(socket.id, damage, socket.id, "fall");
   });
 
-  socket.on("noiseHotspot", (data) => {
-    if (!data) return;
-    const p = players.get(socket.id);
-    const kind = typeof data.kind === "string" ? data.kind : "generic";
-    if (!p || p.health <= 0 || kind !== "thumper") return;
-    if (p.vehicle && !p.thumperActive) return; // from a craft they are dropped, not planted
-    const x = data.x;
-    const z = data.z;
-    const strength = Rules.finite(data.strength) ? clamp(data.strength, 0, 1) : 0;
-    if (!Number.isFinite(x) || !Number.isFinite(z) || !isInsideWorldBounds(x,z)) return;
-    if (kind !== "thumper" && Math.hypot(p.x-x,p.z-z) > 15) return;
-    if (kind === "thumper") {
-      const existing = p.thumperActive && Date.now() < p.thumperUntil;
-      if (existing && Math.hypot(p.thumperX-x,p.thumperZ-z) > 1) return;
-      if (!existing) {
-        if (Date.now() < p.thumperUntil || Math.hypot(p.x-x,p.z-z) > 15 || surfaceAt(x, z) === "rock") return;
-        p.thumperUntil = Date.now() + 24000;
-      }
-
-      p.thumperActive = true;
-      p.thumperX = Number.isFinite(x) ? x : p.x;
-      p.thumperZ = Number.isFinite(z) ? z : p.z;
-      p.thumperSignal = Math.max(p.thumperSignal || 0, strength);
-    }
-    pushNoiseHotspot(
-      kind,
-      x,
-      z,
-      strength,
-      {
-        radius: kind === "thumper" ? 240 : 120,
-        ttl: kind === "thumper" ? 2 : 4,
-        signLevel: strength,
-      }
-    );
-    if (kind === "thumper" && Number.isFinite(x) && Number.isFinite(z)) {
-      const thumperTarget = {
-        x,
-        z,
-        source: "thumper",
-        ownerId: socket.id,
-      };
-      worms.alert(thumperTarget);
-    }
+  socket.on("noiseHotspot", (data, reply) => {
+    const remaining = worms.pulse(player, data, pushNoiseHotspot);
+    if (typeof reply === "function") reply(remaining);
   });
 
   // ── Spice harvested ──

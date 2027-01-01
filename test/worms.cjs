@@ -131,6 +131,21 @@ animate();
     assert.ok(owner > 0, `the player's range belongs to a worm other than the first (team ${s.team}, range ${owner})`);
     await walk(page, node, d => d < 5);
     await page.waitForTimeout(400);
+    const plantedAt = Date.now();
+    await page.evaluate(async id => {
+      const { sfx } = await import('/client/main.js');
+      const hiss = sfx.wormHiss.update;
+      const result = window.approach = { frames: 0, surfaced: 0, audible: 0 };
+      sfx.wormHiss.update = mix => {
+        const w = [...window.__w.fleet.wormRecords()].find(w => w.id === id);
+        if (w?.phase === 'idle' && ['inbound', 'hunting'].includes(w.state)) {
+          result.frames++;
+          if (w.body.group.visible) result.surfaced++;
+          if (mix.strength > 0 && Math.hypot(mix.dx, mix.dz) < 620) result.audible++;
+        }
+        hiss(mix);
+      };
+    }, owner);
     await page.keyboard.press('KeyQ');
     s = await until(page, 'thumper planted', s => s.thumper, 5000);
     const thumper = s.thumper;
@@ -149,6 +164,12 @@ animate();
     s = await until(page, 'the range worm warns', s => s.sync[owner].phase === 'warning');
     await page.waitForTimeout(400);
     s = await read(page);
+    const elapsed = (Date.now() - plantedAt) / 1000;
+    const approach = await page.evaluate(() => window.approach);
+    console.log('Seconds from planting to warning', elapsed, approach);
+    assert.ok(elapsed >= 7, 'give the player time to react to a new thumper');
+    assert.equal(approach.surfaced, 0);
+    assert.ok(approach.frames > 10 && approach.audible > 10);
     const mineW = s.worms[owner];
     assert.ok(mineW.hazard, 'warning ring on the worm that came');
     assert.ok(Math.hypot(mineW.tx - thumper.x, mineW.tz - thumper.z) < 45, 'it comes up at the thumper');

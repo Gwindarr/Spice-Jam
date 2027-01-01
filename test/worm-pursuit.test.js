@@ -70,13 +70,13 @@ test('new thumper approaches leave time to retreat and still arrive within the l
       const worm = hunter(), signal = { ...lure, source, x: range };
       worm.state = 'inbound';
       let elapsed = 0;
-      while (elapsed < 24) {
+      while (elapsed < T.thumperDuration) {
         const next = P.pursue(worm, signal, 0, .1);
         elapsed += .1;
         if (next === 'warning') break;
         if (next) worm.state = next;
       }
-      assert.ok(elapsed >= 8 && elapsed + T.wormWarningDuration < T.raptorThumperSeconds, String(elapsed));
+      assert.ok(elapsed >= 8 && elapsed + T.wormWarningDuration < T.thumperDuration, String(elapsed));
     }
   }
 });

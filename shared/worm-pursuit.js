@@ -45,6 +45,11 @@
     worm.targetOwnerId = target.ownerId || worm.targetOwnerId || null;
   }
 
+  // The next planted lure must still be pulsing after the previous attack's rest.
+  function plantedDuration(cooldown) {
+    return T.thumperDuration + Math.min(T.wormCooldownDuration, Math.max(0, cooldown));
+  }
+
   function canSpawn(worm, hotspot, cooldown, now) {
     return cooldown <= 0 && !!hotspot && hotspot.signLevel >= T.wormAttackMinSign &&
       now - worm.lastSpawnTime >= T.wormCooldownDuration &&
@@ -138,6 +143,6 @@
     }
   }
 
-  return Object.freeze({ lead, setTarget, track, canSpawn, spawnPoint, pursue, aimStrike,
+  return Object.freeze({ lead, setTarget, track, plantedDuration, canSpawn, spawnPoint, pursue, aimStrike,
     retreatGoal, beginRetreat, retreat, shouldDive });
 });

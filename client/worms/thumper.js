@@ -22,16 +22,20 @@ export function getThumperHotspot() {
   };
 }
 
-function emitNetworkThumperHotspot(strength = CONFIG.thumperPulseStrength) {
+function emitNetworkThumperHotspot(planted) {
   if (!mp.connected || !thumper.active) return;
-  mp.emit("noiseHotspot", {
-    kind: "thumper",
-    x: thumper.group.position.x,
-    z: thumper.group.position.z,
-    strength: THREE.MathUtils.clamp(strength, 0, 1),
-    radius: 260,
-    ttl: 1.0,
-    signLevel: 0.92,
+  const { x, z } = thumper.group.position;
+  const pulse = { kind: "thumper", x, z, strength: CONFIG.thumperPulseStrength };
+  if (!planted) return mp.emit("noiseHotspot", pulse);
+  const started = performance.now();
+  mp.socket.timeout(4000).emit("noiseHotspot", pulse, (err, seconds) => {
+    if (err || !thumper.active || thumper.group.position.x !== x || thumper.group.position.z !== z) return;
+    if (seconds == null) {
+      setThumperActive(false);
+      broadcastWormRadio("Cannot place thumper here.");
+      return;
+    }
+    thumper.timer = Math.max(0, seconds - (performance.now() - started) / 1000);
   });
 }
 
@@ -50,7 +54,7 @@ function triggerThumperPulse(resetAge = true) {
   sfx.thumperPulse.play({
     volumeMultiplier: (resetAge ? 1 : 0.9) * thumperLoudness(),
   });
-  emitNetworkThumperHotspot(CONFIG.thumperPulseStrength);
+  emitNetworkThumperHotspot(resetAge && !thumper.dropped);
 }
 
 export function setThumperActive(active) {
@@ -99,10 +103,9 @@ function findThumperPlacement(out = tempThumperPlacement) {
 export function plantThumper(position, { dropped = false } = {}) {
   thumper.group.position.copy(position);
   thumper.group.rotation.y = randomRange(0, Math.PI * 2, rng);
-  // A solo worm cannot answer during cooldown. Keep pulsing while it retreats
-  // and leave a full lure window once it can return.
-  const wait = !mp.connected && !dropped ? Math.min(state.wormCooldown, CONFIG.wormCooldownDuration) : 0;
-  thumper.timer = CONFIG.thumperDuration + wait;
+  // Online, the server knows which territory is still cooling down.
+  thumper.timer = !mp.connected && !dropped
+    ? WormPursuit.plantedDuration(state.wormCooldown) : CONFIG.thumperDuration;
   thumper.dropped = dropped;
   setThumperActive(true);
   triggerThumperPulse();
@@ -112,6 +115,10 @@ export function tryDeployThumper() {
   if (flight.piloting) return raptorWeapons.dropThumper(); // from the air it is dropped
   if (glider.active || state.paused || !controls.isLocked || state.wormPhase !== "idle") return false;
 
+  if (mp.connected && thumper.active) {
+    broadcastWormRadio("Thumper already pulsing.");
+    return false;
+  }
   const placement = findThumperPlacement();
   if (!placement) {
     broadcastWormRadio(

@@ -182,6 +182,48 @@ function world(count) {
   return { worms, events, players, place, rider, tick, gap };
 }
 
+test('a planted pulse outlasts the cooldown of its own worm and cannot relocate or refresh it', () => {
+  const { worms, players, tick } = world(4);
+  const p = { id: 'planter', x: 600, z: 600, health: 100, surfaceType: 'rock' };
+  const data = { x: p.x, z: p.z, kind: 'thumper', strength: 1 };
+  players.set(p.id, p);
+  const worm = worms.all[3].worm;
+  worm.cooldown = Tuning.wormCooldownDuration;
+  const pulse = (signal = data, now = 0) => worms.pulse(p, signal, () => {}, now);
+  assert.equal(pulse({ ...data, x: 620 }), null);
+  const duration = pulse();
+  assert.equal(duration, Tuning.thumperDuration + Tuning.wormCooldownDuration);
+  assert.equal(pulse({ ...data, z: 606 }, 1000), null);
+  p.x = 1100;
+  for (let i = 1; i < duration * 10; i++) {
+    if (i % 9 === 0) assert.ok(Math.abs(pulse(data, i * 100) - (duration - i / 10)) < .01);
+    tick();
+    if (i < Tuning.wormCooldownDuration * 10) assert.equal(worm.state, 'off_map');
+    if (worm.phase === 'breach') {
+      assert.ok(i / 10 >= Tuning.wormCooldownDuration + 8);
+      assert.ok(Math.hypot(worm.target.x - data.x, worm.target.z - data.z) < 2);
+      return;
+    }
+  }
+  assert.fail('planted thumper expired before breach');
+});
+
+test('edge and outer desert thumpers spawn the responding worm 300–500 metres away in its territory', () => {
+  const { worms } = world(16);
+  for (const [x, z] of [[-1, -1], [995, 995], [1999, 1999], [4510, -5100], [-5970, 5960]]) {
+    const id = R.rangeAt(worms.ranges, x, z);
+    for (let i = 0; i < 20; i++) {
+      worms.reset();
+      worms.alert({ x, z, source: 'thumper' });
+      const w = worms.all[id].worm;
+      assert.equal(w.state, 'inbound');
+      const d = Math.hypot(w.position.x - x, w.position.z - z);
+      assert.ok(d >= Tuning.wormSpawnMinDistance && d <= Tuning.wormSpawnMaxDistance, d);
+      assert.equal(R.rangeAt(worms.ranges, w.position.x, w.position.z), id);
+    }
+  }
+});
+
 test('a charging head takes exposed players on its first pass, even en route to a different lure', () => {
   for (const mode of ['inbound', 'hunting']) {
     const { worms, events, players, tick, place } = world(1);

@@ -85,7 +85,6 @@ export const CONFIG = {
   portalVisualRadius: 3.2,
   portalVisualHeight: 7.2,
 
-  thumperDuration: 24,
   thumperPulseInterval: 0.9,
   thumperFullVolumeRadius: 10,
   thumperHearingRadius: 260,

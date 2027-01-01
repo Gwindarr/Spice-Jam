@@ -74,6 +74,7 @@
     holtzmanExplosionDamage: 80,
 
     // Worm: hunting
+    thumperDuration: 24,
     thumperAmbientStrength: 0.52,
     thumperPulseStrength: 1,
     wormNoisePressureSpawnThreshold: 0.68,
@@ -222,7 +223,6 @@
     // The thumper under its hull
     raptorThumperGravity: 45,
     raptorThumperScatter: 0.2,    // misses its mark by up to this share of the height it fell
-    raptorThumperSeconds: 24,
     raptorRearmRange: 26,         // home pad radius for ammunition, fuel and cargo delivery
   });
 });

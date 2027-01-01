@@ -100,15 +100,17 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
     function spawnWormOutsideCluster(target, worldTime) {
       if (!target) return false;
       for (let attempt = 0; attempt < 8; attempt += 1) {
-        let { x, z } = Pursuit.spawnPoint(target);
-        if (ranged) {
-          // Come up inside its own range and well clear of every other worm.
-          const crowded = all.some(o => o !== api && o.worm.state !== "off_map"
-            && Rules.distance({ x, z }, o.worm.position) < Tuning.wormKeepApart * 2);
-          if ((!owns(x, z) || crowded) && attempt < 7) continue;
-          if (crowded) return false;
-          ({ x, z } = WormRules.clampToRange(range, x, z));
-        }
+        const start = Pursuit.spawnPoint(target);
+        // Reflect across the lure at a territory edge. Clamping the spawn
+        // to the core used to put it on the lure or kilometres from it.
+        const dx = start.x - target.x, dz = start.z - target.z;
+        const point = [[dx, dz], [-dx, dz], [dx, -dz], [-dx, -dz]]
+          .map(([u, v]) => ({ x: target.x + u, z: target.z + v }))
+          .find(p => isInsideWorldBounds(p.x, p.z) && owns(p.x, p.z) &&
+            all.every(o => o === api || o.worm.state === "off_map" ||
+              Rules.distance(p, o.worm.position) >= Tuning.wormKeepApart * 2));
+        if (!point) continue;
+        const { x, z } = point;
         worm.position.x = x;
         worm.position.z = z;
         worm.velocity.x = 0;
@@ -683,10 +685,35 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
     if (ranged) tickContacts();
   }
 
+  // Only the initial plant sets the position and lifetime. Subsequent
+  // pulses may be sent from a distance, including from a Raptor in flight.
+  function pulse(player, data, noise, now = Date.now()) {
+    if (data?.kind !== "thumper" || !player || player.health <= 0) return null;
+    const { x, z } = data;
+    if (!Rules.finite(x) || !Rules.finite(z) || !isInsideWorldBounds(x, z)) return null;
+    const existing = player.thumperActive && now < player.thumperUntil;
+    if (existing && Math.hypot(player.thumperX - x, player.thumperZ - z) > 1) return null;
+    const w = all[WormRules.rangeAt(ranges, x, z)];
+    if (!existing) {
+      if (player.vehicle || player.boatId || now < player.thumperUntil ||
+          Rules.distance(player, data) > 15 || surfaceAt(x, z) !== "sand") return null;
+      player.thumperActive = true;
+      player.thumperX = x;
+      player.thumperZ = z;
+      player.thumperUntil = now + Pursuit.plantedDuration(w.worm.cooldown) * 1000;
+    }
+    const strength = Rules.finite(data.strength) ? clamp(data.strength, 0, 1) : 0;
+    player.thumperSignal = Math.max(player.thumperSignal || 0, strength);
+    const at = { x: player.thumperX, z: player.thumperZ };
+    noise("thumper", at.x, at.z, strength, { radius: 240, ttl: 2, signLevel: strength });
+    all[WormRules.rangeAt(ranges, at.x, at.z)].alert({ ...at, source: "thumper", ownerId: player.id });
+    return (player.thumperUntil - now) / 1000;
+  }
+
   const driving = playerId => all.find(w => w.worm.riderId === playerId) || null;
 
   return {
-    all, ranges, tick, driving,
+    all, ranges, tick, driving, pulse,
     // The nearest worm the player can climb onto. One worm each.
     mount(player) {
       if (driving(player.id)) return false;
