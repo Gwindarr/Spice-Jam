@@ -294,6 +294,8 @@ export function bindEvents() {
     document.body.classList.remove("solo-paused");
     state.paused = false;
     state.hasPlayed = true;
+    // Chrome may leave the hidden Play button focused for one more frame.
+    ui.overlayCta.blur();
     ui.overlay.classList.add("hidden");
     // Fire deferred initial plume event on first entry
     if (!mp.connected) spiceObjective.fireInitialPlumeEvent();

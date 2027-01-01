@@ -84,7 +84,9 @@ function applyDepositAccepted({ amount, spiceCarry, scores, health, bonus }) {
 const aimDir = new THREE.Vector3();
 const knifeImpact = new THREE.Vector3();
 export function sendMoveUpdate() {
-  if (flight.passenger || mp.loadingPlanet) return;
+  // Socket.IO can connect several frames before welcome supplies our spawn.
+  // Sending the temporary local position here can move the server back off it.
+  if (!mp.team || flight.passenger || mp.loadingPlanet) return;
   camera.getWorldDirection(aimDir);
   mp.emit("move", {
     x: player.position.x,

@@ -7,8 +7,27 @@ module.exports = async function checkFootControls() {
   const { samplePlayerGroundHeight, sampleGroundHeight, getSurfaceType } = await import('/client/world/arrakis/terrain.js');
   const d = player.userData, home = GameWorld.CONFIG.bases.fremen;
   const check = (ok, why) => { if (!ok) throw Error(why); };
+  const { mp, remotePlayers } = await import('/client/state.js');
+  const { sendMoveUpdate } = await import('/client/multiplayer/connection.js');
+  const sent = [];
+  mp.socket = { emit: event => sent.push(event) };
+  mp.connected = true;
+  sendMoveUpdate();
+  check(!sent.length, 'Sent temporary position before server welcome');
+  mp.team = 'fremen';
+  sendMoveUpdate();
+  check(sent.join() === 'move', 'Did not send position after welcome');
+  mp.team = mp.socket = null;
+  mp.connected = false;
+
+  const play = document.getElementById('overlayCta');
+  play.focus();
+  check(document.activeElement === play, 'Could not focus the Play button');
   controls.isLocked = true;
-  state.paused = false;
+  controls.dispatchEvent({type:'lock'});
+  document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {code:'KeyW', bubbles:true}));
+  check(keyState.KeyW, 'Play button swallowed the first movement key');
+  document.dispatchEvent(new KeyboardEvent('keyup', {code:'KeyW'}));
   const tap = () => {
     document.dispatchEvent(new KeyboardEvent('keydown', {code:'ControlLeft', ctrlKey:true}));
     document.dispatchEvent(new KeyboardEvent('keyup', {code:'ControlLeft'}));
@@ -153,7 +172,6 @@ module.exports = async function checkFootControls() {
   solveFigure(player);
   check(!d.sandCover.visible && !d.cloakUntil && d.cloakReady > performance.now(), 'Walking must break cover');
   keyState.KeyV = keyState.KeyW = false;
-  const { mp, remotePlayers } = await import('/client/state.js');
   const { addRemotePlayer, removeRemotePlayer, updateRemotePlayers } = await import('/client/multiplayer/remote-players.js');
   addRemotePlayer({ id:'hidden', name:'Scout', team:'fremen', x:player.position.x+12,
     y:player.position.y, z:player.position.z, rotY:0, equipped:'knife', health:100,
