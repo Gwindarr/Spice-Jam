@@ -1,7 +1,7 @@
 // Third-person camera and its obstruction checks.
 import { seaHeight } from "./swimming.js";
 import * as THREE from "three";
-import { raptorObstruction, raycastWorldCollision } from "../world/collision.js";
+import { distanceToScenery, raptorObstruction, raycastWorldCollision } from "../world/collision.js";
 import { CONFIG } from "../config.js";
 import { chaseView } from "../vehicles/flight-camera.js";
 import { CAMERA_BASE_FOV, camera, climbing, craftFX, flight, harvester, player } from "../main.js";
@@ -208,6 +208,18 @@ function clearCameraBoom(origin, boom) {
     const hull = flight.piloting ? Infinity : raptorObstruction(harvester.hullsWith(flight.solids), tempCameraProbe, tempCameraDir, clear);
     const nearest = Math.min(hit?.distance ?? Infinity, hull);
     if (nearest <= clear) clear = Math.max(0, nearest - 0.35);
+  }
+  // A ray grazing the lip of an arch can suddenly lose several metres.
+  // Ease in as the side of the boom approaches the rock. Keep the ray as
+  // the hard limit, so even a quick mouse turn never clips through a wall.
+  if (!flight.piloting && !wormRide.active && !glider.active && !player.userData.sailing) {
+    const radius = .75, slope = 5.2, margin = .62;
+    for (let d = 1.8; d < clear + margin && clear > 2.1; d += .55) {
+      tempCameraProbe.copy(origin).addScaledVector(tempCameraDir, d);
+      const gap = distanceToScenery(tempCameraProbe, radius + (clear + margin - d) / slope);
+      // Only an actual obstruction should force a switch to first person.
+      clear = Math.min(clear, Math.max(2.1, d - margin + Math.max(0, gap - radius) * slope));
+    }
   }
   return clear / length;
 }

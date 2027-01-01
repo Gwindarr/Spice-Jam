@@ -68,11 +68,17 @@ module.exports = async function checkFootControls() {
   check(Number.isFinite(top.y), 'No arch');
   player.position.copy(top);
   state.surfaceType = 'rock';
-  updateCameraRig(1);
-  for (let i=0; i<360; i++) {
-    camera.rotation.y = i * Math.PI / 180;
-    updateCameraRig(1/60);
-    check(Math.abs(camera.rotation.x + .2) < .001, 'Stationary orbit changed pitch at ' + i + ' degrees to ' + camera.rotation.x);
+  const last = new THREE.Vector3();
+  for (const pitch of [-.2, .28, .55, .78]) {
+    camera.rotation.set(pitch, 0, 0, 'YXZ');
+    updateCameraRig(1);
+    for (let i = 1; i <= 360; i++) {
+      last.copy(camera.position);
+      camera.rotation.y = i * Math.PI / 180;
+      updateCameraRig(1/60);
+      check(Math.abs(camera.rotation.x - pitch) < .001, 'Stationary orbit changed pitch at ' + i + ' degrees');
+      check(player.visible && last.distanceTo(camera.position) < .8, 'Camera snagged at ' + i + ' degrees, pitch ' + pitch);
+    }
   }
   reset();
   const { concealed } = await import('/client/player/sand-cloak.js');

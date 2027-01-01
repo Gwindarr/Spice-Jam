@@ -19,7 +19,7 @@ async function checkTraversal() {
     await page.route(base + '/client/main.js', async route => {
       const response = await route.fetch();
       const source = await response.text();
-      const hook = '\nanimate();\ninitMultiplayer();';
+      const hook = '\nanimate();\ninitMultiplayer(guild);';
       assert.ok(source.includes(hook));
       const body = source.replace(hook, `
         window.game = { THREE, state, controls, keyState, player, camera, climbing, glider, worldCollisionMesh,

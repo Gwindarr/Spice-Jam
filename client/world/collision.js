@@ -151,6 +151,14 @@ export function generateCollisionBVH(mesh) {
   return collider;
 }
 
+const nearSurface = { point: new THREE.Vector3() };
+
+// Static geometry is baked in world space. A bounded query skips distant rocks.
+export function distanceToScenery(point, radius) {
+  const tree = worldCollisionMesh?.geometry.boundsTree;
+  return tree?.closestPointToPoint(point, nearSurface, 0, radius)?.distance ?? Infinity;
+}
+
 export function raycastWorldCollision(origin, direction, maxDistance, minDistance = 0) {
   return raycastCollider(worldCollisionMesh, origin, direction, maxDistance, minDistance);
 }
