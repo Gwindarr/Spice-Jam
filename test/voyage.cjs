@@ -21,7 +21,9 @@ const staticFiles = require("../static-files");
     const start = async (query) => {
       await page.goto(base + "/?solo&seed=abcdef" + query);
       await page.locator("#overlayCta").click();
-      await page.waitForFunction(async () => (await import("/client/main.js")).controls.isLocked);
+      await page.waitForFunction(async () =>
+        (await import("/client/main.js")).controls.isLocked && document.activeElement !== document.querySelector("#overlayCta")
+      );
     };
     const read = () =>
       page.evaluate(async () => {
