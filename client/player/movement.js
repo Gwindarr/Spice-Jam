@@ -320,7 +320,7 @@ function finishMovement(delta, wasGrounded, lowering, runActive, crouchActive) {
   if (climb.steer || supported) state.surfaceType = "rock";
   if (player.userData.swimming) state.surfaceType = "water";
 
-  if (!wasGrounded && player.userData.grounded && impactSpeed > 1.0) {
+  if (!wasGrounded && player.userData.grounded && impactSpeed > 1.0 && state.surfaceType !== "water") {
     const landingSurface = state.surfaceType;
     const fallHurt = player.userData.wormDrop ? 0 : fallDamage(impactSpeed, landingSurface === "sand");
     player.userData.wormDrop = false;

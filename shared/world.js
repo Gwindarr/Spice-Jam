@@ -72,7 +72,8 @@
   // The two worlds share a coordinate system. Caladan's Heighliner is rotated
   // a quarter turn so its tunnel faces the Lighter pad at the harbour.
   const CALADAN = {
-    x: 24576, z: 0, radius: 9200, waterline: -3.1,
+    // Sea level covers the shallows. The waterline is the height of a swimmer's boots.
+    x: 24576, z: 0, radius: 9200, seaLevel: 0, waterline: -3.1,
     keep: { x: -225, z: -194, h: 47 }, apron: 161, berth: 23,
   };
   const CALADAN_SHIP = {

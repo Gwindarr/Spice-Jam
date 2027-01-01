@@ -110,6 +110,21 @@ test('Caladan has its own bounds, sea level, steep shore, arch clearance and sol
   assert.ok(!Rules.move(edge,{ ...edge,x:edge.x+2 },terrain,100));
 });
 
+test('water softens a landing in the shallows without making a wading player swim', () => {
+  const fleet = vehicles();
+  const p = traveller({ x: CALADAN.x + terrain.caladan.harbour.arrival.x, y: -1.5, z: 35 });
+  const move = z => {
+    const y = World.groundHeight(terrain, p.x, z);
+    Rules.applyMotion(p, { ...p, y, z }, 1, terrain, fleet, false, () => 'rock');
+    return [Rules.overWater(terrain, p), p.swimming, p.surfaceType];
+  };
+  assert.deepEqual(move(35), [true, false, 'water']);
+  assert.deepEqual(move(28), [true, true, 'water']);
+  assert.deepEqual(move(41), [false, false, 'rock']);
+  assert.ok(Rules.fallDamage(70, false) > 0);
+  assert.equal(Rules.overWater(terrain, { ...World.CALADAN_SHIP, y: ship.deckY }), false);
+});
+
 test('the same patrol boat can be taken, seen, left in place and boarded by another swimmer', () => {
   const { createBoats } = require('../server/boats');
   const updates = [];

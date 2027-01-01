@@ -26,8 +26,7 @@ function footCeiling(player, at, terrain) {
 }
 
 function overWater(terrain, p) {
-  return World.onCaladan(p.x, p.z) &&
-    World.groundHeight(terrain, p.x, p.z, p.y) <= World.CALADAN.waterline;
+  return World.onCaladan(p.x, p.z) && resumeHeight(terrain, p) < World.CALADAN.seaLevel;
 }
 
 function resumeHeight(terrain, p) {
@@ -42,8 +41,10 @@ function applyMotion(p, data, now, terrain, vehicles, riding, surfaceAt) {
   p.vz = dt ? (data.z - p.z) / dt : 0;
   const { x, y, z, rotY, equipped } = data;
   Object.assign(p, { x, y, z, rotY, equipped, moveTime: now });
-  p.swimming = !p.vehicle && !p.boatId && y < 0 && overWater(terrain, p);
-  if (p.boatId || p.swimming) p.surfaceType = 'water';
+  const bottom = !p.vehicle && !p.boatId && y < World.CALADAN.seaLevel && World.onCaladan(x, z)
+    ? World.groundHeight(terrain, x, z, y) : Infinity;
+  p.swimming = bottom <= World.CALADAN.waterline;
+  if (p.boatId || bottom < World.CALADAN.seaLevel) p.surfaceType = 'water';
   else if (vehicles.onMove(p, data) || p.gliding) p.surfaceType = 'air';
   else if (p.raptorSupport || (riding && y > World.groundHeight(terrain, x, z) + 4)) p.surfaceType = 'rock';
   else p.surfaceType = surfaceAt(x, z);

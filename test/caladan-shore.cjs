@@ -41,6 +41,25 @@ module.exports = async function checkShore() {
     keyState.Space = false;
     check(d.grounded && !d.swimming && Math.abs(p.y - deck) < .01 && p.z < z, 'Climb onto quay');
   }
+  // The shelf between the deep channel and dry rock is still underwater.
+  // Boots can touch bottom here, but a landing should not cost health.
+  let shelf = z + 1;
+  while (shelf < z + 50 && world.ground(x, shelf, 0) < -1.8) shelf += .1;
+  check(world.ground(x, shelf, 0) < -1, 'Expected a submerged shelf');
+  p.set(x, deck + 4, shelf);
+  d.velocity.set(0, -10, 0);
+  d.grounded = false;
+  for (let i = 0; i < 240 && !d.grounded; i++) updateMovement(1/60);
+  check(d.grounded && !d.swimming && state.surfaceType === 'water' && p.y < 0 &&
+    state.playerHealth === health, 'Landing in the shallows');
+  const dry = shelf + 6;
+  check(world.ground(x, dry, deck) > 0, 'Expected dry rock across the channel');
+  p.set(x, deck + 4, dry);
+  d.velocity.set(0, -10, 0);
+  d.grounded = false;
+  for (let i = 0; i < 240 && !d.grounded; i++) updateMovement(1/60);
+  check(d.grounded && p.y > 0 && state.playerHealth < health, 'Dry land must still hurt');
+  state.playerHealth = health;
   const [b, cove] = world.transport.boats;
   check(world.ground(b.p.x + CALADAN.x, b.p.z, 2) < -1.6 && world.ground(cove.p.x + CALADAN.x, cove.p.z, 2) < -1.6, 'Boat not on open water');
   p.set(b.p.x + CALADAN.x - 21, deck, b.p.z - 8);
