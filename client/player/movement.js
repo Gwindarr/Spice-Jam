@@ -1,4 +1,5 @@
 // Walking, jumping, climbing and landing.
+import { stepRoll } from "./roll.js";
 import { caladanStep, inCaladanWater, onCaladan } from "../world/planets.js";
 import * as THREE from "three";
 import { playSurfaceFootstep, updateFootstepAudio } from "../audio/bank.js";
@@ -29,7 +30,7 @@ export let climbState = noClimb;
 // Offline, ?team=harkonnen tries the belt.
 // Weapons are put away by choice (H) and always while both hands are on the rock.
 export function isHolstered() {
-  return glider.active || Boolean(state.holstered) || climbing.state.mode === "hands" || climbing.state.mode === "mantle"
+  return glider.active || !!player.userData.rollPhase || Boolean(state.holstered) || climbing.state.mode === "hands" || climbing.state.mode === "mantle"
     || Boolean(spaceSystem?.isGuildPeaceActive?.());
 }
 
@@ -40,8 +41,14 @@ export function getClimbStyle() {
 export function updateMovement(delta) {
   const velocity = player.userData.velocity;
   const shiftActive = keyState.Shift || keyState.ShiftLeft || keyState.ShiftRight;
+  const rolling = stepRoll(player, camera, delta, controls.isLocked && !state.paused &&
+    player.userData.grounded && !glider.active && !glider.wormLeap && !wormRide.active &&
+    !flight.piloting && !state.pvpDead && state.playerHealth > 0 && state.holtzmanDeathTimer <= 0 &&
+    state.wormPhase !== "devour" && state.wormPhase !== "recover" && !state.lasgunFiring &&
+    !state.knifeTimer && climbing.state.mode === "none" && player.userData.cliff !== "grip" &&
+    !inCaladanWater(player.position.x, player.position.z, player.position.y));
   const controlActive = keyState.Control || keyState.ControlLeft || keyState.ControlRight;
-  const crouchActive = !glider.active && (keyState.KeyC || controlActive);
+  const crouchActive = !glider.active && (rolling || keyState.KeyC || controlActive);
   const mobileRunActive = IS_MOBILE && mobileInput.magnitude > 0.82;
   const runActive = !glider.active && (shiftActive || mobileRunActive) && !crouchActive;
 
@@ -82,6 +89,13 @@ export function updateMovement(delta) {
     player.userData.raptorSupport = null;
     player.userData.grounded = false;
     updateNoiseSystem(delta, { horizSpeed: 0, crouchActive: false, runActive: false });
+    return;
+  }
+
+  if (rolling) {
+    climbState = noClimb;
+    player.userData.jumpBuffer = 0;
+    finishMovement(delta, wasGrounded, false, false, true);
     return;
   }
 
@@ -185,7 +199,7 @@ function moveOnFoot(delta, style, forward, lowering, runActive, crouchActive, gr
 
   const horizontalResponse = hasMovementInput
     ? CONFIG.playerAcceleration * (player.userData.grounded ? 1 : CONFIG.playerAirControl)
-    : CONFIG.playerDrag;
+    : player.userData.grounded ? CONFIG.playerDrag : CONFIG.playerAirDrag;
 
   // Give simultaneous direction + jump a takeoff step even on a foothold
   // too short for a run-up. Preserve a faster running start.
@@ -196,14 +210,14 @@ function moveOnFoot(delta, style, forward, lowering, runActive, crouchActive, gr
     velocity.z = tempInput.z * launchSpeed;
   }
 
-  // In the air, cap the target horizontal speed to whatever you launched with.
-  // This lets you steer slightly mid-jump but prevents direction-flicks from
-  // re-accelerating to full run speed in a new direction (the "floaty" feel).
-  // Floor of 4 lets a standstill jump steer onto nearby ledges.
+  // Keep takeoff speed available through turns. A standing jump gets enough
+  // lateral control to reach a nearby ledge without accelerating to a sprint.
+  if (groundJump) player.userData.airSpeed = Math.max(stepSpeed, Math.hypot(velocity.x, velocity.z));
+  else if (player.userData.grounded) player.userData.airSpeed = 0;
   if (!player.userData.grounded && hasMovementInput) {
     const currentSpeed = Math.hypot(velocity.x, velocity.z);
     const targetMag = Math.hypot(targetVelocityX, targetVelocityZ);
-    const speedCap = Math.max(currentSpeed, 4.0);
+    const speedCap = Math.max(currentSpeed, player.userData.airSpeed || 4);
     if (targetMag > speedCap && targetMag > 0.0001) {
       const scale = speedCap / targetMag;
       targetVelocityX *= scale;

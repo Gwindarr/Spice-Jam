@@ -13,14 +13,15 @@ export const CONFIG = {
   starRadius: 1550,
   starSize: 7.4,
 
-  cycleDuration: 300,
+  cycleDuration: 20 * 60,
   dayTimeStart: 0,    // 0=noon, 0.25=6pm, 0.5=midnight, 0.75=dawn
 
   playerStart: new THREE.Vector3(GameWorld.CONFIG.playerStart.x, 3, GameWorld.CONFIG.playerStart.z),
   harkonnenBase: new THREE.Vector3(380, 3, 380),
   playerCrouchMultiplier: 0.45,
   playerAcceleration: 42,
-  playerAirControl: 0.18,
+  playerAirControl: 0.29,
+  playerAirDrag: 1.6,
   playerDrag: 8,
   playerGravity: 50,
   playerFallGravityMultiplier: 1.5,

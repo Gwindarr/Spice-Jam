@@ -97,6 +97,7 @@ export function sendMoveUpdate() {
     harvestActive: Boolean(state.harvestNode),
     climbing: climbing.state.mode === "hands",
     crouching: Boolean(player.userData.crouching),
+    rollPhase: player.userData.rollPhase || undefined,
     gliding: glider.active || undefined,
     holstered: isHolstered(),
     aimPitch: Math.asin(THREE.MathUtils.clamp(aimDir.y, -1, 1)),

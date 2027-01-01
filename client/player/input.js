@@ -1,4 +1,5 @@
 // Keyboard, mouse and touch input, and the start overlay.
+import { cancelRoll, tapControl } from "./roll.js";
 import * as THREE from "three";
 import { enableAudio } from "../audio/bank.js";
 import { CONFIG, IS_MOBILE, OPERATION, PAGE_PARAMS } from "../config.js";
@@ -190,6 +191,10 @@ export function bindEvents() {
     keyState.Shift = event.shiftKey;
     keyState.Control = event.ctrlKey;
 
+    if ((event.code === "ControlLeft" || event.code === "ControlRight") && !event.repeat &&
+        controls.isLocked && !state.paused && !flight.piloting && !wormRide.active && player.userData.grounded) {
+      tapControl(player.userData, performance.now());
+    }
     if (event.code === "KeyG" && !event.repeat) deployWing();
     if (event.code === "Space") {
       event.preventDefault();
@@ -343,6 +348,7 @@ function prepareBriefing() {
 }
 
 export function clearMovementInput() {
+  cancelRoll(player.userData);
   raptorWeapons.releaseSecondary();
   raptorWeapons.releaseThumper(true);
   glider.hold = -1;

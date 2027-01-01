@@ -3,6 +3,7 @@
 // remote players use the same poses; weapon-pose.js decides what each figure is doing.
 //
 // Positions are in the figure's own space: it faces +Z and its right hand is on the -X side.
+import { poseRoll } from "./roll.js";
 import * as THREE from "three";
 import { knifeTurn, poseBlade, updateKnifeTrail } from "../weapons/knife-motion.js";
 import { cycleLauncher } from "../weapons/launcher-model.js";
@@ -308,6 +309,7 @@ export function solveFigure(figure, glider) {
   const data = figure.userData;
   const state = data.armState;
   if (!state) return;
+  poseRoll(figure);
   if (data.deathBody) return data.deathBody.pose(); // limp: death.js places every joint
   const spread = glider?.active ? glider.spread : 0;
   if (spread > 0) {
@@ -342,6 +344,10 @@ export function solveFigure(figure, glider) {
       leftRod.lerp(AHEAD, state.stow);
       leftPole.lerp(HANG_POLE.left, state.stow);
     }
+  }
+  if (data.rollTuck) {
+    leftHand.lerp(tA.set(.56, 3.64, 1.12), data.rollTuck);
+    rightHand.lerp(tA.set(-.56, 3.64, 1.12), data.rollTuck);
   }
   const ride = data.ridePose ?? 0;
   if (ride > 0) {

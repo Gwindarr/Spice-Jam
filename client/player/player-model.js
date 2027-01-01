@@ -533,6 +533,7 @@ export function bodyCenter(figure, out) {
 export function updateCrouch(figure, active, delta) {
   const data = figure.userData;
   data.crouching = active;
+  if (!active) data.rollPhase = 0;
   data.crouchPhase = THREE.MathUtils.clamp((data.crouchPhase ?? 0) + (active ? 1 : -1) * delta / 0.25, 0, 1);
   data.crouchAmount = THREE.MathUtils.smoothstep(data.crouchPhase, 0, 1);
 }

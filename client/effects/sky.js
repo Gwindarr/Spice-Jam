@@ -375,7 +375,10 @@ export function updateDayNight(delta) {
     state.renderWorldTime += delta;
     const cycle = CONFIG.cycleDuration;
     const cycleDelta = ((((targetWorldClock - state.renderWorldTime) % cycle) + (cycle * 1.5)) % cycle) - (cycle * 0.5);
-    state.renderWorldTime += cycleDelta * (1 - Math.exp(-6 * delta));
+    // Resuming a background tab should show the current sky on its first
+    // frame. Only ease small corrections between network snapshots.
+    state.renderWorldTime = Math.abs(cycleDelta) > 1
+      ? targetWorldClock : state.renderWorldTime + cycleDelta * (1 - Math.exp(-6 * delta));
   } else {
     state.renderWorldTime = targetWorldClock;
   }

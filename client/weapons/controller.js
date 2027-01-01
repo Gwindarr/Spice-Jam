@@ -52,6 +52,7 @@ export function createWeaponController(context) {
   }
 
   function tryPrimaryAttack() {
+    if (player.userData.rollPhase) return false;
     if (climbing.state.mode === "hands" || climbing.state.mode === "mantle") return false; // both hands are on the rock
     if (flight.piloting) return raptorWeapons.pull();
     if (glider.active) return false; // both hands are on the controls

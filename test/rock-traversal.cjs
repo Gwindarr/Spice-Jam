@@ -30,6 +30,9 @@ async function checkTraversal() {
     });
     await page.goto(base + '/?seed=abcdef&post=0&solo');
     await page.waitForFunction(() => window.game);
+    await page.evaluate(require('./foot-controls.cjs'));
+    await page.reload();
+    await page.waitForFunction(() => window.game);
     await page.evaluate(() => {
       const { THREE, state, controls, keyState, player, camera, climbing, glider, worldCollisionMesh,
         ROCK_PATCHES, updateMovement, updateCameraRig, raycastWorldCollision } = window.game;

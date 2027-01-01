@@ -58,6 +58,7 @@ function movedPayload(player) {
     equipped: player.equipped,
     climbing: Boolean(player.climbing),
     crouching: Boolean(player.crouching && !player.vehicle),
+    rollPhase: player.crouching && !player.vehicle ? player.rollPhase || 0 : 0,
     gliding: Boolean(player.gliding),
     holstered: Boolean(player.holstered),
     aimPitch: player.aimPitch || 0,

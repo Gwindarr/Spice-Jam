@@ -161,6 +161,14 @@ function updateRockPitch(delta, forward) {
     }
   }
 
+  // Orbiting on a ledge must not turn the drop ahead into mouse input.
+  // Keep the current view when stopping, including any tilt already applied.
+  if (!gripping && player.userData.grounded && !wormRide.active && !glider.active &&
+      Math.hypot(velocity.x, velocity.z) < .5) {
+    cameraPitchAssist = 0;
+    cameraFall = THREE.MathUtils.damp(cameraFall, 0, 10, delta);
+    return;
+  }
   // Apply only the change in assistance to the mouse/touch aim. A manual
   // look up or down still orbits the player and never accumulates drift.
   const pitch = THREE.MathUtils.clamp(camera.rotation.x - cameraPitchAssist, -1.55, 1.55);
@@ -178,6 +186,12 @@ function updateRockPitch(delta, forward) {
   const vertical = 1 - THREE.MathUtils.smoothstep(speed, 0, CONFIG.playerSpeed);
   const overhead = weight * Math.max(0.93 * overWall, fall * cameraDrop * (0.38 + 0.5 * vertical));
   cameraFall = THREE.MathUtils.damp(cameraFall, overhead, 10, delta);
+}
+
+function boomBelowGround(fraction) {
+  tempCameraPos.copy(tempCameraLook).addScaledVector(tempCameraBoom, fraction);
+  const { x, y, z } = tempCameraPos;
+  return y < sampleGroundHeight(x, z, y) + 1.5 || y < wormTopAt(x, z) + 3;
 }
 
 function clearCameraBoom(origin, boom) {
@@ -267,13 +281,15 @@ export function updateCameraRig(delta) {
   const steps = Math.min(16, Math.ceil(tempCameraBoom.length() * clearFraction));
   for (let step = 1; step <= steps; step++) {
     const fraction = clearFraction * step / steps;
-    tempCameraPos.copy(tempCameraLook).addScaledVector(tempCameraBoom, fraction);
-    const floor = Math.max(
-      sampleGroundHeight(tempCameraPos.x, tempCameraPos.z, tempCameraPos.y) + 1.5,
-      wormTopAt(tempCameraPos.x, tempCameraPos.z) + 3
-    );
-    if (tempCameraPos.y < floor) {
-      clearFraction = clearFraction * (step - 1) / steps;
+    if (boomBelowGround(fraction)) {
+      // Find the actual contact instead of jumping back a whole sampling step.
+      let low = clearFraction * (step - 1) / steps, high = fraction;
+      for (let i = 0; i < 5; i++) {
+        const mid = (low + high) / 2;
+        if (boomBelowGround(mid)) high = mid;
+        else low = mid;
+      }
+      clearFraction = low;
       break;
     }
   }

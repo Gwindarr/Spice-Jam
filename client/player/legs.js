@@ -23,7 +23,7 @@ const RINGS = [
 ];
 const vec = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const HINGE = vec(1, 0, 0);
-const hip = vec(), knee = vec(), ankle = vec();
+const hip = vec(), knee = vec(), ankle = vec(), tuck = vec();
 
 // Round the toe and narrow the heel around the ankle. Keep the same
 // forward offset as the centre of the sole stamped on sand.
@@ -111,6 +111,10 @@ export function solveLegs(data) {
       knee.set(leg.side * 0.047, -Math.cos(thigh) * THIGH, -Math.sin(thigh) * THIGH).add(hip);
       ankle.set(0, -Math.cos(shin) * SHIN, -Math.sin(shin) * SHIN).add(knee);
       leg.foot.rotation.set(0.26 * (1 - climb), 0, 0);
+    }
+    if (data.rollTuck) {
+      knee.lerp(tuck.set(hip.x + leg.side * .08, hip.y + .5, hip.z + 1.03), data.rollTuck);
+      ankle.lerp(tuck.set(hip.x, hip.y - .55, hip.z + .7), data.rollTuck);
     }
     leg.hip.copy(hip);
     leg.knee.copy(knee);

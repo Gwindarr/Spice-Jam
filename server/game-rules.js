@@ -197,6 +197,9 @@ function move(player, data, terrain, now = Date.now(), deckSpeed = 0, crafts = [
   player.moveBudget = available;
   if (travelled > available) return false;
   player.moveBudget -= travelled;
+  // Cosmetic only. Rolling has the same movement budget and hit checks as walking.
+  player.rollPhase = data.crouching && data.holstered && finite(data.rollPhase)
+    ? Math.min(1, Math.max(0, data.rollPhase)) : 0;
   player.cliffDescent = descent;
   player.gliding = gliding;
   if (gliding) player.glideUntil = now + GLIDE_RUN_OUT;
