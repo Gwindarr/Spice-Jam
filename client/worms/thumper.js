@@ -103,7 +103,10 @@ function findThumperPlacement(out = tempThumperPlacement) {
 export function plantThumper(position, { dropped = false } = {}) {
   thumper.group.position.copy(position);
   thumper.group.rotation.y = randomRange(0, Math.PI * 2, rng);
-  thumper.timer = CONFIG.thumperDuration;
+  // A solo worm cannot answer during cooldown. Keep pulsing while it retreats
+  // and leave a full lure window once it can return.
+  const wait = !mp.connected && !dropped ? Math.min(state.wormCooldown, CONFIG.wormCooldownDuration) : 0;
+  thumper.timer = CONFIG.thumperDuration + wait;
   thumper.dropped = dropped;
   setThumperActive(true);
   triggerThumperPulse();

@@ -87,7 +87,7 @@ export const CONFIG = {
   thumperDuration: 24,
   thumperPulseInterval: 0.9,
   thumperFullVolumeRadius: 10,
-  thumperHearingRadius: 260, // matches how far a thumper draws the worm
+  thumperHearingRadius: 260,
   thumperAmbientStrength: 0.52,
   thumperPulseStrength: 1,
   thumperSignalDecayRate: 1.3,

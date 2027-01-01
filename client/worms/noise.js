@@ -155,13 +155,12 @@ export function sampleStrongestNoiseHotspot() {
 
   const thumperHotspot = getThumperHotspot();
   if (thumperHotspot) {
-    const defaults = getNoiseHotspotDefaults("thumper");
+    // The vibration originates in the sand, regardless of where the player goes.
     considerHotspot(
       thumperHotspot.position,
       thumperHotspot.strength * getNoiseHotspotTypeWeight("thumper"),
       thumperHotspot.signLevel,
-      "thumper",
-      thumperHotspot.dropped ? Infinity : defaults.radius // its pilot is not standing next to it
+      thumperHotspot.dropped ? "thumper" : "plantedThumper"
     );
   }
 
@@ -176,6 +175,9 @@ export function sampleStrongestNoiseHotspot() {
       hs.radius
     );
   }
+
+  // A planted decoy should draw the worm away from a fleeing player.
+  if (strongest?.source === "plantedThumper") return strongest;
 
   for (const actor of getWormTrackedActors()) {
     if (actor.surfaceType !== "sand") continue;

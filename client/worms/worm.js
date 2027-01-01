@@ -187,23 +187,19 @@ export function broadcastWormRadio(message) {
   return tempWormTarget;
 }
 
-function spawnWormOutsideCluster(target) {
-  const clusterCenter = getPlayerClusterCenter(tempClusterCenter);
-
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    const angle = randomRange(0, Math.PI * 2, rng);
-    const distance = randomRange(CONFIG.wormSpawnMinDistance, CONFIG.wormSpawnMaxDistance, rng);
-    const x = clusterCenter.x + (Math.cos(angle) * distance);
-    const z = clusterCenter.z + (Math.sin(angle) * distance);
-    worm.position.set(x, sampleGroundHeight(x, z), z);
-    worm.velocity.set(0, 0, 0);
-    trail.length = 0;
-    leavingWorm = false;
-    worm.state = "inbound";
-    worm.lastSpawnTime = state.elapsed;
-    setWormTargetHotspot(target);
-    return;
-  }
+function spawnWorm(hotspot) {
+  const center = hotspot.source === "plantedThumper" ? hotspot.position : getPlayerClusterCenter(tempClusterCenter);
+  const angle = randomRange(0, Math.PI * 2, rng);
+  const distance = randomRange(CONFIG.wormSpawnMinDistance, CONFIG.wormSpawnMaxDistance, rng);
+  const x = center.x + (Math.cos(angle) * distance);
+  const z = center.z + (Math.sin(angle) * distance);
+  worm.position.set(x, sampleGroundHeight(x, z), z);
+  worm.velocity.set(0, 0, 0);
+  trail.length = 0;
+  leavingWorm = false;
+  worm.state = "inbound";
+  worm.lastSpawnTime = state.elapsed;
+  setWormTargetHotspot(hotspot.position);
 }
 
 export function steerWormTowards(target, speed, steering, delta) {
@@ -399,7 +395,7 @@ export function updateWormActor(delta) {
     (state.elapsed - worm.lastSpawnTime) >= CONFIG.wormCooldownDuration &&
     worm.noisePressure >= CONFIG.wormNoisePressureSpawnThreshold
   ) {
-    spawnWormOutsideCluster(hotspot.position);
+    spawnWorm(hotspot);
   }
 
   if (worm.state === "off_map") {

@@ -31,6 +31,10 @@ const { chromium } = require('playwright');
       page.on('pageerror', error => { errors.push(error.message); console.error(error); });
       page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
       await page.goto(base + '/?solo&mission&seed=abcdef' + (fremen ? '' : '&team=harkonnen'));
+      if (fremen) {
+        await page.evaluate(require('./thumper-return.cjs'));
+        await page.reload();
+      }
       await page.evaluate(async () => {
         window.game = await import('/client/main.js');
         window.st = (await import('/client/state.js')).state;
