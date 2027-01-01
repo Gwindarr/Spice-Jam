@@ -84,7 +84,8 @@ export function createSfxBank() {
   return {
     sandStep: createFootstep({
       urls: [1, 2, 3, 4, 5].map(n => `assets/audio/custom/sand-step-${n}.wav`),
-      volume: 0.2 * CONFIG.sfxMasterVolume,
+      volume: 0.1 * CONFIG.sfxMasterVolume,
+      softenSand: true,
       isEnabled: () => audioState.enabled,
     }),
     rockStep: createFootstep({
