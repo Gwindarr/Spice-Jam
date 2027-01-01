@@ -120,9 +120,11 @@ export function mirrorFocusWorm() {
   if (f.rideSeat > 0) wormRide.seat = f.rideSeat;
 }
 
-function applySync(r, data) {
-  const prevPhase = r.phase;
-  const prevState = r.state;
+function applySync(r, data, restoring) {
+  // A snapshot tells us what is already happening. Its warning and breach
+  // sounds belong to the original transition, before this connection began.
+  const prevPhase = restoring ? data.phase : r.phase;
+  const prevState = restoring ? data.state : r.state;
   r.state = data.state ?? r.state;
   // Keep the ride in step with the server even if a ride event was missed.
   r.riderId = data.riderId || null;
@@ -203,15 +205,15 @@ function applySync(r, data) {
 }
 
 // The one-worm message every server sends. Ignored once the whole list has arrived.
-export function applyNetworkWorm(data) {
+export function applyNetworkWorm(data, restoring = false) {
   if (!data || listed) return;
-  applySync(wormRecord(data.wormId ?? 0), data);
+  applySync(wormRecord(data.wormId ?? 0), data, restoring);
   refocusWorms();
   mirrorFocusWorm();
 }
 
 // The whole list: one entry per worm, with its id, size and home range.
-export function applyNetworkWorms(list) {
+export function applyNetworkWorms(list, restoring = false) {
   if (!Array.isArray(list) || !list.length) return;
   listed = true;
   const ids = new Set();
@@ -220,11 +222,16 @@ export function applyNetworkWorms(list) {
     ids.add(id);
     const r = wormRecord(id, Number.isFinite(data.size) ? data.size : 1);
     r.range = data.range || null;
-    applySync(r, data);
+    applySync(r, data, restoring);
   }
   for (const r of [...records.values()]) if (!ids.has(r.id)) removeRecord(r);
   refocusWorms();
   mirrorFocusWorm();
+}
+
+export function restoreWorms({ worm, worms }) {
+  if (worms?.length) applyNetworkWorms(worms, true);
+  else applyNetworkWorm(worm, true);
 }
 
 // A ride starting or ending on one worm.

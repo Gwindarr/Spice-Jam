@@ -124,6 +124,32 @@ animate();
     for (const w of s.worms) assert.ok(Math.abs(w.radius - Tuning.wormBodyRadius * w.size) < 0.001, 'each body is as thick as its size');
     assert.ok(s.worms.every(w => !w.body && !w.hazard), 'nothing is drawn while every worm is down');
 
+    // A reload in the middle of a warning must not play a spurious one-shot.
+    // Live changes after the snapshot still get their normal sounds.
+    const cues = await page.evaluate(async () => {
+      const { sfx, player } = await import('/client/main.js');
+      const { applyNetworkWorms, restoreWorms } = window.__w.fleet;
+      const [first, ...others] = window.__sync;
+      const heard = [];
+      const warning = sfx.wormWarning.play, breach = sfx.wormBreach.play;
+      sfx.wormWarning.play = () => heard.push('warning');
+      sfx.wormBreach.play = () => heard.push('breach');
+      try {
+        const list = phase => [{ ...first, phase, target: player.position }, ...others];
+        restoreWorms({ worms: list('warning') });
+        applyNetworkWorms(list('warning'));
+        applyNetworkWorms(list('breach'));
+        applyNetworkWorms(list('warning'));
+        restoreWorms({ worms: list('breach') });
+        return heard;
+      } finally {
+        restoreWorms({ worms: window.__sync });
+        sfx.wormWarning.play = warning;
+        sfx.wormBreach.play = breach;
+      }
+    });
+    assert.deepEqual(cues, ['breach','warning']);
+
     // Walk out to the nearest spice, which lies in this base's range, and plant a thumper.
     const node = await page.evaluate(() => { const w = window.__w, n = w.spiceObjective.nodes[w.mp.team === 'harkonnen' ? 1 : 0]; return { x: n.x, z: n.z }; });
     const rangeOf = (list, p) => list.find(w => p.x >= w.range.minX && p.x < w.range.maxX && p.z >= w.range.minZ && p.z < w.range.maxZ)?.id;

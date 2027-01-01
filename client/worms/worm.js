@@ -9,7 +9,7 @@ import { cancelHarvest, setSpiceCargoVisual } from "../missions/spice.js";
 import { mp, state, worm, wormRide } from "../state.js";
 import { killTargetsInRadius } from "../targets.js";
 import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight, smoothstep } from "../world/arrakis/terrain.js";
-import { applyNetworkWorm, wormRecord } from "./worm-fleet.js";
+import { wormRecord } from "./worm-fleet.js";
 
 const trail = [];
 let leavingWorm = false;
@@ -312,11 +312,6 @@ export function startNetworkWormDevour(data) {
     : CONFIG.wormDevourDuration;
   state.wormShake = Math.max(state.wormShake, CONFIG.wormShakeBreach * 0.9);
   sfx.wormDevour.play({ volumeMultiplier: 1 });
-}
-
-// Online, each worm's state lives in worm-fleet.js; this is the one-worm message every server sends.
-export function applyNetworkWormState(data) {
-  applyNetworkWorm(data);
 }
 
 export function applyNetworkWormStrike(data) {

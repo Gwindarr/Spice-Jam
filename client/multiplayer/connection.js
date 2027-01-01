@@ -27,10 +27,10 @@ import { glider, mp, pendingRemoteCarry, remotePlayers, state, ui, wormRide } fr
 import { triggerDamageNumberAtPosition, triggerRemoteShieldBlockFeedback } from "../targets.js";
 import { sampleGroundHeight } from "../world/arrakis/terrain.js";
 import { setThumperActive } from "../worms/thumper.js";
-import { applyNetworkWormJolt, applyNetworkWormRide, applyNetworkWorms, resetWormList } from "../worms/worm-fleet.js";
+import { applyNetworkWorm, applyNetworkWormJolt, applyNetworkWormRide, applyNetworkWorms, resetWormList, restoreWorms } from "../worms/worm-fleet.js";
 import { noteWormFed, stopLocalRide } from "../worms/worm-ride.js";
 import {
-  applyNetworkWormState, applyNetworkWormStrike, broadcastWormRadio, isLocalWormDeathPhase,
+  applyNetworkWormStrike, broadcastWormRadio, isLocalWormDeathPhase,
   startNetworkWormDevour, startWormCrush,
 } from "../worms/worm.js";
 import { applySpawnProtectionFromServer } from "./clock.js";
@@ -280,8 +280,7 @@ function connectMultiplayer(serverUrl, guild) {
     // Sync scores
     mp.scores = { ...snapshot.scores };
     state.spiceScore = snapshot.scores[team] ?? 0;
-    applyNetworkWormState(snapshot.worm);
-    applyNetworkWorms(snapshot.worms);
+    restoreWorms(snapshot);
     flight.applyState(snapshot.raptors);
     caladan.world?.transport.applyState(snapshot.boats);
     patrol.reset();
@@ -427,10 +426,7 @@ function connectMultiplayer(serverUrl, guild) {
     }
   });
 
-  socket.on("wormSync", (wormState) => {
-    applyNetworkWormState(wormState);
-  });
-
+  socket.on("wormSync", applyNetworkWorm);
   socket.on("wormsSync", applyNetworkWorms);
 
   socket.on("wormRide", (data) => {
