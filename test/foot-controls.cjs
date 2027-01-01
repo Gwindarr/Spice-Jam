@@ -228,7 +228,7 @@ module.exports = async function checkFootControls() {
   other.cloakUntil = performance.now() - 1;
   updateRemotePlayers(1/60);
   check(!other.sandCover.visible && other.teamIndicator.visible, 'Remote expiry without another packet');
-  Object.assign(remote.data, {rollPhase:.49, rotY:1.2});
+  Object.assign(remote.data, {cloakMs:0, rollPhase:.49, rotY:1.2});
   updateRemotePlayers(1/60);
   const first = other.rollPhase;
   updateRemotePlayers(1/60);
@@ -237,6 +237,20 @@ module.exports = async function checkFootControls() {
   Object.assign(remote.data, {rollPhase:0, crouching:false});
   updateRemotePlayers(1/60);
   check(!other.rollTuck && other.rollPivot.rotation.x === 0, 'Remote roll stuck at end');
+  // A late snapshot may skip the final poses between the planted boot and
+  // standing up. Let the observer see that recovery, even on a quiet socket.
+  Object.assign(remote.data, {rollPhase:.73, crouching:true});
+  for (let i = 0; i < 4; i++) updateRemotePlayers(1/60);
+  const exitPhase = other.rollPhase;
+  Object.assign(remote.data, {rollPhase:0, crouching:false});
+  updateRemotePlayers(1/60);
+  check(other.rollPhase > exitPhase, 'Remote roll snapped upright when the last pose was lost');
+  let lastPose = other.rollPhase;
+  for (let i = 0; i < 12 && other.rollPhase; i++) {
+    lastPose = other.rollPhase;
+    updateRemotePlayers(1/60);
+  }
+  check(!other.rollPhase && lastPose > .95, 'Remote player did not finish the recovery');
   removeRemotePlayer('hidden');
   const { updateDayNight } = await import('/client/effects/sky.js');
   mp.connected = true;

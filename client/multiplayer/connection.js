@@ -122,7 +122,7 @@ export function tickMultiplayer(delta) {
   updateRemoteCombatFx(delta);
   if (!mp.connected) return;
   mp.sendTimer += delta;
-  if (mp.sendTimer >= 0.05) {
+  if (mp.sendTimer >= CONFIG.moveInterval) {
     mp.sendTimer = 0;
     sendMoveUpdate();
   }

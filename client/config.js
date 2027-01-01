@@ -6,6 +6,7 @@ export const MOON_RENDER_LAYER = 1;
 export const CONFIG = {
   ...GameTuning, // numbers shared with the server: tuning.js
   worldSize: GameWorld.CONFIG.worldSize,
+  moveInterval: .05, // seconds between multiplayer movement snapshots
   terrainTileSegments: 24,  // even, for stitching the perimeter to the next grid
   terrainSteps: [0.5, 1, 2, 4, 8, 16, 32],
 

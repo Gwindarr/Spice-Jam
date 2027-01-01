@@ -21,6 +21,17 @@ export function cancelRoll(data) {
   data.rollPhase = 0;
 }
 
+// Remote visuals use the same clock as the local roll, staying within one
+// movement sample of the server. If the last samples arrive together, finish
+// the rise from the exit foot instead of snapping upright from the ground.
+export function remoteRollPhase(previous, reported, dt) {
+  if (!reported && !(previous >= .68)) return 0;
+  const next = (previous || 0) + dt / duration;
+  if (!reported) return next < 1 ? next : 0;
+  const sample = CONFIG.moveInterval / duration;
+  return MathUtils.clamp(next, reported - sample, Math.min(1, reported + sample));
+}
+
 export function stepRoll(player, dt, eligible, keys, sprint) {
   const data = player.userData;
   data.rollCooldown = Math.max(0, (data.rollCooldown || 0) - dt);
