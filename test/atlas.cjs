@@ -242,7 +242,7 @@ async function checkGlider(page) {
     const { updateMovement, isHolstered } = await import('/client/player/movement.js');
     const { glider, state, ui } = await import('/client/state.js');
     const { refreshHud } = await import('/client/hud.js');
-    const { tryPrimaryAttack } = await import('/client/weapons/knife.js');
+    const { tryPrimaryAttack } = (await import('/client/main.js')).weaponController;
     const { position, userData } = player;
     const start = position.clone(), yaw = camera.rotation.y;
     const results = [];

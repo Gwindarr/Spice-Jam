@@ -48,6 +48,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       'client/audio/bank.js','client/audio/footsteps.js','client/audio/worm-sound.js',
       'client/world/arrakis/terrain.js','client/world/arrakis/strongholds.js',
       'client/hud.js','client/state.js',
+      'client/weapons/controller.js','client/weapons/damage.js','client/weapons/targeting.js','client/weapons/training-dummies.js',
       'client/weapons/launcher-model.js','client/weapons/weapon-parts.js','client/weapons/rifle-targets.js','client/weapons/weapon-pose.js','client/weapons/knife-motion.js',
       'client/weapons/weapon-models.js','client/weapons/maula.js','client/weapons/trigger.js','client/weapons/lasgun.js',
       'assets/audio/custom/lance-fire.wav','assets/audio/custom/hammer-fire.wav','assets/audio/custom/rocket-impact.wav',
@@ -71,7 +72,8 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
     const result = await page.evaluate(async () => {
       const app = window.app = await import('/client/main.js');
       const {state} = await import('/client/state.js');
-      const {tryPrimaryAttack,updateKnifeCombat} = await import('/client/weapons/knife.js');
+      const {tryPrimaryAttack} = (await import('/client/main.js')).weaponController;
+      const {updateKnifeCombat} = await import('/client/weapons/knife.js');
       const {flight, player, camera, sfx, scene, atomicFX, operation} = app;
       const craft = flight.crafts.find(c => c.id === operation.homePad.id);
       player.position.copy(craft.model.group.position);

@@ -6,7 +6,7 @@ import { CONFIG, randomRange } from "../config.js";
 import {
   MAP_SEED, ROCK_PATCHES, terrain, player, rockMaterial, scene, shieldedDummies, worldCollisionMesh,
 } from "../main.js";
-import { getAllTrainingDummies } from "../weapons/maula.js";
+import { getAllTrainingDummies } from "../weapons/training-dummies.js";
 import { npcs } from "../missions/npcs.js";
 import { buildRockField } from "./arrakis/scenery.js";
 import { tempCapsuleHit, tempPlayerCapsule, tempSupportNormal } from "../scratch.js";

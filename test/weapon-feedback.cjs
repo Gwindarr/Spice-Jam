@@ -3,7 +3,7 @@
 module.exports = async function checkWeaponFeedback() {
   const { player, camera, sfx, raptorWeapons, trainingDummy } = await import('/client/main.js');
   const { state, mp, remotePlayers, remoteDarts } = await import('/client/state.js');
-  const { equipWeapon } = await import('/client/weapons/knife.js');
+  const { equipWeapon } = (await import('/client/main.js')).weaponController;
   const { updateMaulaCombat } = await import('/client/weapons/maula.js');
   const { updatePlayerArms } = await import('/client/weapons/weapon-pose.js');
   const { updateTrigger } = await import('/client/weapons/trigger.js');

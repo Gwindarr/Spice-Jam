@@ -40,6 +40,8 @@ import {
 } from "./effects/fx.js";
 import { refreshDeathFeedback, refreshHud } from "./hud.js";
 import { bindEvents, clearMovementInput, createMobileControlsShim, initMobileControlScheme, syncMobileLookFromCamera } from "./player/input.js";
+import { createWeaponController } from "./weapons/controller.js";
+import { registerTrainingDummy } from "./weapons/training-dummies.js";
 import { createKnifeHitFX, updateKnifeCombat, updateKnifeHitFX } from "./weapons/knife.js";
 import {
   createLasgunBeam, createLasgunRockFX, updateLasgunBeam, updateLasgunCombat, updateLasgunRockFX,
@@ -460,6 +462,7 @@ export const harvester = createHarvester({
 });
 export const thumper = createThumper();
 export const raptorWeapons = createRaptorWeapons();
+export const weaponController = createWeaponController({ climbing, flight, player, raptorWeapons, sfx, spaceSystem });
 export const patrol = createPatrolView({
   camera, player, flight, weapons: raptorWeapons, ground: sampleGroundHeight,
   team: () => mp.connected ? mp.team : offlineTeam || "fremen",
@@ -480,6 +483,7 @@ export function homeDepot() {
 export const operation = OPERATION ? createOperation({ scene, camera, player, flight, patrol, ordnance: raptorWeapons.ordnance, dustFX, settlements, state, team: () => offlineTeam }) : null;
 export const portalSystem = createPortalSystem();
 export const trainingDummy = createTrainingDummy();
+registerTrainingDummy(trainingDummy);
 export const shieldedDummies = [
   createTrainingDummy({ offsetX: -16, offsetZ: 3, hasShield: true }),
   createTrainingDummy({ offsetX: -25, offsetZ: 0, hasShield: true }),

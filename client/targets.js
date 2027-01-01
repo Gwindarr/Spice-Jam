@@ -5,7 +5,7 @@ import { endDeath, startDeath } from "./player/death.js";
 import { burnAway } from "./weapons/lasgun-death.js";
 import { triggerKnifeImpact } from "./weapons/knife.js";
 import { camera, scene, sfx, shieldedDummies, trainingDummy } from "./main.js";
-import { getAllTrainingDummies } from "./weapons/maula.js";
+import { getAllTrainingDummies } from "./weapons/training-dummies.js";
 import { npcs } from "./missions/npcs.js";
 import { tempKnifeDir } from "./scratch.js";
 import { setSpiceCargoVisual } from "./missions/spice.js";

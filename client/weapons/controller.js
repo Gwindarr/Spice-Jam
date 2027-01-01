@@ -1,0 +1,64 @@
+import { CONFIG } from "../config.js";
+import { glider, mp, state } from "../state.js";
+import { tryKnifeAttack } from "./knife.js";
+import { tryLasgunAttack } from "./lasgun.js";
+import { tryProjectileAttack } from "./maula.js";
+import { releaseTrigger } from "./trigger.js";
+import { setLauncherModel } from "./weapon-models.js";
+
+export function createWeaponController({ climbing, flight, player, raptorWeapons, sfx, spaceSystem }) {
+  function equipWeapon(weapon) {
+    if (!["knife", "maula", "lasgun", "rifle", "launcher"].includes(weapon)) return false;
+    if (weapon === state.equippedWeapon) return false;
+    const switchingOffMaula = state.equippedWeapon === "maula" && weapon !== "maula";
+    if (switchingOffMaula && state.maulaReloadTimer > 0) {
+      state.maulaReloadTimer = 0;
+    }
+
+    releaseTrigger();
+    state.equippedWeapon = weapon;
+    mp.emit("equipWeapon", { weapon });
+    state.knifeTimer = 0;
+    state.knifeHasHit = false;
+    player.userData.armState.shotWeapon = null;
+    state.lasgunFireTimer = 0;
+    if (
+      weapon === "maula" &&
+      !state.maulaLoaded &&
+      state.maulaReserveAmmo > 0 &&
+      state.maulaReloadTimer <= 0
+    ) {
+      state.maulaReloadTimer = CONFIG.maulaReloadDuration;
+    }
+    const knifeRoot = player.userData.knifeRoot;
+    const maulaRoot = player.userData.maulaRoot;
+    const lasgunRoot = player.userData.lasgunRoot;
+    if (knifeRoot) knifeRoot.visible = weapon === "knife";
+    if (maulaRoot) maulaRoot.visible = weapon === "maula";
+    player.userData.rifleRoot.visible = weapon === "rifle";
+    player.userData.launcherRoot.visible = weapon === "launcher";
+    if (weapon === "launcher") setLauncherModel(player.userData.launcherRoot, state.launcher.kind);
+    if (lasgunRoot) lasgunRoot.visible = weapon === "lasgun";
+    if (weapon === "knife") {
+      sfx.knifeDraw.play({ volumeMultiplier: 0.9 });
+    }
+    return true;
+  }
+
+  function tryPrimaryAttack() {
+    if (climbing.state.mode === "hands" || climbing.state.mode === "mantle") return false; // both hands are on the rock
+    if (flight.piloting) return raptorWeapons.pull();
+    if (glider.active) return false; // both hands are on the controls
+    if (spaceSystem?.isGuildPeaceActive?.()) { spaceSystem.notifyGuildPeace(); return false; }
+    if (state.holstered) { state.holstered = false; return false; } // the first click draws
+    if (state.equippedWeapon === "lasgun") {
+      return tryLasgunAttack();
+    }
+    if (["rifle", "maula", "launcher"].includes(state.equippedWeapon)) {
+      return tryProjectileAttack();
+    }
+    return tryKnifeAttack();
+  }
+
+  return { equipWeapon, tryPrimaryAttack };
+}

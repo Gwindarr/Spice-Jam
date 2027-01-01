@@ -3,12 +3,12 @@ import * as THREE from "three";
 import { getWorldCollisionHitNormal, raycastWorldCollision } from "../world/collision.js";
 import { CONFIG, randomRange } from "../config.js";
 import { glowSprite } from "../effects/glow.js";
-import { segmentHitsSphere } from "./knife.js";
+import { getWorldAimPoint, segmentHitsSphere } from "./targeting.js";
 import {
   audioState, camera, controls, flight, lasgunBeam, lasgunRockFX, player, scene, sfx,
   shieldedDummies, thumper,
 } from "../main.js";
-import { getAllTrainingDummies } from "./maula.js";
+import { getAllTrainingDummies } from "./training-dummies.js";
 import { isHolstered } from "../player/movement.js";
 import { sendMoveUpdate } from "../multiplayer/connection.js";
 import { emitNoiseImpulse } from "../worms/noise.js";
@@ -22,40 +22,12 @@ import { cutLasgun, triggerHoltzmanDetonation } from "../shield.js";
 import { cancelHarvest } from "../missions/spice.js";
 import { mp, remotePlayers, state } from "../state.js";
 import { hitTarget, triggerRemoteShieldBlockFeedback } from "../targets.js";
-import { sampleGroundHeight } from "../world/arrakis/terrain.js";
 import { setThumperActive } from "../worms/thumper.js";
 import { aimAndGetMuzzle } from "./weapon-pose.js";
 import { broadcastWormRadio } from "../worms/worm.js";
 
 const tempLasgunImpact = new THREE.Vector3();
 const tempLasgunEnd = new THREE.Vector3();
-
-export function getLasgunAimPoint(out) {
-  camera.getWorldDirection(tempKnifeDir);
-  const dir = tempKnifeDir;
-  const camPos = camera.position;
-
-  // Rock/geometry hit
-  const rockHit = raycastWorldCollision(camPos, dir, CONFIG.lasgunRange, 0.3);
-  let aimDist = rockHit ? rockHit.distance : CONFIG.lasgunRange;
-
-  // March along ray to find terrain intersection (cap at 300 — beyond fog)
-  const marchMax = Math.min(aimDist, 300);
-  const stepSize = 5;
-  const steps = Math.ceil(marchMax / stepSize);
-  for (let i = 1; i <= steps; i += 1) {
-    const d = Math.min(i * stepSize, marchMax);
-    const rx = camPos.x + dir.x * d;
-    const rz = camPos.z + dir.z * d;
-    if (camPos.y + dir.y * d <= sampleGroundHeight(rx, rz)) {
-      aimDist = d;
-      break;
-    }
-  }
-
-  out.copy(camPos).addScaledVector(dir, aimDist);
-  return out;
-}
 
 export function tryLasgunAttack() {
   if (
@@ -272,7 +244,7 @@ export function updateLasgunBeam(delta) {
   sfx.lasgunHum.setCharge(state.lasgunCharge);
 
   // Screen-space aim: cast from camera to world point, fire from muzzle toward it
-  const aimPoint = getLasgunAimPoint(tempLasgunAimPoint);
+  const aimPoint = getWorldAimPoint(camera, tempLasgunAimPoint);
   // Snap aim to NPC hitboxes along camera ray (prevents muzzle parallax misses)
   camera.getWorldDirection(tempForward);
   let lasgunAimDist = aimPoint.distanceTo(camera.position);

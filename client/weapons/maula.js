@@ -2,11 +2,12 @@
 import * as THREE from "three";
 import { getWorldCollisionHitNormal, raycastWorldCollision } from "../world/collision.js";
 import { CONFIG, randomRange } from "../config.js";
-import { resolveImpactDamage, segmentHitsSphere } from "./knife.js";
-import { getLasgunAimPoint } from "./lasgun.js";
+import { resolveImpactDamage } from "./damage.js";
+import { getAllTrainingDummies } from "./training-dummies.js";
+import { getWorldAimPoint, segmentHitsSphere } from "./targeting.js";
 import {
   camera, controls, flight, maulaDustFX, player, raptorWeapons, scene, sfx, shieldedDummies, thumper,
-  trainingDummy, worldCollisionMesh,
+  worldCollisionMesh,
 } from "../main.js";
 import { emitNoiseImpulse } from "../worms/noise.js";
 import { npcs } from "../missions/npcs.js";
@@ -30,7 +31,6 @@ export const maulaTrailGeo = new THREE.CylinderGeometry(0.022, 0.003, 1, 4);
 export const maulaTrailMat = new THREE.MeshBasicMaterial({
   color: 0x8aaa88, transparent: true, opacity: 0.22, depthWrite: false,
 });
-const extraTrainingDummies = [];
 
 function getMaulaTotalDarts() {
   return state.maulaReserveAmmo + (state.maulaLoaded ? 1 : 0);
@@ -159,7 +159,7 @@ export function tryProjectileAttack() {
 
   // Find aim point: terrain/rock from camera ray, then snap to any NPC whose
   // hitbox the ray passes through — so muzzle offset never causes a miss.
-  getLasgunAimPoint(tempLasgunAimPoint);
+  getWorldAimPoint(camera, tempLasgunAimPoint);
   let aimDist = tempLasgunAimPoint.distanceTo(camera.position);
   const checkNpcAim = (pivot, radius) => {
     pivot.getWorldPosition(tempProjectileCenter);
@@ -259,10 +259,6 @@ function hitMaulaProjectileTarget(target, result, headshot = false) {
     playbackRate: headshot ? 0.92 : randomRange(0.98, 1.08),
   });
   emitNoiseImpulse(CONFIG.maulaImpactNoiseImpulse);
-}
-
-export function getAllTrainingDummies() {
-  return [trainingDummy, ...extraTrainingDummies].filter(Boolean);
 }
 
 export function updateMaulaCombat(delta) {
