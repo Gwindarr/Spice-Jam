@@ -41,6 +41,7 @@
 
     // Weapons
     knifeDamage: 25,
+    knifeCooldown: 0.48,
     rifleCapacity: 32,
     knifeShieldedDamage: 15,
     knifePierceChance: 1 / 3,
@@ -51,6 +52,9 @@
     maulaPoisonDamagePerSecond: 4,
     maulaPoisonDuration: 6,
     maulaMaxDarts: 4,
+    maulaRespawnDarts: 1,
+    maulaReloadDuration: 2.1,
+    maulaProjectileLifetime: 1.6,
     maulaProjectileSpeed: 55,
     maulaProjectileGravity: 3.5,
     lasgunDPS: 90,

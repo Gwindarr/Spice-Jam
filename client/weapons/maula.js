@@ -33,19 +33,22 @@ function getMaulaTotalDarts() {
   return state.maulaReserveAmmo + (state.maulaLoaded ? 1 : 0);
 }
 
+export function setMaulaAmmo(darts) {
+  state.maulaLoaded = darts > 0;
+  state.maulaReserveAmmo = Math.max(0, darts - 1);
+}
+
 export function refillMaulaToFull() {
   const current = getMaulaTotalDarts();
   const missing = Math.max(0, CONFIG.maulaMaxDarts - current);
   if (missing === 0) return 0;
-  state.maulaLoaded = true;
-  state.maulaReserveAmmo = Math.max(0, CONFIG.maulaMaxDarts - 1);
+  setMaulaAmmo(CONFIG.maulaMaxDarts);
   state.maulaReloadTimer = 0;
   return missing;
 }
 
 export function applyRespawnMaulaLoadout() {
-  state.maulaLoaded = true;
-  state.maulaReserveAmmo = 0;
+  setMaulaAmmo(CONFIG.maulaRespawnDarts);
   state.maulaReloadTimer = 0;
   state.maulaCooldown = 0;
   player.userData.armState.shotWeapon = null;

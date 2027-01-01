@@ -245,11 +245,19 @@ function fallDamage(speed, onSand = false) {
   return Math.min(100, (speed - Tuning.safeFallSpeed) * Tuning.fallDamagePerSpeed * (onSand ? Tuning.fallSandCushion : 1));
 }
 
+// Server allowances for reports arriving closer together or later than the
+// simulated action. The reload interval and the hit window are independent.
+const MIN_KNIFE_INTERVAL_MS = Tuning.knifeCooldown * 1000 - 20;
+const MIN_DART_INTERVAL_MS = Tuning.maulaReloadDuration * 1000 - 100;
+const MAX_DART_AGE_MS = Tuning.maulaProjectileLifetime * 1000 + 400;
+const MAX_DART_DISTANCE = Tuning.maulaProjectileSpeed * Tuning.maulaProjectileLifetime + 2;
+const MAX_LASGUN_DISTANCE = Tuning.lasgunRange + 5;
+
 function fireDart(player, data, now = Date.now()) {
   if (World.isInsideHeighliner(player.x, player.y, player.z)) return false;
   if (player.health <= 0 || player.equipped !== 'maula' || !record(data.direction)
       || !['x', 'y', 'z'].every(k => finite(data.direction[k]))
-      || player.darts <= 0 || now - player.lastDartAt < 2000) return false;
+      || player.darts <= 0 || now - player.lastDartAt < MIN_DART_INTERVAL_MS) return false;
   const magnitude = Math.hypot(data.direction.x, data.direction.y, data.direction.z);
   if (magnitude < .99 || magnitude > 1.01) return false;
   player.darts--;
@@ -264,14 +272,14 @@ function hit(player, target, type, terrain, now = Date.now(), random = Math.rand
   if (target.vehicle && (type === 'knife' || type === 'maula')) return 0;
   if (type === 'maula') {
     const shot = player.shot;
-    if (!shot || now - shot.at > 2000) return 0;
+    if (!shot || now - shot.at > MAX_DART_AGE_MS) return 0;
     const dx = target.x - shot.x, dz = target.z - shot.z;
     const dy = target.y + (target.crouching ? 1.76 : 2.56) - (shot.y + (shot.crouching ? 2 : 3.3));
     const along = dx * shot.direction.x + dy * shot.direction.y + dz * shot.direction.z;
     const flight = Math.max(0, along / Tuning.maulaProjectileSpeed);
     const miss = Math.hypot(dx - along * shot.direction.x,
       dy - along * shot.direction.y + (Tuning.maulaProjectileGravity / 2) * flight * flight, dz - along * shot.direction.z);
-    if (along < -2 || along > 90 || miss > 4 || now - shot.at + 180 < flight * 1000 || !visible(terrain, shot, target)) return 0;
+    if (along < -2 || along > MAX_DART_DISTANCE || miss > 4 || now - shot.at + 180 < flight * 1000 || !visible(terrain, shot, target)) return 0;
     player.shot = null;
     return Tuning.maulaImpactDamage;
   }
@@ -280,11 +288,11 @@ function hit(player, target, type, terrain, now = Date.now(), random = Math.rand
   const facing = Math.sin(player.rotY) * (target.x - player.x) + Math.cos(player.rotY) * (target.z - player.z);
   if (type === 'knife') {
     if (range > 7 || Math.abs(player.y - target.y) > 6 || facing < range * Math.cos(50 * Math.PI / 180)
-        || now - player.lastKnifeAt < 460) return 0;
+        || now - player.lastKnifeAt < MIN_KNIFE_INTERVAL_MS) return 0;
     player.lastKnifeAt = now;
     return target.shieldActive ? Tuning.shieldedKnifeDamage(random) : Tuning.knifeDamage;
   }
-  if (now < player.reactionUntil || range > Tuning.lasgunRange + 5 || (range > 10 && facing < range * Math.cos(20 * Math.PI / 180))) return 0;
+  if (now < player.reactionUntil || range > MAX_LASGUN_DISTANCE || (range > 10 && facing < range * Math.cos(20 * Math.PI / 180))) return 0;
   const elapsed = Math.min(.1, Math.max(0, (now - player.lastLaserAt) / 1000));
   player.laserCharge = Math.min(1, player.laserCharge + Math.max(0, (now - player.laserUpdatedAt) / 1000 - .15) * Tuning.lasgunRechargeRate);
   player.laserUpdatedAt = now;

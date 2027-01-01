@@ -4,7 +4,7 @@ module.exports = async function checkWeaponFeedback() {
   const { player, camera, sfx, raptorWeapons, trainingDummy } = await import('/client/main.js');
   const { state, mp, remotePlayers, remoteDarts } = await import('/client/state.js');
   const { equipWeapon, tryPrimaryAttack, updateTrigger } = (await import('/client/main.js')).weaponController;
-  const { updateMaulaCombat } = await import('/client/weapons/maula.js');
+  const { applyRespawnMaulaLoadout, refillMaulaToFull, setMaulaAmmo, updateMaulaCombat } = await import('/client/weapons/maula.js');
   const { updatePlayerArms } = await import('/client/weapons/weapon-pose.js');
   const { refreshHud } = await import('/client/hud.js');
   const { addRemotePlayer, spawnRemoteDart, updateRemoteCombatFx } = await import('/client/multiplayer/remote-players.js');
@@ -52,7 +52,13 @@ module.exports = async function checkWeaponFeedback() {
 
   events.length = 0;
   equipWeapon('maula');
-  Object.assign(state, { maulaLoaded: true, maulaReserveAmmo: 2, maulaCooldown: 0 });
+  setMaulaAmmo(0);
+  check(!state.maulaLoaded && state.maulaReserveAmmo === 0, 'Empty Maula restored a dart');
+  applyRespawnMaulaLoadout();
+  check(state.maulaLoaded && state.maulaReserveAmmo === 0, 'Respawn should grant one dart');
+  check(refillMaulaToFull() === 3 && state.maulaReserveAmmo === 3, 'Refill should leave one loaded and three in reserve');
+  setMaulaAmmo(3);
+  check(state.maulaLoaded && state.maulaReserveAmmo === 2, 'Restored dart count includes the loaded dart');
   pointer('pointerdown');
   pointer('pointerup');
   check(events.join() === 'maulaFire', 'Reload masks the shot');

@@ -205,6 +205,44 @@ test('combat rejects invented types, long-range knives, dead attackers, and cool
   assert.equal(Rules.hit(a,b,'knife',terrain,3000),0);
 });
 
+test('server accepts knife and dart fire at the timing boundaries', () => {
+  const a = player(), b = player('b', BASE.x, BASE.z + 4);
+  assert.equal(Rules.hit(a, b, 'knife', terrain, 1000), Tuning.knifeDamage);
+  assert.equal(Rules.hit(a, b, 'knife', terrain, 1459), 0);
+  assert.equal(Rules.hit(a, b, 'knife', terrain, 1460), Tuning.knifeDamage);
+
+  a.equipped = 'maula';
+  const shot = { direction: { x: 0, y: 0, z: 1 } };
+  assert.ok(Rules.fireDart(a, shot, 2000));
+  assert.equal(Rules.fireDart(a, shot, 3999), false);
+  assert.ok(Rules.fireDart(a, shot, 4000));
+  assert.equal(a.darts, Tuning.maulaMaxDarts - 2);
+});
+
+test('dart hit reports must satisfy both flight distance and report age', () => {
+  function damage(distance, age) {
+    const a = player(), b = player('b', BASE.x, BASE.z + distance);
+    a.equipped = 'maula';
+    // Keep terrain clear and center the target on the ballistic path.
+    a.y = 200;
+    b.y = a.y + 3.3 - 2.56 - Tuning.maulaProjectileGravity / 2 * (distance / Tuning.maulaProjectileSpeed) ** 2;
+    assert.ok(Rules.fireDart(a, { direction: { x: 0, y: 0, z: 1 } }, 2000));
+    return Rules.hit(a, b, 'maula', terrain, 2000 + age);
+  }
+  assert.equal(damage(90, 2000), Tuning.maulaImpactDamage);
+  assert.equal(damage(91, 2000), 0);
+  assert.equal(damage(90, 2001), 0);
+});
+
+test('lasgun range includes the server allowance', () => {
+  const a = player(), b = player('b', BASE.x, BASE.z + 505);
+  a.equipped = 'lasgun';
+  a.y = b.y = 200;
+  assert.ok(Rules.hit(a, b, 'lasgun', terrain, 2000) > 0);
+  b.z += 1;
+  assert.equal(Rules.hit(a, b, 'lasgun', terrain, 2100), 0);
+});
+
 test('each valid knife strike rolls once and leaves even a low shield untouched', () => {
   const a = player(), b = player('b', BASE.x, BASE.z + 4);
   assert.equal(Rules.shield(b, true, 2000), true);

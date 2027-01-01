@@ -338,7 +338,7 @@ function respawnPlayer(targetId, newRound = false, deathSite = null) {
   target.y = World.groundHeight(terrain, spawn.x, spawn.z);
   target.surfaceType = surfaceAt(spawn.x, spawn.z);
   Rules.reset(target);
-  if (!newRound) target.darts = 1;
+  if (!newRound) target.darts = Tuning.maulaRespawnDarts;
   clearPlayerTransientState(target);
   grantSpawnProtection(target);
   emitPlayerCarry(target);

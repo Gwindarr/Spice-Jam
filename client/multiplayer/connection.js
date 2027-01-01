@@ -10,7 +10,7 @@ import { tempKnifeDir } from "../scratch.js";
 import { endDeath, startDeath } from "../player/death.js";
 import { spillBlood } from "../effects/blood.js";
 import { bodyCenter } from "../player/player-model.js";
-import { refillMaulaToFull } from "../weapons/maula.js";
+import { refillMaulaToFull, setMaulaAmmo } from "../weapons/maula.js";
 import { isHolstered } from "../player/movement.js";
 import {
   addRemotePlayer, removeRemotePlayer, spawnRemoteDart, updateRemoteCombatFx, updateRemotePlayers,
@@ -281,8 +281,7 @@ function connectMultiplayer(serverUrl) {
       state.rifleAmmo = self?.rifleAmmo ?? CONFIG.rifleCapacity;
       state.rockets = rockets ?? state.launcher.capacity;
       state.nextRocketAt = performance.now() + (rocketCooldownMs ?? 0);
-      state.maulaLoaded = (self?.darts ?? 4) > 0;
-      state.maulaReserveAmmo = Math.max(0, (self?.darts ?? 4) - 1);
+      setMaulaAmmo(self?.darts ?? CONFIG.maulaMaxDarts);
       mp.emit("equipWeapon", { weapon: state.equippedWeapon });
       state.playerHealth = self?.health ?? CONFIG.playerMaxHealth;
       state.spiceCarry = self?.spiceCarry ?? 0;
@@ -647,10 +646,7 @@ function connectMultiplayer(serverUrl) {
       } else {
         respawnAtBase({ applyMaulaLoadout: true });
       }
-      if (Number.isFinite(Number(darts))) {
-        state.maulaLoaded = darts > 0;
-        state.maulaReserveAmmo = Math.max(0, darts - 1);
-      }
+      if (Number.isFinite(Number(darts))) setMaulaAmmo(darts);
     }
   });
 }
