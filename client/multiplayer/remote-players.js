@@ -7,7 +7,7 @@ import { updatePlayerCount } from "../hud.js";
 import { createPlayer, flight, player, sandMaterial, scene, sfx, worldCollisionMesh } from "../main.js";
 import { isWormRider, riderMount } from "../worms/worm-fleet.js";
 import { createMaulaProjectileMesh, maulaTrailGeo, maulaTrailMat, triggerMaulaDustPuff } from "../weapons/maula.js";
-import { getPlayerAccentColor, sanitizePlayerName } from "./connection.js";
+import { getPlayerAccentColor, sanitizePlayerName } from "./identity.js";
 import { animateStride, applyClimbPose, applyHolster, setPlayerTeamColor, updateCrouch } from "../player/player-model.js";
 import { tempSupportNormal, tempUp, tempWormTarget } from "../scratch.js";
 import { disposeObject3D, setSpiceCargoVisual } from "../missions/spice.js";

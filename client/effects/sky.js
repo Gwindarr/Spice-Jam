@@ -6,7 +6,7 @@ import {
   atmosphere, camera, fillLight, hemiLight, moonLight, player,
   renderer, sandMaterial, scene, skyDome, stars, sun,
 } from "../main.js";
-import { getSynchronizedWorldTimeSeconds } from "../multiplayer/connection.js";
+import { getSynchronizedWorldTimeSeconds } from "../multiplayer/clock.js";
 import { tempUp } from "../scratch.js";
 import { mp, remotePlayers, state } from "../state.js";
 

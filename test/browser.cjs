@@ -37,8 +37,21 @@ const path = require('node:path');
    assert.ok(body.includes('\nanimate();\n'),'startup hook');body=body.replace('\nanimate();\n','\nwindow.__review={state,mp,player,controls,spiceObjective,camera,homeDepot,renderer,THREE};\nanimate();\n');
    await route.fulfill({response,body});
   });
-  await page.goto(base+'/?seed=abcdef',{waitUntil:'networkidle'});
-  await page.waitForFunction(()=>window.__review?.mp.connected);
+  await page.goto(base+'/?seed=abcdef&name=Sand++Scout!',{waitUntil:'networkidle'});
+  await page.waitForFunction(()=>window.__review?.mp.team);
+  async function checkIdentity() {
+    const identity = await page.evaluate(async () => {
+      const { getPreferredPlayerName, getOrCreatePlayerToken } = await import('/client/multiplayer/identity.js');
+      const { auth } = window.__review.mp.socket;
+      return {
+        name: auth.name,
+        saved: getPreferredPlayerName(new URLSearchParams()),
+        sameToken: Boolean(auth.playerToken) && auth.playerToken === getOrCreatePlayerToken(),
+      };
+    });
+    assert.deepEqual(identity, { name: 'Sand Scout', saved: 'Sand Scout', sameToken: true });
+  }
+  await checkIdentity();
   assert.equal(await page.evaluate(()=>window.__review.THREE.REVISION),'188');
   await checkStartScreen(page);
   await page.locator('#overlayCta').click();await page.waitForFunction(()=>window.__review.controls.isLocked);
@@ -69,7 +82,8 @@ const path = require('node:path');
   const banked=await page.evaluate(()=>window.__review.state.spiceScore);assert.equal(banked,harvested);
   assert.deepEqual(await page.evaluate(()=>window.__corrections),[],'valid travel should not be corrected');
   const oldId=await page.evaluate(()=>{const s=window.__review.mp.socket,id=s.id;s.io.engine.close();return id});
-  await page.waitForFunction(oldId=>{const m=window.__review.mp;return m.connected && m.socket?.id && m.socket.id!==oldId},oldId,{timeout:20000});
+  await page.waitForFunction(oldId=>{const m=window.__review.mp;return m.connected && m.team && m.socket?.id && m.socket.id!==oldId},oldId,{timeout:20000});
+  await checkIdentity();
   observer=io(base,{transports:['websocket'],reconnection:false});let moves=0;observer.on('playerMoved',()=>moves++);
   await new Promise(resolve=>observer.once('welcome',resolve));await page.waitForTimeout(300);const before=moves;
   await page.keyboard.down('KeyW');await page.waitForTimeout(800);await page.keyboard.up('KeyW');assert.ok(moves>before+3,'movement must reach other clients after reconnect');

@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { updateCameraRig } from "../../player/camera.js";
 import { CONFIG, randomRange } from "../../config.js";
 import { camera, controls, player, portalInboundParams, rng, scene, spiceDepot } from "../../main.js";
-import { getPreferredPlayerName } from "../../multiplayer/connection.js";
+import { getPreferredPlayerName } from "../../multiplayer/identity.js";
 import { keyState, mp, state, ui } from "../../state.js";
 import {
   getSurfaceType, isInsideWorldBounds, sampleGroundHeight, samplePlayerGroundHeight,
@@ -129,7 +129,7 @@ export function createPortalSystem() {
     params.set("rotation_z", camera.rotation.z.toFixed(4));
     params.set("hp", Math.round(THREE.MathUtils.clamp(state.playerHealth, 1, 100)).toString());
     if (!params.has("color")) params.set("color", "amber");
-    const name = getPreferredPlayerName();
+    const name = getPreferredPlayerName(portalInboundParams);
     if (name) params.set("username", name);
     if (mp.team) params.set("team", mp.team);
     return params;

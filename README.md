@@ -91,6 +91,7 @@ live in `client/missions/race-hud.js`.
 - `client/` is everything the browser runs. `main.js` builds the world in order and runs the
   frame loop. Feature modules handle individual systems.
 - `client/world/` contains the planet boundaries, seed helpers and collision queries. Its `arrakis/`, `caladan/` and `space/` directories contain the locations and travel systems.
+- `client/multiplayer/` contains the Socket.IO connection, remote player models and combat effects, player identity helpers and the synchronized world clock.
 - `client/missions/` groups spice objectives, the race HUD, patrols, solo encounters and the Caladan convoy. The server also loads `patrol.js` from this directory.
 - `client/vehicles/` contains flight, aircraft systems and the harvester display. The browser and server both use `thopter-hitboxes.js` and `thopter-kit.js` in that directory.
 - `client/worms/` handles worm behavior, breaches, riding, sand funnels, noise and thumpers.

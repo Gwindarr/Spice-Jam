@@ -32,81 +32,8 @@ import {
   applyNetworkWormState, applyNetworkWormStrike, broadcastWormRadio, isLocalWormDeathPhase,
   startNetworkWormDevour, startWormCrush,
 } from "../worms/worm.js";
-
-export function getSynchronizedWorldTimeSeconds() {
-  if (mp.connected && state.serverWorldTimeBase !== null) {
-    const nowSec = performance.now() * 0.001;
-    return state.serverWorldTimeBase + Math.max(0, nowSec - state.serverWorldTimeStamp);
-  }
-  return state.elapsed;
-}
-
-function applySpawnProtectionFromServer(protectedUntil) {
-  const expiresAt = Number(protectedUntil);
-  if (!Number.isFinite(expiresAt)) return;
-  const remaining = expiresAt - getSynchronizedWorldTimeSeconds();
-  state.spawnProtectionTimer = Math.max(state.spawnProtectionTimer, remaining);
-}
-
-// ── Multiplayer ────────────────────────────────────────────────────────────
-export function sanitizePlayerName(raw) {
-  if (typeof raw !== "string") return "";
-  return raw
-    .replace(/\s+/g, " ")
-    .replace(/[^\w .'-]/g, "")
-    .trim()
-    .slice(0, 24);
-}
-
-export function getPreferredPlayerName() {
-  const candidates = ["utm_name", "name", "player_name", "player"];
-  for (const key of candidates) {
-    const value = sanitizePlayerName(queryParams.get(key) || "");
-    if (value) {
-      try { localStorage.setItem("spice_player_name", value); } catch {}
-      return value;
-    }
-  }
-  try {
-    return sanitizePlayerName(localStorage.getItem("spice_player_name") || "");
-  } catch {
-    return "";
-  }
-}
-
-function getOrCreatePlayerToken() {
-  const storageKey = "spice_player_token";
-  const makeToken = () => {
-    const bytes = crypto.getRandomValues(new Uint8Array(16));
-    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-  };
-  try {
-    const existing = String(localStorage.getItem(storageKey) || "").trim();
-    if (/^[a-z0-9_-]{12,64}$/i.test(existing)) return existing;
-    const token = makeToken();
-    localStorage.setItem(storageKey, token);
-    return token;
-  } catch {
-    return makeToken();
-  }
-}
-
-function hashString32(value) {
-  let hash = 2166136261 >>> 0;
-  for (let i = 0; i < value.length; i += 1) {
-    hash ^= value.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
-}
-
-export function getPlayerAccentColor(team, playerId = "") {
-  const fremenPalette = [0xffc05e, 0xf3d384, 0xffa26a, 0xd0d88a];
-  const harkPalette = [0xff5c5c, 0xff7f6c, 0xd99880, 0xe58d6a];
-  const palette = team === "fremen" ? fremenPalette : harkPalette;
-  const idx = playerId ? (hashString32(playerId) % palette.length) : 0;
-  return palette[idx];
-}
+import { applySpawnProtectionFromServer } from "./clock.js";
+import { getPreferredPlayerName, getOrCreatePlayerToken } from "./identity.js";
 
 function applyNetworkCarryUpdate({ id, spiceCarry }) {
   const carry = THREE.MathUtils.clamp(Math.floor(Number(spiceCarry) || 0), 0, CONFIG.spiceMaxCarry);
@@ -231,7 +158,7 @@ export function initMultiplayer() {
 
 function connectMultiplayer(serverUrl) {
   if (mp.socket) return;
-  const playerName = getPreferredPlayerName();
+  const playerName = getPreferredPlayerName(queryParams);
   const playerToken = getOrCreatePlayerToken();
   mp.playerName = playerName;
   const socket = io(serverUrl, {
