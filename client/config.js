@@ -88,8 +88,6 @@ export const CONFIG = {
   thumperPulseInterval: 0.9,
   thumperFullVolumeRadius: 10,
   thumperHearingRadius: 260,
-  thumperAmbientStrength: 0.52,
-  thumperPulseStrength: 1,
   thumperSignalDecayRate: 1.3,
   thumperDeployReach: 13,
 

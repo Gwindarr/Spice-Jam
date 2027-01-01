@@ -1,5 +1,6 @@
 const World = require('../shared/world');
 const Tuning = require('../shared/tuning');
+const Attraction = require('../shared/worm-attraction');
 const Kit = require('../shared/thopter-kit');
 const City = require('./city-collision');
 const WEAPONS = new Set(['knife', 'maula', 'lasgun', 'rifle', 'launcher']);
@@ -78,13 +79,8 @@ function noiseFloor(player, dt, now = Date.now()) {
     + (player.flying ? 0.5 : 0) // beating wings carry through the sand
     + (now - (player.gunsAt || 0) < 700 ? Tuning.raptorGunOwnNoise : 0)
     + (player.shieldActive ? (sand ? Tuning.shieldNoiseBonusSand : Tuning.shieldNoiseBonusRock) : 0)) * 0.9;
-  const exposure = Math.min(1, Math.max(0, (noise - Tuning.noiseSignThreshold) / (1 - Tuning.noiseSignThreshold)));
-  const damp = (from, to, rate) => from + (to - from) * (1 - Math.exp(-rate * dt));
-  if (!sand) player.serverSign = damp(player.serverSign, 0, Tuning.noiseSignRockDecayRate);
-  else {
-    const target = Math.max(Math.pow(exposure, Tuning.noiseSignExposureCurve), player.shieldActive ? Tuning.shieldSignFloorSand * 0.9 : 0);
-    player.serverSign = damp(player.serverSign, target, target > player.serverSign ? Tuning.noiseSignRiseRate : Tuning.noiseSignDecayRate);
-  }
+  player.serverSign = Attraction.nextSign(player.serverSign, noise, sand,
+    player.shieldActive ? Tuning.shieldSignFloorSand * 0.9 : 0, dt);
   return { noise, sign: player.serverSign };
 }
 

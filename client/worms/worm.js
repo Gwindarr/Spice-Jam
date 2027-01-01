@@ -368,16 +368,7 @@ export function updateWormActor(delta) {
   }
 
   const hotspot = sampleStrongestNoiseHotspot();
-  const hotspotStrength = hotspot ? hotspot.strength : 0;
-  const pressureResponse = hotspotStrength > worm.noisePressure
-    ? CONFIG.wormNoisePressureRise
-    : CONFIG.wormNoisePressureDecay;
-  worm.noisePressure = THREE.MathUtils.damp(
-    worm.noisePressure,
-    hotspotStrength,
-    pressureResponse,
-    delta
-  );
+  worm.noisePressure = WormAttraction.nextPressure(worm.noisePressure, hotspot?.strength ?? 0, delta);
 
   if (state.wormPhase === "warning" && hotspot) {
     trackWormTargetHotspot(hotspot.position, delta);

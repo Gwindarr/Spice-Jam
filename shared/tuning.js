@@ -74,6 +74,8 @@
     holtzmanExplosionDamage: 80,
 
     // Worm: hunting
+    thumperAmbientStrength: 0.52,
+    thumperPulseStrength: 1,
     wormNoisePressureSpawnThreshold: 0.68,
     wormNoisePressureRise: 0.38,
     wormNoisePressureDecay: 0.14,

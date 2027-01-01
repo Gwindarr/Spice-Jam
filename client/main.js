@@ -2,6 +2,7 @@
 // other modules. Startup order matters here: the map is drawn from one shared random sequence.
 // The atlas supplies world geography, which the flight and patrol rules read on load.
 import "../shared/tuning.js";
+import "../shared/worm-attraction.js";
 import "../shared/storm.js";
 import "../shared/harvester.js";
 import "../shared/atlas.js";

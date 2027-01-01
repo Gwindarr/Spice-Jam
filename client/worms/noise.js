@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { CONFIG } from "../config.js";
 import { player } from "../main.js";
 import { tempClusterCenter } from "../scratch.js";
-import { getShieldHotspotStrength, isShieldOperational } from "../shield.js";
+import { isShieldOperational } from "../shield.js";
 import { state } from "../state.js";
 import { getSurfaceType, sampleGroundHeight } from "../world/arrakis/terrain.js";
 import { getThumperHotspot } from "./thumper.js";
@@ -11,17 +11,6 @@ import { getPlayerClusterCenter, getWormTrackedActors, pickWormTargetForActor } 
 
 export function emitNoiseImpulse(amount) {
   state.noiseImpulse = THREE.MathUtils.clamp(state.noiseImpulse + amount, 0, 1);
-}
-
-function getNoiseHotspotTypeWeight(kind) {
-  switch (kind) {
-    case "atomic_holtzman": return 1.15;
-    case "thumper": return 1.05;
-    case "spice_blow": return 0.92;
-    case "battle": return 0.86;
-    case "gunfire": return 0.9;
-    default: return 1.0;
-  }
 }
 
 function getNoiseHotspotDefaults(kind) {
@@ -100,24 +89,8 @@ export function updateNoiseSystem(delta, movementState) {
   state.noiseLevel = THREE.MathUtils.damp(state.noiseLevel, noiseTarget, noiseResponse, delta);
   state.noiseImpulse = THREE.MathUtils.damp(state.noiseImpulse, 0, CONFIG.noiseImpulseDecayRate, delta);
 
-  const signExposure = THREE.MathUtils.clamp(
-    (state.noiseLevel - CONFIG.noiseSignThreshold) / (1 - CONFIG.noiseSignThreshold),
-    0,
-    1
-  );
-
-  if (surfaceType === "rock") {
-    state.signLevel = THREE.MathUtils.damp(state.signLevel, 0, CONFIG.noiseSignRockDecayRate, delta);
-  } else {
-    const signTarget = Math.max(
-      Math.pow(signExposure, CONFIG.noiseSignExposureCurve),
-      shieldOperational ? CONFIG.shieldSignFloorSand : 0
-    );
-    const signResponse = signTarget > state.signLevel
-      ? CONFIG.noiseSignRiseRate
-      : CONFIG.noiseSignDecayRate;
-    state.signLevel = THREE.MathUtils.damp(state.signLevel, signTarget, signResponse, delta);
-  }
+  state.signLevel = WormAttraction.nextSign(state.signLevel, state.noiseLevel, surfaceType !== "rock",
+    shieldOperational ? CONFIG.shieldSignFloorSand : 0, delta);
 
   state.surfaceType = surfaceType;
 }
@@ -132,25 +105,10 @@ export function sampleStrongestNoiseHotspot() {
     if (!position) return;
     if (getSurfaceType(position.x, position.z) !== "sand") return;
 
-    let falloff = 1;
-    if (Number.isFinite(radius)) {
-      const dx = position.x - clusterCenter.x;
-      const dz = position.z - clusterCenter.z;
-      const dist = Math.hypot(dx, dz);
-      falloff = THREE.MathUtils.clamp(1 - (dist / Math.max(1, radius)), 0, 1);
-      if (falloff <= 0) return;
-    }
-
-    const strength = THREE.MathUtils.clamp(rawStrength * falloff, 0, 1);
-    if (strength < CONFIG.wormHotspotMinIntensity) return;
-    if (strongest && strongest.strength >= strength) return;
-
-    strongest = {
-      position: position.clone(),
-      signLevel: THREE.MathUtils.clamp(signLevel * falloff, 0, 1),
-      strength,
-      source,
-    };
+    const distance = Number.isFinite(radius)
+      ? Math.hypot(position.x - clusterCenter.x, position.z - clusterCenter.z) : 0;
+    const score = WormAttraction.score(rawStrength, signLevel, distance, radius, strongest);
+    if (score) strongest = { position: position.clone(), ...score, source };
   };
 
   const thumperHotspot = getThumperHotspot();
@@ -158,22 +116,15 @@ export function sampleStrongestNoiseHotspot() {
     // The vibration originates in the sand, regardless of where the player goes.
     considerHotspot(
       thumperHotspot.position,
-      thumperHotspot.strength * getNoiseHotspotTypeWeight("thumper"),
+      thumperHotspot.strength * WormAttraction.weight("thumper"),
       thumperHotspot.signLevel,
       thumperHotspot.dropped ? "thumper" : "plantedThumper"
     );
   }
 
   for (const hs of state.noiseHotspots) {
-    const life = THREE.MathUtils.clamp(hs.ttl / Math.max(0.001, hs.maxTtl), 0, 1);
-    const lifeScale = 0.28 + (life * 0.72);
-    considerHotspot(
-      hs.position,
-      hs.baseStrength * getNoiseHotspotTypeWeight(hs.kind) * lifeScale,
-      hs.signLevel * lifeScale,
-      hs.kind,
-      hs.radius
-    );
+    const { strength, signLevel } = WormAttraction.eventStrength(hs);
+    considerHotspot(hs.position, strength, signLevel, hs.kind, hs.radius);
   }
 
   // A planted decoy should draw the worm away from a fleeing player.
@@ -182,24 +133,7 @@ export function sampleStrongestNoiseHotspot() {
   for (const actor of getWormTrackedActors()) {
     if (actor.surfaceType !== "sand") continue;
 
-    const shieldStrength = getShieldHotspotStrength(
-      actor.surfaceType,
-      actor.noiseLevel,
-      actor.signLevel,
-      actor.shieldActive
-    );
-
-    const strength = THREE.MathUtils.clamp(
-      Math.max(
-        actor.signLevel,
-        (actor.noiseLevel * 0.65)
-          + (actor.spiceCarry > 0 ? 0.08 : 0)
-          + (actor.harvestActive ? 0.12 : 0),
-        shieldStrength
-      ),
-      0,
-      1
-    );
+    const strength = WormAttraction.actorStrength(actor, actor.spiceCarry > 0, actor.harvestActive);
     considerHotspot(
       pickWormTargetForActor(actor),
       strength,

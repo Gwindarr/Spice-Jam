@@ -12,11 +12,7 @@ const tempThumperDirection = new THREE.Vector3();
 
 export function getThumperHotspot() {
   if (!thumper.active) return null;
-  const strength = THREE.MathUtils.lerp(
-    CONFIG.thumperAmbientStrength,
-    CONFIG.thumperPulseStrength,
-    thumper.signal
-  );
+  const strength = WormAttraction.thumperStrength(thumper.signal);
   return {
     position: thumper.group.position.clone(),
     signLevel: strength,

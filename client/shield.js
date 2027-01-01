@@ -33,11 +33,7 @@ function getShieldRechargeFactor() {
 
 export function getShieldHotspotStrength(surfaceType, noiseLevel, signLevel, shieldActive) {
   if (!shieldActive || surfaceType !== "sand") return 0;
-  return THREE.MathUtils.clamp(
-    Math.max(signLevel, (noiseLevel * 0.65) + CONFIG.shieldHotspotBonus),
-    0,
-    1
-  );
+  return WormAttraction.shieldStrength(noiseLevel, signLevel);
 }
 
 export function cutLasgun() {

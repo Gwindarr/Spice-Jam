@@ -4,6 +4,7 @@
 const World = require('../shared/world');
 const Rules = require('./game-rules');
 const Tuning = require('../shared/tuning');
+const Attraction = require('../shared/worm-attraction');
 const WormRules = require('./worm-rules');
 
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
@@ -12,9 +13,6 @@ const dist2 = (ax, az, bx, bz) => ((ax - bx) ** 2) + ((az - bz) ** 2);
 
 const WORM_CFG = {
   noisePressureSpawnThreshold: Tuning.wormNoisePressureSpawnThreshold,
-  noisePressureRise: Tuning.wormNoisePressureRise,
-  noisePressureDecay: Tuning.wormNoisePressureDecay,
-  hotspotMinIntensity: Tuning.wormHotspotMinIntensity,
   spawnMinDistance: Tuning.wormSpawnMinDistance,
   spawnMaxDistance: Tuning.wormSpawnMaxDistance,
   inboundSpeed: Tuning.wormInboundSpeed,
@@ -46,7 +44,6 @@ const WORM_CFG = {
   leadDistance: Tuning.wormLeadDistance,
   targetTrackSharpness: 4.6,
   targetLockProgress: Tuning.wormTargetLockProgress, // after this share of the warning the circle stops moving
-  shieldHotspotBonus: Tuning.shieldHotspotBonus,
   maxNoiseHotspots: 32,
 };
 
@@ -64,17 +61,6 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
   const ranged = count > 1; // with one worm everything behaves as it did before there were several
   const ranges = WormRules.ranges(count, World.CONFIG.raceSize, World.CONFIG.worldSize);
   const all = [];
-
-  function getNoiseKindWeight(kind) {
-    switch (kind) {
-      case "atomic_holtzman": return 1.15;
-      case "thumper": return 1.05;
-      case "spice_blow": return 0.92;
-      case "battle": return 0.86;
-      case "gunfire": return 0.9;
-      default: return 1.0;
-    }
-  }
 
   function getPlayerClusterCenter() {
     if (players.size === 0) return { x: 0, z: 0 };
@@ -181,11 +167,11 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
       if (worm.targetSource !== "thumper" || !worm.targetOwnerId) return null;
       const owner = players.get(worm.targetOwnerId);
       if (!owner?.thumperActive) return null;
-      const thStrength = clamp(0.52 + (0.48 * (owner.thumperSignal || 0)), 0, 1);
+      const thStrength = Attraction.thumperStrength(owner.thumperSignal || 0);
       return {
         x: owner.thumperX ?? owner.x,
         z: owner.thumperZ ?? owner.z,
-        strength: clamp(thStrength * getNoiseKindWeight("thumper"), 0, 1),
+        strength: clamp(thStrength * Attraction.weight("thumper"), 0, 1),
         signLevel: thStrength,
         source: "thumper",
         ownerId: owner.id,
@@ -507,33 +493,19 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
 
       const consider = (x, z, rawStrength, signLevel, source, radius = Infinity, ownerId = null) => {
         if (!Number.isFinite(x) || !Number.isFinite(z) || !owns(x, z)) return;
-        let falloff = 1;
-        if (Number.isFinite(radius)) {
-          const nearestPlayerDistance = getNearestTrackedPlayerDistance(x, z);
-          if (!Number.isFinite(nearestPlayerDistance)) return;
-          falloff = clamp(1 - (nearestPlayerDistance / Math.max(1, radius)), 0, 1);
-          if (falloff <= 0) return;
-        }
-        const strength = clamp(rawStrength * falloff, 0, 1);
-        if (strength < WORM_CFG.hotspotMinIntensity) return;
-        if (strongest && strongest.strength >= strength) return;
-        strongest = {
-          x, z,
-          strength,
-          signLevel: clamp(signLevel * falloff, 0, 1),
-          source,
-          ownerId,
-        };
+        const distance = Number.isFinite(radius) ? getNearestTrackedPlayerDistance(x, z) : 0;
+        const score = Attraction.score(rawStrength, signLevel, distance, radius, strongest);
+        if (score) strongest = { x, z, ...score, source, ownerId };
       };
 
       // Thumpers from all players (highest priority engineered lure)
       for (const p of players.values()) {
         if (!p.thumperActive) continue;
-        const thStrength = clamp(0.52 + (0.48 * (p.thumperSignal || 0)), 0, 1);
+        const thStrength = Attraction.thumperStrength(p.thumperSignal || 0);
         consider(
           p.thumperX ?? p.x,
           p.thumperZ ?? p.z,
-          thStrength * getNoiseKindWeight("thumper"),
+          thStrength * Attraction.weight("thumper"),
           thStrength,
           "thumper",
           260,
@@ -543,16 +515,8 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
 
       // Event hotspots (plume/atomic/etc)
       for (const hs of noiseHotspots) {
-        const life = clamp(hs.ttl / Math.max(0.001, hs.maxTtl), 0, 1);
-        const lifeScale = 0.28 + (life * 0.72);
-        consider(
-          hs.x,
-          hs.z,
-          hs.baseStrength * getNoiseKindWeight(hs.kind) * lifeScale,
-          hs.signLevel * lifeScale,
-          hs.kind,
-          hs.radius
-        );
+        const { strength, signLevel } = Attraction.eventStrength(hs);
+        consider(hs.x, hs.z, strength, signLevel, hs.kind, hs.radius);
       }
 
       // Player actor noise/shield on sand
@@ -560,20 +524,7 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
         if (p.health <= 0) continue;
         if (p.surfaceType !== "sand") continue;
         const target = pickWormTargetForPlayer(p);
-        const shieldStrength = p.shieldActive
-          ? clamp(Math.max(p.signLevel, (p.noiseLevel * 0.65) + WORM_CFG.shieldHotspotBonus), 0, 1)
-          : 0;
-        const strength = clamp(
-          Math.max(
-            p.signLevel,
-            (p.noiseLevel * 0.65)
-    	          + (getPlayerSpiceCarry(p) > 0 ? 0.08 : 0)
-              + (p.harvestActive ? 0.12 : 0),
-            shieldStrength
-          ),
-          0,
-          1
-        );
+        const strength = Attraction.actorStrength(p, getPlayerSpiceCarry(p) > 0, p.harvestActive);
         consider(target.x, target.z, strength, p.signLevel, "actor");
       }
 
@@ -617,11 +568,7 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
       const strongestHotspot = sampleStrongestWormHotspot();
       const lockedHotspot = getLockedThumperHotspot() || getLockedAtomicHotspot();
       const hotspot = lockedHotspot || strongestHotspot;
-      const hotspotStrength = strongestHotspot ? strongestHotspot.strength : 0;
-      const response = hotspotStrength > worm.noisePressure
-        ? WORM_CFG.noisePressureRise
-        : WORM_CFG.noisePressureDecay;
-      worm.noisePressure = damp(worm.noisePressure, hotspotStrength, response, dt);
+      worm.noisePressure = Attraction.nextPressure(worm.noisePressure, strongestHotspot?.strength ?? 0, dt);
 
       if (worm.phase === "idle" && worm.state === "ridden") {
         tickRiddenWorm(dt);

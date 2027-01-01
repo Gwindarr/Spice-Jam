@@ -77,7 +77,7 @@ export function refreshHud(delta = 0) {
     isShieldOperational()
   );
   const thumperStrength = thumper.active
-    ? THREE.MathUtils.lerp(CONFIG.thumperAmbientStrength, CONFIG.thumperPulseStrength, thumper.signal)
+    ? WormAttraction.thumperStrength(thumper.signal)
     : 0;
   const wormPhase = getDisplayedWormPhase();
   const strikeDistance = Math.hypot(player.position.x - state.wormTarget.x, player.position.z - state.wormTarget.z);
