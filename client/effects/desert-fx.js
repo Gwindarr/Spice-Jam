@@ -1,19 +1,14 @@
 // Dust, footprints, blowing sand, wind and the worm's wake.
 import * as THREE from "three";
-import { foldGlider } from "../player/glider.js";
-import { applyGliderPose } from "../player/glider-model.js";
 import { createRidgeSand } from "./ridge-sand.js";
 import { IS_MOBILE } from "../config.js";
 import {
   blowingSand, camera, climbing, dustFX, flight, footprints, moonLight, player, sandMaterial, scene, sun, terrain,
 } from "../main.js";
-import { climbState, getClimbStyle, isHolstered } from "../player/movement.js";
-import { solveFigure } from "../player/arms.js";
-import { animateStride, applyClimbPose, applyHolster } from "../player/player-model.js";
+import { poseFigures } from "../player/figure.js";
 import { glider, mp, remotePlayers, state, wormRide } from "../state.js";
 import { getSurfaceType, sampleGroundHeight } from "../world/arrakis/terrain.js";
 import { drawWorms, isWormRider } from "../worms/worm-fleet.js";
-import { updateRidePose } from "../worms/worm-ride.js";
 
 // Prevailing wind: sand veils, crest spray, cloak sway and dust all move this way.
 const WIND = new THREE.Vector2(0.92, 0.39).normalize();
@@ -28,6 +23,12 @@ const MOON_DUST_COLOR = new THREE.Color(0x3d4962); // dust under the moons
 let windDustTimer = 0;
 let wasGrounded = true;
 let lastAirVy = 0;
+
+// The wind on the figure's cloak. Away from the desert the gusts and storms are left behind,
+// so the air holds at the swell's resting strength.
+export function desertWind(away = false) {
+  return { x: WIND.x, z: WIND.y, gust: away ? 0.55 : windGust };
+}
 
 function sampleSandNormal(x, z, out) {
   return out.set(
@@ -104,26 +105,11 @@ export function updateDesertFX(delta) {
 
   drawWorms(delta); // bodies, wakes and breach dust, one per worm
 
-  // Local player stride, dynamic cloak/scarf sway, and sand footfalls.
+  // The figures are posed between the worms and the footfalls: a rider sits on this frame's
+  // worm, and a boot is stamped where this frame's stride put it.
   const velocity = player.userData.velocity;
-  const groundSpeed = Math.hypot(velocity.x, velocity.z);
   const grounded = Boolean(player.userData.grounded);
-  const previousStep = Math.floor(player.userData.stride / Math.PI);
-  animateStride(player, groundSpeed, grounded, delta, {
-    windX: WIND.x,
-    windZ: WIND.y,
-    gust: windGust,
-    vx: velocity.x,
-    vy: velocity.y,
-    vz: velocity.z,
-  });
-  updateRidePose(delta);
-  applyClimbPose(player, climbing.state.mode === "hands", climbState.rate, delta);
-  applyHolster(player, isHolstered(), state.equippedWeapon, state.launcher.kind);
-  solveFigure(player, glider);
-  glider.enabled = getClimbStyle() === "hands";
-  if (!glider.enabled && glider.active) foldGlider();
-  applyGliderPose(player, glider, delta);
+  const previousStep = poseFigures(player, climbing.state.mode === "hands", desertWind(), delta);
 
   // A close camera can hide the player while the boots are still on sand.
   const canPrintLocal = !flight.piloting
@@ -147,21 +133,6 @@ export function updateDesertFX(delta) {
     lastAirVy = 0;
   }
   wasGrounded = grounded;
-
-  // Other Fremen wear the folded frame, and their wings open when the server says they glide.
-  for (const rp of remotePlayers.values()) {
-    const wing = rp.wing ??= { enabled: false, active: false, age: 0, spread: 0, bank: 0, pitch: 0, ridgeLift: 0, yaw: 0 };
-    wing.enabled = rp.data.team === "fremen" && rp.mesh.visible && !rp.data.vehicle;
-    wing.active = wing.enabled && Boolean(rp.data.gliding);
-    wing.age = wing.active ? wing.age + delta : 0;
-    wing.spread = THREE.MathUtils.smoothstep(wing.age, 0, 0.38);
-    // Lean into the turn they are making.
-    const turn = Math.atan2(Math.sin(rp.mesh.rotation.y - wing.yaw), Math.cos(rp.mesh.rotation.y - wing.yaw));
-    wing.yaw = rp.mesh.rotation.y;
-    const lean = wing.active && delta > 0 ? THREE.MathUtils.clamp(-turn / delta * 0.5, -0.62, 0.62) : 0;
-    wing.bank = THREE.MathUtils.damp(wing.bank, lean, 4, delta);
-    applyGliderPose(rp.mesh, wing, delta);
-  }
 
   // Remote poses advance during the network update. Track their last
   // observed step even out of view so a returning player leaves no ghost print.

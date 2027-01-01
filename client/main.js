@@ -29,7 +29,8 @@ import {
 import { CONFIG, DAY_NIGHT_KEYS, IS_MOBILE, MOON_RENDER_LAYER, OPERATION, PAGE_PARAMS, TEST_SITE } from "./config.js";
 import { buildSettlements, safra, safraPad, sites } from "./world/arrakis/strongholds.js";
 import { createOperation } from "./missions/operation.js";
-import { updateDesertFX } from "./effects/desert-fx.js";
+import { desertWind, updateDesertFX } from "./effects/desert-fx.js";
+import { poseFigures } from "./player/figure.js";
 import { foldGlider } from "./player/glider.js";
 import { createFlight } from "./vehicles/flight.js";
 import { createPatrolView } from "./missions/patrol-view.js";
@@ -842,7 +843,9 @@ function animate() {
   if (!mp.connected) updateWormActor(delta);
   updateWormBreach(delta);
   craftFX.update(delta, flight.combatants);
-  if (!overseas) updateDesertFX(delta);
+  // The desert's dust and footprints stay on Arrakis. The figure is posed on every world.
+  if (overseas) poseFigures(player, climbing.state.mode === "hands", desertWind(true), delta);
+  else updateDesertFX(delta);
   updateTerrainTiles(camera.position.x, camera.position.z);
   updateSpiceObjective(delta);
   portalSystem.update(delta);
