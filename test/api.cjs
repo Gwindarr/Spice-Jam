@@ -48,6 +48,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       'client/audio/bank.js','client/audio/footsteps.js','client/audio/worm-sound.js',
       'client/world/arrakis/terrain.js','client/world/arrakis/strongholds.js',
       'client/hud.js','client/state.js',
+      'client/effects/lasgun.js','client/audio/lasgun-hum.js',
       'client/weapons/launcher.js','client/weapons/rifle.js','client/weapons/projectiles.js',
       'client/weapons/controller.js','client/weapons/damage.js','client/weapons/targeting.js','client/weapons/training-dummies.js',
       'client/weapons/launcher-model.js','client/weapons/weapon-parts.js','client/weapons/rifle-targets.js','client/weapons/weapon-pose.js','client/weapons/knife-motion.js',

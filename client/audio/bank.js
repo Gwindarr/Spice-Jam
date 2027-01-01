@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { CONFIG, randomRange } from "../config.js";
 import { createFootstep } from "./footsteps.js";
-import { createLasgunHum } from "../weapons/lasgun.js";
+import { createLasgunHum } from "./lasgun-hum.js";
 import { audioState, controls, player, sfx } from "../main.js";
 import { createHoltzmanBlast } from "../shield.js";
 import { state } from "../state.js";
@@ -118,7 +118,7 @@ export function createSfxBank() {
     armorHit: createAudioEffect("assets/audio/raptor/armor.wav", { volume: 0.70, poolSize: 4, varyPitch: true, playbackRateMin: 0.87, playbackRateMax: 1.00 }),
     craftBlast: createAudioEffect("assets/audio/raptor/detonation.mp3", { volume: 1, poolSize: 3, varyPitch: true, playbackRateMin: 0.93, playbackRateMax: 1.03 }),
     lasgunFire: createAudioEffect("assets/audio/kenney/weapons/laserLarge_002.ogg", { volume: 0.39, poolSize: 3, varyPitch: true, playbackRateMin: 0.9, playbackRateMax: 1.02 }),
-    lasgunHum: createLasgunHum(),
+    lasgunHum: createLasgunHum(audioState),
     holtzmanBlast: createHoltzmanBlast(),
     shieldToggle: createAudioEffect("assets/audio/kenney/shield/forceField_003.ogg", { volume: 0.34, poolSize: 2, playbackRateMin: 0.82, playbackRateMax: 1.04 }),
     shieldHum: createAudioEffect("assets/audio/kenney/shield/forceField_001.ogg", { volume: 0.26, loop: true }),
