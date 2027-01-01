@@ -9,6 +9,17 @@ module.exports = async function checkShore() {
   const x = CALADAN.x + arrival.x, p = player.position, d = player.userData;
   const health = state.playerHealth;
   const check = (ok, why) => { if (!ok) throw Error(why + ' ' + JSON.stringify({p,deck,health:state.playerHealth})); };
+  const craft = flight.crafts.find(c => c.id === "caladan-harbour");
+  check(craft?.model.group.visible && flight.crafts.some(c => c.id === "caladan-lighter" && c.model.group.visible),
+    'Harbour aircraft missing');
+  check(flight.crafts.some(c => c.id === "caladan-cove" && c.model.group.visible), 'Cove aircraft missing');
+  const g = craft.model.group.position;
+  p.set(g.x + 5, deck, g.z);
+  check(flight.nearestFree() === craft, 'Cannot reach Raptor');
+  flight.update(1/60, {interact:true});
+  check(flight.pilot === craft, 'Board Raptor');
+  flight.update(.5, {interact:true});
+  check(!flight.piloting, 'Leave Raptor');
   let z = pad.z;
   while (z < pad.z + 120 && world.ground(x, z, deck) >= deck) z += .25;
   check(world.ground(x, z, deck) < CALADAN.waterline, 'Expected deep water off the quay');
@@ -30,4 +41,29 @@ module.exports = async function checkShore() {
     keyState.Space = false;
     check(d.grounded && !d.swimming && Math.abs(p.y - deck) < .01 && p.z < z, 'Climb onto quay');
   }
+  const [b, cove] = world.transport.boats;
+  check(world.ground(b.p.x + CALADAN.x, b.p.z, 2) < -1.6 && world.ground(cove.p.x + CALADAN.x, cove.p.z, 2) < -1.6, 'Boat not on open water');
+  p.set(b.p.x + CALADAN.x - 21, deck, b.p.z - 8);
+  check(world.ground(p.x,p.z,deck) === deck, 'Boarding position on apron');
+  state.flightInteractQueued = true;
+  updateMovement(1/60);
+  check(d.sailing && !d.swimming, 'Board boat');
+  const before = p.x;
+  keyState.KeyW = true;
+  for (let i=0; i<60; i++) updateMovement(1/60);
+  keyState.KeyW = false;
+  check(p.x > before + 10, 'Sail into channel');
+  state.flightInteractQueued = true;
+  updateMovement(1/60);
+  for (let i=0; i<60; i++) updateMovement(1/60);
+  check(!d.sailing && d.swimming && state.playerHealth === health, 'Leave boat');
+  p.set(cove.p.x + CALADAN.x, -3, cove.p.z - 4);
+  state.flightInteractQueued = true;
+  updateMovement(1/60);
+  check(d.sailing, 'Board from water');
+  const startZ = p.z;
+  keyState.KeyW = true;
+  for (let i=0; i<60; i++) updateMovement(1/60);
+  keyState.KeyW = false;
+  check(p.z > startZ + 10, 'Leave cove berth');
 };

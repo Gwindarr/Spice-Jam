@@ -240,8 +240,8 @@ export function updateCameraRig(delta) {
   const crouchAmount = player.userData.crouchAmount;
   // Pull back and up while riding so the whole worm is in view.
   wormRide.cam = THREE.MathUtils.damp(wormRide.cam, wormRide.active ? 1 : 0, 2.5, delta);
-  const cameraHeight = THREE.MathUtils.lerp(CONFIG.cameraHeight, CONFIG.crouchCameraHeight, crouchAmount) + (wormRide.cam * 18) + (flight.cam * chaseView.lift);
-  const cameraDistance = CONFIG.cameraDistance + (wormRide.cam * 60) + (flight.cam * (flight.isLighter ? 42 : chaseView.distance));
+  const cameraHeight = (player.userData.sailing ? 6 : 0) + THREE.MathUtils.lerp(CONFIG.cameraHeight, CONFIG.crouchCameraHeight, crouchAmount) + (wormRide.cam * 18) + (flight.cam * chaseView.lift);
+  const cameraDistance = (player.userData.sailing ? 21 : 0) + CONFIG.cameraDistance + (wormRide.cam * 60) + (flight.cam * (flight.isLighter ? 42 : chaseView.distance));
   // Orbit around the body when looking up or down. Vertical smoothing
   // affects the far end only, never the origin of the visibility check.
   const feetY = player.position.y;
@@ -300,7 +300,7 @@ export function updateCameraRig(delta) {
   camera.position.copy(tempCameraLook).addScaledVector(tempCameraBoom, cameraBoom);
   // With the rock immediately behind us, keep the cloak out of the lens.
   const viewDistance = camera.position.distanceTo(tempCameraLook);
-  if (!flight.piloting) player.visible = !player.userData.deathBody?.gone && !pilotLost() &&
+  if (!flight.piloting) player.visible = !player.userData.sailing && !player.userData.deathBody?.gone && !pilotLost() &&
     (glider.active || viewDistance > (player.visible ? 1.65 : 2.05));
 
   const camGroundY = sampleGroundHeight(camera.position.x, camera.position.z, camera.position.y);

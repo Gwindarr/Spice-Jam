@@ -5,9 +5,10 @@ import { buildIslands, sailingRadius } from "./caladan-islands.js";
 import { createSea, cloudDeck, horizon, waveHeight } from "./caladan-sea.js";
 import { weatherEffects } from "./caladan-flight.js";
 import { createCaladanOrbit } from "./caladan-orbit.js";
+import { createHarbourTransport } from "./harbour-transport.js";
 import { CALADAN } from "../planets.js";
 
-export function createCaladanWorld({ scene, renderer, mobile }) {
+export function createCaladanWorld({ scene, renderer, mobile, flight, directStart }) {
   const root = new THREE.Group();
   root.name = "Caladan";
   root.position.set(CALADAN.x, 0, CALADAN.z);
@@ -19,6 +20,7 @@ export function createCaladanWorld({ scene, renderer, mobile }) {
   const island = buildIslands(surface, mobile);
   // Your own Lighter lands on this pad, so the one that stood here as scenery goes.
   island.harbour.lighter.group.visible = false;
+  const transport = createHarbourTransport(surface, island, flight, directStart);
   const orbit = createCaladanOrbit(root, island.harbour.pad);
   const fog = new THREE.FogExp2(horizon, 0.00255);
   const sunDir = new THREE.Vector3(-0.44, 0.54, -0.96).normalize();
@@ -42,6 +44,7 @@ export function createCaladanWorld({ scene, renderer, mobile }) {
   let time = 0, active = false;
   return {
     island,
+    transport,
     wave: (x, z) => waveHeight(x - CALADAN.x, z - CALADAN.z, time, 0),
     wind: new THREE.Vector2(-.44, -.96).normalize(),
     fog,
@@ -82,7 +85,10 @@ export function createCaladanWorld({ scene, renderer, mobile }) {
         fog.density = 0.029;
       }
       surface.visible = altitude < 680;
-      if (surface.visible) island.update(time, under, local);
+      if (surface.visible) {
+        island.update(time, under, local);
+        transport.update(dt, time, local);
+      }
       orbit.update(dt, eye);
       rain(dt, camera.position, under, 0);
     },

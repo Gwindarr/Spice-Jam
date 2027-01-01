@@ -748,7 +748,18 @@ export function createFlight(deps) {
     far: "Too far from the craft",
   };
 
+  function parkLocal(pad) {
+    if (online()) return;
+    const craft = makeCraft(pad);
+    crafts.push(craft);
+    api.solids.push(craft);
+    combatants.push(craft);
+    seat(craft);
+    return craft;
+  }
+
   Object.assign(api, {
+    parkLocal,
     // Come out of a fold in the Lighter: on the Arrakis Heighliner's deck, or hovering `at`
     // a berth elsewhere.
     arriveByLighter(at) {
@@ -759,12 +770,7 @@ export function createFlight(deps) {
       let craft = (pilot?.modelType === "lighter" && pilot) || crafts.find(c => c.modelType === "lighter" && !c.down &&
         GameWorld.isOnHeighlinerDeck(c.x, c.y, c.z)) || crafts.find(c => c.id === pad.id);
       if (pilot && pilot !== craft) leaveSeat();
-      if (!craft) {
-        craft = makeCraft(pad);
-        crafts.push(craft);
-        api.solids.push(craft);
-        combatants.push(craft);
-      }
+      if (!craft) craft = parkLocal(pad);
       Object.assign(craft, { x: pad.x, y: at ? at.y : ship.deckY, z: pad.z, yaw: pad.yaw, health: craft.frame.hp,
         reentry: 0, power: 0, climbInput: 0, spacePitch: 0 });
       setDown(craft, false);

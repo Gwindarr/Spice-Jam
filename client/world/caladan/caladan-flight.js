@@ -1,3 +1,4 @@
+import { driveBoat, steerBoat } from "./boat-motion.js";
 import * as THREE from "three";
 import { aircraft } from "../../vehicles/aircraft.js";
 import { createDragonflyThopter } from "../../../assets/dragonfly-thopter.js";
@@ -419,9 +420,7 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
   // Only the boat has a rudder and an independently trailing camera.
   function sail(dt, view, input) {
     const rudder = input.rudder ?? -input.turn;
-    const high = THREE.MathUtils.smoothstep(v.length(), 30, 65);
-    const rate = 1.64 * (1 - 0.26 * high);
-    helmRate = damp(helmRate, -rudder * rate, 8, dt);
+    helmRate = steerBoat(helmRate, rudder, v.length(), dt);
     yaw += helmRate * dt;
     bank = damp(bank, helmRate * -0.16, 6, dt);
     const look = view.rotation;
@@ -441,28 +440,12 @@ export function createCaladanFlight(renderer, mobile, onImpact, sfx) {
 
     const mission = patrol?.active ? patrol : null;
     const boost = input.jet || (mobile && input.forward > 0 && mission?.boost);
-    const speed = input.forward * (input.forward < 0 ? 15 : boost ? 65 : (mission?.cruise ?? 43));
-    desired.set(-sin(yaw) * speed, 0, -cos(yaw) * speed);
-    const reversing = desired.dot(v) < 0;
-    if (!boat.airborne) v.lerp(desired, 1 - Math.exp(-(reversing ? 5.8 : input.forward ? 3.4 : 1.8) * dt));
-    if (mission) mission.limitApproach(p, v);
-    else if (shipping.nearest) slowAlongside(p, v, shipping.nearest.position, 35);
-    // Test the bow and both chines so the boat can reverse off a shoal.
-    const dx = v.x * dt,
-      dz = v.z * dt;
-    for (const side of [-3.6, 0, 3.6]) {
-      const reach = input.forward < 0 ? -9 : 9;
-      const x = p.x + dx - sin(yaw) * reach + cos(yaw) * side;
-      const z = p.z + dz - cos(yaw) * reach - sin(yaw) * side;
-      if (island.ground(x, z, 2) > -1.6) {
-        if (hitWait <= 0)
-          damageHull(crashDamage(v.length()), "Ran aground at " + Math.round(v.length()) + " m/s", true);
-        v.set(0, 0, 0);
-        return;
-      }
-    }
-    p.x += dx;
-    p.z += dz;
+    driveBoat(dt, boat, island, p, v, yaw, input.forward, boost, mission?.cruise, () => {
+      if (mission) mission.limitApproach(p, v);
+      else if (shipping.nearest) slowAlongside(p, v, shipping.nearest.position, 35);
+    }, speed => {
+      if (hitWait <= 0) damageHull(crashDamage(speed), "Ran aground at " + Math.round(speed) + " m/s", true);
+    });
   }
 
   // Gliding and impacts change the actual path outside powered flight.

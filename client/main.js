@@ -375,7 +375,9 @@ function updateSurfaceVisibility() {
     const { x, y, z } = model.group.position;
     const parked = mode === "landed" && !GameWorld.isOnHeighlinerDeck(x, y - skidOffset, z);
     const inCity = arrakeen && Math.abs(x - site.x) <= site.halfX && Math.abs(z - site.z) <= site.halfZ;
-    model.group.visible = !down && (!parked || (inCity ? arrakeen.group.visible : isTerrainVisibleAt(x, z)));
+    const surfaceVisible = onCaladan(x, z) ? caladanWorld?.active
+      : inCity ? arrakeen.group.visible : isTerrainVisibleAt(x, z);
+    model.group.visible = !down && (!parked || surfaceVisible);
   }
 }
 
@@ -670,9 +672,9 @@ function setPlanet(overseas) {
   }
 }
 let caladanLoading;
-function loadCaladan() {
+function loadCaladan(directStart = false) {
   return caladanLoading ??= import("./world/caladan/caladan-world.js").then(({ createCaladanWorld }) => {
-    planetCaladan.world = caladanWorld = createCaladanWorld({ scene, renderer, mobile: IS_MOBILE });
+    planetCaladan.world = caladanWorld = createCaladanWorld({ scene, renderer, mobile: IS_MOBILE, flight, directStart: directStart === true });
   });
 }
 // Where the Guild will carry a Lighter from each Heighliner's hold. Solo for now: the server
@@ -696,7 +698,7 @@ const guildRoutes = {
   }],
 };
 async function visitCaladan(at) {
-  await loadCaladan();
+  await loadCaladan(true);
   const spot = caladanWorld.toWorld(at === "hideout" ? caladanWorld.cove.start : caladanWorld.harbour.arrival);
   foldGlider();
   climbing.reset();

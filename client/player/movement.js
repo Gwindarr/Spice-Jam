@@ -2,7 +2,7 @@
 import { climbOut, floatPlayer } from "./swimming.js";
 import { fitCloak, updateCloak } from "./sand-cloak.js";
 import { stepRoll } from "./roll.js";
-import { caladanStep, inCaladanWater, onCaladan } from "../world/planets.js";
+import { caladan, caladanStep, inCaladanWater, onCaladan } from "../world/planets.js";
 import * as THREE from "three";
 import { playSurfaceFootstep, updateFootstepAudio } from "../audio/bank.js";
 import { resolveCliff } from "./cliff-motion.js";
@@ -32,7 +32,7 @@ export let climbState = noClimb;
 // Offline, ?team=harkonnen tries the belt.
 // Weapons are put away by choice (H) and always while both hands are on the rock.
 export function isHolstered() {
-  return glider.active || player.userData.swimming || !!player.userData.shore || !!player.userData.cloakUntil || !!player.userData.rollPhase || Boolean(state.holstered) || climbing.state.mode === "hands" || climbing.state.mode === "mantle"
+  return glider.active || player.userData.sailing || player.userData.swimming || !!player.userData.shore || !!player.userData.cloakUntil || !!player.userData.rollPhase || Boolean(state.holstered) || climbing.state.mode === "hands" || climbing.state.mode === "mantle"
     || Boolean(spaceSystem?.isGuildPeaceActive?.());
 }
 
@@ -99,6 +99,14 @@ export function updateMovement(delta) {
     return;
   }
 
+  if (caladan.world?.active && !glider.active && !rolling &&
+      caladan.world.transport.step(delta, player, camera, keyState, IS_MOBILE ? mobileInput : null,
+        controls.isLocked && !state.paused, state.flightInteractQueued)) {
+    state.flightInteractQueued = false;
+    state.surfaceType = "water";
+    climbState = noClimb;
+    return;
+  }
   if (climbOut(player, camera, keyState.Space && controls.isLocked && !state.paused, delta)) {
     climbState = { rate: 1, steer: true };
     state.surfaceType = "rock";
