@@ -10,7 +10,7 @@ import {
   spiceObjective,
 } from "../main.js";
 import { toggleShieldVisual } from "../shield.js";
-import { isNearDepot } from "../spice.js";
+import { isNearDepot } from "../missions/spice.js";
 import { glider, keyState, mp, state, ui, wormRide } from "../state.js";
 import { holdTrigger, releaseTrigger } from "../weapons/trigger.js";
 import { tryDeployThumper } from "../worms/thumper.js";

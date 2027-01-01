@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { waveHeight } from "./caladan-sea.js";
+import { waveHeight } from "../caladan-sea.js";
 
 // Distances along the North Sound shipping lane. A skiff makes one pass.
 // After launch the torpedo is an independent target, even if the skiff sinks.

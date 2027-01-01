@@ -4,7 +4,7 @@ import { CONFIG, IS_MOBILE } from "../config.js";
 import { terrain, ROCK_PATCHES, camera, mobileInput, player, scene, spiceObjective } from "../main.js";
 import { sendMoveUpdate } from "../multiplayer.js";
 import { tempForward, tempRight } from "../scratch.js";
-import { cancelHarvest, setSpiceNodeActive } from "../spice.js";
+import { cancelHarvest, setSpiceNodeActive } from "../missions/spice.js";
 import { glider, keyState, mp, remotePlayers, state, worm, wormRide } from "../state.js";
 import { getSurfaceType, sampleGroundHeight } from "../terrain.js";
 import { focusWorm, refocusWorms, wormRecords } from "./worm-fleet.js";

@@ -82,7 +82,7 @@ When time runs out, harvesting and pickups close. Couriers have 20 seconds to
 deliver what they already carry. The higher bank total wins. After ten seconds of
 results, everyone returns to base for the next race. Offline play has no round timer.
 The server runs the clock and scoring in `race.js`. The compass and distant plume
-live in `client/race-hud.js`.
+live in `client/missions/race-hud.js`.
 
 ## Code layout
 
@@ -90,6 +90,7 @@ live in `client/race-hud.js`.
 - The page and server share the geography in `world.js` and `client/atlas.js` and the gameplay values in `tuning.js`.
 - `client/` is everything the browser runs. `main.js` builds the world in order and runs the
   frame loop. Feature modules handle individual systems.
+- `client/missions/` groups spice objectives, the race HUD, patrols, solo encounters and the Caladan convoy. The server also loads `patrol.js` from this directory.
 - `client/vehicles/` contains flight, aircraft systems and the harvester display. The browser and server both use `thopter-hitboxes.js` and `thopter-kit.js` in that directory.
 - `client/worms/` handles worm behavior, breaches, riding, sand funnels, noise and thumpers.
   Online, `worm-fleet.js` keeps one record per worm the server reports, each with its own body,

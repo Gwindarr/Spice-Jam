@@ -25,22 +25,25 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
     page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()); });
     const seed = await page.request.get(new URL('/seed.js',site).href);
     assert.equal(seed.headers()['x-spice-revision'], expected, 'Running API process must be the candidate revision');
-    for (const file of ['index.html','client/main.js','client/styles.css','client/operation.js','client/ambush.js',
+    for (const file of ['index.html','client/main.js','client/styles.css',
       'client/player/player-model.js','client/player/head.js','client/player/arms.js','client/player/legs.js',
       'client/player/limb-skin.js','client/player/figure-shape.js','client/player/movement.js','client/player/climbing.js',
       'client/player/cliff-motion.js','client/player/glider.js','client/player/glider-model.js','client/player/spawn.js',
       'client/player/death.js','client/player/camera.js','client/player/input.js','client/player/mobile-controls.js',
       'client/player/look-guard.js',
+      'client/missions/operation.js','client/missions/ambush.js','client/missions/squad.js',
+      'client/missions/raider.js','client/missions/npcs.js','client/missions/patrol.js',
+      'client/missions/patrol-view.js','client/missions/race-hud.js','client/missions/spice.js',
+      'client/missions/caladan-convoy.js','client/missions/caladan-convoy-run.js','client/missions/caladan-patrol.js',
       'client/vehicles/aircraft-sight.js','client/vehicles/aircraft.js','client/vehicles/flight-camera.js',
       'client/vehicles/flight-damage.js','client/vehicles/flight-impact.js','client/vehicles/flight-motion.js',
       'client/vehicles/flight.js','client/vehicles/harvester.js','client/vehicles/raptor-weapons.js',
       'client/vehicles/thopter-guns.js','client/vehicles/thopter-hitboxes.js','client/vehicles/thopter-kit.js',
       'client/vehicles/thopter-ordnance.js','client/vehicles/thopter-outfitter.js','client/vehicles/vehicle-shield.js',
-      'client/admin.js','client/config.js','client/squad.js','client/raider.js','client/npcs.js',
+      'client/admin.js','client/config.js',
       'client/effects/fx.js','client/effects/sky.js','client/effects/desert-fx.js','client/effects/ridge-sand.js',
       'client/effects/atomic-fx.js','client/effects/craft-fx.js','client/effects/glow.js','client/effects/blood.js',
       'client/audio/bank.js','client/audio/footsteps.js','client/audio/worm-sound.js',
-      'client/caladan-convoy.js','client/caladan-convoy-run.js',
       'client/terrain.js','client/strongholds.js',
       'client/hud.js','client/state.js',
       'client/weapons/launcher-model.js','client/weapons/weapon-parts.js','client/weapons/rifle-targets.js','client/weapons/weapon-pose.js','client/weapons/knife-motion.js',
@@ -128,7 +131,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
     });
     assert.deepEqual(raid,{phase:'defend',aircraft:0,sand:2,gliding:true});
     const strikes = await page.evaluate(async () => {
-      const {raiderHit} = await import('/client/raider.js');
+      const {raiderHit} = await import('/client/missions/raider.js');
       const {state} = await import('/client/state.js');
       Object.assign(state, {spawnProtectionTimer:0, wormPhase:'idle', shieldActive:true, shieldCharge:.03, playerHealth:100});
       const random = Math.random;

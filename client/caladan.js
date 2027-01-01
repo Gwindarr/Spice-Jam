@@ -5,7 +5,7 @@ import { flightInput } from "./vehicles/flight-motion.js";
 import { createMoveStick, touchLook } from "./player/mobile-controls.js";
 import { createCaladanFlight } from "./caladan-flight.js";
 import { playFoldspaceChord } from "./space.js";
-import { raids } from "./caladan-patrol.js";
+import { raids } from "./missions/caladan-patrol.js";
 
 export function createCaladan({
   renderer,

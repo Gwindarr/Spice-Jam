@@ -7,7 +7,7 @@ import {
   MAP_SEED, ROCK_PATCHES, terrain, player, rockMaterial, scene, shieldedDummies, worldCollisionMesh,
 } from "./main.js";
 import { getAllTrainingDummies } from "./weapons/maula.js";
-import { npcs } from "./npcs.js";
+import { npcs } from "./missions/npcs.js";
 import { buildRockField } from "./scenery.js";
 import { tempCapsuleHit, tempPlayerCapsule, tempSupportNormal } from "./scratch.js";
 import { insideFloor } from "./sietch-site.js";

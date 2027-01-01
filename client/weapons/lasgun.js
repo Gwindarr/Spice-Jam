@@ -12,14 +12,14 @@ import { getAllTrainingDummies } from "./maula.js";
 import { isHolstered } from "../player/movement.js";
 import { sendMoveUpdate } from "../multiplayer.js";
 import { emitNoiseImpulse } from "../worms/noise.js";
-import { npcs } from "../npcs.js";
+import { npcs } from "../missions/npcs.js";
 import { bodyCenter } from "../player/player-model.js";
 import {
   tempForward, tempKnifeDir, tempKnifeOffset, tempLasgunAimPoint, tempMaulaOrigin,
   tempProjectileCenter, tempProjectileDelta, tempSupportNormal, tempUp,
 } from "../scratch.js";
 import { cutLasgun, triggerHoltzmanDetonation } from "../shield.js";
-import { cancelHarvest } from "../spice.js";
+import { cancelHarvest } from "../missions/spice.js";
 import { mp, remotePlayers, state } from "../state.js";
 import { hitTarget, triggerRemoteShieldBlockFeedback } from "../targets.js";
 import { sampleGroundHeight } from "../terrain.js";

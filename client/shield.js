@@ -7,7 +7,7 @@ import {
 import { startDeath } from "./player/death.js";
 import { getAllTrainingDummies } from "./weapons/maula.js";
 import { emitNoiseHotspot, emitNoiseImpulse } from "./worms/noise.js";
-import { npcs } from "./npcs.js";
+import { npcs } from "./missions/npcs.js";
 import { respawnAtBase } from "./player/spawn.js";
 import { glider, mp, state } from "./state.js";
 import { hitTarget, killHazardTarget } from "./targets.js";

@@ -21,7 +21,7 @@ import { respawnAtBase } from "./player/spawn.js";
 import {
   applyNetworkSpiceNodeState, cancelHarvest, droppedSpicePickups, removeDropById, setDropAmountById,
   setSpiceCargoVisual, setSpiceNodeActive, spawnDroppedSpice, triggerSpicePickupNumber, showCargoDelivery,
-} from "./spice.js";
+} from "./missions/spice.js";
 import { glider, mp, pendingRemoteCarry, remotePlayers, state, ui, wormRide } from "./state.js";
 import { triggerDamageNumberAtPosition, triggerRemoteShieldBlockFeedback } from "./targets.js";
 import { sampleGroundHeight } from "./terrain.js";

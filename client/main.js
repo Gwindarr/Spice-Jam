@@ -3,7 +3,7 @@
 // Shared simulation modules initialize in dependency order before the flight code.
 import "./vehicles/thopter-hitboxes.js";
 import "./vehicles/thopter-kit.js";
-import "./patrol.js";
+import "./missions/patrol.js";
 import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { guardLook } from "./player/look-guard.js";
@@ -23,11 +23,11 @@ import {
 } from "./collision.js";
 import { CONFIG, DAY_NIGHT_KEYS, IS_MOBILE, MOON_RENDER_LAYER, OPERATION, PAGE_PARAMS, TEST_SITE } from "./config.js";
 import { buildSettlements, safra, safraPad, sites } from "./strongholds.js";
-import { createOperation } from "./operation.js";
+import { createOperation } from "./missions/operation.js";
 import { updateDesertFX } from "./effects/desert-fx.js";
 import { foldGlider } from "./player/glider.js";
 import { createFlight } from "./vehicles/flight.js";
-import { createPatrolView } from "./patrol-view.js";
+import { createPatrolView } from "./missions/patrol-view.js";
 import { flightInput } from "./vehicles/flight-motion.js";
 import {
   createBlowingSand, createDustSystem, createFootprints, createPostFX, createSandMaterial, createWormBody,
@@ -46,13 +46,13 @@ import { emitNoiseHotspot, emitNoiseImpulse, updateNoiseHotspots, updateNoiseSys
 import { updateBlood } from "./effects/blood.js";
 import { updateDeaths } from "./player/death.js";
 import { updateLasgunDeaths } from "./weapons/lasgun-death.js";
-import { createNpc, npcs, updateNpcs } from "./npcs.js";
+import { createNpc, npcs, updateNpcs } from "./missions/npcs.js";
 import { wreckBlast } from "./blast.js";
 import { updateTrigger } from "./weapons/trigger.js";
 import { createPlayerModels, updateCrouch } from "./player/player-model.js";
 import { CALADAN, caladan as planetCaladan, caladanFooting, onCaladan } from "./planets.js";
 import { createPortalSystem } from "./portal.js";
-import { createRaceHud } from "./race-hud.js";
+import { createRaceHud } from "./missions/race-hud.js";
 import { createSandstoneMaterial } from "./scenery.js";
 import { wallOverlook } from "./sietch-site.js";
 import { buildSietch } from "./sietch.js";
@@ -71,7 +71,7 @@ import { placePlayerOnGround } from "./player/spawn.js";
 import {
   cancelHarvest, createSpiceDepot, createSpiceObjective, updateDroppedSpice, updatePlumeEvent,
   updateSpiceObjective, loadSoloCargo, setSpiceNodeActive, spillSoloCargo,
-} from "./spice.js";
+} from "./missions/spice.js";
 import { glider, keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";
 import { createTrainingDummy, updateShieldedDummy, updateTrainingDummy } from "./targets.js";
 import {

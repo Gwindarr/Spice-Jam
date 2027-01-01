@@ -10,7 +10,7 @@ import { createMaulaProjectileMesh, maulaTrailGeo, maulaTrailMat, triggerMaulaDu
 import { getPlayerAccentColor, sanitizePlayerName } from "./multiplayer.js";
 import { animateStride, applyClimbPose, applyHolster, setPlayerTeamColor, updateCrouch } from "./player/player-model.js";
 import { tempSupportNormal, tempUp, tempWormTarget } from "./scratch.js";
-import { disposeObject3D, setSpiceCargoVisual } from "./spice.js";
+import { disposeObject3D, setSpiceCargoVisual } from "./missions/spice.js";
 import { pendingRemoteCarry, remoteDarts, remotePlayers, state } from "./state.js";
 import { sampleGroundHeight } from "./terrain.js";
 import { noteRemoteShot, updateRemoteArms } from "./weapons/weapon-pose.js";

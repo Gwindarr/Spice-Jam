@@ -10,9 +10,9 @@ import {
 import { getAllTrainingDummies, tryProjectileAttack } from "./maula.js";
 import { sendMoveUpdate } from "../multiplayer.js";
 import { emitNoiseImpulse } from "../worms/noise.js";
-import { npcClearView, npcFacingPlayer, npcs } from "../npcs.js";
+import { npcClearView, npcFacingPlayer, npcs } from "../missions/npcs.js";
 import { tempKnifeDir, tempKnifeOffset, tempProjectileCenter, tempProjectileDelta } from "../scratch.js";
-import { cancelHarvest } from "../spice.js";
+import { cancelHarvest } from "../missions/spice.js";
 import { glider, mp, remotePlayers, state, wormRide } from "../state.js";
 import { hitTarget } from "../targets.js";
 import { setThumperActive } from "../worms/thumper.js";

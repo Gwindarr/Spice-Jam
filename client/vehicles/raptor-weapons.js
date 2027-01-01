@@ -11,7 +11,7 @@ import {
 import { triggerMaulaDustPuff } from "../weapons/maula.js";
 import { sendMoveUpdate } from "../multiplayer.js";
 import { emitNoiseHotspot, emitNoiseImpulse } from "../worms/noise.js";
-import { npcs } from "../npcs.js";
+import { npcs } from "../missions/npcs.js";
 import { mp, remotePlayers, state, ui } from "../state.js";
 import { hitTarget, triggerRemoteShieldBlockFeedback } from "../targets.js";
 import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "../terrain.js";

@@ -1,8 +1,8 @@
 import * as THREE from "three";
-import { raycastWorldCollision } from "./collision.js";
-import { OPERATION } from "./config.js";
-import { updateVehicleShield } from "./vehicles/vehicle-shield.js";
-import { mp, state } from "./state.js";
+import { raycastWorldCollision } from "../collision.js";
+import { OPERATION } from "../config.js";
+import { updateVehicleShield } from "../vehicles/vehicle-shield.js";
+import { mp, state } from "../state.js";
 
 export function createPatrolView({ camera, player, flight, weapons, ground, team }) {
   const wing = flight.patrol;

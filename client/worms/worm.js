@@ -7,7 +7,7 @@ import { sampleStrongestNoiseHotspot } from "./noise.js";
 import { tempClusterCenter, tempWormTarget } from "../scratch.js";
 import { isShieldOperational } from "../shield.js";
 import { respawnAtBase } from "../player/spawn.js";
-import { cancelHarvest, setSpiceCargoVisual } from "../spice.js";
+import { cancelHarvest, setSpiceCargoVisual } from "../missions/spice.js";
 import { mp, state, worm, wormRide } from "../state.js";
 import { killTargetsInRadius } from "../targets.js";
 import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight, smoothstep } from "../terrain.js";

@@ -6,9 +6,9 @@ import { burnAway } from "./weapons/lasgun-death.js";
 import { triggerKnifeImpact } from "./weapons/knife.js";
 import { camera, scene, sfx, shieldedDummies, trainingDummy } from "./main.js";
 import { getAllTrainingDummies } from "./weapons/maula.js";
-import { npcs } from "./npcs.js";
+import { npcs } from "./missions/npcs.js";
 import { tempKnifeDir } from "./scratch.js";
-import { setSpiceCargoVisual } from "./spice.js";
+import { setSpiceCargoVisual } from "./missions/spice.js";
 import { state, ui } from "./state.js";
 import { samplePlayerGroundHeight, smoothstep } from "./terrain.js";
 

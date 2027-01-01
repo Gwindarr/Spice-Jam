@@ -10,7 +10,7 @@ async function checkConvoy(page, base) {
   await page.waitForSelector("#caladan.on-patrol");
   const outcomes = await page.evaluate(async () => {
     const { Scene } = await import("three");
-    const { createConvoyRun } = await import("/client/caladan-convoy-run.js");
+    const { createConvoyRun } = await import("/client/missions/caladan-convoy-run.js");
     const { escapeRoute } = await import("/client/caladan-routes.js");
     const { buildIslands } = await import("/client/caladan-islands.js");
     const islands = buildIslands(new Scene(), true);
@@ -405,7 +405,7 @@ async function checkCaladan() {
     await page.waitForSelector("#caladan.on-patrol");
     const results = await page.evaluate(async () => {
       const { Vector3, Scene } = await import("three");
-      const { createIntercept, createCounterfire, escapeRoute, raids } = await import("/client/caladan-patrol.js");
+      const { createIntercept, createCounterfire, escapeRoute, raids } = await import("/client/missions/caladan-patrol.js");
       const { buildIslands, sailingRadius } = await import("/client/caladan-islands.js");
       const islands = buildIslands(new Scene(), false);
       const { westernSound } = await import("/client/caladan-coast.js");
