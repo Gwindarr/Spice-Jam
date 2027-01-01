@@ -920,6 +920,7 @@ body:has(#deathFlash.worm-death) > :is(#playerHud, #devHud, #atlasToggle, #admin
   color: #ffe392;
   font-size: 10px;
 }
+#thopterLock.lead.aligned:not([hidden]) { color: #9cfff0; }
 #thopterLock.lead::before {
   content: "";
   position: absolute;

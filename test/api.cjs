@@ -45,11 +45,11 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       'client/admin.js','client/config.js',
       'client/effects/fx.js','client/effects/sky.js','client/effects/desert-fx.js','client/effects/ridge-sand.js',
       'client/effects/atomic-fx.js','client/effects/craft-fx.js','client/effects/glow.js','client/effects/blood.js',
-      'client/audio/bank.js','client/audio/footsteps.js','client/audio/worm-sound.js',
+      'client/audio/bank.js','client/audio/launcher-cue.js','client/audio/footsteps.js','client/audio/worm-sound.js',
       'client/world/arrakis/terrain.js','client/world/arrakis/strongholds.js',
       'client/hud.js','client/state.js',
       'client/effects/lasgun.js','client/audio/lasgun-hum.js',
-      'client/weapons/launcher.js','client/weapons/rifle.js','client/weapons/projectiles.js',
+      'client/weapons/launcher.js','client/weapons/rocket-sight.js','client/weapons/rifle.js','client/weapons/projectiles.js',
       'client/weapons/controller.js','client/weapons/damage.js','client/weapons/targeting.js','client/weapons/training-dummies.js',
       'client/weapons/launcher-model.js','client/weapons/weapon-parts.js','client/weapons/rifle-targets.js','client/weapons/weapon-pose.js','client/weapons/knife-motion.js',
       'client/weapons/weapon-models.js','client/weapons/maula.js','client/weapons/trigger.js','client/weapons/lasgun.js',
@@ -196,6 +196,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
     await page.locator('#overlayCta').click();
     await page.waitForFunction(() => document.pointerLockElement);
     await page.evaluate(require('./weapon-aim.cjs'));
+    await page.evaluate(require('./rocket-sight.cjs'));
     await page.evaluate(require('./weapon-feedback.cjs'));
     console.log('Trigger, recoil, reload, hit timing, batched rifle damage and simulated multiplayer feedback passed');
     assert.deepEqual(errors,[]);

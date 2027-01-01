@@ -17,6 +17,7 @@ import { blastPlayer, onlineBlast } from "../blast.js";
 import { sampleGroundHeight } from "../world/arrakis/terrain.js";
 import { CONFIG } from "../config.js";
 import { checkRifleSegment } from "../weapons/rifle-targets.js";
+import { createRocketSight } from "../weapons/rocket-sight.js";
 import { createOutfitter } from "./thopter-outfitter.js";
 import { airframeUnderSight, createAircraftSight } from "./aircraft-sight.js";
 import { noteRemoteShot } from "../weapons/weapon-pose.js";
@@ -68,8 +69,10 @@ function damage(p, hit, list, contact) {
 
 export function createOrdnance() {
   const sight = createAircraftSight(camera);
+  const rockets = createRocketSight(camera, clearPath, sfx.launcherCue);
   function aimDistance(direction, range) {
-    return airframeUnderSight(camera, direction, range, targets(false))?.distance;
+    return airframeUnderSight(camera, direction, range, targets(false))?.distance ??
+      (state.equippedWeapon === "launcher" && !state.launcher.turn ? rockets.aimDistance(direction, range) : undefined);
   }
   const active = new Map(), beams = [], beamSounds = new Map();
   let serial = 0;
@@ -130,50 +133,6 @@ export function createOrdnance() {
     c.model.body.add(mount, cabin);
     return { craft: c, mount, cabin, lamps, barrels: mount.children.filter(m => m.name === "Barrel"), tips: mount.children.filter(m => m.name === "Emitter") };
   });
-
-  const lock = document.createElement("div");
-  lock.id = "thopterLock";
-  lock.hidden = true;
-  document.body.appendChild(lock);
-  // Estimate the Lance's lead from rendered
-  // positions so it also works for remote pilots and vertical maneuvers.
-  let tracked = null;
-  const last = new THREE.Vector3(), velocity = new THREE.Vector3(), step = new THREE.Vector3();
-  function showSight(target, shoulder, dt, muzzlePos) {
-    const lead = shoulder && !state.launcher.turn;
-    lock.hidden = true;
-    if (!target) {
-      tracked = null;
-      return;
-    }
-    v.copy(target);
-    if (lead) {
-      if (tracked !== target.id) {
-        tracked = target.id;
-        last.copy(v);
-        velocity.setScalar(0);
-      }
-      if (dt <= 0) return;
-      step.subVectors(v, last).divideScalar(dt).clampLength(0, 180);
-      velocity.lerp(step, 1 - Math.exp(-12 * dt));
-      last.copy(v);
-      if (velocity.lengthSq() < 4) return;
-      // Refine flight time using the predicted position. Turns after
-      // launch still defeat the estimate, and the rocket cannot steer.
-      for (let i = 0; i < 4; i++) {
-        const time = v.distanceTo(player.position) / state.launcher.velocity;
-        v.copy(target).addScaledVector(velocity, time);
-      }
-      if (v.distanceTo(player.position) > state.launcher.velocity * state.launcher.life) return;
-    } else tracked = null;
-    v.project(camera);
-    if (Math.abs(v.x) > 1 || Math.abs(v.y) > 1 || Math.abs(v.z) > 1) return;
-    lock.hidden = false;
-    lock.classList.toggle("lead", lead);
-    lock.style.left = ((v.x + 1) * 50) + "%";
-    lock.style.top = ((1 - v.y) * 50) + "%";
-    lock.textContent = lead ? "LEAD" : "LOCK  " + Math.round((shoulder ? player.position : muzzlePos).distanceTo(target)) + " m";
-  }
 
   const outfitter = createOutfitter();
 
@@ -368,9 +327,9 @@ export function createOrdnance() {
     const handheld = onFoot && (state.equippedWeapon === "launcher" ? state.launcher : state.equippedWeapon === "rifle" && kit.rifle);
     const shoulder = handheld?.rocket && state.rockets;
     const list = seek || handheld || active.size ? targets(active.size && !mp.connected) : [];
-    const target = seek ? kit.lock(muzzle, direction, list, craft.id, undefined, clearPath)
-      : shoulder && kit.lock(camera.position, camera.getWorldDirection(dir), list, null, state.launcher.turn ? .987 : .94, clearPath);
-    showSight(target, shoulder, dt, muzzle);
+    const missileTarget = seek && kit.lock(muzzle, direction, list, craft.id, undefined, clearPath);
+    const origin = shoulder ? kit.footOrigin(player.position, player.userData.crouching) : muzzle;
+    const target = rockets.update(dt, list, shoulder ? handheld : null, origin, missileTarget);
     sight.update(handheld, list, target, dt);
     for (const item of active.values()) {
       const { p, mesh, beacon } = item;
@@ -428,8 +387,7 @@ export function createOrdnance() {
 
   function reset(snapshot = []) {
     sight.reset();
-    lock.hidden = true;
-    tracked = null;
+    rockets.reset();
     for (const { mesh } of active.values()) mesh?.removeFromParent();
     active.clear();
     beamSounds.clear();
