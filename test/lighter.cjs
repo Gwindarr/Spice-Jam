@@ -5,7 +5,7 @@ const { spawn } = require('node:child_process');
 const { chromium } = require('playwright');
 
 const ROOT = path.join(__dirname, '..');
-const HOOK = '\nwindow.__t={THREE,state,player,camera,controls,flight,spaceSystem,scene,renderer,updateDayNight,samplePlayerGroundHeight,updateTerrainTiles,updateSurfaceVisibility};\nanimate();\n';
+const HOOK = '\nwindow.__t={THREE,state,mp,keyState,player,camera,controls,flight,spaceSystem,scene,renderer,updateDayNight,samplePlayerGroundHeight,updateTerrainTiles,updateSurfaceVisibility};\nanimate();\n';
 
 // Same broadside view as the reported gold rectangle. Compare against the
 // actual sky at each altitude, so lighting changes don't break the check.
@@ -134,7 +134,9 @@ async function fly(browser, base, query, online) {
     await checkCity(page);
   }
   await page.locator('#overlayCta').click();
-  await page.waitForFunction(() => __t.controls.isLocked);
+  // Input ignores keys directed at Play even after pointer lock is acquired.
+  await page.waitForFunction(() => __t.controls.isLocked && document.activeElement !== document.querySelector('#overlayCta'));
+  if (online) await page.waitForFunction(() => __t.mp.connected && Boolean(__t.mp.team));
   const id = await page.evaluate(() => {
     const p = __t.player.position;
     const near = c => Math.hypot(c.x - p.x, c.z - p.z);
@@ -148,6 +150,7 @@ async function fly(browser, base, query, online) {
   } else {
     // The server only accepts honest movement, so walk there.
     await page.keyboard.down('KeyW');
+    await page.waitForFunction(() => __t.keyState.KeyW);
     await page.waitForFunction(id => {
       const c = __t.flight.crafts.find(c => c.id === id), p = __t.player.position;
       __t.camera.rotation.set(-0.2, Math.atan2(-(c.x - p.x), -(c.z - p.z)), 0, 'YXZ');
