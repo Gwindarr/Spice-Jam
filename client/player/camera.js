@@ -335,7 +335,9 @@ export function updateCameraRig(delta) {
     camera.position.z += (Math.cos(e * 29) + (Math.cos((e * 43.1) + 0.7) * 0.6)) * 0.07 * k;
   }
 
-  camera.position.y = Math.max(camera.position.y, seaHeight(camera.position.x, camera.position.z) + .65);
+  // The water mesh moves with the waves. Fog and reflections switch at zero.
+  const waveY = seaHeight(camera.position.x, camera.position.z);
+  if (Number.isFinite(waveY)) camera.position.y = Math.max(camera.position.y, Math.max(0, waveY) + .65);
 
   // Widen the chase view as the thopter accelerates beyond cruise.
   const baseFov = flight.pilot?.armed ? chaseView.fov(flight.speed) : CAMERA_BASE_FOV;

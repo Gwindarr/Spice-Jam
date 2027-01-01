@@ -76,6 +76,18 @@ module.exports = async function checkShore() {
   updateMovement(1/60);
   for (let i=0; i<60; i++) updateMovement(1/60);
   check(!d.sailing && d.swimming && state.playerHealth === health, 'Leave boat');
+  // The fog and mirror switch at mean sea level even in the trough of a wave.
+  const wave = world.wave;
+  try {
+    for (const height of [-1.1, 1.1]) {
+      world.wave = () => height;
+      camera.rotation.set(1.1, Math.PI / 2, 0, 'YXZ');
+      updateCameraRig(1/60);
+      check(camera.position.y > Math.max(0, height), 'Camera crossed the surface at wave height ' + height);
+    }
+  } finally {
+    world.wave = wave;
+  }
   p.set(cove.p.x + CALADAN.x, -3, cove.p.z - 4);
   state.flightInteractQueued = true;
   updateMovement(1/60);
