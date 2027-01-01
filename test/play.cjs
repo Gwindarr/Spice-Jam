@@ -40,7 +40,8 @@ animate();
       await page.goto(`${base}/?seed=abcdef${query}`, { waitUntil: 'load' });
       await page.waitForFunction(() => window.__t);
       await page.locator('#overlayCta').click();
-      await page.waitForFunction(() => window.__t.controls.isLocked);
+      // The input handler ignores keys while Play still has focus.
+      await page.waitForFunction(() => window.__t.controls.isLocked && document.activeElement !== document.querySelector('#overlayCta'));
       return page;
     }
     const read = page => page.evaluate(() => {
