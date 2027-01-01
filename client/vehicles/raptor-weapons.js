@@ -2,7 +2,7 @@
 // This handles aiming, darts in flight, impacts, the bomb sight and drops. Online the server
 // checks every shot and hit and decides where a thumper lands (raptor-weapons.js in the root).
 import * as THREE from "three";
-import { getWorldCollisionHitNormal, raycastHull, raycastWorldCollision } from "../collision.js";
+import { getWorldCollisionHitNormal, raycastHull, raycastWorldCollision } from "../world/collision.js";
 import { CONFIG } from "../config.js";
 import { segmentHitsSphere } from "../weapons/knife.js";
 import {
@@ -14,7 +14,7 @@ import { emitNoiseHotspot, emitNoiseImpulse } from "../worms/noise.js";
 import { npcs } from "../missions/npcs.js";
 import { mp, remotePlayers, state, ui } from "../state.js";
 import { hitTarget, triggerRemoteShieldBlockFeedback } from "../targets.js";
-import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "../terrain.js";
+import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "../world/arrakis/terrain.js";
 import { createOrdnance } from "./thopter-ordnance.js";
 import { plantThumper } from "../worms/thumper.js";
 

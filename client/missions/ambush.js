@@ -2,14 +2,14 @@
 // this seed. Only exposed fighters enter the shared combat target list.
 import * as THREE from "three";
 import { advanceArms, solveFigure } from "../player/arms.js";
-import { clearPath } from "../collision.js";
+import { clearPath } from "../world/collision.js";
 import { applyGliderPose } from "../player/glider-model.js";
 import { createNpc, npcs } from "./npcs.js";
 import { animateStride, applyHolster, updateCrouch } from "../player/player-model.js";
 import { advanceToPost, createRaiderCombat, exposedPlayer } from "./raider.js";
 import { createSquad } from "./squad.js";
 import { resetDamageableTargetState } from "../targets.js";
-import { createSandWake, getSurfaceType, sampleGroundHeight, smoothstep } from "../terrain.js";
+import { createSandWake, getSurfaceType, sampleGroundHeight, smoothstep } from "../world/arrakis/terrain.js";
 
 const ground = (x, z) => new THREE.Vector3(x, sampleGroundHeight(x, z), z);
 const span = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);

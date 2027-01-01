@@ -85,7 +85,7 @@
 
   // Shelter the server and the page can agree on: ground or rock standing between you and
   // the wind. `world` is GameWorld; `feet` is the height of the person's feet. The page also
-  // counts walls it can see (see client/storm.js); the server cannot, so it is the stricter one.
+  // counts walls it can see (see client/world/arrakis/storm.js); the server cannot, so it is the stricter one.
   const wind = {};
   function sheltered(storm, world, terrain, x, feet, z) {
     windAt(storm, x, z, wind);

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { raycastWorldCollision } from "../collision.js";
+import { raycastWorldCollision } from "../world/collision.js";
 import { OPERATION } from "../config.js";
 import { updateVehicleShield } from "../vehicles/vehicle-shield.js";
 import { mp, state } from "../state.js";

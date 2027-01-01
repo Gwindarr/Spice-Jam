@@ -1,8 +1,8 @@
 // Server queries against the same solid triangles the page uses for Arrakeen.
 // Index in the horizontal plane so flights elsewhere never scan the city.
 const World = require('./world');
-const createCityKit = require('./client/city-kit');
-const layout = require('./client/arrakeen');
+const createCityKit = require('./client/world/arrakis/city-kit');
+const layout = require('./client/world/arrakis/arrakeen');
 
 const CELL = 24;
 const cells = new Map();

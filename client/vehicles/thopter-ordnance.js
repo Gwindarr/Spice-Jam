@@ -2,7 +2,7 @@
 // Online the server owns the projectile, impact and damage. Only the trail is extrapolated.
 import * as THREE from "three";
 import { camera, craftFX, flight, player, scene, sfx, shieldedDummies } from "../main.js";
-import { clearPath, raycastWorldCollision } from "../collision.js";
+import { clearPath, raycastWorldCollision } from "../world/collision.js";
 import { getAllTrainingDummies } from "../weapons/maula.js";
 import { isHolstered } from "../player/movement.js";
 import { sendMoveUpdate } from "../multiplayer.js";
@@ -14,7 +14,7 @@ import { triggerHoltzmanDetonation } from "../shield.js";
 import { mp, remotePlayers, state } from "../state.js";
 import { hitTarget } from "../targets.js";
 import { blastPlayer, onlineBlast } from "../blast.js";
-import { sampleGroundHeight } from "../terrain.js";
+import { sampleGroundHeight } from "../world/arrakis/terrain.js";
 import { CONFIG } from "../config.js";
 import { checkRifleSegment } from "../weapons/rifle-targets.js";
 import { createOutfitter } from "./thopter-outfitter.js";

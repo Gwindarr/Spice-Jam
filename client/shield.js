@@ -11,7 +11,7 @@ import { npcs } from "./missions/npcs.js";
 import { respawnAtBase } from "./player/spawn.js";
 import { glider, mp, state } from "./state.js";
 import { hitTarget, killHazardTarget } from "./targets.js";
-import { getSurfaceType, isInsideStartMesaSafeZone } from "./terrain.js";
+import { getSurfaceType, isInsideStartMesaSafeZone } from "./world/arrakis/terrain.js";
 import { broadcastWormRadio } from "./worms/worm.js";
 
 export function isShieldOperational() {

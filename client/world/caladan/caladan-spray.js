@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { noise } from "./caladan-sea.js";
-import { mulberry32 } from "./seed.js";
+import { mulberry32 } from "../seed.js";
 
 // Each bank is a depth-tested billboard at a real point on the shoreline.
 // Draw all the nearby wisps in one pass, fading them before the camera

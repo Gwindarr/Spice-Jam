@@ -6,7 +6,7 @@ import { createRaptorScout } from "../../assets/raptor-scout.js";
 import { createDragonflyThopter } from "../../assets/dragonfly-thopter.js";
 import { createGuildLighter } from "../../assets/guild-lighter.js";
 import { FLIGHT, pilotView, flightMotion, advanceFlight, finishFlight } from "./flight-motion.js";
-import { CALADAN, onCaladan } from "../planets.js";
+import { CALADAN, onCaladan } from "../world/planets.js";
 
 export { FLIGHT };
 

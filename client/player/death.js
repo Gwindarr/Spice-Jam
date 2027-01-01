@@ -4,13 +4,13 @@
 // decides deaths, and each page runs its own fall.
 import * as THREE from "three";
 import { drawArm, relaxHand, solveFigure } from "./arms.js";
-import { getWorldCollisionHitNormal, raycastWorldCollision } from "../collision.js";
+import { getWorldCollisionHitNormal, raycastWorldCollision } from "../world/collision.js";
 import { CONFIG } from "../config.js";
 import { NECK } from "./head.js";
 import { drawLeg, HIP_Y, SOLE, WAIST_Y } from "./legs.js";
 import { burnAway } from "../weapons/lasgun-death.js";
 import { dustFX, scene } from "../main.js";
-import { getSurfaceType, samplePlayerGroundHeight } from "../terrain.js";
+import { getSurfaceType, samplePlayerGroundHeight } from "../world/arrakis/terrain.js";
 
 // push: speed away from the attacker (or ahead, with none) for shoulders and hips. twist: extra on
 // one shoulder. drop: downward speed at impact. carry: how much of the walk or fall speed is kept.

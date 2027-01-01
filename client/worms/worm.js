@@ -10,7 +10,7 @@ import { respawnAtBase } from "../player/spawn.js";
 import { cancelHarvest, setSpiceCargoVisual } from "../missions/spice.js";
 import { mp, state, worm, wormRide } from "../state.js";
 import { killTargetsInRadius } from "../targets.js";
-import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight, smoothstep } from "../terrain.js";
+import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight, smoothstep } from "../world/arrakis/terrain.js";
 import { applyNetworkWorm, wormRecord } from "./worm-fleet.js";
 
 const tempWormPull = new THREE.Vector3();

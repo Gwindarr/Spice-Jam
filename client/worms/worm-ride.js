@@ -6,7 +6,7 @@ import { sendMoveUpdate } from "../multiplayer.js";
 import { tempForward, tempRight } from "../scratch.js";
 import { cancelHarvest, setSpiceNodeActive } from "../missions/spice.js";
 import { glider, keyState, mp, remotePlayers, state, worm, wormRide } from "../state.js";
-import { getSurfaceType, sampleGroundHeight } from "../terrain.js";
+import { getSurfaceType, sampleGroundHeight } from "../world/arrakis/terrain.js";
 import { focusWorm, refocusWorms, wormRecords } from "./worm-fleet.js";
 import {
   getDisplayedWormPhase, getDisplayedWormState, setWormTargetHotspot, startWormRetreat,

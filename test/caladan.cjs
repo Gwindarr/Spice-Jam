@@ -11,8 +11,8 @@ async function checkConvoy(page, base) {
   const outcomes = await page.evaluate(async () => {
     const { Scene } = await import("three");
     const { createConvoyRun } = await import("/client/missions/caladan-convoy-run.js");
-    const { escapeRoute } = await import("/client/caladan-routes.js");
-    const { buildIslands } = await import("/client/caladan-islands.js");
+    const { escapeRoute } = await import("/client/world/caladan/caladan-routes.js");
+    const { buildIslands } = await import("/client/world/caladan/caladan-islands.js");
     const islands = buildIslands(new Scene(), true);
     const route = escapeRoute("corsair");
     const simulate = (plan, hz) => {
@@ -96,8 +96,8 @@ async function checkHideout(page, base) {
   await page.waitForSelector("#caladan");
   const site = await page.evaluate(async () => {
     const { Scene } = await import("three");
-    const { buildIslands } = await import("/client/caladan-islands.js");
-    const { hideout } = await import("/client/caladan-hideout.js");
+    const { buildIslands } = await import("/client/world/caladan/caladan-islands.js");
+    const { hideout } = await import("/client/world/caladan/caladan-hideout.js");
     const islands = buildIslands(new Scene(), true);
     const { x, z, ring, screen } = hideout;
     const { berth, pad, deck } = islands.cove;
@@ -406,11 +406,11 @@ async function checkCaladan() {
     const results = await page.evaluate(async () => {
       const { Vector3, Scene } = await import("three");
       const { createIntercept, createCounterfire, escapeRoute, raids } = await import("/client/missions/caladan-patrol.js");
-      const { buildIslands, sailingRadius } = await import("/client/caladan-islands.js");
+      const { buildIslands, sailingRadius } = await import("/client/world/caladan/caladan-islands.js");
       const islands = buildIslands(new Scene(), false);
-      const { westernSound } = await import("/client/caladan-coast.js");
-      const { createBoat } = await import("/client/caladan-boats.js");
-      const { swellHeight } = await import("/client/caladan-sea.js");
+      const { westernSound } = await import("/client/world/caladan/caladan-coast.js");
+      const { createBoat } = await import("/client/world/caladan/caladan-boats.js");
+      const { swellHeight } = await import("/client/world/caladan/caladan-sea.js");
       for (const sound of [westernSound(), westernSound(true)]) {
         if (sailingRadius < 9000 || sound.getLength() < 7000) throw Error("Outer coast too small");
         const boat = createBoat("patrol");

@@ -4,7 +4,7 @@ import { CONFIG, randomRange } from "../config.js";
 import { camera, controls, flight, player, raptorWeapons, rng, scene, sfx, thumper } from "../main.js";
 import { emitNoiseImpulse } from "./noise.js";
 import { glider, mp, state } from "../state.js";
-import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "../terrain.js";
+import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "../world/arrakis/terrain.js";
 import { broadcastWormRadio } from "./worm.js";
 
 const tempThumperPlacement = new THREE.Vector3();

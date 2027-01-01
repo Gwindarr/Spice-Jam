@@ -6,7 +6,7 @@ import { breachStyle, flight, player, scene, sfx, thumper, wormHazard, wormMater
 import { emitNoiseImpulse } from "./noise.js";
 import { mp, state } from "../state.js";
 import { killTargetsInRadius } from "../targets.js";
-import { sampleGroundHeight, smoothstep } from "../terrain.js";
+import { sampleGroundHeight, smoothstep } from "../world/arrakis/terrain.js";
 import { setThumperActive } from "./thumper.js";
 import { mirrorFocusWorm, refocusWorms, wormRecords } from "./worm-fleet.js";
 import {

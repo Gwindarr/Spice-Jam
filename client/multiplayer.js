@@ -15,7 +15,7 @@ import { isHolstered } from "./player/movement.js";
 import {
   addRemotePlayer, removeRemotePlayer, spawnRemoteDart, updateRemoteCombatFx, updateRemotePlayers,
 } from "./remote-players.js";
-import { rememberServerSeed, stripSeedFromUrl } from "./seed.js";
+import { rememberServerSeed, stripSeedFromUrl } from "./world/seed.js";
 import { isShieldOperational, showReaction } from "./shield.js";
 import { respawnAtBase } from "./player/spawn.js";
 import {
@@ -24,7 +24,7 @@ import {
 } from "./missions/spice.js";
 import { glider, mp, pendingRemoteCarry, remotePlayers, state, ui, wormRide } from "./state.js";
 import { triggerDamageNumberAtPosition, triggerRemoteShieldBlockFeedback } from "./targets.js";
-import { sampleGroundHeight } from "./terrain.js";
+import { sampleGroundHeight } from "./world/arrakis/terrain.js";
 import { setThumperActive } from "./worms/thumper.js";
 import { applyNetworkWormJolt, applyNetworkWormRide, applyNetworkWorms, resetWormList } from "./worms/worm-fleet.js";
 import { noteWormFed, stopLocalRide } from "./worms/worm-ride.js";

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { mulberry32 } from "./seed.js";
+import { mulberry32 } from "../seed.js";
 
 export const sailingRadius = 9200;
 export const shelteredRadius = 4700;

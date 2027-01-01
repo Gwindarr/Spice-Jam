@@ -1,11 +1,11 @@
 // Solo cloth wing. The character controller still owns impacts and landing.
 import { MathUtils, Vector3 } from "three";
-import { raycastWorldCollision } from "../collision.js";
+import { raycastWorldCollision } from "../world/collision.js";
 import { CONFIG, IS_MOBILE } from "../config.js";
 import { camera, climbing, controls, flight, mobileInput, player, sandMaterial, terrain } from "../main.js";
 import { glider, keyState, mp, state, wormRide } from "../state.js";
-import { sampleGroundHeight, samplePlayerGroundHeight } from "../terrain.js";
-import { MAX_RIDGE_LIFT, sampleRidgeLift } from "../ridge-lift.js";
+import { sampleGroundHeight, samplePlayerGroundHeight } from "../world/arrakis/terrain.js";
+import { MAX_RIDGE_LIFT, sampleRidgeLift } from "../world/arrakis/ridge-lift.js";
 import { releaseForGlide } from "../worms/worm-ride.js";
 
 const takeoffDirection = new Vector3();

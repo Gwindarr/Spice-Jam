@@ -87,9 +87,10 @@ live in `client/missions/race-hud.js`.
 ## Code layout
 
 - `server.js` runs the multiplayer game. `game-rules.js`, `race.js`, `vehicles.js`, `raptor-weapons.js`, `worms.js` and `worm-rules.js` hold its rules. Start it with `WORMS=4` (1 to 16, default 1) for several worms.
-- The page and server share the geography in `world.js` and `client/atlas.js` and the gameplay values in `tuning.js`.
+- The page and server share the geography in `world.js` and `client/world/arrakis/atlas.js` and the gameplay values in `tuning.js`.
 - `client/` is everything the browser runs. `main.js` builds the world in order and runs the
   frame loop. Feature modules handle individual systems.
+- `client/world/` contains the planet boundaries, seed helpers and collision queries. Its `arrakis/`, `caladan/` and `space/` directories contain the locations and travel systems.
 - `client/missions/` groups spice objectives, the race HUD, patrols, solo encounters and the Caladan convoy. The server also loads `patrol.js` from this directory.
 - `client/vehicles/` contains flight, aircraft systems and the harvester display. The browser and server both use `thopter-hitboxes.js` and `thopter-kit.js` in that directory.
 - `client/worms/` handles worm behavior, breaches, riding, sand funnels, noise and thumpers.
@@ -155,10 +156,10 @@ rides. Eight spice fields lie outside the basin in the original 8 km sector.
 Another twelve fill the new 2 km border. Old chart links keep their painted
 terrain in the centre and generate the surrounding desert automatically.
 
-The 49 × 49 control points in `client/atlas.js` sit 250 m apart. The terrain
+The 49 × 49 control points in `client/world/arrakis/atlas.js` sit 250 m apart. The terrain
 sampler blends neighbouring rules at world coordinates. A bounded cache holds
 seeded outcrop descriptions. The client builds and releases meshes around the
-camera through `client/terrain.js`, while the server uses the same functions
+camera through `client/world/arrakis/terrain.js`, while the server uses the same functions
 for ground and surface checks. The inner rock formations and spice nodes still
 load at startup. The prototype keeps the single shared worm and race clock.
 
@@ -171,8 +172,8 @@ Residency, the bazaar street crosses it, and the east gate leads to the landing 
 where a Raptor Scout waits beside a parked lighter. Stairs inside the main gate climb to
 the top of the wall, and house walls can be climbed like rock.
 
-`client/arrakeen.js` holds the layout, in metres from the city's centre, and
-`client/city-kit.js` builds and merges the shapes and their collision. `world.js` levels
+`client/world/arrakis/arrakeen.js` holds the layout, in metres from the city's centre, and
+`client/world/arrakis/city-kit.js` builds and merges the shapes and their collision. `world.js` levels
 the ground wherever a terrain's `city` is set. The server uses the same solid geometry
 for building height limits and line of sight in `city-collision.js`.
 
@@ -288,7 +289,7 @@ Smugglers' Cove** before launch or [start there on foot](http://127.0.0.1:3001/?
 A ring of crags encloses a lagoon. Boats enter round either end of the rock that screens
 the one sea gap on the southern side. Thopters drop in over the cliffs and land on the
 deck with **E**. From the deck, **B** takes the boat from the pier and **E** calls your
-thopter. **X** returns you to the deck. `client/caladan-hideout.js` holds the layout.
+thopter. **X** returns you to the deck. `client/world/caladan/caladan-hideout.js` holds the layout.
 
 Pick a **Target** and launch **Pirate pursuit** in either thopter or the boat.
 Each chase starts by a raided freighter in the trade lanes. Recover its
@@ -516,7 +517,7 @@ The Raptor Scout can climb to 450 m elevation. Hold **Space** on the approach
 to clear the Shield Wall. The same ceiling applies on both sides of the ridge.
 
 Each base also has two Dragonflies and a Guild Lighter. The Lighter can reach orbit
-and dock in the Heighliner (`client/space.js`). Hold
+and dock in the Heighliner (`client/world/space/space.js`). Hold
 **Space + Shift** to climb to space. Up there the ship's nose goes wherever you
 look, even at rest: look at the planet and press **W** to fly home. Its belly jets
 burn only while climbing or settling, its main engines only while **W** or **Shift**

@@ -1,6 +1,6 @@
 // Computer-controlled desert walkers.
 import * as THREE from "three";
-import { clearPath, intersectWorldCapsule } from "../collision.js";
+import { clearPath, intersectWorldCapsule } from "../world/collision.js";
 import { CONFIG } from "../config.js";
 import { camera, createPlayer, flight, player, scene } from "../main.js";
 import { bodyCenter } from "../player/player-model.js";
@@ -8,7 +8,7 @@ import { tempCapsuleHit, tempPlayerCapsule } from "../scratch.js";
 import { spawnDroppedSpice } from "./spice.js";
 import { mp, state } from "../state.js";
 import { hitTarget, resetDamageableTargetState } from "../targets.js";
-import { samplePlayerGroundHeight } from "../terrain.js";
+import { samplePlayerGroundHeight } from "../world/arrakis/terrain.js";
 import { broadcastWormRadio } from "../worms/worm.js";
 
 export const npcs = [];

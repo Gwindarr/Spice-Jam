@@ -2,7 +2,7 @@
 module.exports = async function checkRaptor() {
   const { flight } = await import('/client/main.js');
   const { FLIGHT } = await import('/client/vehicles/flight.js');
-  const { samplePlayerGroundHeight } = await import('/client/terrain.js');
+  const { samplePlayerGroundHeight } = await import('/client/world/arrakis/terrain.js');
   const { THREE, player, keyState, state, camera, climbing, glider, updateMovement, updateCameraRig } = window.game;
   const { position, userData: data } = player;
   const craft = flight.crafts[0];

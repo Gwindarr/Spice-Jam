@@ -1,7 +1,7 @@
 // Seamless surface-to-orbit transition, curved Arrakis globe, Guild Heighliner,
 // Navigator sanctum interaction, Foldspace jump sequence, and orbital HUD/waypoint.
 import * as THREE from "three";
-import { createHeighliner } from "../assets/heighliner.js";
+import { createHeighliner } from "../../../assets/heighliner.js";
 
 const SECTORS = [
   { name: "ARRAKIS · ARRAKEEN ORBIT", lonOffset: 0.0, stormTint: 0xffe0a8 },

@@ -5,7 +5,7 @@ import { buildIslands, sailingRadius } from "./caladan-islands.js";
 import { createSea, cloudDeck, horizon } from "./caladan-sea.js";
 import { weatherEffects } from "./caladan-flight.js";
 import { createCaladanOrbit } from "./caladan-orbit.js";
-import { CALADAN } from "./planets.js";
+import { CALADAN } from "../planets.js";
 
 export function createCaladanWorld({ scene, renderer, mobile }) {
   const root = new THREE.Group();

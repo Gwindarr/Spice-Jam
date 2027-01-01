@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createGunFactory, createTracers, aimGuns, coolGuns, heatGuns } from "./vehicles/thopter-guns.js";
+import { createGunFactory, createTracers, aimGuns, coolGuns, heatGuns } from "../../vehicles/thopter-guns.js";
 import { waveHeight } from "./caladan-sea.js";
 
 const V = THREE.Vector3;

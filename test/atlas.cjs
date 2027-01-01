@@ -117,8 +117,8 @@ async function checkSietch(page) {
   await page.evaluate(async () => {
     const { player, terrain, camera, climbing, scene, sietchDoors } = await import('/client/main.js');
     const { state, keyState } = await import('/client/state.js');
-    const { DOORS } = await import('/client/sietch-site.js');
-    const { sampleGroundHeight } = await import('/client/terrain.js');
+    const { DOORS } = await import('/client/world/arrakis/sietch-site.js');
+    const { sampleGroundHeight } = await import('/client/world/arrakis/terrain.js');
     const { updateMovement } = await import('/client/player/movement.js');
     const { position, userData } = player;
     const rim = position.clone(), yaw = camera.rotation.y;
@@ -238,7 +238,7 @@ async function checkSietch(page) {
 async function checkGlider(page) {
   const flights = await page.evaluate(async () => {
     const { player, camera, climbing, terrain, sandMaterial, scene } = await import('/client/main.js');
-    const { MAX_RIDGE_LIFT, sampleRidgeLift } = await import('/client/ridge-lift.js');
+    const { MAX_RIDGE_LIFT, sampleRidgeLift } = await import('/client/world/arrakis/ridge-lift.js');
     const { updateMovement, isHolstered } = await import('/client/player/movement.js');
     const { glider, state, ui } = await import('/client/state.js');
     const { refreshHud } = await import('/client/hud.js');
@@ -460,7 +460,7 @@ async function checkGlider(page) {
     // Exercise the streaming budget at 95 m/s without modifying the live player.
     const result = await page.evaluate(async () => {
       const { scene, camera, player, renderer, sandMaterial, terrain } = await import('/client/main.js');
-      const { updateTerrainTiles, sampleGroundHeight } = await import('/client/terrain.js');
+      const { updateTerrainTiles, sampleGroundHeight } = await import('/client/world/arrakis/terrain.js');
       const heights = [], durations = [];
       for (let frame = 0; frame < 360; frame++) {
         await new Promise(requestAnimationFrame);

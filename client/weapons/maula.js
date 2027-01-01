@@ -1,6 +1,6 @@
 // Handheld projectile aim, maula darts in flight, hits and reloading.
 import * as THREE from "three";
-import { getWorldCollisionHitNormal, raycastWorldCollision } from "../collision.js";
+import { getWorldCollisionHitNormal, raycastWorldCollision } from "../world/collision.js";
 import { CONFIG, randomRange } from "../config.js";
 import { resolveImpactDamage, segmentHitsSphere } from "./knife.js";
 import { getLasgunAimPoint } from "./lasgun.js";
@@ -18,7 +18,7 @@ import {
 import { cancelHarvest } from "../missions/spice.js";
 import { maulaProjectiles, mp, remotePlayers, state } from "../state.js";
 import { hitTarget, triggerRemoteShieldBlockFeedback } from "../targets.js";
-import { isInsideWorldBounds } from "../terrain.js";
+import { isInsideWorldBounds } from "../world/arrakis/terrain.js";
 import { setThumperActive } from "../worms/thumper.js";
 import { aimAndGetMuzzle } from "./weapon-pose.js";
 import { broadcastWormRadio } from "../worms/worm.js";

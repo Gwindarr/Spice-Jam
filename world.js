@@ -1,6 +1,6 @@
 // Shared deterministic terrain and spice placement. No rendering or client state.
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("./client/atlas.js"));
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./client/world/arrakis/atlas.js"));
   else root.GameWorld = factory(root.GameAtlas);
 })(typeof globalThis !== "undefined" ? globalThis : this, function (Atlas) {
   "use strict";

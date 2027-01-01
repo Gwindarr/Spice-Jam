@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { noise } from "./caladan-sea.js";
 import { wetGround, reflectOvercast } from "./caladan-wet.js";
 import { addLampHalos } from "./caladan-spray.js";
-import { createGuildLighter } from "../assets/guild-lighter.js";
+import { createGuildLighter } from "../../../assets/guild-lighter.js";
 
 const { sin, cos, PI, hypot, abs } = Math;
 const apron = 161,

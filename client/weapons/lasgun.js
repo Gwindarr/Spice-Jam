@@ -1,6 +1,6 @@
 // Lasgun: aiming, beam, rock burns and damage.
 import * as THREE from "three";
-import { getWorldCollisionHitNormal, raycastWorldCollision } from "../collision.js";
+import { getWorldCollisionHitNormal, raycastWorldCollision } from "../world/collision.js";
 import { CONFIG, randomRange } from "../config.js";
 import { glowSprite } from "../effects/glow.js";
 import { segmentHitsSphere } from "./knife.js";
@@ -22,7 +22,7 @@ import { cutLasgun, triggerHoltzmanDetonation } from "../shield.js";
 import { cancelHarvest } from "../missions/spice.js";
 import { mp, remotePlayers, state } from "../state.js";
 import { hitTarget, triggerRemoteShieldBlockFeedback } from "../targets.js";
-import { sampleGroundHeight } from "../terrain.js";
+import { sampleGroundHeight } from "../world/arrakis/terrain.js";
 import { setThumperActive } from "../worms/thumper.js";
 import { aimAndGetMuzzle } from "./weapon-pose.js";
 import { broadcastWormRadio } from "../worms/worm.js";

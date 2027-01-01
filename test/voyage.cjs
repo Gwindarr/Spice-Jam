@@ -26,7 +26,7 @@ const staticFiles = require("../static-files");
     const read = () =>
       page.evaluate(async () => {
         const { player, flight, scene } = await import("/client/main.js");
-        const { CALADAN, onCaladan, caladanGround } = await import("/client/planets.js");
+        const { CALADAN, onCaladan, caladanGround } = await import("/client/world/planets.js");
         const { x, y, z } = player.position;
         return {
           x, y, z, overseas: onCaladan(x, z), mist: Boolean(scene.fog.isFogExp2), shown: player.visible,
@@ -71,8 +71,8 @@ const staticFiles = require("../static-files");
       const { player, camera } = await import("/client/main.js");
       const { keyState } = await import("/client/state.js");
       const { updateMovement } = await import("/client/player/movement.js");
-      const { CALADAN, caladanFooting } = await import("/client/planets.js");
-      const { hideout } = await import("/client/caladan-hideout.js");
+      const { CALADAN, caladanFooting } = await import("/client/world/planets.js");
+      const { hideout } = await import("/client/world/caladan/caladan-hideout.js");
       const x = CALADAN.x + hideout.x, z = CALADAN.z + hideout.z;
       const p = player.position;
       function stand(u, v) {

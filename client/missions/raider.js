@@ -2,7 +2,7 @@
 // from the same sight, hearing and hit checks that decide backstabs.
 import * as THREE from "three";
 import { advanceArms, solveFigure } from "../player/arms.js";
-import { clearPath } from "../collision.js";
+import { clearPath } from "../world/collision.js";
 import { CONFIG } from "../config.js";
 import { startDeath } from "../player/death.js";
 import { applyGliderPose } from "../player/glider-model.js";
@@ -12,7 +12,7 @@ import { npcClearView, npcFacingPlayer } from "./npcs.js";
 import { animateStride, applyHolster, bodyCenter, updateCrouch } from "../player/player-model.js";
 import { isShieldOperational } from "../shield.js";
 import { mp, state } from "../state.js";
-import { sampleGroundHeight, shortestAngleDelta } from "../terrain.js";
+import { sampleGroundHeight, shortestAngleDelta } from "../world/arrakis/terrain.js";
 
 export function exposedPlayer() {
   return !mp.connected && !flight.piloting && !state.pvpDead && state.playerHealth > 0

@@ -1,15 +1,15 @@
 // Walking, jumping, climbing and landing.
-import { caladanStep, inCaladanWater, onCaladan } from "../planets.js";
+import { caladanStep, inCaladanWater, onCaladan } from "../world/planets.js";
 import * as THREE from "three";
 import { playSurfaceFootstep, updateFootstepAudio } from "../audio/bank.js";
 import { resolveCliff } from "./cliff-motion.js";
-import { insideFloor } from "../sietch-site.js";
+import { insideFloor } from "../world/arrakis/sietch-site.js";
 import { flyGlider, foldGlider } from "./glider.js";
 import { updateGlideInput } from "./input.js";
 import { fallDamage } from "./climbing.js";
 import {
   carryOnRaptor, getPlayerSurfaceType, resolveDummyCollision, resolveRaptorCollisions, resolveRockCollisions, updateRaptorSupport,
-} from "../collision.js";
+} from "../world/collision.js";
 import { startDeath } from "./death.js";
 import { CONFIG, IS_MOBILE, randomRange } from "../config.js";
 import { audioState, camera, climbing, controls, flight, harvester, mobileInput, offlineTeam, player, sietchDoors, spaceSystem, terrain } from "../main.js";
@@ -18,7 +18,7 @@ import { emitNoiseImpulse, updateNoiseSystem } from "../worms/noise.js";
 import { carryOnSand } from "../worms/sand-funnel.js";
 import { tempForward, tempRight, tempUp } from "../scratch.js";
 import { glider, keyState, mp, state, wormRide } from "../state.js";
-import { samplePlayerGroundHeight, sampleSlopeFactor } from "../terrain.js";
+import { samplePlayerGroundHeight, sampleSlopeFactor } from "../world/arrakis/terrain.js";
 
 const tempInput = new THREE.Vector3();
 const stepStart = new THREE.Vector3();

@@ -1,13 +1,13 @@
 // Portals to and from other games.
 import * as THREE from "three";
-import { updateCameraRig } from "./player/camera.js";
-import { CONFIG, randomRange } from "./config.js";
-import { camera, controls, player, portalInboundParams, rng, scene, spiceDepot } from "./main.js";
-import { getPreferredPlayerName } from "./multiplayer.js";
-import { keyState, mp, state, ui } from "./state.js";
+import { updateCameraRig } from "../../player/camera.js";
+import { CONFIG, randomRange } from "../../config.js";
+import { camera, controls, player, portalInboundParams, rng, scene, spiceDepot } from "../../main.js";
+import { getPreferredPlayerName } from "../../multiplayer.js";
+import { keyState, mp, state, ui } from "../../state.js";
 import {
   getSurfaceType, isInsideWorldBounds, sampleGroundHeight, samplePlayerGroundHeight,
-} from "./terrain.js";
+} from "../arrakis/terrain.js";
 
 function normalizePortalRefUrl(rawRef) {
   if (!rawRef) return null;

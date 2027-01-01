@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { CLIMB } from "./climbing.js";
 import { CONFIG } from "../config.js";
-import { wallHeight } from "../sietch-site.js";
+import { wallHeight } from "../world/arrakis/sietch-site.js";
 
 const surface = {};
 const face = new THREE.Vector3();

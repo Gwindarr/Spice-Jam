@@ -1,8 +1,8 @@
 // Visual effects for Spice Jam: rippled sand, dust particles, the plated worm, and the
 // final colour pass. Rendering only: nothing here touches game rules or network state.
 import * as THREE from "three";
-import { wallMaterial } from "../wall-material.js";
-import { createSandTextures } from "../sand-texture.js";
+import { wallMaterial } from "../world/arrakis/wall-material.js";
+import { createSandTextures } from "../world/arrakis/sand-texture.js";
 
 // ── Atmosphere ────────────────────────────────────────────────────────────────
 

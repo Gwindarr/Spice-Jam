@@ -1,13 +1,13 @@
 // Third-person camera and its obstruction checks.
 import * as THREE from "three";
-import { raptorObstruction, raycastWorldCollision } from "../collision.js";
+import { raptorObstruction, raycastWorldCollision } from "../world/collision.js";
 import { CONFIG } from "../config.js";
 import { chaseView } from "../vehicles/flight-camera.js";
 import { CAMERA_BASE_FOV, camera, climbing, craftFX, flight, harvester, player } from "../main.js";
 import { wormTopAt } from "../worms/worm-fleet.js";
 import { tempForward, tempRight, tempUp } from "../scratch.js";
 import { glider, state, worm, wormRide } from "../state.js";
-import { sampleGroundHeight, smoothstep } from "../terrain.js";
+import { sampleGroundHeight, smoothstep } from "../world/arrakis/terrain.js";
 
 const tempCameraPos = new THREE.Vector3();
 const tempCameraLook = new THREE.Vector3();

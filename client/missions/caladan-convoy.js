@@ -1,11 +1,11 @@
 import * as THREE from "three";
-import { createBoat } from "../caladan-boats.js";
+import { createBoat } from "../world/caladan/caladan-boats.js";
 import { createConvoyRun, pulseRange, safeWater } from "./caladan-convoy-run.js";
 import { clearPath } from "./caladan-patrol.js";
-import { escapeRoute } from "../caladan-routes.js";
-import { slowAlongside } from "../caladan-trade.js";
+import { escapeRoute } from "../world/caladan/caladan-routes.js";
+import { slowAlongside } from "../world/caladan/caladan-trade.js";
 import { createBlast } from "../vehicles/flight-impact.js";
-import { waveHeight } from "../caladan-sea.js";
+import { waveHeight } from "../world/caladan/caladan-sea.js";
 
 function write(node, value) {
   if (node.textContent !== value) node.textContent = value;

@@ -1,7 +1,7 @@
 // Billboard labels and warning signs.
 import * as THREE from "three";
-import { CONFIG } from "./config.js";
-import { scene } from "./main.js";
+import { CONFIG } from "../../config.js";
+import { scene } from "../../main.js";
 import { sampleGroundHeight } from "./terrain.js";
 
 export function createMesaWeaponSign() {

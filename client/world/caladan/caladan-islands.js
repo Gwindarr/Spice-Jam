@@ -8,7 +8,7 @@ import { addShoreMist } from "./caladan-spray.js";
 import { buildCoasts } from "./caladan-routes.js";
 import { buildOuterCoast, sailingRadius, shelteredRadius } from "./caladan-coast.js";
 import { buildHideout, buildHideoutCoast } from "./caladan-hideout.js";
-import { mulberry32 } from "./seed.js";
+import { mulberry32 } from "../seed.js";
 
 const { sin, cos, hypot, PI } = Math;
 const { smoothstep } = THREE.MathUtils;

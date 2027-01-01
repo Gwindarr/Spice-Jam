@@ -1,10 +1,10 @@
 import * as THREE from "three";
 import { createDragonflyThopter } from "../../assets/dragonfly-thopter.js";
-import { createBoat } from "../caladan-boats.js";
-import { reflectOvercast } from "../caladan-wet.js";
-import { slowAlongside } from "../caladan-trade.js";
-import { waveHeight } from "../caladan-sea.js";
-import { raids, escapeRoute, chartPoint } from "../caladan-routes.js";
+import { createBoat } from "../world/caladan/caladan-boats.js";
+import { reflectOvercast } from "../world/caladan/caladan-wet.js";
+import { slowAlongside } from "../world/caladan/caladan-trade.js";
+import { waveHeight } from "../world/caladan/caladan-sea.js";
+import { raids, escapeRoute, chartPoint } from "../world/caladan/caladan-routes.js";
 export { raids, escapeRoute };
 
 const V = THREE.Vector3;

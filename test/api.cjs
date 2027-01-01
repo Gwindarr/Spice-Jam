@@ -44,7 +44,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       'client/effects/fx.js','client/effects/sky.js','client/effects/desert-fx.js','client/effects/ridge-sand.js',
       'client/effects/atomic-fx.js','client/effects/craft-fx.js','client/effects/glow.js','client/effects/blood.js',
       'client/audio/bank.js','client/audio/footsteps.js','client/audio/worm-sound.js',
-      'client/terrain.js','client/strongholds.js',
+      'client/world/arrakis/terrain.js','client/world/arrakis/strongholds.js',
       'client/hud.js','client/state.js',
       'client/weapons/launcher-model.js','client/weapons/weapon-parts.js','client/weapons/rifle-targets.js','client/weapons/weapon-pose.js','client/weapons/knife-motion.js',
       'client/weapons/weapon-models.js','client/weapons/maula.js','client/weapons/trigger.js','client/weapons/lasgun.js',
@@ -55,8 +55,10 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       'client/worms/worm.js','client/worms/worm-ride.js','client/worms/noise.js','client/worms/thumper.js',
       'client/worms/sand-funnel.js','client/worms/worm-breach.js','client/worms/worm-fleet.js',
       'tuning.js','client/weapons/knife.js','client/targets.js','client/multiplayer.js',
-      'client/atlas.js',
-      'client/caladan.js','assets/sandcomb.js','harvester.js','world.js']) {
+      'client/base.css','client/world/arrakis/atlas.css','client/world/caladan/caladan.css',
+      'client/world/arrakis/atlas.js','client/world/arrakis/atlas-view.js','client/world/arrakis/arrakeen-view.js',
+      'client/world/planets.js','client/world/collision.js','client/world/space/space.js','client/world/caladan/caladan-world.js',
+      'client/world/caladan/caladan.js','assets/sandcomb.js','harvester.js','world.js']) {
       const response = await page.request.get(new URL(file === 'index.html' ? '/' : '/' + file,site).href);
       assert.ok(response.ok() && (await response.body()).equals(readFileSync(file)), file + ' differs from candidate');
     }

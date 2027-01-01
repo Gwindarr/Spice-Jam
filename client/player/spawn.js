@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { foldGlider } from "./glider.js";
 import { updateCameraRig } from "./camera.js";
-import { getPlayerSurfaceType } from "../collision.js";
+import { getPlayerSurfaceType } from "../world/collision.js";
 import { CONFIG } from "../config.js";
 import { endDeath } from "./death.js";
 import { syncMobileLookFromCamera } from "./input.js";
@@ -10,7 +10,7 @@ import { camera, offlineTeam, operation, player, spiceObjective } from "../main.
 import { applyRespawnMaulaLoadout } from "../weapons/maula.js";
 import { setSpiceCargoVisual } from "../missions/spice.js";
 import { mp, state } from "../state.js";
-import { samplePlayerGroundHeight, updateTerrainTiles } from "../terrain.js";
+import { samplePlayerGroundHeight, updateTerrainTiles } from "../world/arrakis/terrain.js";
 
 // ── End NPC System ──────────────────────────────────────────────────────────
 

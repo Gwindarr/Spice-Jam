@@ -1,6 +1,6 @@
 // Other players: their models, darts, beams and thumpers.
 import * as THREE from "three";
-import { getWorldCollisionHitNormal, raptorFootPosition, raycastWorldCollision } from "./collision.js";
+import { getWorldCollisionHitNormal, raptorFootPosition, raycastWorldCollision } from "./world/collision.js";
 import { CONFIG } from "./config.js";
 import { endDeath } from "./player/death.js";
 import { updatePlayerCount } from "./hud.js";
@@ -12,7 +12,7 @@ import { animateStride, applyClimbPose, applyHolster, setPlayerTeamColor, update
 import { tempSupportNormal, tempUp, tempWormTarget } from "./scratch.js";
 import { disposeObject3D, setSpiceCargoVisual } from "./missions/spice.js";
 import { pendingRemoteCarry, remoteDarts, remotePlayers, state } from "./state.js";
-import { sampleGroundHeight } from "./terrain.js";
+import { sampleGroundHeight } from "./world/arrakis/terrain.js";
 import { noteRemoteShot, updateRemoteArms } from "./weapons/weapon-pose.js";
 
 const remoteFxParts = {

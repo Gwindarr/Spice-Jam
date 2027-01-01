@@ -1,8 +1,8 @@
 // Two sides of one solo encounter. The Harkonnen send aircraft to West
 // Watch while Fremen infantry ambush the harvester.
 import * as THREE from "three";
-import { buildMachinery, buildWreck, safra, safraPad, watch, well, cut } from "../strongholds.js";
-import { isTerrainVisibleAt } from "../terrain.js";
+import { buildMachinery, buildWreck, safra, safraPad, watch, well, cut } from "../world/arrakis/strongholds.js";
+import { isTerrainVisibleAt } from "../world/arrakis/terrain.js";
 import { IS_MOBILE } from "../config.js";
 import { createAmbush } from "./ambush.js";
 import { emitNoiseHotspot } from "../worms/noise.js";

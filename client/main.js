@@ -1,6 +1,8 @@
 // Entry point: builds the world in order, then runs the frame loop. Everything else is in the
 // other modules. Startup order matters here: the map is drawn from one shared random sequence.
-// Shared simulation modules initialize in dependency order before the flight code.
+// The atlas supplies world geography, which the flight and patrol rules read on load.
+import "./world/arrakis/atlas.js";
+import "../world.js";
 import "./vehicles/thopter-hitboxes.js";
 import "./vehicles/thopter-kit.js";
 import "./missions/patrol.js";
@@ -8,10 +10,10 @@ import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { guardLook } from "./player/look-guard.js";
 import { createAdminPanel } from "./admin.js";
-import { createStormSystem } from "./storm.js";
+import { createStormSystem } from "./world/arrakis/storm.js";
 import { createHarvester } from "./vehicles/harvester.js";
-import { insideFloor } from "./sietch-site.js";
-import { buildArrakeen } from "./arrakeen-view.js";
+import { insideFloor } from "./world/arrakis/sietch-site.js";
+import { buildArrakeen } from "./world/arrakis/arrakeen-view.js";
 import { createAtomicFX } from "./effects/atomic-fx.js";
 import { createSfxBank } from "./audio/bank.js";
 import { renderCamera, updateCameraRig } from "./player/camera.js";
@@ -20,9 +22,9 @@ import { createClimbing } from "./player/climbing.js";
 import {
   buildRockInstances, generateCollisionBVH, getPlayerSurfaceType, getWorldCollisionHitNormal, raycastWorldCollision,
   resolveRockCollisions,
-} from "./collision.js";
+} from "./world/collision.js";
 import { CONFIG, DAY_NIGHT_KEYS, IS_MOBILE, MOON_RENDER_LAYER, OPERATION, PAGE_PARAMS, TEST_SITE } from "./config.js";
-import { buildSettlements, safra, safraPad, sites } from "./strongholds.js";
+import { buildSettlements, safra, safraPad, sites } from "./world/arrakis/strongholds.js";
 import { createOperation } from "./missions/operation.js";
 import { updateDesertFX } from "./effects/desert-fx.js";
 import { foldGlider } from "./player/glider.js";
@@ -50,23 +52,23 @@ import { createNpc, npcs, updateNpcs } from "./missions/npcs.js";
 import { wreckBlast } from "./blast.js";
 import { updateTrigger } from "./weapons/trigger.js";
 import { createPlayerModels, updateCrouch } from "./player/player-model.js";
-import { CALADAN, caladan as planetCaladan, caladanFooting, onCaladan } from "./planets.js";
-import { createPortalSystem } from "./portal.js";
+import { CALADAN, caladan as planetCaladan, caladanFooting, onCaladan } from "./world/planets.js";
+import { createPortalSystem } from "./world/space/portal.js";
 import { createRaceHud } from "./missions/race-hud.js";
-import { createSandstoneMaterial } from "./scenery.js";
-import { wallOverlook } from "./sietch-site.js";
-import { buildSietch } from "./sietch.js";
-import { createSietchDoors } from "./sietch-doors.js";
-import { mulberry32, readStoredServerSeed } from "./seed.js";
+import { createSandstoneMaterial } from "./world/arrakis/scenery.js";
+import { wallOverlook } from "./world/arrakis/sietch-site.js";
+import { buildSietch } from "./world/arrakis/sietch.js";
+import { createSietchDoors } from "./world/arrakis/sietch-doors.js";
+import { mulberry32, readStoredServerSeed } from "./world/seed.js";
 import {
   createShieldVisual, triggerHoltzmanDetonation, updateHoltzmanDeath,
   updateShieldSystem, updateShieldVisual,
 } from "./shield.js";
 import {
   createHoltzmanWarningSign, createMesaWeaponSign, createSpiceCarrySign, createWormWarningSign,
-} from "./signs.js";
+} from "./world/arrakis/signs.js";
 import { createSkyDome, createStarField, updateDayNight } from "./effects/sky.js";
-import { createSpaceSystem } from "./space.js";
+import { createSpaceSystem } from "./world/space/space.js";
 import { placePlayerOnGround } from "./player/spawn.js";
 import {
   cancelHarvest, createSpiceDepot, createSpiceObjective, updateDroppedSpice, updatePlumeEvent,
@@ -76,7 +78,7 @@ import { glider, keyState, mp, remotePlayers, state, ui, worm, wormRide } from "
 import { createTrainingDummy, updateShieldedDummy, updateTrainingDummy } from "./targets.js";
 import {
   createTerrain, getSurfaceType, invalidateTerrainTiles, isTerrainVisibleAt, sampleGroundHeight, samplePlayerGroundHeight, setTerrainVisible, updateTerrainTiles,
-} from "./terrain.js";
+} from "./world/arrakis/terrain.js";
 import { createThumper, updateThumper } from "./worms/thumper.js";
 import { createRaptorWeapons } from "./vehicles/raptor-weapons.js";
 import { updatePlayerArms } from "./weapons/weapon-pose.js";
@@ -658,7 +660,7 @@ function setPlanet(overseas) {
 }
 let caladanLoading;
 function loadCaladan() {
-  return caladanLoading ??= import("./caladan-world.js").then(({ createCaladanWorld }) => {
+  return caladanLoading ??= import("./world/caladan/caladan-world.js").then(({ createCaladanWorld }) => {
     planetCaladan.world = caladanWorld = createCaladanWorld({ scene, renderer, mobile: IS_MOBILE });
   });
 }
@@ -697,7 +699,7 @@ async function visitCaladan(at) {
   updateCameraRig(1);
 }
 if (queryParams.has("solo")) {
-  const { createAtlasView } = await import("./atlas-view.js");
+  const { createAtlasView } = await import("./world/arrakis/atlas-view.js");
   // Only test starts bypass the Heighliner. The standalone flight prototype
   // has its own controls and camera and must not run during normal play.
   const preview = TEST_SITE && queryParams.has("caladan");
@@ -711,7 +713,7 @@ if (queryParams.has("solo")) {
     updateCameraRig(1);
     updateTerrainTiles(port.x, port.z, Infinity);
     if (preview) {
-      const { createCaladan } = await import("./caladan.js");
+      const { createCaladan } = await import("./world/caladan/caladan.js");
       caladan = createCaladan({
         renderer, camera, controls, sfx, mobile: IS_MOBILE, clearInput: clearMovementInput,
         arriveByLighter: flight.arriveByLighter,

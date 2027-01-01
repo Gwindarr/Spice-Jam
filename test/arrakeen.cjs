@@ -34,7 +34,7 @@ const path = require('node:path');
     });
     const put = (x, z, yaw) => page.evaluate(async ([x, z, yaw]) => {
       const { player, camera, climbing } = await import('/client/main.js'), c = GameWorld.CONFIG.arrakeen;
-      const { samplePlayerGroundHeight } = await import('/client/terrain.js');
+      const { samplePlayerGroundHeight } = await import('/client/world/arrakis/terrain.js');
       climbing.reset();
       player.position.set(c.x + x, samplePlayerGroundHeight(c.x + x, c.z + z), c.z + z);
       player.userData.velocity.set(0, 0, 0);

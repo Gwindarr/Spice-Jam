@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { bodyCenter } from "../player/player-model.js";
 import { remotePlayers } from "../state.js";
-import { sampleGroundHeight } from "../terrain.js";
+import { sampleGroundHeight } from "../world/arrakis/terrain.js";
 
 export function checkRifleSegment(item, end, targets, obstacle) {
   const start = item.rifleStart;

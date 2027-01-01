@@ -7,10 +7,10 @@ import {
 } from "../main.js";
 import { refillMaulaToFull } from "../weapons/maula.js";
 import { emitNoiseHotspot, emitNoiseImpulse } from "../worms/noise.js";
-import { mulberry32 } from "../seed.js";
-import { createBankLabel, createHintLabel } from "../signs.js";
+import { mulberry32 } from "../world/seed.js";
+import { createBankLabel, createHintLabel } from "../world/arrakis/signs.js";
 import { glider, keyState, mp, state, ui, wormRide } from "../state.js";
-import { getSurfaceType, sampleGroundHeight, samplePlayerGroundHeight } from "../terrain.js";
+import { getSurfaceType, sampleGroundHeight, samplePlayerGroundHeight } from "../world/arrakis/terrain.js";
 import { broadcastWormRadio } from "../worms/worm.js";
 
 // Must be initialized before createSpiceObjective so the initial plume event can fire

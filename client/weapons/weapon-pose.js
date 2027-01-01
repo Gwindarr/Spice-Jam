@@ -2,7 +2,7 @@
 // where shots leave the weapon.
 import * as THREE from "three";
 import { advanceArms, solveFigure } from "../player/arms.js";
-import { raycastWorldCollision } from "../collision.js";
+import { raycastWorldCollision } from "../world/collision.js";
 import { CONFIG } from "../config.js";
 import { camera, player, sfx } from "../main.js";
 import { isHolstered } from "../player/movement.js";

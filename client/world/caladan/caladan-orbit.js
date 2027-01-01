@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import { createHeighliner } from "../assets/heighliner.js";
-import { inGuildBay } from "./space.js";
+import { createHeighliner } from "../../../assets/heighliner.js";
+import { inGuildBay } from "../space/space.js";
 
 // Turn the port-side tunnel toward the spaceport. A pilot can climb
 // straight up from the pad, level off and fly north into the hold.

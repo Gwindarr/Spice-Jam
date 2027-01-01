@@ -1,8 +1,8 @@
 // The ribs define the wing plan. Skin and rigging share their moving endpoints.
 import * as THREE from "three";
 import { CONFIG } from "../config.js";
-import { MAX_RIDGE_LIFT } from "../ridge-lift.js";
-import { mulberry32 } from "../seed.js";
+import { MAX_RIDGE_LIFT } from "../world/arrakis/ridge-lift.js";
+import { mulberry32 } from "../world/seed.js";
 
 // Span, leading edge, trailing edge, height above the keel.
 const ribs = [

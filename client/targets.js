@@ -10,7 +10,7 @@ import { npcs } from "./missions/npcs.js";
 import { tempKnifeDir } from "./scratch.js";
 import { setSpiceCargoVisual } from "./missions/spice.js";
 import { state, ui } from "./state.js";
-import { samplePlayerGroundHeight, smoothstep } from "./terrain.js";
+import { samplePlayerGroundHeight, smoothstep } from "./world/arrakis/terrain.js";
 
 export function createTrainingDummy(opts = {}) {
   const ox = opts.offsetX !== undefined ? opts.offsetX : CONFIG.trainingDummyOffsetX;

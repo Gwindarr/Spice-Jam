@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { bindAtmosphere } from "./effects/fx.js";
+import { bindAtmosphere } from "../../effects/fx.js";
 import "./city-kit.js";
 import "./arrakeen.js";
 

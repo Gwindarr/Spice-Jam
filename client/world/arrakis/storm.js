@@ -2,7 +2,7 @@
 // fog inside it, the wind's sound, the warning line and (in solo play) the damage. Where the
 // storm is and how hard it blows comes from storm.js, which the server shares.
 import * as THREE from "three";
-import { startDeath } from "./player/death.js";
+import { startDeath } from "../../player/death.js";
 
 const Storm = window.GameStorm;
 const WHITE = new THREE.Color(1, 1, 1), OCHRE = new THREE.Color(0x8a5a2c), MURK = new THREE.Color(0x6a431f);

@@ -9,7 +9,7 @@ import { breachStyle, dustFX, player, rideReins, scene, sfx, wormBody, wormHazar
 import { emitNoiseImpulse } from "./noise.js";
 import { drawSandFlow } from "./sand-funnel.js";
 import { glider, mp, state, worm, wormRide } from "../state.js";
-import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "../terrain.js";
+import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "../world/arrakis/terrain.js";
 import { createWormHazard } from "./worm-breach.js";
 import { startLocalRide, stopLocalRide } from "./worm-ride.js";
 import { broadcastWormRadio, isLocalWormDeathPhase, wormNetTarget, wormProximity } from "./worm.js";

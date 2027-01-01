@@ -2,20 +2,20 @@
 import { onCaladan } from "./planets.js";
 import * as THREE from "three";
 import { MeshBVH, StaticGeometryGenerator } from "three-mesh-bvh";
-import { CONFIG, randomRange } from "./config.js";
+import { CONFIG, randomRange } from "../config.js";
 import {
   MAP_SEED, ROCK_PATCHES, terrain, player, rockMaterial, scene, shieldedDummies, worldCollisionMesh,
-} from "./main.js";
-import { getAllTrainingDummies } from "./weapons/maula.js";
-import { npcs } from "./missions/npcs.js";
-import { buildRockField } from "./scenery.js";
-import { tempCapsuleHit, tempPlayerCapsule, tempSupportNormal } from "./scratch.js";
-import { insideFloor } from "./sietch-site.js";
+} from "../main.js";
+import { getAllTrainingDummies } from "../weapons/maula.js";
+import { npcs } from "../missions/npcs.js";
+import { buildRockField } from "./arrakis/scenery.js";
+import { tempCapsuleHit, tempPlayerCapsule, tempSupportNormal } from "../scratch.js";
+import { insideFloor } from "./arrakis/sietch-site.js";
 import { mulberry32 } from "./seed.js";
 import {
   getRockPatchBaseHeight, getRockPatchTopY, isInStartZone, sampleDuneHeight, sampleGroundHeight,
   sampleRockPatchHeight, sampleSlopeAngle, shortestAngleDelta,
-} from "./terrain.js";
+} from "./arrakis/terrain.js";
 
 const ROCK_PLATFORMS = [];
 const ROCK_COLLIDERS = [];

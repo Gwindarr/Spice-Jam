@@ -44,7 +44,7 @@ test('Arrakeen is level rock clear of the spice, and only where a terrain asks f
 
 test('every interior grid edge has a matching neighbour across detail levels', async () => {
   // The browser modules are ES modules in a CommonJS package. This one is self-contained.
-  const source = readFileSync(require.resolve('../client/dune-grid.js'));
+  const source = readFileSync(require.resolve('../client/world/arrakis/dune-grid.js'));
   const { duneTiles, duneIndices } = await import('data:text/javascript;base64,' + source.toString('base64'));
   const segments = 4;
   const steps = [0.5, 1, 2, 4, 8, 16, 32];

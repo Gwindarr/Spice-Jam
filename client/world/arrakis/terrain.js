@@ -1,12 +1,12 @@
 // Dune tiles and ground height: what is underfoot at any point.
-import { CALADAN, caladanFooting, caladanGround, onCaladan } from "./planets.js";
+import { CALADAN, caladanFooting, caladanGround, onCaladan } from "../planets.js";
 import * as THREE from "three";
 import {
   getRockPlatformSupport, sampleRockPatchSupportHeight, sampleWorldCollisionSupportHeight,
-} from "./collision.js";
-import { CONFIG } from "./config.js";
+} from "../collision.js";
+import { CONFIG } from "../../config.js";
 import { duneIndices, duneTiles } from "./dune-grid.js";
-import { terrain, ROCK_PATCHES, sandMaterial, scene } from "./main.js";
+import { terrain, ROCK_PATCHES, sandMaterial, scene } from "../../main.js";
 import { wallHeight } from "./sietch-site.js";
 
 const tempRockColor = new THREE.Color();

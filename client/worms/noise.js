@@ -5,7 +5,7 @@ import { player } from "../main.js";
 import { tempClusterCenter } from "../scratch.js";
 import { getShieldHotspotStrength, isShieldOperational } from "../shield.js";
 import { state } from "../state.js";
-import { getSurfaceType, sampleGroundHeight } from "../terrain.js";
+import { getSurfaceType, sampleGroundHeight } from "../world/arrakis/terrain.js";
 import { getThumperHotspot } from "./thumper.js";
 import { getPlayerClusterCenter, getWormTrackedActors, pickWormTargetForActor } from "./worm.js";
 

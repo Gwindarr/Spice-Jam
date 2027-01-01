@@ -11,7 +11,7 @@ import { climbState, getClimbStyle, isHolstered } from "../player/movement.js";
 import { solveFigure } from "../player/arms.js";
 import { animateStride, applyClimbPose, applyHolster } from "../player/player-model.js";
 import { glider, mp, remotePlayers, state, wormRide } from "../state.js";
-import { getSurfaceType, sampleGroundHeight } from "../terrain.js";
+import { getSurfaceType, sampleGroundHeight } from "../world/arrakis/terrain.js";
 import { drawWorms, isWormRider } from "../worms/worm-fleet.js";
 import { updateRidePose } from "../worms/worm-ride.js";
 
