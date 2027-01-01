@@ -696,7 +696,7 @@ setInterval(() => {
 
 // ── Socket.io ─────────────────────────────────────────────────────────────────
 
-const { httpServer, io } = createTransport(__dirname, MAP_SEED);
+const { httpServer, io } = createTransport(__dirname, MAP_SEED, getWorldTimeSeconds);
 const patrol = Patrol.create({
   ground: (x, z) => World.groundHeight(terrain, x, z),
   obstacle: (p, d, length) => City.hit(terrain.city, p, d, length),

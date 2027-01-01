@@ -4,7 +4,7 @@ const path = require("node:path");
 const { Server } = require("socket.io");
 const staticFiles = require("./static-files");
 
-function createTransport(root, seed) {
+function createTransport(root, seed, worldTime) {
   // Report the revision of the running process, even if the release symlink moves.
   const revisionFile = path.join(root, "REVISION");
   const revision = fs.existsSync(revisionFile) ? fs.readFileSync(revisionFile, "utf8").trim() : "development";
@@ -15,7 +15,8 @@ function createTransport(root, seed) {
   const httpServer = createServer((req, res) => {
     if (req.url.split("?")[0] !== "/seed.js") return serveFiles(req, res);
     res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "no-store", "X-Spice-Revision": revision });
-    res.end(`window.SPICE_SERVER_SEED = ${seed};`);
+    // Establish the shared sky before the first frame, including time spent loading assets.
+    res.end(`window.SPICE_SERVER_SEED = ${seed};\nwindow.SPICE_CLOCK = { time: ${worldTime()}, stamp: performance.now() / 1000 };`);
   });
 
   const io = new Server(httpServer, {

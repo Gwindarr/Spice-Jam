@@ -61,6 +61,8 @@ export const ui = {
   hudSeed: document.getElementById("hudSeed"),
 };
 
+const initialClock = PAGE_PARAMS.has("solo") ? null : window.SPICE_CLOCK;
+
 export const state = {
   elapsed: 0,
   dayTime: 0,
@@ -144,8 +146,8 @@ export const state = {
   directHitNoticeTimer: 0,
   playerPoisonTimer: 0,
   hitMarkerTimer: 0,
-  serverWorldTimeBase: null,
-  serverWorldTimeStamp: 0,
+  serverWorldTimeBase: initialClock?.time ?? null,
+  serverWorldTimeStamp: initialClock?.stamp ?? 0,
   renderWorldTime: 0,
   portalRedirecting: false,
 };

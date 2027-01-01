@@ -8,7 +8,7 @@ import {
 } from "../main.js";
 import { getSynchronizedWorldTimeSeconds } from "../multiplayer/clock.js";
 import { tempUp } from "../scratch.js";
-import { mp, remotePlayers, state } from "../state.js";
+import { remotePlayers, state } from "../state.js";
 
 const tempSunTarget = new THREE.Vector3();
 const tempColorA = new THREE.Color();
@@ -371,14 +371,13 @@ export function updateDayNight(delta) {
   // from server world time when available so reloads do not reset time-of-day.
   state.elapsed += delta;
   const targetWorldClock = getSynchronizedWorldTimeSeconds();
-  if (mp.connected && state.serverWorldTimeBase !== null && delta > 0) {
+  if (state.serverWorldTimeBase !== null && delta > 0) {
     state.renderWorldTime += delta;
-    const cycle = CONFIG.cycleDuration;
-    const cycleDelta = ((((targetWorldClock - state.renderWorldTime) % cycle) + (cycle * 1.5)) % cycle) - (cycle * 0.5);
-    // Resuming a background tab should show the current sky on its first
-    // frame. Only ease small corrections between network snapshots.
-    state.renderWorldTime = Math.abs(cycleDelta) > 1
-      ? targetWorldClock : state.renderWorldTime + cycleDelta * (1 - Math.exp(-6 * delta));
+    // Resuming a background tab should show the current sky immediately,
+    // even after more than half a day. Late packets must never rewind it.
+    const drift = targetWorldClock - state.renderWorldTime;
+    state.renderWorldTime = drift > 1 ? targetWorldClock
+      : state.renderWorldTime + THREE.MathUtils.clamp(drift, -.2 * delta, .2 * delta);
   } else {
     state.renderWorldTime = targetWorldClock;
   }

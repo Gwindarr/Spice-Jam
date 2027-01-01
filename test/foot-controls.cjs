@@ -107,5 +107,16 @@ module.exports = async function checkFootControls() {
     renderWorldTime:0, adminDayTime:null });
   updateDayNight(1/60);
   check(Math.abs(state.dayTime - .5) < .002, 'First frame after tab resume should show midnight');
+  const before = state.renderWorldTime;
+  mp.connected = false;
+  updateDayNight(1/60);
+  check(state.renderWorldTime >= before, 'Reconnect must not revert to the local clock');
+  mp.connected = true;
+  state.serverWorldTimeBase -= 2;
+  updateDayNight(1/60);
+  check(state.renderWorldTime >= before, 'A late snapshot rewound the sky');
+  state.serverWorldTimeBase = 1500;
+  updateDayNight(1/60);
+  check(Math.abs(state.dayTime - .25) < .002, 'Long tab suspension should show sunset');
   mp.connected = false;
 };

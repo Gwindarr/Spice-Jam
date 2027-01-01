@@ -1,7 +1,8 @@
-import { mp, state } from "../state.js";
+import { state } from "../state.js";
 
 export function getSynchronizedWorldTimeSeconds() {
-  if (mp.connected && state.serverWorldTimeBase !== null) {
+  // Keep advancing the last known server clock while connecting or reconnecting.
+  if (state.serverWorldTimeBase !== null) {
     const nowSec = performance.now() * 0.001;
     return state.serverWorldTimeBase + Math.max(0, nowSec - state.serverWorldTimeStamp);
   }
