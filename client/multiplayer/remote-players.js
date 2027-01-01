@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { getWorldCollisionHitNormal, raptorFootPosition, raycastWorldCollision } from "../world/collision.js";
 import { concealed, fitCloak } from "../player/sand-cloak.js";
 import { CONFIG } from "../config.js";
+import { updateRemoteGlider } from "../player/glider-model.js";
 import { endDeath } from "../player/death.js";
 import { updatePlayerCount } from "../hud.js";
 import { createPlayer, flight, player, sandMaterial, scene, sfx, worldCollisionMesh } from "../main.js";
@@ -337,6 +338,7 @@ export function updateRemotePlayers(delta) {
     updateRemotePlayerState(rp);
     applyHolster(rp.mesh, Boolean(rp.data.holstered), rp.data.equipped, ThopterKit.launcher(rp.data.team).kind); // last: it hides the weapon in the hand
     updateRemoteArms(rp, delta);
+    updateRemoteGlider(rp, delta);
     // Poison visual (damage is server-authoritative)
     if (rp.poisonTimer > 0) {
       rp.poisonTimer = Math.max(0, rp.poisonTimer - delta);

@@ -267,3 +267,18 @@ export function applyGliderPose(figure, flight, dt) {
   if (!worn.updateWing && flight.active) worn.updateWing = createWing(figure, worn.stow);
   worn.updateWing?.(flight, dt);
 }
+
+// Remote Fremen deploy their wings when the server reports a glide.
+export function updateRemoteGlider(rp, delta) {
+  const wing = rp.wing ??= { enabled: false, active: false, age: 0, spread: 0, bank: 0, pitch: 0, ridgeLift: 0, yaw: 0 };
+  wing.enabled = rp.data.team === "fremen" && rp.mesh.visible && !rp.data.vehicle;
+  wing.active = wing.enabled && Boolean(rp.data.gliding);
+  wing.age = wing.active ? wing.age + delta : 0;
+  wing.spread = THREE.MathUtils.smoothstep(wing.age, 0, 0.38);
+  // Lean into the turn they are making.
+  const turn = Math.atan2(Math.sin(rp.mesh.rotation.y - wing.yaw), Math.cos(rp.mesh.rotation.y - wing.yaw));
+  wing.yaw = rp.mesh.rotation.y;
+  const lean = wing.active && delta > 0 ? THREE.MathUtils.clamp(-turn / delta * 0.5, -0.62, 0.62) : 0;
+  wing.bank = THREE.MathUtils.damp(wing.bank, lean, 4, delta);
+  applyGliderPose(rp.mesh, wing, delta);
+}
