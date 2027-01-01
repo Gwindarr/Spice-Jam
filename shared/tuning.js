@@ -84,6 +84,10 @@
     wormSpawnMaxDistance: 500,
     wormInboundSpeed: 48,
     wormHuntingSpeed: 58,
+    wormRetreatSlowSeconds: 10,
+    wormRetreatMinSeconds: 5,
+    wormRetreatMaxSeconds: 18,
+    wormRetreatClearDistance: 420,
     wormRetreatSpeed: 38,
     wormSteering: 3.4,
     wormRetreatSteering: 2.2,
@@ -103,6 +107,7 @@
     wormMawRadius: 21,          // the mouth itself stays deadly for the whole breach
     wormWarningRadius: 54,
     wormLeadDistance: 18,
+    wormHotspotTrackSharpness: 4.6,
     wormTargetLockProgress: 0.45, // after this share of the warning the circle stops moving
     // Worm: lunging at a runner. The circle runs ahead of them until just before it comes up.
     wormChaseMinSpeed: 8,         // a target moving at least this fast can be lunged at

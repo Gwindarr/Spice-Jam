@@ -2,12 +2,10 @@
 import * as THREE from "three";
 import { CONFIG } from "../config.js";
 import { player } from "../main.js";
-import { tempClusterCenter } from "../scratch.js";
 import { isShieldOperational } from "../shield.js";
 import { state } from "../state.js";
 import { getSurfaceType, sampleGroundHeight } from "../world/arrakis/terrain.js";
 import { getThumperHotspot } from "./thumper.js";
-import { getPlayerClusterCenter, getWormTrackedActors, pickWormTargetForActor } from "./worm.js";
 
 export function emitNoiseImpulse(amount) {
   state.noiseImpulse = THREE.MathUtils.clamp(state.noiseImpulse + amount, 0, 1);
@@ -98,17 +96,16 @@ export function updateNoiseSystem(delta, movementState) {
 export function sampleStrongestNoiseHotspot() {
   if (state.wormPhase === "devour" || state.wormPhase === "recover") return null;
 
-  const clusterCenter = getPlayerClusterCenter(tempClusterCenter);
   let strongest = null;
 
   const considerHotspot = (position, rawStrength, signLevel, source, radius = Infinity) => {
     if (!position) return;
-    if (getSurfaceType(position.x, position.z) !== "sand") return;
+    if (source !== "actor" && getSurfaceType(position.x, position.z) !== "sand") return;
 
     const distance = Number.isFinite(radius)
-      ? Math.hypot(position.x - clusterCenter.x, position.z - clusterCenter.z) : 0;
+      ? Math.hypot(position.x - player.position.x, position.z - player.position.z) : 0;
     const score = WormAttraction.score(rawStrength, signLevel, distance, radius, strongest);
-    if (score) strongest = { position: position.clone(), ...score, source };
+    if (score) strongest = { x: position.x, z: position.z, ...score, source };
   };
 
   const thumperHotspot = getThumperHotspot();
@@ -130,16 +127,12 @@ export function sampleStrongestNoiseHotspot() {
   // A planted decoy should draw the worm away from a fleeing player.
   if (strongest?.source === "plantedThumper") return strongest;
 
-  for (const actor of getWormTrackedActors()) {
-    if (actor.surfaceType !== "sand") continue;
-
-    const strength = WormAttraction.actorStrength(actor, actor.spiceCarry > 0, actor.harvestActive);
-    considerHotspot(
-      pickWormTargetForActor(actor),
-      strength,
-      actor.signLevel,
-      "actor"
-    );
+  if (state.surfaceType === "sand") {
+    const { x, z } = player.userData.velocity;
+    const target = WormPursuit.lead(player.position, x, z, CONFIG.playerSpeed * CONFIG.playerRunMultiplier);
+    const actor = { noiseLevel: state.noiseLevel, signLevel: state.signLevel, shieldActive: isShieldOperational() };
+    const strength = WormAttraction.actorStrength(actor, state.spiceCarry > 0, !!state.harvestNode);
+    considerHotspot(target, strength, state.signLevel, "actor");
   }
 
   return strongest;

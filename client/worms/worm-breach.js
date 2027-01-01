@@ -12,7 +12,7 @@ import { mirrorFocusWorm, refocusWorms, wormRecords } from "./worm-fleet.js";
 import {
   anchorWormAtStrikeTarget, beginDevour, beginRecoverFromDevour, broadcastWormRadio,
   canWormTakePlayer, finishDevour, getWormThreatFactor,
-  isLocalWormDeathPhase, startWormRetreat, updateTrackedWormTarget, wormProximity,
+  isLocalWormDeathPhase, startWormRetreat, wormProximity,
 } from "./worm.js";
 
 const tempDevourTarget = new THREE.Vector3();
@@ -631,7 +631,6 @@ export function updateWormBreach(delta) {
     const holeRadius = CONFIG.wormKillRadius * (0.34 + (holeOpen * 0.76));
     const dustWake = THREE.MathUtils.clamp((holeOpen - 0.3) / 0.7, 0, 1);
 
-    updateTrackedWormTarget(delta, progress);
     wormHazard.group.position.copy(state.wormTarget);
 
     wormHazard.warningShadow.material.opacity = 0.14 + (pulse * 0.08);

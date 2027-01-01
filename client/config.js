@@ -136,9 +136,7 @@ export const CONFIG = {
   shieldPulseSpeed: 3.1,
   shieldRechargeSunFloor: 0.24,
 
-  wormHotspotTrackSharpness: 4.6,
   wormRadioMessageDuration: 3.5,
-  wormTargetTrackStrength: 5.6,
   wormShakeWarning: 0.34,
   wormShakeBreach: 1.35,
   wormDevourMessageDuration: 2.8,

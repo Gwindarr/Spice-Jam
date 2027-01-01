@@ -8,7 +8,6 @@ export const tempForward = new THREE.Vector3();
 export const tempRight = new THREE.Vector3();
 export const tempUp = new THREE.Vector3(0, 1, 0);
 export const tempWormTarget = new THREE.Vector3();
-export const tempClusterCenter = new THREE.Vector3();
 // TODO: rename these — tempKnife* vars are reused across knife/maula/lasgun as generic temp vectors
 export const tempKnifeDir = new THREE.Vector3();
 export const tempKnifeOffset = new THREE.Vector3();

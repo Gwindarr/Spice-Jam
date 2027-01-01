@@ -272,7 +272,7 @@ const SHOTS = process.env.SHOTS;
       actor.state = 'inbound';
       actor.position.copy(t.player.position).x -= 21.3;
       actor.velocity.set(48, 0, 0);
-      worm.setWormTargetHotspot(t.player.position.clone().add(new t.THREE.Vector3(300, 0, 0)));
+      WormPursuit.setTarget(actor, t.player.position.clone().add(new t.THREE.Vector3(300, 0, 0)));
       Object.assign(t.state, { surfaceType: 'sand', playerHealth: 100, spawnProtectionTimer: 0, wormPhase: 'idle' });
       worm.updateWormActor(1 / 60);
       if (t.state.wormPhase !== 'devour' || t.state.playerHealth !== 0) throw Error('first pass missed');

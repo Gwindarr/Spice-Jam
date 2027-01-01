@@ -4,31 +4,17 @@
 const World = require('../shared/world');
 const Rules = require('./game-rules');
 const Tuning = require('../shared/tuning');
-const Attraction = require('../shared/worm-attraction');
+const Pursuit = require('../shared/worm-pursuit');
+const { createWormTargeting } = require('./worm-targeting');
 const WormRules = require('./worm-rules');
 
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
-const damp = (current, target, sharpness, dt) => current + ((target - current) * (1 - Math.exp(-sharpness * dt)));
 const dist2 = (ax, az, bx, bz) => ((ax - bx) ** 2) + ((az - bz) ** 2);
 
 const WORM_CFG = {
   noisePressureSpawnThreshold: Tuning.wormNoisePressureSpawnThreshold,
-  spawnMinDistance: Tuning.wormSpawnMinDistance,
-  spawnMaxDistance: Tuning.wormSpawnMaxDistance,
-  inboundSpeed: Tuning.wormInboundSpeed,
-  huntingSpeed: Tuning.wormHuntingSpeed,
-  retreatSpeed: Tuning.wormRetreatSpeed,
-  steering: Tuning.wormSteering,
-  retreatSteering: Tuning.wormRetreatSteering,
-  attackTriggerDistance: Tuning.wormAttackTriggerDistance,
-  offMapTravelDistance: Tuning.wormOffMapTravelDistance,
   // Riding: a player who reaches the travelling worm can mount and steer it.
   mountRange: Tuning.wormMountRange, mountBodyRange: Tuning.wormMountBodyRange,
-  retreatSlowSeconds: 10, // the worm leaves a breach slowly: the window to run in and mount
-  retreatMinSeconds: 5,
-  retreatMaxSeconds: 18,
-  retreatClearDistance: 420,
-  inboundDuration: 2.2,
   warningDuration: Tuning.wormWarningDuration,
   breachDuration: Tuning.wormBreachDuration,
   strikeDelay: Tuning.wormStrikeDelay,
@@ -38,13 +24,7 @@ const WORM_CFG = {
   cooldownDuration: Tuning.wormCooldownDuration,
   killRadius: Tuning.wormKillRadius,
   mawRadius: Tuning.wormMawRadius, // the mouth itself stays deadly for the whole breach
-  attackMinSign: Tuning.wormAttackMinSign,
   warningSignFloor: Tuning.wormWarningSignFloor,
-  warningRadius: Tuning.wormWarningRadius,
-  leadDistance: Tuning.wormLeadDistance,
-  targetTrackSharpness: 4.6,
-  targetLockProgress: Tuning.wormTargetLockProgress, // after this share of the warning the circle stops moving
-  maxNoiseHotspots: 32,
 };
 
 // players: the server's Map of players. noiseHotspots: its shared list. nodes(): the spice
@@ -54,8 +34,8 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
     movedPayload, spiceCarry, maxRunSpeed, respawnSeconds, tickSeconds = 0.1,
     isSpawnProtected, consumeThumper, strikeCraft, killPlayer }) {
   const WORLD_HALF = World.CONFIG.worldSize * 0.5;
-  const getWorldTimeSeconds = worldTime, getPlayerSpiceCarry = spiceCarry, consumePlayerThumper = consumeThumper;
-  const PLAYER_MAX_RUN_SPEED = maxRunSpeed, SPICE_RESPAWN_SECONDS = respawnSeconds;
+  const getWorldTimeSeconds = worldTime, consumePlayerThumper = consumeThumper;
+  const SPICE_RESPAWN_SECONDS = respawnSeconds;
   const clampToPlayableBounds = value => clamp(value, -WORLD_HALF + 10, WORLD_HALF - 10);
   const isInsideWorldBounds = (x, z, padding = 0) => Math.max(Math.abs(x), Math.abs(z)) <= WORLD_HALF - padding;
   const ranged = count > 1; // with one worm everything behaves as it did before there were several
@@ -86,22 +66,6 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
     return best;
   }
 
-  function pickWormTargetForPlayer(p) {
-    const speed = Math.hypot(p.vx || 0, p.vz || 0);
-    let dirX = 0;
-    let dirZ = 0;
-    if (speed > 0.5) {
-      dirX = (p.vx || 0) / speed;
-      dirZ = (p.vz || 0) / speed;
-    }
-    const leadDistance = WORM_CFG.leadDistance
-      * clamp(speed / Math.max(0.001, PLAYER_MAX_RUN_SPEED), 0, 1);
-    return {
-      x: clampToPlayableBounds((p.x || 0) + (dirX * leadDistance)),
-      z: clampToPlayableBounds((p.z || 0) + (dirZ * leadDistance)),
-    };
-  }
-
   function createWorm(id) {
     const size = WormRules.size(seed, id, Tuning), range = ranges[id];
     const radius = Tuning.wormBodyRadius * size, turn = WormRules.turnScale(size, Tuning);
@@ -129,77 +93,14 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
       fleeing: null,  // the worm it is breaking away from
     };
 
-    function setWormTargetHotspot(target) {
-      if (!target) {
-        worm.targetHotspot = null;
-        worm.targetSource = null;
-        worm.targetOwnerId = null;
-        return;
-      }
-      worm.targetHotspot = {
-        x: Number(target.x) || 0,
-        z: Number(target.z) || 0,
-      };
-      worm.targetVelocity.x = worm.targetVelocity.z = 0;
-      worm.targetSource = target.source || null;
-      worm.targetOwnerId = target.ownerId || null;
-    }
-
-    function trackWormTargetHotspot(target, dt) {
-      if (!target) return;
-      if (!worm.targetHotspot) {
-        setWormTargetHotspot(target);
-        return;
-      }
-      const fromX = worm.targetHotspot.x, fromZ = worm.targetHotspot.z;
-      worm.targetHotspot.x = damp(worm.targetHotspot.x, target.x, WORM_CFG.targetTrackSharpness, dt);
-      worm.targetHotspot.z = damp(worm.targetHotspot.z, target.z, WORM_CFG.targetTrackSharpness, dt);
-      // How fast the target is moving, for choosing and aiming a lunge.
-      if (dt > 0) {
-        worm.targetVelocity.x = damp(worm.targetVelocity.x, (worm.targetHotspot.x - fromX) / dt, 6, dt);
-        worm.targetVelocity.z = damp(worm.targetVelocity.z, (worm.targetHotspot.z - fromZ) / dt, 6, dt);
-      }
-      worm.targetSource = target.source || worm.targetSource || null;
-      worm.targetOwnerId = target.ownerId || worm.targetOwnerId || null;
-    }
-
-    function getLockedThumperHotspot() {
-      if (worm.targetSource !== "thumper" || !worm.targetOwnerId) return null;
-      const owner = players.get(worm.targetOwnerId);
-      if (!owner?.thumperActive) return null;
-      const thStrength = Attraction.thumperStrength(owner.thumperSignal || 0);
-      return {
-        x: owner.thumperX ?? owner.x,
-        z: owner.thumperZ ?? owner.z,
-        strength: clamp(thStrength * Attraction.weight("thumper"), 0, 1),
-        signLevel: thStrength,
-        source: "thumper",
-        ownerId: owner.id,
-      };
-    }
-
-    function getLockedAtomicHotspot() {
-      if (worm.targetSource !== "atomic_holtzman" || !worm.targetHotspot) return null;
-      if (worm.state === "retreat" || worm.state === "off_map") return null;
-      return {
-        x: worm.targetHotspot.x,
-        z: worm.targetHotspot.z,
-        strength: 1,
-        signLevel: 1,
-        source: "atomic_holtzman",
-      };
-    }
+    const selectTarget = createWormTargeting({
+      worm, players, owns, noiseHotspots, getNearestTrackedPlayerDistance, spiceCarry, maxRunSpeed,
+    });
 
     function spawnWormOutsideCluster(target, worldTime) {
       if (!target) return false;
-      const originX = Number.isFinite(target.x) ? target.x : 0;
-      const originZ = Number.isFinite(target.z) ? target.z : 0;
       for (let attempt = 0; attempt < 8; attempt += 1) {
-        const angle = Math.random() * Math.PI * 2;
-        const distance = WORM_CFG.spawnMinDistance
-          + (Math.random() * (WORM_CFG.spawnMaxDistance - WORM_CFG.spawnMinDistance));
-        let x = originX + (Math.cos(angle) * distance);
-        let z = originZ + (Math.sin(angle) * distance);
+        let { x, z } = Pursuit.spawnPoint(target);
         if (ranged) {
           // Come up inside its own range and well clear of every other worm.
           const crowded = all.some(o => o !== api && o.worm.state !== "off_map"
@@ -216,33 +117,10 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
         leavingRiders.clear();
         worm.state = "inbound";
         worm.lastSpawnTime = worldTime;
-        setWormTargetHotspot(target);
+        Pursuit.setTarget(worm, target);
         return true;
       }
       return false;
-    }
-
-    function steerWormTowards(target, speed, steering, dt) {
-      if (!target) return Infinity;
-      const desiredX = target.x - worm.position.x;
-      const desiredZ = target.z - worm.position.z;
-      const distance = Math.hypot(desiredX, desiredZ);
-      if (distance > 0.001) {
-        const scale = speed / distance;
-        const vx = desiredX * scale;
-        const vz = desiredZ * scale;
-        const alpha = 1 - Math.exp(-steering * dt);
-        worm.velocity.x += (vx - worm.velocity.x) * alpha;
-        worm.velocity.z += (vz - worm.velocity.z) * alpha;
-      } else {
-        const decay = Math.exp(-steering * dt);
-        worm.velocity.x *= decay;
-        worm.velocity.z *= decay;
-      }
-      worm.position.x += worm.velocity.x * dt;
-      worm.position.z += worm.velocity.z * dt;
-      recordWormTrail();
-      return distance;
     }
 
     // Where the body lies behind the head: a point every body segment, the worm's length back.
@@ -338,11 +216,11 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
       } else {
         emit("wormRide", { wormId: id, riderId: null, reason });
       }
-      setWormTargetHotspot(null);
+      Pursuit.setTarget(worm, null);
       if (reason === "jump") {
         // The worm keeps going and dives once it is well clear, so it can be seen leaving.
         startWormRetreat();
-        worm.retreatTime = WORM_CFG.retreatSlowSeconds;
+        worm.retreatTime = Tuning.wormRetreatSlowSeconds;
       } else {
         worm.state = "off_map";
         worm.velocity.x = 0;
@@ -413,23 +291,8 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
 
     // away: leave in this direction (from another worm) instead of away from the players.
     function startWormRetreat(away = null) {
-      const clusterCenter = getPlayerClusterCenter();
-      let dirX = away ? away.x : worm.position.x - clusterCenter.x;
-      let dirZ = away ? away.z : worm.position.z - clusterCenter.z;
-      if ((dirX * dirX) + (dirZ * dirZ) < 0.001) {
-        const angle = Math.random() * Math.PI * 2;
-        dirX = Math.cos(angle);
-        dirZ = Math.sin(angle);
-      }
-      const length = Math.hypot(dirX, dirZ) || 1;
-      dirX = (dirX / length) * WORM_CFG.offMapTravelDistance;
-      dirZ = (dirZ / length) * WORM_CFG.offMapTravelDistance;
-      const goal = { x: worm.position.x + dirX, z: worm.position.z + dirZ };
-      setWormTargetHotspot(ranged ? WormRules.clampToRange(range, goal.x, goal.z, 60) : goal);
-      if (away && worm.state === "retreat") return; // already leaving: only the heading changes
-      worm.state = "retreat";
-      worm.retreatTime = 0;
-      worm.noisePressure = Math.min(worm.noisePressure, 0.32);
+      const goal = Pursuit.retreatGoal(worm.position, getPlayerClusterCenter(), away);
+      Pursuit.beginRetreat(worm, ranged ? WormRules.clampToRange(range, goal.x, goal.z, 60) : goal, !!away);
     }
 
     // How the worm comes up. The kill circle is the same size for every style, but a lunge
@@ -487,50 +350,6 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
       });
     }
 
-    function sampleStrongestWormHotspot() {
-      if (worm.phase === "devour" || worm.phase === "recover") return null;
-      let strongest = null;
-
-      const consider = (x, z, rawStrength, signLevel, source, radius = Infinity, ownerId = null) => {
-        if (!Number.isFinite(x) || !Number.isFinite(z) || !owns(x, z)) return;
-        const distance = Number.isFinite(radius) ? getNearestTrackedPlayerDistance(x, z) : 0;
-        const score = Attraction.score(rawStrength, signLevel, distance, radius, strongest);
-        if (score) strongest = { x, z, ...score, source, ownerId };
-      };
-
-      // Thumpers from all players (highest priority engineered lure)
-      for (const p of players.values()) {
-        if (!p.thumperActive) continue;
-        const thStrength = Attraction.thumperStrength(p.thumperSignal || 0);
-        consider(
-          p.thumperX ?? p.x,
-          p.thumperZ ?? p.z,
-          thStrength * Attraction.weight("thumper"),
-          thStrength,
-          "thumper",
-          260,
-          p.id
-        );
-      }
-
-      // Event hotspots (plume/atomic/etc)
-      for (const hs of noiseHotspots) {
-        const { strength, signLevel } = Attraction.eventStrength(hs);
-        consider(hs.x, hs.z, strength, signLevel, hs.kind, hs.radius);
-      }
-
-      // Player actor noise/shield on sand
-      for (const p of players.values()) {
-        if (p.health <= 0) continue;
-        if (p.surfaceType !== "sand") continue;
-        const target = pickWormTargetForPlayer(p);
-        const strength = Attraction.actorStrength(p, getPlayerSpiceCarry(p) > 0, p.harvestActive);
-        consider(target.x, target.z, strength, p.signLevel, "actor");
-      }
-
-      return strongest;
-    }
-
     function devour(victims) {
       anchorWormAtStrikeTarget();
       worm.phase = "devour";
@@ -565,10 +384,7 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
     function tickWorm(dt) {
       worm.cooldown = Math.max(0, worm.cooldown - dt);
       worm.stun = Math.max(0, worm.stun - dt);
-      const strongestHotspot = sampleStrongestWormHotspot();
-      const lockedHotspot = getLockedThumperHotspot() || getLockedAtomicHotspot();
-      const hotspot = lockedHotspot || strongestHotspot;
-      worm.noisePressure = Attraction.nextPressure(worm.noisePressure, strongestHotspot?.strength ?? 0, dt);
+      const hotspot = selectTarget(dt);
 
       if (worm.phase === "idle" && worm.state === "ridden") {
         tickRiddenWorm(dt);
@@ -588,68 +404,23 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
         }
         if (worm.state === "off_map") {
           worm.fleeing = null;
-          setWormTargetHotspot(null);
+          Pursuit.setTarget(worm, null);
           worm.velocity.x = 0;
           worm.velocity.z = 0;
-          if (
-            worm.cooldown <= 0 &&
-            hotspot &&
-            hotspot.signLevel >= WORM_CFG.attackMinSign &&
-            (worldTime - worm.lastSpawnTime) >= WORM_CFG.cooldownDuration &&
-            worm.noisePressure >= WORM_CFG.noisePressureSpawnThreshold
-          ) {
+          if (Pursuit.canSpawn(worm, hotspot, worm.cooldown, worldTime)) {
             spawnWormOutsideCluster(hotspot, worldTime);
           }
           return;
         }
 
         const { x: fromX, z: fromZ } = worm.position;
-        if (worm.state === "inbound") {
-          if (hotspot) {
-            trackWormTargetHotspot(hotspot, dt);
-          }
-          if (!worm.targetHotspot) {
-            startWormRetreat();
-            return;
-          }
-          const distance = steerWormTowards(
-            worm.targetHotspot,
-            WORM_CFG.inboundSpeed,
-            WORM_CFG.steering * 0.8 * turn,
-            dt
-          );
+        if (worm.state === "inbound" || worm.state === "hunting") {
+          const next = Pursuit.pursue(worm, hotspot, worm.cooldown, dt, turn);
+          if (next === "retreat") return startWormRetreat();
+          recordWormTrail();
           if (checkRunovers(fromX, fromZ)) return;
-          if (distance <= WORM_CFG.warningRadius * 1.35) {
-            worm.state = "hunting";
-          }
-          return;
-        }
-
-        if (worm.state === "hunting") {
-          if (hotspot) {
-            trackWormTargetHotspot(hotspot, dt);
-          } else {
-            startWormRetreat();
-            return;
-          }
-          if (!worm.targetHotspot) {
-            startWormRetreat();
-            return;
-          }
-          const distance = steerWormTowards(
-            worm.targetHotspot,
-            WORM_CFG.huntingSpeed,
-            WORM_CFG.steering * turn,
-            dt
-          );
-          if (checkRunovers(fromX, fromZ)) return;
-          if (
-            worm.cooldown <= 0 &&
-            hotspot.signLevel >= WORM_CFG.attackMinSign &&
-            distance <= WORM_CFG.attackTriggerDistance
-          ) {
-            beginWormWarning();
-          }
+          if (next === "hunting") worm.state = next;
+          if (next === "warning") beginWormWarning();
           return;
         }
 
@@ -657,53 +428,23 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
           if (!worm.targetHotspot) {
             startWormRetreat();
           }
-          steerWormTowards(
-            worm.targetHotspot,
-            WORM_CFG.retreatSpeed * Math.min(1, 0.12 + ((worm.retreatTime || 0) / WORM_CFG.retreatSlowSeconds)),
-            WORM_CFG.retreatSteering * turn,
-            dt
-          );
+          Pursuit.retreat(worm, dt, turn);
+          recordWormTrail();
           checkRunovers(fromX, fromZ);
-          // On a big map the edge can be a long way off: once the worm has put distance
-          // between itself and every player it dives instead of crossing the whole desert.
-          worm.retreatTime = (worm.retreatTime || 0) + dt;
-          const clear = worm.retreatTime > WORM_CFG.retreatMinSeconds
-            && getNearestTrackedPlayerDistance(worm.position.x, worm.position.z) > WORM_CFG.retreatClearDistance;
-          const reached = ranged && worm.retreatTime > WORM_CFG.retreatMinSeconds
-            && Rules.distance(worm.position, worm.targetHotspot) < 30;
-          if (clear || reached || worm.retreatTime > WORM_CFG.retreatMaxSeconds
-              || !isInsideWorldBounds(worm.position.x, worm.position.z, -40)) {
+          const { x, z } = worm.position;
+          const reached = ranged && Rules.distance(worm.position, worm.targetHotspot) < 30;
+          if (Pursuit.shouldDive(worm, getNearestTrackedPlayerDistance(x, z), isInsideWorldBounds(x, z, -40), reached)) {
             worm.state = "off_map";
             worm.velocity.x = 0;
             worm.velocity.z = 0;
-            setWormTargetHotspot(null);
+            Pursuit.setTarget(worm, null);
           }
         }
         return;
       }
 
       if (worm.phase === "warning") {
-        const warningProgress = 1 - (worm.timer / WORM_CFG.warningDuration);
-        const lunge = worm.breach?.style === "lunge";
-        if (lunge && hotspot && warningProgress < Tuning.wormChaseLockProgress) {
-          trackWormTargetHotspot(hotspot, dt);
-          if (worm.targetHotspot) {
-            const aim = World.wormLeadPoint(worm.targetHotspot, worm.targetVelocity,
-              worm.timer + WORM_CFG.strikeDelay + Tuning.wormChaseLeadExtra, Tuning.wormChaseLeadMax);
-            if (surfaceAt(aim.x, aim.z) === "sand") {
-              worm.target.x = damp(worm.target.x, aim.x, Tuning.wormChaseTrack, dt);
-              worm.target.z = damp(worm.target.z, aim.z, Tuning.wormChaseTrack, dt);
-            }
-          }
-        } else if (!lunge && hotspot && warningProgress < WORM_CFG.targetLockProgress) {
-          trackWormTargetHotspot(hotspot, dt);
-          if (worm.targetHotspot) {
-            // Follow less and less as the lock nears, so the circle settles instead of chasing.
-            const follow = WORM_CFG.targetTrackSharpness * (1 - (warningProgress / WORM_CFG.targetLockProgress));
-            worm.target.x = damp(worm.target.x, worm.targetHotspot.x, follow, dt);
-            worm.target.z = damp(worm.target.z, worm.targetHotspot.z, follow, dt);
-          }
-        }
+        Pursuit.aimStrike(worm, hotspot, worm.target, worm.breach?.style, worm.timer, dt, surfaceAt);
       }
 
       if (worm.phase === "breach") {
@@ -858,14 +599,14 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
         spawnWormOutsideCluster(target, getWorldTimeSeconds());
       } else if ((worm.state === "inbound" || worm.state === "hunting")
           && (target.source !== "atomic_holtzman" || worm.targetSource !== "atomic_holtzman")) {
-        trackWormTargetHotspot(target, tickSeconds);
+        Pursuit.track(worm, target, tickSeconds);
       }
     }
 
     function reset() {
       if (worm.riderId) endWormRide("spent");
       Object.assign(worm, { state: "off_map", phase: "idle", noisePressure: 0, timer: 0, cooldown: 0, stun: 0, push: null, fleeing: null });
-      setWormTargetHotspot(null);
+      Pursuit.setTarget(worm, null);
       wormTrail.length = 0;
       leavingRiders.clear();
     }

@@ -7,6 +7,7 @@ import "../shared/storm.js";
 import "../shared/harvester.js";
 import "../shared/atlas.js";
 import "../shared/world.js";
+import "../shared/worm-pursuit.js";
 import "../shared/thopter-hitboxes.js";
 import "../shared/thopter-kit.js";
 import "../shared/patrol.js";

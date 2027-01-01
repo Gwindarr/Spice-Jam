@@ -9,7 +9,7 @@ import { glider, keyState, mp, remotePlayers, state, worm, wormRide } from "../s
 import { getSurfaceType, sampleGroundHeight } from "../world/arrakis/terrain.js";
 import { focusWorm, refocusWorms, wormRecords } from "./worm-fleet.js";
 import {
-  getDisplayedWormPhase, getDisplayedWormState, setWormTargetHotspot, startWormRetreat,
+  getDisplayedWormPhase, getDisplayedWormState, startWormRetreat,
 } from "./worm.js";
 
 // Worm riding. Online the server owns the ride; offline the page runs the same rules.
@@ -174,11 +174,11 @@ export function stopLocalRide(reason, wormVx = worm.velocity.x, wormVz = worm.ve
 
 function endOfflineRide(reason) {
   const vx = worm.velocity.x, vz = worm.velocity.z;
-  setWormTargetHotspot(null);
+  WormPursuit.setTarget(worm, null);
   if (reason === "jump") {
     // The worm keeps going and dives once it is well clear.
     startWormRetreat();
-    worm.retreatTime = CONFIG.wormRetreatSlowSeconds ?? 10;
+    worm.retreatTime = CONFIG.wormRetreatSlowSeconds;
   } else {
     worm.state = "off_map";
     worm.velocity.set(0, 0, 0);
@@ -225,7 +225,7 @@ export function updateWormRide(delta) {
       } else {
         worm.state = "ridden";
         worm.rideTime = 0;
-        setWormTargetHotspot(null);
+        WormPursuit.setTarget(worm, null);
         startLocalRide();
       }
     }
