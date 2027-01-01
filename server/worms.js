@@ -693,7 +693,8 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
     if (!Rules.finite(x) || !Rules.finite(z) || !isInsideWorldBounds(x, z)) return null;
     const existing = player.thumperActive && now < player.thumperUntil;
     if (existing && Math.hypot(player.thumperX - x, player.thumperZ - z) > 1) return null;
-    const w = all[WormRules.rangeAt(ranges, x, z)];
+    const at = existing ? { x: player.thumperX, z: player.thumperZ } : { x, z };
+    const w = all[WormRules.rangeAt(ranges, at.x, at.z)];
     if (!existing) {
       if (player.vehicle || player.boatId || now < player.thumperUntil ||
           Rules.distance(player, data) > 15 || surfaceAt(x, z) !== "sand") return null;
@@ -704,9 +705,8 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
     }
     const strength = Rules.finite(data.strength) ? clamp(data.strength, 0, 1) : 0;
     player.thumperSignal = Math.max(player.thumperSignal || 0, strength);
-    const at = { x: player.thumperX, z: player.thumperZ };
     noise("thumper", at.x, at.z, strength, { radius: 240, ttl: 2, signLevel: strength });
-    all[WormRules.rangeAt(ranges, at.x, at.z)].alert({ ...at, source: "thumper", ownerId: player.id });
+    w.alert({ ...at, source: "thumper", ownerId: player.id });
     return (player.thumperUntil - now) / 1000;
   }
 

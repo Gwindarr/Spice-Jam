@@ -131,9 +131,9 @@ animate();
     assert.ok(owner > 0, `the player's range belongs to a worm other than the first (team ${s.team}, range ${owner})`);
     await walk(page, node, d => d < 5);
     await page.waitForTimeout(400);
-    const plantedAt = Date.now();
     await page.evaluate(async id => {
       const { sfx } = await import('/client/main.js');
+      const { wormHissMix } = await import('/client/audio/worm-sound.js');
       const hiss = sfx.wormHiss.update;
       const result = window.approach = { frames: 0, surfaced: 0, audible: 0 };
       sfx.wormHiss.update = mix => {
@@ -141,11 +141,12 @@ animate();
         if (w?.phase === 'idle' && ['inbound', 'hunting'].includes(w.state)) {
           result.frames++;
           if (w.body.group.visible) result.surfaced++;
-          if (mix.strength > 0 && Math.hypot(mix.dx, mix.dz) < 620) result.audible++;
+          if (mix.strength > 0 && wormHissMix(mix.dx, mix.dz, mix.rightX, mix.rightZ).closeness > 0) result.audible++;
         }
         hiss(mix);
       };
     }, owner);
+    const plantedAt = Date.now();
     await page.keyboard.press('KeyQ');
     s = await until(page, 'thumper planted', s => s.thumper, 5000);
     const thumper = s.thumper;
@@ -162,9 +163,9 @@ animate();
 
     // Only that range's worm answers: its warning ring and then its mouth, at the thumper.
     s = await until(page, 'the range worm warns', s => s.sync[owner].phase === 'warning');
+    const elapsed = (Date.now() - plantedAt) / 1000;
     await page.waitForTimeout(400);
     s = await read(page);
-    const elapsed = (Date.now() - plantedAt) / 1000;
     const approach = await page.evaluate(() => window.approach);
     console.log('Seconds from planting to warning', elapsed, approach);
     assert.ok(elapsed >= 7, 'give the player time to react to a new thumper');

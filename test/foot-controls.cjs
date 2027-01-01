@@ -4,7 +4,7 @@ module.exports = async function checkFootControls() {
     updateCameraRig, ROCK_PATCHES, worldCollisionMesh } = window.game;
   const { animateStride } = await import('/client/player/player-model.js');
   const { solveFigure } = await import('/client/player/arms.js');
-  const { samplePlayerGroundHeight } = await import('/client/world/arrakis/terrain.js');
+  const { samplePlayerGroundHeight, sampleGroundHeight, getSurfaceType } = await import('/client/world/arrakis/terrain.js');
   const d = player.userData, home = GameWorld.CONFIG.bases.fremen;
   const check = (ok, why) => { if (!ok) throw Error(why); };
   controls.isLocked = true;
@@ -91,6 +91,27 @@ module.exports = async function checkFootControls() {
   check(Number.isFinite(top.y), 'No arch');
   player.position.copy(top);
   state.surfaceType = 'rock';
+  // Walk the textured edge of a safe rock, then the centre and the arch.
+  // Check the sound the player receives, including when the HUD says rock.
+  const { audioState, sfx } = await import('/client/main.js');
+  const { updateFootstepAudio } = await import('/client/audio/bank.js');
+  const heard = [];
+  const original = [sfx.sandStep.play, sfx.rockStep.play, audioState.enabled];
+  sfx.sandStep.play = () => heard.push('sand');
+  sfx.rockStep.play = () => heard.push('rock');
+  audioState.enabled = true;
+  function stepAt(x, z, y = sampleGroundHeight(x, z)) {
+    player.position.set(x, y, z);
+    state.surfaceType = getSurfaceType(x, z);
+    check(state.surfaceType === 'rock', 'Test point must be worm-safe');
+    audioState.footstepTimer = 0;
+    updateFootstepAudio(1/60, 12, false, false);
+  }
+  stepAt(patch.x + patch.radius - .25, patch.z);
+  stepAt(patch.x, patch.z);
+  stepAt(top.x, top.z, top.y);
+  [sfx.sandStep.play, sfx.rockStep.play, audioState.enabled] = original;
+  check(heard.join() === 'sand,rock,rock', 'Dune edge, exposed rock and arch footsteps: ' + heard);
   const last = new THREE.Vector3();
   for (const pitch of [-.2, .28, .55, .78]) {
     camera.rotation.set(pitch, 0, 0, 'YXZ');
