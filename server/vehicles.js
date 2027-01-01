@@ -19,7 +19,8 @@ function createVehicles({ terrain, broadcast, patrol = [], getPlayer = () => nul
   const pads = [...World.aircraftPads(terrain), ...(terrain.caladan?.pads ?? [])];
   const crafts = pads.map(pad => ({ pad, id: pad.id, occupant: null, mode: 'landed',
     frame: Kit.frames[pad.model], ...World.craftWeapons(pad.model) }));
-  const toPad = craft => Object.assign(craft, { x: craft.pad.x, y: null, z: craft.pad.z, yaw: craft.pad.yaw, mode: 'landed',
+  const padPose = ({ pad }) => ({ x: pad.x, y: null, z: pad.z, yaw: pad.yaw, mode: 'landed' });
+  const toPad = craft => Object.assign(craft, padPose(craft), {
     ...Kit.supplies(craft.pad.model), shield: Kit.newShield(), kick: null, nextSpecial: 0, nextDartAt: 0, fuelAt: null,
     health: craft.frame.hp, down: null, thumper: false, heat: 0, jammed: false, shots: [] });
   crafts.forEach(toPad);
@@ -137,6 +138,14 @@ function createVehicles({ terrain, broadcast, patrol = [], getPlayer = () => nul
     player.flying = false;
     announce();
     return true;
+  }
+
+  // A Lighter left on the Guild deck can strand everyone on the ground.
+  // Preserve damage and fuel. Never move cargo to a bank on a pilot's behalf.
+  function recall() {
+    for (const craft of crafts) {
+      if (!craft.occupant && !craft.down && !craft.cargo) Object.assign(craft, padPose(craft));
+    }
   }
 
   // A new race round: everyone is out and every craft is back on its pad.
@@ -328,7 +337,23 @@ function createVehicles({ terrain, broadcast, patrol = [], getPlayer = () => nul
     }
   }
 
-  return { crafts, combatants, state, stores, announce, board, exit, release, reset, onMove, refit, craftOf, passengerCraft, toggleShield, stepShields, stepFire, react, strike, damage, destroy, wormStrike };
+  return { crafts, combatants, state, stores, announce, board, exit, release, reset, recall, onMove, refit, craftOf, passengerCraft, toggleShield, stepShields, stepFire, react, strike, damage, destroy, wormStrike };
 }
 
-module.exports = { createVehicles, BOARD_RANGE };
+// Rejoining cancels the pending recall, even if the room empties again a
+// moment later. Never take away a craft that someone can still get back to.
+function createTransportRecall(players, vehicles, boats, grace) {
+  let timer;
+  return function occupancyChanged() {
+    clearTimeout(timer);
+    if (players.size) return;
+    timer = setTimeout(() => {
+      if (players.size) return;
+      vehicles.recall();
+      boats.reset(players);
+    }, grace);
+    timer.unref();
+  };
+}
+
+module.exports = { createVehicles, createTransportRecall, BOARD_RANGE };

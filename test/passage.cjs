@@ -23,21 +23,27 @@ async function openServer() {
 async function checkPassage(page, url) {
   const errors = [];
   page.on('pageerror', e => { if (!errors.includes(e.message)) { errors.push(e.message); console.error(e.stack); } });
-  await page.goto(url, { timeout: 90000 });
-  await page.locator('#overlayCta').click();
-  await page.evaluate(async () => {
-    const { mp, state, keyState } = await import('/client/state.js');
-    const { flight, player, camera, controls } = await import('/client/main.js');
-    window.trip = { flight, player, camera, controls, mp, state, keyState, corrections: [] };
-  });
   const until = (fn, arg, timeout = 60000) => page.waitForFunction(fn, arg, { timeout });
-  await until(() => trip.controls.isLocked && trip.mp.team && trip.mp.connected && !trip.mp.loadingPlanet);
-  const { id, team, pad } = await page.evaluate(() => {
-    const { mp, flight } = trip;
-    mp.socket.on('positionCorrection', pos => trip.corrections.push({ from: trip.player.position.toArray(), to: pos, mode: flight.mode }));
-    const pad = flight.crafts.find(c => c.id === mp.team + '-lighter').pad;
-    return { id: mp.socket.id, team: mp.team, pad };
-  });
+  async function enter() {
+    await page.locator('#overlayCta').click();
+    await until(async () => !!(await import('/client/state.js')).mp.socket);
+    await page.evaluate(async () => {
+      const { mp, state } = await import('/client/state.js');
+      const { flight, player, camera, controls } = await import('/client/main.js');
+      window.trip = { flight, player, camera, controls, mp, state, corrections: [] };
+      mp.socket.on('positionCorrection', pos => trip.corrections.push({ from: player.position.toArray(), to: pos, mode: flight.mode }));
+    });
+    await until(() => trip.controls.isLocked && trip.mp.team && trip.mp.connected && !trip.mp.loadingPlanet);
+    return page.evaluate(() => {
+      const { mp, flight } = trip;
+      const pad = flight.crafts.find(c => c.id === mp.team + '-lighter').pad;
+      return { id: mp.socket.id, team: mp.team, pad };
+    });
+  }
+  await page.goto(url, { timeout: 90000 });
+  const first = await enter();
+  const { team, pad } = first;
+  let id = first.id;
   const peer = io(url, { transports: ['websocket'], reconnection: false });
   let seen;
   peer.on('playerMoved', p => { if (p.id === id) seen = p; });
@@ -102,7 +108,7 @@ async function checkPassage(page, url) {
     await until(() => !trip.flight.piloting, null, 5000);
     const nav = ship.navigatorPos;
     await page.waitForTimeout(550);
-    console.log('Left the ship', await page.evaluate(() => [trip.player.position.toArray(),trip.corrections]));
+    assert.deepEqual(await page.evaluate(() => trip.corrections), []);
     await page.keyboard.down('ShiftLeft');
     await walk(nav.x, nav.z, 18);
     await page.keyboard.up('ShiftLeft');
@@ -169,20 +175,42 @@ async function checkPassage(page, url) {
     await look(1.1, Math.PI/2);
     await page.waitForTimeout(440);
     assert.ok(await page.evaluate(() => trip.camera.position.y > 0 && !trip.player.userData.grounded));
-    const stroke = await page.evaluate(() => trip.player.userData.stroke);
     assert.deepEqual(await inventory(), before);
     console.log('Shared boat launched and disembarked into open water.');
-    await look(-.13, Math.PI/2);
-    await page.keyboard.down('KeyW');
-    await page.keyboard.down('Space');
-    await until(() => !!trip.player.userData.shore, null, 25000);
-    await page.keyboard.up('KeyW');
-    await page.keyboard.up('Space');
-    assert.ok(await page.evaluate(start => trip.player.userData.stroke > start + 1, stroke));
-    await until(() => trip.player.userData.grounded && trip.player.position.y >= 55, null, 12000);
-    assert.deepEqual(await inventory(), before);
+    async function swimBack(yaw) {
+      const stroke = await page.evaluate(() => trip.player.userData.stroke);
+      await look(-.13, yaw);
+      await page.keyboard.down('KeyW');
+      await page.keyboard.down('Space');
+      await until(() => !!trip.player.userData.shore, null, 25000);
+      await page.keyboard.up('KeyW');
+      await page.keyboard.up('Space');
+      assert.ok(await page.evaluate(start => trip.player.userData.stroke > start + 1, stroke));
+      await until(() => trip.player.userData.grounded && trip.player.position.y >= 55, null, 12000);
+      assert.deepEqual(await inventory(), before);
+    }
+    await swimBack(Math.PI/2);
     console.log('Swam back and climbed onto the quay at full health.');
     await walk(harbour.x+36, harbour.z+9, 3);
+    await walk(harbour.x, harbour.z, 6);
+
+    // Jump from the quay with no spawn protection, then climb back up its south face.
+    // Aim east of the narrow channel so the jump clears the quay without
+    // reaching the dry rock on the opposite shore.
+    await walk(harbour.x+32, harbour.z+25, 2);
+    assert.ok(await page.evaluate(() => trip.state.spawnProtectionTimer <= 0));
+    await look(-.13, Math.PI);
+    await page.keyboard.down('KeyW');
+    await tap('Space');
+    await until(() => trip.player.position.y > 58, null, 1500);
+    await until(z => trip.player.position.z > z, harbour.z + 43, 3000);
+    await page.keyboard.up('KeyW');
+    await until(() => trip.player.userData.swimming, null, 5000);
+    await page.waitForTimeout(500);
+    assert.equal(seen.swimming, true);
+    assert.equal((await inventory()).playerHealth, before.playerHealth);
+    await swimBack(0);
+    console.log('Jumped off the quay without fall damage and climbed back up the south side.');
     await walk(harbour.x, harbour.z, 6);
     await choose('ARRAKIS');
     assert.ok(World.isOnHeighlinerDeck(seen.x, seen.y, seen.z));
@@ -190,8 +218,26 @@ async function checkPassage(page, url) {
     assert.deepEqual(errors, []);
     assert.deepEqual(await page.evaluate(() => trip.corrections), [], 'No corrections during the full round trip');
     console.log('Observer saw the player return to the Navigator. Zero position corrections.');
+    // A real reload has to rebuild the correct world before accepting input.
+    // A resumed traveller must never fall all the way down from the ship.
+    for (const next of ['CALADAN', 'ARRAKIS']) {
+      const at = await page.evaluate(() => trip.player.position.toArray());
+      await page.reload({ timeout: 90000 });
+      const resumed = await enter();
+      assert.equal(resumed.team, team);
+      id = resumed.id;
+      seen = null;
+      await page.waitForTimeout(800);
+      const here = await page.evaluate(() => trip.player.position.toArray());
+      assert.ok(Math.hypot(...here.map((x,i) => x - at[i])) < 1, JSON.stringify({ at, here }));
+      assert.deepEqual(await inventory(), before);
+      await choose(next);
+      assert.deepEqual(await page.evaluate(() => trip.corrections), []);
+    }
+    assert.deepEqual(errors, []);
+    console.log('Reloaded on the deck and at the harbour. Both Guild routes remained usable.');
   } catch (error) {
-    console.error('Last pose', await page.evaluate(() => ({
+    console.error('Last pose', await page.evaluate(() => window.trip && ({
       p:trip.player.position.toArray(), mode:trip.flight.mode, heading:trip.flight.pilot?.yaw, yaw:trip.camera.rotation.y,
       menu:document.querySelector('#foldMenu').textContent, banner:document.querySelector('#foldspaceBanner').textContent,
       corrections:trip.corrections.length, last:trip.corrections.at(-1),

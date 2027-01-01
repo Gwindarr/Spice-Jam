@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const World = require('../shared/world');
 const Rules = require('../server/game-rules');
-const { createVehicles } = require('../server/vehicles');
+const { createVehicles, createTransportRecall } = require('../server/vehicles');
 const { buildCaladan, travel } = require('../server/guild-passage');
 
 const terrain = World.createTerrain(0xabcdef);
@@ -151,4 +151,38 @@ test('the same patrol boat can be taken, seen, left in place and boarded by anot
   assert.ok(boats.release(other));
   assert.equal(updates.at(-1).data[0].occupant, null);
   assert.equal(boats.state()[0].x, quay.x + 6);
+});
+
+test('a quick reconnect keeps a parked Lighter and a launch in place until the room stays empty', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const fleet = vehicles(), players = new Map();
+  const { createBoats } = require('../server/boats');
+  const boats = createBoats(terrain.caladan, () => {});
+  const quay = boats.state()[0];
+  const p = traveller({ x: CALADAN.x + quay.x - 21, y: terrain.caladan.harbour.deck, z: quay.z - 8 });
+  assert.ok(boats.board(p, quay.id, 1000));
+  assert.ok(boats.move(p, { ...p, x: p.x + 6 }, 1150));
+  assert.ok(boats.release(p));
+  const craft = fleet.crafts.find(c => c.pad.model === 'lighter');
+  Object.assign(craft, { x: ship.x, y: ship.deckY, z: ship.z, health: 85, fuel: 12 });
+  const cargo = fleet.crafts.find(c => c.pad.model === 'raptor');
+  Object.assign(cargo, { x: 555, cargo: 15 });
+  const changed = createTransportRecall(players, fleet, boats, 30000);
+  changed();
+  t.mock.timers.tick(29000);
+  players.set(p.id, p);
+  changed();
+  t.mock.timers.tick(50000);
+  players.delete(p.id);
+  changed();
+  t.mock.timers.tick(29000);
+  assert.equal(craft.y, ship.deckY);
+  assert.equal(boats.state()[0].x, quay.x + 6);
+  t.mock.timers.tick(1000);
+  assert.equal(craft.y, null);
+  assert.equal(craft.x, craft.pad.x);
+  assert.equal(craft.health, 85);
+  assert.equal(craft.fuel, 12);
+  assert.equal(cargo.x, 555);
+  assert.deepEqual(boats.state()[0], quay);
 });

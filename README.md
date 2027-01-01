@@ -198,7 +198,10 @@ hold, press **E** and choose **1 · Arrakis** to return.
 The multiplayer server checks both ports, tracks the aircraft and boats,
 and uses the same island and dock heights as the renderer. Run
 `npm run test:passage` for the multiplayer round trip and `npm run test:voyage` for
-the solo controls and island checks.
+the solo controls and island checks. A quick reload keeps your position on the
+deck or at the harbour. After 30 seconds with nobody connected, boats return
+to their moorings and empty aircraft return to their pads. Aircraft carrying
+cargo stay where they landed.
 
 On API and localhost, **Admin → Test activities → Caladan** starts you on foot
 at [Caladan Spaceport](http://127.0.0.1:3001/?solo&planet=caladan).

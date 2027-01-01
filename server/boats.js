@@ -4,7 +4,8 @@ const { WEAPONS } = require('./game-rules');
 const { movedPayload } = require('./player-state');
 
 function createBoats(chart, broadcast) {
-  const holds = moorings(chart).map(b => ({ ...b, occupant: null }));
+  const docks = moorings(chart);
+  const holds = docks.map(b => ({ ...b, occupant: null }));
   const state = () => holds.map(b => ({ ...b }));
   const local = p => ({ x: p.x - CALADAN.x, y: p.y, z: p.z - CALADAN.z });
   const seat = p => holds.find(b => b.occupant === p.id);
@@ -53,6 +54,11 @@ function createBoats(chart, broadcast) {
     p.moveBudget = budget - distance;
     return true;
   }
+  function reset(players) {
+    for (const p of players.values()) p.boatId = null;
+    holds.forEach((b, i) => Object.assign(b, docks[i], { occupant: null }));
+    broadcast('boatState', state());
+  }
   function connect(socket, player) {
     socket.on('boatSeat', ({ id }, reply) => {
       if (typeof reply !== 'function') return;
@@ -62,7 +68,7 @@ function createBoats(chart, broadcast) {
       reply(pose);
     });
   }
-  return { state, board, release, move, connect };
+  return { state, board, release, move, reset, connect };
 }
 
 module.exports = { createBoats };

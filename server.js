@@ -12,7 +12,7 @@ const {
 } = require("./server/player-state");
 const { createBoats } = require("./server/boats");
 const { buildCaladan, connectGuild } = require("./server/guild-passage");
-const { createVehicles } = require("./server/vehicles");
+const { createVehicles, createTransportRecall } = require("./server/vehicles");
 const Kit = require("./shared/thopter-kit");
 const Patrol = require("./shared/patrol");
 const City = require("./server/city-collision");
@@ -457,6 +457,7 @@ function restartRace(now) {
   patrol.clear();
   io.emit("patrolState", null);
   vehicles.reset(players.values());
+  boats.reset(players);
   noiseHotspots.length = 0;
   for (const id of spiceDrops.keys()) io.emit("spiceDropExpired", id);
   spiceDrops.clear();
@@ -733,6 +734,8 @@ const vehicles = createVehicles({
   },
 });
 
+const transportOccupancyChanged = createTransportRecall(players, vehicles, boats, SESSION_RESTORE_MS);
+
 // A craft that blows up hurts people on foot and other craft beside it.
 function wreckBlast({ craft, attackerId, cause }) {
   if (!Kit.wreckBlasts(cause)) return;
@@ -942,6 +945,7 @@ io.on("connection", (socket) => {
   }
   if (RACE_ENABLED && !race) race = Race.start(getWorldTimeSeconds());
   players.set(socket.id, player);
+  transportOccupancyChanged();
   // Drop malformed and excessive events before any handler dereferences input.
   const objectEvents = new Set(["boatSeat", "guildPassage", "stormControl", "move", "wormSteer", "noiseHotspot", "harvestNode", "beginHarvest", "hitPlayer", "weaponFired", "rifleFire", "rocketFire", "equipWeapon", "boardRaptor", "hitRaptor", "raptorCrash", "raptorFire", "raptorHit", "thopterFit", "thopterFire", "raptorThumper", "fallDamage"]);
   const limits = new Map();
@@ -1356,6 +1360,7 @@ io.on("connection", (socket) => {
       }
     }
     players.delete(socket.id);
+    transportOccupancyChanged();
     io.emit("playerLeft", socket.id);
     console.log(`[-] ${socket.id} left (${players.size} players) reason=${reason || "unknown"}`);
   });
