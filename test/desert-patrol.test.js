@@ -72,3 +72,23 @@ test('a hit draws attention before the pass but a ridge still blocks sight', () 
   advance(.1);
   assert.equal(patrol.target, p.id);
 });
+
+test('sandbox call gives four seconds before arrival and six more before detection', () => {
+  const { advance, patrol, p, shots } = encounter();
+  patrol.schedule(p);
+  advance(3.9);
+  assert.equal(patrol.snapshot().arrivesIn, 1);
+  assert.ok(patrol.wing.every(c => c.down));
+  advance(.2);
+  assert.equal(patrol.phase, 'inbound');
+  assert.ok(patrol.wing.every(c => !c.down));
+  advance(5.8);
+  assert.equal(patrol.target, undefined);
+  assert.equal(shots.length, 0);
+  advance(.3);
+  assert.equal(patrol.target, p.id);
+  patrol.schedule(p);
+  patrol.dismiss();
+  advance(12);
+  assert.equal(patrol.phase, 'idle');
+});

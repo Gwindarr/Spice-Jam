@@ -293,6 +293,11 @@ function poseLongGun(state) {
     tRod.y += .24 * (1 - state.raise);
     tRod.normalize();
     cycleLauncher(weapon, state.recoil);
+  } else if (state.weapon === "rifle") {
+    const spark = weapon.userData.spark;
+    spark.visible = state.recoil > .65;
+    spark.material.opacity = state.recoil ** 3;
+    spark.scale.setScalar(.85 * state.recoil);
   }
   tGrip.y -= .46 * state.draw;
   tRod.y -= .7 * state.draw;

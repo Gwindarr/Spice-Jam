@@ -194,6 +194,8 @@ export function bindEvents(canvas, onWindowResize) {
   });
 
   document.addEventListener("keydown", (event) => {
+    // V also crouches. Keep Ctrl+V from opening paste UI when already crouched.
+    if (event.code === "KeyV" && controls.isLocked && !state.paused) event.preventDefault();
     if (event.target === ui.overlayCta) return;
     enableAudio();
     keyState.Shift = event.shiftKey;

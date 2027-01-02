@@ -166,11 +166,12 @@ export function createOrdnance(harvester) {
     return true;
   }
 
-  function reportShot(kind, point, local) {
+  function reportShot(kind, point, local, owner) {
     const volumeMultiplier = local ? 1 : Math.min(1, 150 / (40 + camera.position.distanceTo(point)));
     if (kind === "rifle") {
       sfx.rifleFire.play({ volumeMultiplier });
-      craftFX.muzzle(point, false, .16);
+      // Player flashes follow the barrel through recoil. NPCs have no animated rifle.
+      if (!local && !remotePlayers.has(owner)) craftFX.muzzle(point, false, .16);
     } else {
       const heavy = kind === "hammer";
       (heavy ? sfx.hammerFire : sfx.lanceFire).play({ volumeMultiplier });
@@ -218,7 +219,10 @@ export function createOrdnance(harvester) {
     }
     const rifleStart = mp.connected && !silent && p.kind === "rifle" && mp.socket && p.owner === mp.socket.id
       ? start.clone() : null;
-    active.set(p.id, { p, start, mesh, rifleStart, trail: 0, beacon: mesh?.getObjectByName("Beacon") });
+    const rifleMuzzle = !silent && p.kind === "rifle" && mp.connected
+      ? (p.owner === mp.socket?.id ? player : remotePlayers.get(p.owner)?.mesh)?.userData.rifleRoot?.userData.muzzle
+      : null;
+    active.set(p.id, { p, start, mesh, rifleMuzzle, rifleStart, trail: 0, beacon: mesh?.getObjectByName("Beacon") });
     if (silent) return;
     const volumeMultiplier = Math.min(1, 150 / (40 + camera.position.distanceTo(start)));
     if (p.kind === "lasgun") {
@@ -230,7 +234,7 @@ export function createOrdnance(harvester) {
       if (mp.connected && p.owner === mp.socket?.id) return; // already heard on this client
       const remote = remotePlayers.get(p.owner);
       if (remote) noteRemoteShot(remote, spec.rocket ? "launcher" : "rifle", p.d, start);
-      reportShot(p.kind, start, p.owner === "local");
+      reportShot(p.kind, start, p.owner === "local", p.owner);
       return;
     }
     if (model === slug) {
@@ -368,6 +372,19 @@ export function createOrdnance(harvester) {
       if (p.kind === "rifle" || p.kind === "lance" || p.kind === "hammer") {
         const tail = p.kind === "rifle" ? 10 : 7.35;
         mesh.scale.z = Math.min(mesh.scale.x, kit.projectiles[p.kind].velocity * p.age / tail);
+      }
+      if (item.rifleMuzzle) {
+        // Online rounds simulate from the chest. Keep the bright tail beyond the
+        // barrel while it catches up, without moving the authoritative hit path.
+        item.rifleMuzzle.getWorldPosition(v);
+        const travel = dir.subVectors(mesh.position, v).dot(p.d);
+        mesh.visible = travel > 0;
+        mesh.scale.z = Math.min(mesh.scale.z, Math.max(0, travel) / 10);
+        if (travel >= 10) item.rifleMuzzle = null;
+        else if (mesh.visible) {
+          mesh.quaternion.setFromUnitVectors(forward, dir.normalize());
+          continue;
+        }
       }
       if (beacon) {
         mesh.rotation.y = p.age * 1.8;

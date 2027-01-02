@@ -48,7 +48,7 @@ function createDesertPatrol({ players, terrain, protectedPlayer, riding, random 
         if (c.down) continue;
         const dx = p.x - c.x, dz = p.z - c.z, range = Math.hypot(dx, dz);
         if (range > (provoked ? 850 : 320)) continue;
-        if (!provoked && range > 65 && dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw) < range * .35) continue;
+        if (!provoked && (!spotted || range > 65) && dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw) < range * .35) continue;
         const score = provoked ? -1 : range;
         if (score >= best || !Rules.visible(terrain, c, p)) continue;
         best = score;

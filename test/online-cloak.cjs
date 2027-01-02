@@ -19,7 +19,12 @@ module.exports = async function checkCloak(open) {
   }
   await a.waitForFunction(() => __t.state.surfaceType === 'sand' && __t.player.userData.grounded, null, {timeout:3000});
   if (await a.evaluate(() => __t.state.shieldActive)) await a.keyboard.press('KeyF');
+  await a.keyboard.down('ControlLeft');
+  await a.evaluate(() => document.addEventListener('keydown', e => {
+    if (e.code === 'KeyV') window.blockedPaste = e.ctrlKey && e.defaultPrevented;
+  }));
   await a.keyboard.down('KeyV');
+  if (!await a.evaluate(() => window.blockedPaste)) throw Error('Ctrl+V was not captured');
   await b.waitForFunction(id => {
     const d = __t.remotePlayers.get(id).mesh.userData;
     return d.sandCover?.visible && !d.rollPivot.visible && !d.teamIndicator.visible;
@@ -69,6 +74,7 @@ module.exports = async function checkCloak(open) {
     if (!s.covered || s.covered >= s.exposed * .5) throw Error('Expected a visible, lower contrast cloak');
   }
   await a.keyboard.up('KeyV');
+  await a.keyboard.up('ControlLeft');
   await b.waitForFunction(id => {
     const d = __t.remotePlayers.get(id).mesh.userData;
     return !d.sandCover && d.rollPivot.visible && d.teamIndicator.visible;

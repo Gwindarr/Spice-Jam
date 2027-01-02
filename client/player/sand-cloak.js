@@ -22,7 +22,7 @@ export function cloakStatus(data, now = performance.now()) {
     return mode + " · " + Math.ceil(left / 1000) + "s";
   }
   if (data.cloakReady > now) return "Cloak ready in " + Math.ceil((data.cloakReady - now) / 1000) + "s";
-  return "Hold V to hide";
+  return "Hold V alone to hide";
 }
 
 // Fit the cloak to the local dune plane once per hiding spot.

@@ -27,8 +27,10 @@ module.exports = async function checkWeaponFeedback() {
   check(state.rifleAmmo === rounds - 1 && events.join() === 'rifleFire', 'Missing first rifle report');
   updatePlayerArms(player, camera, .03);
   check(arms.recoil > .8, 'No kick');
+  const rifle = arms.weapons.rifle.userData;
+  check(rifle.spark.visible && rifle.spark.parent === rifle.muzzle, 'Flash must follow the recoiling barrel');
   updatePlayerArms(player, camera, .18);
-  check(arms.recoil === 0, 'Rifle did not settle before next round');
+  check(arms.recoil === 0 && !rifle.spark.visible, 'Rifle did not settle before next round');
   state.nextRifleAt = 0;
   updateTrigger();
   check(state.rifleAmmo === rounds - 2, 'Held rifle did not repeat');

@@ -11,7 +11,7 @@
   const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   const frame = Kit.frames["dragonfly-solo"];
   const limit = World.CONFIG.worldSize / 2 - 40;
-  const warning = 6, duration = 75, cooldown = 150;
+  const callDelay = 4, warning = 6, duration = 75, cooldown = 150;
   const bases = Object.values(World.CONFIG.bases);
   const contactRange = 1250;
 
@@ -29,12 +29,13 @@
 
   function create({ wing = ships(), ground, obstacle, shoot, damage, observers, desert }) {
     let phase = "idle", age = 0, wait = 0, serial = 0, lost = 0, anchor, target;
-    let approach, objective, outOfSight;
+    let scheduled, approach, objective, outOfSight;
     let nextBurst = 0, turn = 0, exposure = 0, exitYaw = 0;
     const rounds = [];
 
     function clear(delay = 0) {
       desert?.reset();
+      scheduled = null;
       objective = null;
       target = null;
       phase = "idle";
@@ -42,6 +43,13 @@
       wait = delay;
       rounds.length = 0;
       for (const c of wing) c.down = true;
+    }
+
+    // Give the caller time to close the panel and resume before the approach.
+    function schedule(route) {
+      clear();
+      scheduled = desert.routeOver(route);
+      phase = "scheduled";
     }
 
     function start(p, defendedSite = null) {
@@ -204,6 +212,15 @@
     const inSector = p => distance(p, anchor) <= 1100;
 
     function step(dt, pilots, autoStart = true, defender = null) {
+      if (phase === "scheduled") {
+        age += dt;
+        if (age >= callDelay) {
+          phase = "idle";
+          start(scheduled);
+          scheduled = null;
+        }
+        return;
+      }
       if (phase === "idle") {
         if (!autoStart) return;
         wait = Math.max(0, wait - dt);
@@ -289,13 +306,14 @@
 
     function snapshot() {
       if (phase === "idle") return null;
+      if (scheduled) return { serial, phase, arrivesIn: Math.ceil(callDelay - age), ships: [] };
       return { serial, phase, target: target?.id, ships: wing.map(c => ({
         x: c.x, y: c.y, z: c.z, yaw: c.yaw, mode: c.mode,
         bank: c.bank + (c.kick?.bank ?? 0), pitch: c.pitch + (c.kick?.pitch ?? 0),
         shield: { ...c.shield }, health: c.health, down: c.down, downCause: c.downCause, speed: c.speed,
       })) };
     }
-    return { wing, start, step, snapshot, clear, withdraw, dismiss: () => clear(cooldown), get phase() { return phase; },
+    return { wing, schedule, start, step, snapshot, clear, withdraw, dismiss: () => clear(cooldown), get phase() { return phase; },
       get objective() { return objective; }, get target() { return target?.id; } };
   }
   return { ships, create, duration, contactRange };

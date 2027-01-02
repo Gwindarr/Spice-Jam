@@ -92,6 +92,16 @@ export function createPatrolView({ camera, player, flight, engine, weapons, grou
   function draw() {
     const event = mp.connected ? packet : local;
     const phase = event?.phase || "idle";
+    if (phase === "scheduled") {
+      engine(Infinity, 0);
+      for (const { mark } of markers) mark.hidden = true;
+      hud.hidden = !state.hasPlayed;
+      needle.hidden = true;
+      hud.classList.remove("danger");
+      hud.classList.add("online");
+      status.textContent = "Scouts arriving in " + event.arrivesIn + "s";
+      return;
+    }
     if (phase === "idle") {
       engine(Infinity, 0);
       if (!hud.hidden) hud.hidden = true;
@@ -136,7 +146,9 @@ export function createPatrolView({ camera, player, flight, engine, weapons, grou
     const shielded = !friendly && wing.some(c => !c.down && c.shield.active);
     const laser = (flight.pilot?.weapon ?? state.equippedWeapon) === "lasgun";
     const risk = shielded ? (laser ? ` · ${ThopterKit.backfirePercent}% backfire` : " · Shields up") : "";
-    const text = nearest ? label + " · " + count + (count === 1 ? " scout" : " scouts") + " · " + Math.round(range) + " m" + risk : label;
+    const hideHint = phase === "inbound" && !friendly && !flight.pilot && state.surfaceType === "sand" && !player.userData.cloakUntil
+      ? state.shieldActive ? " · F to lower shield" : " · Stop and hold V" : "";
+    const text = nearest ? label + " · " + count + (count === 1 ? " scout" : " scouts") + " · " + Math.round(range) + " m" + (hideHint || risk) : label;
     if (status.textContent !== text) status.textContent = text;
     hud.classList.toggle("danger", Boolean(targeted));
     hud.classList.toggle("online", mp.connected || OPERATION);

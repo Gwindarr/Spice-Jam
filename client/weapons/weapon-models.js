@@ -148,6 +148,10 @@ export function createRifle(shadows) {
   tube(.46, .48, .075, glow(0xff9a1b, 0xb45d10, 1), .18);
   const muzzle = new THREE.Object3D();
   muzzle.position.y = 2.86;
+  const spark = glowSprite(0xffbf66);
+  spark.visible = false;
+  muzzle.add(spark);
+  group.userData.spark = spark;
   group.add(muzzle);
   group.userData.muzzle = muzzle;
   return group;

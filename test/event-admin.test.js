@@ -17,8 +17,8 @@ test('public events require sandbox mode, use server positions and broadcast pat
   assert.equal(request, undefined);
   connectEvents(socket, player, { ...options, enabled: true });
   for (const action of ['patrol', 'dismiss', 'call', 'peak', 'clear', 'worm']) request({ action, x: 900 });
-  assert.equal(events[0].phase, 'inbound');
-  assert.equal(events[0].ships[0].z, 52 + 540);
+  assert.equal(events[0].phase, 'scheduled');
+  assert.deepEqual(events[0].ships, []);
   assert.deepEqual(events.slice(1,5), [null, 'call', 'peak', 'clear']);
   assert.equal(events[5].x, player.x);
 });

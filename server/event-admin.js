@@ -1,7 +1,7 @@
 const World = require('../shared/world');
 
 // Shared sandbox controls use the caller's server position.
-function connectEvents(socket, player, { enabled, storm, patrol, desert, worms, broadcast, surfaceAt }) {
+function connectEvents(socket, player, { enabled, storm, patrol, worms, broadcast, surfaceAt }) {
   if (!enabled) return;
   socket.on('stormControl', (data, callback) => {
     const reply = message => { if (typeof callback === 'function') callback(message); };
@@ -18,10 +18,9 @@ function connectEvents(socket, player, { enabled, storm, patrol, desert, worms, 
     if (player.health <= 0 || World.onCaladan(player.x, player.z) ||
         World.isInsideHeighliner(player.x, player.y, player.z)) return reply('Return to Arrakis first');
     if (action === 'patrol') {
-      patrol.clear();
-      patrol.start(desert.routeOver(player));
+      patrol.schedule(player);
       broadcast('patrolState', patrol.snapshot());
-      return reply('Patrol inbound · bases remain protected');
+      return reply('Patrol called · resume play to hide');
     }
     if (action === 'worm') {
       if (surfaceAt(player.x, player.z) !== 'sand') return reply('Move onto open sand first');

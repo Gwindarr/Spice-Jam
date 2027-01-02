@@ -1093,7 +1093,7 @@ io.on("connection", (socket) => {
   });
 
   connectEvents(socket, player, {
-    enabled: sandboxEvents, storm: stormControl, patrol, desert, worms, surfaceAt,
+    enabled: sandboxEvents, storm: stormControl, patrol, worms, surfaceAt,
     broadcast: (event, data) => io.emit(event, data),
   });
 

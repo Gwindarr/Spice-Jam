@@ -278,6 +278,10 @@ export function refreshHud(delta = 0) {
       : "Sand collapsing · sprint and jump away";
   } else if (player.userData.cloakUntil) {
     ui.hudStatus.textContent = cloakStatus(player.userData);
+  } else if (keyState.KeyV && getClimbStyle() === "hands") {
+    ui.hudStatus.textContent = state.shieldActive ? "F to lower shield before hiding"
+      : state.surfaceType !== "sand" ? "Hide on open sand"
+      : horizontalSpeed >= .5 ? "Stop moving to hide" : cloakStatus(player.userData);
   } else if (knifeHint) {
     ui.hudStatus.textContent = knifeHint;
   } else if (canGlide(true)) {
