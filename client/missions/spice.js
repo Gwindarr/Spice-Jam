@@ -1,10 +1,6 @@
 // Spice patches, plume eruptions, harvesting, banking and dropped spice.
 import * as THREE from "three";
 import { CONFIG, OPERATION, randomRange } from "../config.js";
-import {
-  MAP_SEED, ROCK_PATCHES, terrain, camera, controls, flight, homeDepot, player, rng, scene, sfx, spiceDepots,
-  offlineTeam, spiceObjective,
-} from "../main.js";
 import { refillMaulaToFull } from "../weapons/maula.js";
 import { emitNoiseHotspot, emitNoiseImpulse } from "../worms/noise.js";
 import { mulberry32 } from "../world/seed.js";
@@ -16,6 +12,15 @@ import { broadcastWormRadio } from "../worms/worm.js";
 // Must be initialized before createSpiceObjective so the initial plume event can fire
 var plumeEventState = { active: false, elapsed: 0, burstRing: null, dustPuffs: [], coreNode: null };
 export const droppedSpicePickups = [];
+
+let camera, controls, flight, getOfflineTeam, getSpiceDepots, homeDepot, mapSeed, player, rng, rockPatches, scene, sfx, terrain;
+let spiceObjective;
+
+export function configureSpice(dependencies) {
+  ({
+    camera, controls, flight, getOfflineTeam, getSpiceDepots, homeDepot, mapSeed, player, rng, rockPatches, scene, sfx, terrain,
+  } = dependencies);
+}
 
 function createSpicePatchGeometry(worldX, worldZ, radius, segments, seed, baseY, heightOffset, edgeWarp) {
   const geometry = new THREE.CircleGeometry(radius, segments);
@@ -175,7 +180,7 @@ export function showCargoDelivery(amount, bonus = 0) {
 export function loadSoloCargo(craft) {
   ThopterKit.load(craft, state);
   if (!craft.cargo) return;
-  const team = offlineTeam || "fremen";
+  const team = getOfflineTeam() || "fremen";
   const pad = ThopterKit.padAt(player.position, flight.pads, team);
   if (!pad && !(OPERATION && team === "harkonnen" && flight.workshop)) return;
   state.spiceScore += craft.cargo;
@@ -234,7 +239,7 @@ export function updateSpiceObjective(delta) {
     }
   }
 
-  for (const each of Object.values(spiceDepots)) {
+  for (const each of Object.values(getSpiceDepots())) {
     each.update(delta, state.elapsed, each === depot && state.spiceCarry > 0, each === depot && nearDepot);
   }
   if (state.depositToastTimer > 0) {
@@ -433,7 +438,7 @@ export function createSpiceObjective() {
 
   function rollNodeYield(type, nodeId, cycle = 0, tutorial = false) {
     if (tutorial || nodeId === CONFIG.spiceTutorialNodeId) {
-      const localRng = mulberry32(((MAP_SEED ^ 0x2b7e6a11) + (cycle * 0x85ebca6b)) >>> 0);
+      const localRng = mulberry32(((mapSeed ^ 0x2b7e6a11) + (cycle * 0x85ebca6b)) >>> 0);
       return Math.floor(randomRange(CONFIG.spiceTutorialYieldMin, CONFIG.spiceTutorialYieldMax + 1, localRng));
     }
     const yMin = type === "plume" ? CONFIG.spicePlumeYieldMin : CONFIG.spiceSmallYieldMin;
@@ -443,7 +448,7 @@ export function createSpiceObjective() {
 
   function isValidSpiceNodeSpawn(x, z, excludeNode = null, spawnType = "small") {
     let blocked = false;
-    for (const patch of ROCK_PATCHES) {
+    for (const patch of rockPatches) {
       const dx = x - patch.x;
       const dz = z - patch.z;
       const clearance = patch.radius + CONFIG.spiceNodeMinSafeClearance;
@@ -455,7 +460,7 @@ export function createSpiceObjective() {
     if (blocked || getSurfaceType(x, z) !== "sand") return false;
 
     // At most one node near any given mesa; plumes never near a mesa
-    for (const patch of ROCK_PATCHES) {
+    for (const patch of rockPatches) {
       const proxRadius = patch.radius + CONFIG.spiceNodeMesaProximity;
       const proxSq = proxRadius * proxRadius;
       const dx = x - patch.x;
@@ -593,7 +598,7 @@ export function createSpiceObjective() {
   }
 
   function buildSparkleGeometry(worldX, worldZ, radius, baseY, seed) {
-    const sparkleRng = mulberry32((Math.floor(seed * 1000000) ^ MAP_SEED) >>> 0);
+    const sparkleRng = mulberry32((Math.floor(seed * 1000000) ^ mapSeed) >>> 0);
     const positions = new Float32Array(CONFIG.spicePatchSparkleCount * 3);
 
     for (let i = 0; i < CONFIG.spicePatchSparkleCount; i += 1) {
@@ -812,7 +817,7 @@ export function createSpiceObjective() {
   }
 
   let pendingInitialPlumeNode = null;
-  for (const initial of GameWorld.initialNodes(MAP_SEED, terrain)) {
+  for (const initial of GameWorld.initialNodes(mapSeed, terrain)) {
     const node = makeNode(initial.type, initial.id);
     placeSpiceNode(node, initial.x, initial.z);
     node.active = true;
@@ -821,7 +826,7 @@ export function createSpiceObjective() {
     if (initial.type === "plume") pendingInitialPlumeNode = node;
   }
 
-  return {
+  spiceObjective = {
     nodes,
     refreshNodeVisual(node) {
       updateSpicePatchVisual(node);
@@ -843,11 +848,11 @@ export function createSpiceObjective() {
         return true;
       }
       if (node.id >= GameWorld.CONFIG.frontierStart && node.type === "small") {
-        const spawn = GameWorld.spicePosition(MAP_SEED, node.id, respawnCount, node.type, nodes, terrain);
+        const spawn = GameWorld.spicePosition(mapSeed, node.id, respawnCount, node.type, nodes, terrain);
         placeSpiceNode(node, spawn.x, spawn.z);
         return true;
       }
-      const seed = ((MAP_SEED ^ (node.id * 0x9e3779b9) ^ (respawnCount * 0x517cc1b7)) >>> 0);
+      const seed = ((mapSeed ^ (node.id * 0x9e3779b9) ^ (respawnCount * 0x517cc1b7)) >>> 0);
       const spawn = findSpiceNodeSpawnSeeded(seed, node, node.type);
       if (!spawn) return false;
       placeSpiceNode(node, spawn.x, spawn.z);
@@ -877,6 +882,7 @@ export function createSpiceObjective() {
       return true;
     },
   };
+  return spiceObjective;
 }
 
 // ── Plume Spawn Event ─────────────────────────────────────────────────────
@@ -1005,7 +1011,7 @@ function cleanupPlumeEvent() {
   plumeEventState.coreNode = null;
 }
 
-export function createSpiceDepot(startPatch = ROCK_PATCHES[0], title) {
+export function createSpiceDepot(startPatch = rockPatches[0], title) {
   const depotX = startPatch.x;
   const depotZ = startPatch.z - 10;
   const depotY = sampleGroundHeight(depotX, depotZ);

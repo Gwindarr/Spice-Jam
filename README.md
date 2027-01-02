@@ -106,7 +106,7 @@ Keep private rules and network handlers in `server/`. The browser can request ev
   `client/effects/blood.js` marks a knife cut, and `client/weapons/blast.js` handles area damage.
 - `client/player/` owns controls, camera, movement, climbing, gliding and spawning.
   At startup, `main.js` supplies each system with its dependencies before spawning the player.
-  Keep imports from `main.js` out of player, worm, weapon, audio and world modules. `client/core/viewport.js` owns camera
+  Keep imports from `main.js` out of player, worm, weapon, audio, world and mission modules. `client/core/viewport.js` owns camera
   creation and resizing the renderer and effects.
   `player-model.js` builds the figure from `head.js`, `arms.js` and `legs.js`. The `GRIPS`
   table in `arms.js` defines where the hands hold each weapon. `animation.js` runs the same

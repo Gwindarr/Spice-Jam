@@ -55,7 +55,8 @@ import { configureNoise, emitNoiseHotspot, emitNoiseImpulse, updateNoiseHotspots
 import { updateBlood } from "./effects/blood.js";
 import { configureDeathEffects, updateDeaths } from "./player/death.js";
 import { updateLasgunDeaths } from "./weapons/lasgun-death.js";
-import { createNpc, npcs, updateNpcs } from "./missions/npcs.js";
+import { configureNpcs, createNpc, npcs, updateNpcs } from "./missions/npcs.js";
+import { configureRaiders } from "./missions/raider.js";
 import { wreckBlast } from "./weapons/blast.js";
 import { createPlayerModels, updateCrouch } from "./player/player-model.js";
 import { createGuildPassage, guildColliders } from "./world/space/guild-passage.js";
@@ -79,7 +80,7 @@ import { createSkyDome, createStarField, updateDayNight } from "./effects/sky.js
 import { createSpaceSystem } from "./world/space/space.js";
 import { configureSpawn, placePlayerOnGround } from "./player/spawn.js";
 import {
-  cancelHarvest, createSpiceDepot, createSpiceObjective, updateDroppedSpice, updatePlumeEvent,
+  cancelHarvest, configureSpice, createSpiceDepot, createSpiceObjective, updateDroppedSpice, updatePlumeEvent,
   updateSpiceObjective, loadSoloCargo, setSpiceNodeActive, spillSoloCargo,
 } from "./missions/spice.js";
 import { glider, keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";
@@ -431,6 +432,12 @@ export const patrol = createPatrolView({
   camera, player, flight, engine: sfx.patrolEngine, weapons: raptorWeapons, ground: sampleGroundHeight,
   team: () => mp.connected ? mp.team : offlineTeam || "fremen",
 });
+configureSpice({
+  camera, controls, flight, getOfflineTeam: () => offlineTeam, getSpiceDepots: () => spiceDepots, homeDepot,
+  mapSeed: MAP_SEED, player, rng, rockPatches: ROCK_PATCHES, scene, sfx, terrain,
+});
+configureNpcs({ camera, createPlayer, flight, player, scene });
+configureRaiders({ flight, player, sfx });
 export const spiceObjective = createSpiceObjective();
 configureNoise({ player });
 configureSandFunnel({ dustFX, player });
