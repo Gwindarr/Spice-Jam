@@ -390,7 +390,7 @@ export const spaceSystem = createSpaceSystem({
 // The Heighliner is solid exactly where it is drawn: its hull, hold and cargo join the world collider.
 heighlinerCollider = spaceSystem.heighliner.collider;
 placeSietch();
-// The Coriolis storm (storm.js): called from the admin panel, or online with the server's key.
+// The Coriolis storm (storm.js): called from the admin panel.
 export const stormSystem = createStormSystem({
   scene, camera, player, sun, hemiLight, skyDome, atmosphere, state, audioState, terrain,
   raycast: (origin, direction, distance) => raycastWorldCollision(origin, direction, distance),
@@ -410,7 +410,6 @@ export const stormSystem = createStormSystem({
   },
   groundAt: (x, z) => samplePlayerGroundHeight(x, z),
   spaceFactor: () => spaceSystem.spaceFactor,
-  adminKey: queryParams.get("stormkey"),
 });
 // The Sandcomb harvester: run by the server in a match, and by the same rules here in solo play.
 export const harvester = createHarvester({
@@ -526,7 +525,7 @@ frameTimer.reset();
 const caladanStart = "solo&planet=caladan";
 const adminPanel = createAdminPanel({
   available: () => !mp.connected,
-  eventSocket: () => mp.socket,
+  eventSocket: () => mp.sandboxEvents && mp.connected ? mp.socket : null,
   testSite: TEST_SITE,
   activity: () => operation ? "solo&mission&team=" + offlineTeam
     : onCaladan(player.position.x, player.position.z) ? caladanStart : PAGE_PARAMS.has("solo") ? "solo" : "",

@@ -14,10 +14,6 @@ const STYLE = `
     pointer-events: none; opacity: 0; transition: opacity 0.4s; white-space: nowrap; }
   #stormHud.show { opacity: 1; }
   #stormHud.danger { color: #fff1d8; background: rgba(140, 40, 12, 0.85); border-color: rgba(255, 170, 110, 0.8); }
-  #stormKeys { position: fixed; right: 96px; top: 64px; z-index: 40; display: flex; gap: 5px; }
-  #stormKeys button { padding: 6px 8px; border-radius: 7px; border: 1px solid rgba(240, 200, 120, 0.3);
-    background: rgba(70, 48, 26, 0.85); color: #f0d9a8; font: 600 11px/1.2 "Trebuchet MS", sans-serif;
-    letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; }
 `;
 
 const NOISE = `
@@ -108,7 +104,7 @@ const wallFragment = `
 
 // deps: scene, camera, player, sun, hemiLight, skyDome, atmosphere, state, audioState,
 //       raycast(origin, direction, distance), terrain, online(), emit(event, data),
-//       piloting(), flying(), indoors(), groundAt(x, z), spaceFactor(), adminKey
+//       piloting(), flying(), indoors(), groundAt(x, z), spaceFactor()
 export function createStormSystem(deps) {
   const { scene, camera, player, sun, hemiLight, skyDome, atmosphere, state } = deps;
   const style = document.createElement("style");
@@ -203,7 +199,7 @@ export function createStormSystem(deps) {
   }
   // Admin controls. Online they go to the server, which checks the key.
   function control(action) {
-    if (deps.online()) return deps.emit("stormControl", { action, key: deps.adminKey || "" });
+    if (deps.online()) return deps.emit("stormControl", { action });
     if (action === "clear") return set(null);
     const p = player.position;
     const next = action === "peak" ? Storm.cellOver(p.x, p.z, { id: ++count }) : Storm.cell({ id: ++count });
@@ -334,21 +330,6 @@ export function createStormSystem(deps) {
     hud.textContent = text;
     hud.classList.toggle("show", Boolean(text));
     hud.classList.toggle("danger", status.exposed);
-  }
-
-  // Someone who opened the page with the admin key gets three buttons, online as well as solo.
-  if (deps.adminKey) {
-    const keys = document.createElement("div");
-    keys.id = "stormKeys";
-    for (const [label, action] of [["Call storm", "call"], ["Storm peak", "peak"], ["Clear storm", "clear"]]) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = label;
-      for (const type of ["pointerdown", "pointerup", "click"]) button.addEventListener(type, event => event.stopPropagation());
-      button.addEventListener("click", () => control(action));
-      keys.appendChild(button);
-    }
-    document.body.appendChild(keys);
   }
 
   return {

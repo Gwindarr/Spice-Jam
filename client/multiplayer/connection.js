@@ -201,6 +201,7 @@ function connectMultiplayer(serverUrl, guild) {
       setTimeout(() => { if (!socket.connected) socket.connect(); }, mp.serverFull ? 15000 : 3000);
     }
     mp.connecting = false;
+    mp.sandboxEvents = false;
     mp.connected = false;
     mp.loadingPlanet = false;
     caladan.world?.transport.leave(player);
@@ -235,6 +236,7 @@ function connectMultiplayer(serverUrl, guild) {
   socket.on("welcome", async ({ id, team, spawn, snapshot, rockets, rocketCooldownMs }) => {
     console.log(`[MP] Joined as ${team}`);
     mp.team = team;
+    mp.sandboxEvents = snapshot.sandboxEvents === true;
     mp.race = snapshot.race || null;
     stormSystem.set(snapshot.storm);
     harvester.set(snapshot.harvester);

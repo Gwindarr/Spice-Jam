@@ -1,16 +1,10 @@
-const crypto = require('node:crypto');
 const World = require('../shared/world');
 
-// The key is configured only on the test service. No client-supplied positions.
-function connectEvents(socket, player, { key, storm, patrol, desert, worms, broadcast, surfaceAt }) {
-  const wanted = Buffer.from(key);
+// Shared sandbox controls use the caller's server position.
+function connectEvents(socket, player, { enabled, storm, patrol, desert, worms, broadcast, surfaceAt }) {
+  if (!enabled) return;
   socket.on('stormControl', (data, callback) => {
     const reply = message => { if (typeof callback === 'function') callback(message); };
-    const supplied = Buffer.from(typeof data?.key === 'string' ? data.key : '');
-    if (!wanted.length || supplied.length !== wanted.length || !crypto.timingSafeEqual(supplied, wanted)) {
-      socket.emit('stormRefused');
-      return reply('Admin key required');
-    }
     const action = data.action;
     if (['call', 'peak', 'clear'].includes(action)) {
       storm(player, action);

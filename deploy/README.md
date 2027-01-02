@@ -49,11 +49,9 @@ filesystem view and cannot access home directories. Its definition is in
 
 ## API event controls
 
-The test service reads `STORM_ADMIN_KEY` from the optional root-only file
-`/etc/spice-jam-test-events.env`. Keep it outside the release and use the same
-environment file on the isolated candidate. Without the key, requests fail closed.
-Enter the key in Admin → Multiplayer events. The tab remembers it for the session.
-Never put the key in a URL or commit it.
+Set `SANDBOX_EVENTS=1` on the API service and isolated candidate. All connected
+players can trigger shared storms, patrols and worms from Admin → Multiplayer events.
+Leave this setting unset for regular games.
 
 ## Promotion
 

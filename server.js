@@ -237,6 +237,7 @@ function getWorldSnapshot() {
     ordnance: raptorWeapons.snapshot(),
     worm: worms.first(),
     worms: worms.state(),
+    sandboxEvents,
     storm: stormState(),
     harvester: harvester ? Harvester.view(harvester) : null,
   };
@@ -652,11 +653,8 @@ setInterval(() => {
 }, POISON_TICK_MS);
 
 // ── Coriolis storm ───────────────────────────────────────────────────────────
-// Storms never start by themselves. Someone holding the server's STORM_ADMIN_KEY calls one;
-// without that setting there are no storms online. Clients work the storm out from the record
-// sent here, so only its start and end are announced.
-
-const STORM_ADMIN_KEY = process.env.STORM_ADMIN_KEY || "";
+// Sandbox events affect everyone on this server. Normal games leave them disabled.
+const sandboxEvents = process.env.SANDBOX_EVENTS === "1";
 const STORM_TICK_MS = 250;
 let storm = null, stormStartedAt = 0, stormCount = 0;
 const stormSample = {};
@@ -1095,7 +1093,7 @@ io.on("connection", (socket) => {
   });
 
   connectEvents(socket, player, {
-    key: STORM_ADMIN_KEY, storm: stormControl, patrol, desert, worms, surfaceAt,
+    enabled: sandboxEvents, storm: stormControl, patrol, desert, worms, surfaceAt,
     broadcast: (event, data) => io.emit(event, data),
   });
 

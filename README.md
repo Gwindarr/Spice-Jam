@@ -424,7 +424,7 @@ on-screen side in `client/vehicles/harvester.js`.
 
 ## Storm
 
-A storm never starts by itself. In solo play the Admin panel has **Call storm**, **Jump to peak** and **Clear**. Online, start the server with `STORM_ADMIN_KEY=<secret>` and open the page with `?stormkey=<secret>` to get the same three buttons (press Esc to free the mouse first); without that setting there are no storms online.
+A storm never starts by itself. In solo play the Admin panel has **Call storm**, **Jump to peak** and **Clear**. Online, any player on a server running with `SANDBOX_EVENTS=1` can use **Admin → Multiplayer events** to control storms, call or clear patrols and summon a worm on sand.
 
 - The storm is a round cell of blowing sand, turning slowly, that travels down the prevailing wind (north-west to south-east) and off the map in about three and a half minutes. It is wider than the map, so from the ground its edge is a wall from horizon to horizon with no way round; from orbit it is a spiral disc. **Call storm** sends it across the middle of the map; **Jump to peak** puts its middle over you. A line at the top of the screen says which way it lies and how far off its wall is.
 - Inside it you can see about 70 m. On foot in the open you lose health, and die in about 14 seconds at its thickest. Shelter is the lee of a rock formation or cliff, a wall close upwind of you, the sietch, Arrakeen, or the Heighliner. An ordinary dune is no shelter.

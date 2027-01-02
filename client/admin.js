@@ -1,4 +1,4 @@
-// Solo test switches and authenticated multiplayer events on the API site.
+// Solo test switches and public sandbox events.
 const STYLE = `
   #adminToggle, #adminPanel { position: fixed; right: 16px; z-index: 40; font: 600 11px/1.2 "Trebuchet MS", sans-serif;
     letter-spacing: 0.08em; text-transform: uppercase; color: #f0d9a8; }
@@ -14,7 +14,7 @@ const STYLE = `
     background: rgba(70, 48, 26, 0.7); color: inherit; font: inherit; cursor: pointer; }
   #adminPanel button:hover { background: rgba(120, 82, 40, 0.85); }
   #adminPanel button.on { background: #c9963f; color: #20140a; }
-  #adminPanel:not(.online) > .network { display: none; }
+  #adminPanel:not(.sandbox) > .network { display: none; }
   #adminPanel.online > :not(.always) { display: none; }
   #adminPanel p { margin: 10px 0 0; font-size: 10px; text-transform: none; letter-spacing: 0; color: #b89a6a; }
 `;
@@ -71,31 +71,19 @@ export function createAdminPanel(ctx) {
     }
   }
 
-  if (ctx.testSite) {
+  {
     const events = group("Multiplayer events", true);
-    const key = document.createElement("input");
-    key.type = "password";
-    key.placeholder = "API admin key";
-    key.autocomplete = "off";
-    key.setAttribute("aria-label", key.placeholder);
-    key.style.cssText = "width:100%;padding:6px;background:#211509;color:#ffe0a5;border:1px solid #906b40";
-    key.value = sessionStorage.getItem("spice-event-key") || "";
-    key.addEventListener("keydown", e => e.stopPropagation());
     const status = document.createElement("p");
     status.setAttribute("role", "status");
-    events.append(key);
+    status.textContent = "These events affect everyone in the sandbox.";
     for (const [label, action] of [["Call storm", "call"], ["Jump to peak", "peak"],
       ["Clear storm", "clear"], ["Call patrol", "patrol"], ["Clear patrol", "dismiss"], ["Call worm", "worm"]]) {
       button(events, label, () => {
-        if (!key.value) { key.focus(); status.textContent = "Enter the API admin key"; return; }
         const socket = ctx.eventSocket();
         if (!socket?.connected) { status.textContent = "Connect to multiplayer first"; return; }
-        const value = key.value;
         status.textContent = "Waiting for server…";
-        socket.timeout(5000).emit("stormControl", { action, key: value }, (error, message) => {
+        socket.timeout(5000).emit("stormControl", { action }, (error, message) => {
           status.textContent = error ? "Server did not respond" : message;
-          if (!error && message !== "Admin key required") sessionStorage.setItem("spice-event-key", value);
-          else sessionStorage.removeItem("spice-event-key");
         });
       });
     }
@@ -168,7 +156,9 @@ export function createAdminPanel(ctx) {
   function refresh() {
     const usable = ctx.available();
     for (const [query, element] of activityButtons) element.classList.toggle("on", query === ctx.activity());
-    const shown = usable || ctx.testSite;
+    const sandbox = Boolean(ctx.eventSocket());
+    panel.classList.toggle("sandbox", sandbox);
+    const shown = usable || ctx.testSite || sandbox;
     toggle.style.display = shown ? "" : "none";
     panel.classList.toggle("online", !usable);
     if (!shown) panel.classList.remove("open");
@@ -178,7 +168,7 @@ export function createAdminPanel(ctx) {
     for (const [label, element] of Object.entries(timeButtons)) element.classList.toggle("on", dayChoice === label);
   }
   function setOpen(open) {
-    panel.classList.toggle("open", open && (ctx.available() || ctx.testSite));
+    panel.classList.toggle("open", open && (ctx.available() || ctx.testSite || Boolean(ctx.eventSocket())));
     refresh();
   }
   toggle.addEventListener("click", () => setOpen(!panel.classList.contains("open")));
