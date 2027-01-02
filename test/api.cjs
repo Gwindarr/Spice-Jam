@@ -34,7 +34,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       'client/player/limb-skin.js','client/player/figure-shape.js','client/player/movement.js','client/player/roll.js','client/player/sand-cloak.js','shared/sand-cloak.js','client/player/climbing.js',
       'client/player/cliff-motion.js','client/player/glider.js','client/player/glider-model.js','client/player/spawn.js',
       'client/player/death.js','client/player/camera.js','client/player/input.js','client/player/mobile-controls.js',
-      'client/player/look-guard.js',
+      'client/player/look-guard.js','client/core/viewport.js',
       'client/missions/operation.js','client/missions/ambush.js','client/missions/squad.js',
       'client/missions/raider.js','client/missions/npcs.js','shared/patrol.js',
       'client/missions/patrol-view.js','client/missions/race-hud.js','client/missions/spice.js',
@@ -75,6 +75,20 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
     await page.goto(new URL('/?solo&mission&team=fremen',site).href, {waitUntil:'domcontentloaded',timeout:60000});
     await page.locator('#overlay[data-mode=fremen] #overlayCta').click();
     await page.waitForFunction(() => document.pointerLockElement);
+    const climbStyle = () => page.evaluate(async () => (await import('/client/player/movement.js')).getClimbStyle());
+    assert.equal(await climbStyle(), 'hands');
+    for (const [width,height] of [[960,720],[1280,720]]) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(async () => {
+        const { camera, renderer } = await import('/client/main.js');
+        window.dispatchEvent(new Event('resize'));
+        if (Math.abs(camera.aspect - innerWidth / innerHeight) > .001 ||
+            renderer.domElement.width !== Math.floor(innerWidth * renderer.getPixelRatio()) ||
+            renderer.domElement.height !== Math.floor(innerHeight * renderer.getPixelRatio())) {
+          throw Error('Camera or drawing buffer missed viewport resize');
+        }
+      });
+    }
     const result = await page.evaluate(async () => {
       const app = window.app = await import('/client/main.js');
       const {state} = await import('/client/state.js');
@@ -117,6 +131,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
     await page.locator('#adminToggle').click();
     await page.getByRole('button',{name:/Harkonnen · belt/i}).click();
     assert.equal(await page.evaluate(() => app.offlineTeam),'harkonnen');
+    assert.equal(await climbStyle(), 'belt');
     assert.equal(new URL(page.url()).searchParams.get('team'),'harkonnen');
     assert.equal(await page.locator('#adminPanel .always button.on').textContent(),'Harkonnen mission');
     await page.locator('#adminToggle').click();

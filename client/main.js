@@ -13,6 +13,7 @@ import "../shared/thopter-kit.js";
 import "../shared/patrol.js";
 import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
+import { createCamera, createViewportResize, sizeRenderer } from "./core/viewport.js";
 import { guardLook } from "./player/look-guard.js";
 import { createAdminPanel } from "./admin.js";
 import { createStormSystem } from "./world/arrakis/storm.js";
@@ -21,7 +22,7 @@ import { insideFloor } from "./world/arrakis/sietch-site.js";
 import { buildArrakeen } from "./world/arrakis/arrakeen-view.js";
 import { createAtomicFX } from "./effects/atomic-fx.js";
 import { createSfxBank } from "./audio/bank.js";
-import { renderCamera, updateCameraRig } from "./player/camera.js";
+import { configureCameraRig, renderCamera, updateCameraRig } from "./player/camera.js";
 import { createCraftFX } from "./effects/craft-fx.js";
 import { createClimbing } from "./player/climbing.js";
 import {
@@ -33,7 +34,7 @@ import { buildSettlements, safra, safraPad, sites } from "./world/arrakis/strong
 import { createOperation } from "./missions/operation.js";
 import { updatePlayerArms, updateLocalPose } from "./player/local-pose.js";
 import { desertWind, windGust, updateDesertFX } from "./effects/desert-fx.js";
-import { foldGlider } from "./player/glider.js";
+import { configureGlider, foldGlider } from "./player/glider.js";
 import { createFlight } from "./vehicles/flight.js";
 import { createPatrolView } from "./missions/patrol-view.js";
 import { createPilotUpdate } from "./vehicles/pilot-update.js";
@@ -42,18 +43,18 @@ import {
   createWormMaterials, installAtmosphere,
 } from "./effects/fx.js";
 import { refreshDeathFeedback, refreshHud } from "./hud.js";
-import { bindEvents, clearMovementInput, createMobileControlsShim, initMobileControlScheme, syncMobileLookFromCamera } from "./player/input.js";
+import { configureInput, bindEvents, clearMovementInput, createMobileInput, createMobileControlsShim, initMobileControlScheme, syncMobileLookFromCamera } from "./player/input.js";
 import { createWeaponController } from "./weapons/controller.js";
 import { registerTrainingDummy } from "./weapons/training-dummies.js";
 import { createKnifeHitFX, updateKnifeCombat, updateKnifeHitFX } from "./weapons/knife.js";
 import { createLasgunEffects } from "./effects/lasgun.js";
 import { updateLasgunBeam, updateLasgunCombat } from "./weapons/lasgun.js";
 import { createMaulaDustFX, updateMaulaCombat, updateMaulaDustFX, updateMaulaProjectiles } from "./weapons/maula.js";
-import { updateMovement } from "./player/movement.js";
+import { configureMovement, updateMovement } from "./player/movement.js";
 import { initMultiplayer, sendMoveUpdate, tickMultiplayer } from "./multiplayer/connection.js";
 import { emitNoiseHotspot, emitNoiseImpulse, updateNoiseHotspots, updateNoiseSystem } from "./worms/noise.js";
 import { updateBlood } from "./effects/blood.js";
-import { updateDeaths } from "./player/death.js";
+import { configureDeathEffects, updateDeaths } from "./player/death.js";
 import { updateLasgunDeaths } from "./weapons/lasgun-death.js";
 import { createNpc, npcs, updateNpcs } from "./missions/npcs.js";
 import { wreckBlast } from "./blast.js";
@@ -77,7 +78,7 @@ import {
 } from "./world/arrakis/signs.js";
 import { createSkyDome, createStarField, updateDayNight } from "./effects/sky.js";
 import { createSpaceSystem } from "./world/space/space.js";
-import { placePlayerOnGround } from "./player/spawn.js";
+import { configureSpawn, placePlayerOnGround } from "./player/spawn.js";
 import {
   cancelHarvest, createSpiceDepot, createSpiceObjective, updateDroppedSpice, updatePlumeEvent,
   updateSpiceObjective, loadSoloCargo, setSpiceNodeActive, spillSoloCargo,
@@ -112,10 +113,7 @@ const StaticCollisionGroup = new THREE.Group();
 StaticCollisionGroup.name = "StaticCollisionGroup";
 scene.add(StaticCollisionGroup);
 
-export const camera = new THREE.PerspectiveCamera(CONFIG.cameraFov, window.innerWidth / window.innerHeight, 0.1, 2600);
-export const CAMERA_BASE_FOV = camera.fov;
-camera.rotation.order = "YXZ";
-camera.rotation.x = CONFIG.cameraPitchDown;
+export const { camera, baseFov: CAMERA_BASE_FOV } = createCamera(CONFIG);
 
 export let renderer;
 try {
@@ -127,8 +125,7 @@ try {
   ui.overlayCta.style.display = "none";
   throw error;
 }
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
+sizeRenderer(renderer);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
@@ -228,15 +225,7 @@ terrain.city = GameWorld.CONFIG.arrakeen;
 if (OPERATION) terrain.sites = sites;
 export const ROCK_PATCHES = terrain.rockPatches;
 
-export const mobileInput = {
-  moveX: 0,
-  moveY: 0,
-  boost: false,
-  magnitude: 0,
-  lookYaw: camera.rotation.y,
-  lookPitch: camera.rotation.x,
-  active: false,
-};
+export const mobileInput = createMobileInput(camera);
 
 const frameTimer = new THREE.Timer();
 frameTimer.connect(document);
@@ -376,8 +365,9 @@ export const blowingSand = createBlowingSand(scene, {
   moteCount: IS_MOBILE ? 90 : 220,
 });
 
-dustFX.setViewport(window.innerHeight, CAMERA_BASE_FOV);
-blowingSand.setViewport(window.innerHeight, CAMERA_BASE_FOV);
+const onWindowResize = createViewportResize({
+  camera, renderer, baseFov: CAMERA_BASE_FOV, dustFX, blowingSand, getPostFX: () => postFX,
+});
 if (!IS_MOBILE && queryParams.get("post") !== "0"
     && (renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float"))) {
   try {
@@ -480,6 +470,15 @@ const lasgunEffects = createLasgunEffects(scene, player, state);
 export const lasgunBeam = lasgunEffects.beam;
 export const maulaDustFX = createMaulaDustFX();
 export const knifeHitFX = createKnifeHitFX();
+// All player systems must be ready before the initial spawn resets the view and loadout.
+const getOfflineTeam = () => offlineTeam;
+const locomotion = { camera, climbing, controls, flight, mobileInput, player, terrain };
+configureCameraRig({ baseFov: CAMERA_BASE_FOV, camera, climbing, craftFX, flight, harvester, player });
+configureDeathEffects({ dustFX, scene });
+configureGlider({ ...locomotion, sandMaterial });
+configureMovement({ ...locomotion, audioState, getOfflineTeam, harvester, sietchDoors, spaceSystem });
+configureInput({ camera, controls, flight, mobileInput, player, portalSystem, raptorWeapons, sfx, spiceObjective, weaponController });
+configureSpawn({ camera, getOfflineTeam, operation, player, spiceObjective });
 placePlayerOnGround();
 portalSystem.applyInitialSpawn();
 const mesaNpcSpawns = [
@@ -511,7 +510,7 @@ for (const spawn of mesaNpcSpawns) {
 const syncFlightButtons = await initMobileControlScheme().catch((error) => {
   console.warn("[mobile] Control init failed", error);
 });
-bindEvents();
+bindEvents(renderer.domElement, onWindowResize);
 updateDayNight(0);
 refreshHud();
 updateSurfaceVisibility();

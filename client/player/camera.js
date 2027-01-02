@@ -4,11 +4,15 @@ import * as THREE from "three";
 import { distanceToScenery, raptorObstruction, raycastWorldCollision } from "../world/collision.js";
 import { CONFIG } from "../config.js";
 import { chaseView } from "../vehicles/flight-camera.js";
-import { CAMERA_BASE_FOV, camera, climbing, craftFX, flight, harvester, player } from "../main.js";
 import { wormTopAt } from "../worms/worm-fleet.js";
 import { tempForward, tempRight, tempUp } from "../scratch.js";
 import { glider, state, worm, wormRide } from "../state.js";
 import { sampleGroundHeight, smoothstep } from "../world/arrakis/terrain.js";
+
+let baseFov, camera, climbing, craftFX, flight, harvester, player;
+export function configureCameraRig(dependencies) {
+  ({ baseFov, camera, climbing, craftFX, flight, harvester, player } = dependencies);
+}
 
 const tempCameraPos = new THREE.Vector3();
 const tempCameraLook = new THREE.Vector3();
@@ -340,14 +344,14 @@ export function updateCameraRig(delta) {
   if (Number.isFinite(waveY)) camera.position.y = Math.max(camera.position.y, Math.max(0, waveY) + .65);
 
   // Widen the chase view as the thopter accelerates beyond cruise.
-  const baseFov = flight.pilot?.armed ? chaseView.fov(flight.speed) : CAMERA_BASE_FOV;
+  const targetFov = flight.pilot?.armed ? chaseView.fov(flight.speed) : baseFov;
   if (state.lasgunFovPunchTimer > 0 && !reducedMotion.matches) {
     const progress = state.lasgunFovPunchTimer / CONFIG.lasgunFovPunchDuration;
     const bump = Math.pow(progress, 1.5) * CONFIG.lasgunFovPunchAmount;
-    camera.fov = baseFov + bump;
+    camera.fov = targetFov + bump;
     camera.updateProjectionMatrix();
-  } else if (camera.fov !== baseFov) {
-    camera.fov = baseFov;
+  } else if (camera.fov !== targetFov) {
+    camera.fov = targetFov;
     camera.updateProjectionMatrix();
   }
 }

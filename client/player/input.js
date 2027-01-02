@@ -5,15 +5,23 @@ import { enableAudio } from "../audio/bank.js";
 import { CONFIG, IS_MOBILE, OPERATION, PAGE_PARAMS } from "../config.js";
 import { foldGlider, jumpFromWorm, openGlider } from "./glider.js";
 import { touchLook } from "./mobile-controls.js";
-import {
-  CAMERA_BASE_FOV, camera, controls, blowingSand, dustFX, flight, mobileInput, player, portalSystem, postFX, raptorWeapons, renderer, sfx,
-  spiceObjective, weaponController,
-} from "../main.js";
 import { toggleShieldVisual } from "../shield.js";
 import { isNearDepot } from "../missions/spice.js";
 import { glider, keyState, mp, state, ui, wormRide } from "../state.js";
 import { holdTrigger, releaseTrigger } from "../weapons/trigger.js";
 import { tryDeployThumper } from "../worms/thumper.js";
+
+let camera, controls, flight, mobileInput, player, portalSystem, raptorWeapons, sfx, spiceObjective, weaponController;
+export function configureInput(dependencies) {
+  ({ camera, controls, flight, mobileInput, player, portalSystem, raptorWeapons, sfx, spiceObjective, weaponController } = dependencies);
+}
+
+export function createMobileInput(camera) {
+  return {
+    moveX: 0, moveY: 0, boost: false, magnitude: 0,
+    lookYaw: camera.rotation.y, lookPitch: camera.rotation.x, active: false,
+  };
+}
 
 export function createMobileControlsShim() {
   const emitter = new EventTarget();
@@ -173,7 +181,7 @@ export async function initMobileControlScheme() {
   });
 }
 
-export function bindEvents() {
+export function bindEvents(canvas, onWindowResize) {
   ui.vehicleShield.addEventListener("click", event => {
     event.stopPropagation();
     if (controls.isLocked && !state.paused) flight.toggleShield();
@@ -280,7 +288,7 @@ export function bindEvents() {
   });
 
   // After the first start, clicking anywhere on the game view resumes, not just the hint.
-  renderer.domElement.addEventListener("click", () => {
+  canvas.addEventListener("click", () => {
     if (state.hasPlayed && !controls.isLocked) controls.lock();
   });
 
@@ -370,14 +378,4 @@ export function clearMovementInput() {
 function setDevHudCollapsed(collapsed) {
   ui.devHud.classList.toggle("collapsed", collapsed);
   ui.devHudToggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
-}
-
-function onWindowResize() {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  postFX?.setSize();
-  dustFX.setViewport(window.innerHeight, CAMERA_BASE_FOV);
-  blowingSand.setViewport(window.innerHeight, CAMERA_BASE_FOV);
 }

@@ -6,13 +6,15 @@ import { getPlayerSurfaceType } from "../world/collision.js";
 import { CONFIG } from "../config.js";
 import { endDeath } from "./death.js";
 import { syncMobileLookFromCamera } from "./input.js";
-import { camera, offlineTeam, operation, player, spiceObjective } from "../main.js";
 import { applyRespawnMaulaLoadout } from "../weapons/maula.js";
 import { setSpiceCargoVisual } from "../missions/spice.js";
 import { mp, state } from "../state.js";
 import { samplePlayerGroundHeight, updateTerrainTiles } from "../world/arrakis/terrain.js";
 
-// ── End NPC System ──────────────────────────────────────────────────────────
+let camera, getOfflineTeam, operation, player, spiceObjective;
+export function configureSpawn(dependencies) {
+  ({ camera, getOfflineTeam, operation, player, spiceObjective } = dependencies);
+}
 
 // Use the server's position online or choose a home position locally.
 export function respawnAtBase(opts = {}) {
@@ -24,7 +26,7 @@ export function respawnAtBase(opts = {}) {
   }
   state.lostWithCraft = false;
   const applyMaulaLoadout = opts.applyMaulaLoadout === true;
-  const team = mp.team ?? offlineTeam;
+  const team = mp.team ?? getOfflineTeam();
   const home = operation?.start() ?? (opts.wormDeathSite && GameWorld.wormRespawnPoint(team, opts.wormDeathSite))
     ?? GameWorld.CONFIG.bases[team] ?? CONFIG.playerStart;
   const spawnX = Number.isFinite(opts.spawnX) ? opts.spawnX : home.x;
@@ -43,7 +45,7 @@ export function respawnAtBase(opts = {}) {
   state.killedByRaider = null;
   state.deathByBlast = false;
   state.rifleAmmo = CONFIG.rifleCapacity;
-  state.launcher = ThopterKit.launcher(mp.team ?? offlineTeam);
+  state.launcher = ThopterKit.launcher(team);
   state.rockets = state.launcher.capacity;
   state.nextRocketAt = 0;
   state.nextRifleAt = state.lasgunLockUntil = 0;
@@ -68,7 +70,7 @@ export function respawnAtBase(opts = {}) {
 }
 
 function getRandomInitialSpawnOffset() {
-  const base = GameWorld.CONFIG.bases[offlineTeam] ?? CONFIG.playerStart;
+  const base = GameWorld.CONFIG.bases[getOfflineTeam()] ?? CONFIG.playerStart;
   const angle = Math.random() * Math.PI * 2;
   const dist = Math.sqrt(Math.random()) * 7.5;
   return {
