@@ -40,7 +40,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       'client/missions/patrol-view.js','client/missions/race-hud.js','client/missions/spice.js',
       'client/missions/caladan-convoy.js','client/missions/caladan-convoy-run.js','client/missions/caladan-patrol.js',
       'client/vehicles/aircraft-sight.js','client/vehicles/aircraft.js','client/vehicles/flight-camera.js',
-      'client/vehicles/flight-damage.js','client/vehicles/flight-impact.js','client/vehicles/flight-motion.js',
+      'client/vehicles/flight-damage.js','client/vehicles/flight-impact.js','client/vehicles/flight-motion.js','client/vehicles/pilot-update.js',
       'client/vehicles/flight.js','client/vehicles/harvester.js','client/vehicles/raptor-weapons.js',
       'client/vehicles/thopter-guns.js','shared/thopter-hitboxes.js','shared/thopter-kit.js',
       'client/vehicles/thopter-ordnance.js','client/vehicles/thopter-outfitter.js','client/vehicles/vehicle-shield.js',
@@ -66,7 +66,7 @@ const expected = local && process.env.DEV_PREVIEW ? 'development' : git('rev-par
       'shared/player-name.js','shared/tuning.js','shared/worm-attraction.js','shared/worm-pursuit.js','shared/storm.js','shared/arrakeen.js','shared/city-kit.js','client/weapons/knife.js','client/targets.js',
       'client/base.css','client/world/arrakis/atlas.css','client/world/caladan/caladan.css',
       'shared/atlas.js','client/world/arrakis/atlas-view.js','client/world/arrakis/arrakeen-view.js',
-      'client/world/planets.js','client/world/collision.js','client/world/space/space.js','client/world/caladan/caladan-world.js',
+      'client/world/planets.js','client/world/planet-view.js','client/world/collision.js','client/world/space/space.js','client/world/caladan/caladan-world.js',
       'client/world/caladan/caladan.js','assets/sandcomb.js','shared/harvester.js','shared/world.js']) {
       const response = await page.request.get(new URL(file === 'index.html' ? '/' : '/' + file,site).href);
       assert.ok(response.ok() && (await response.body()).equals(readFileSync(file)), file + ' differs from candidate');

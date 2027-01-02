@@ -36,7 +36,7 @@ import { desertWind, windGust, updateDesertFX } from "./effects/desert-fx.js";
 import { foldGlider } from "./player/glider.js";
 import { createFlight } from "./vehicles/flight.js";
 import { createPatrolView } from "./missions/patrol-view.js";
-import { flightInput } from "./vehicles/flight-motion.js";
+import { createPilotUpdate } from "./vehicles/pilot-update.js";
 import {
   createBlowingSand, createDustSystem, createFootprints, createPostFX, createSandMaterial, createWormBody,
   createWormMaterials, installAtmosphere,
@@ -59,7 +59,8 @@ import { createNpc, npcs, updateNpcs } from "./missions/npcs.js";
 import { wreckBlast } from "./blast.js";
 import { createPlayerModels, updateCrouch } from "./player/player-model.js";
 import { createGuildPassage, guildColliders } from "./world/space/guild-passage.js";
-import { CALADAN, caladan as planetCaladan, caladanFooting, onCaladan } from "./world/planets.js";
+import { onCaladan } from "./world/planets.js";
+import { createPlanetView, createSurfaceVisibility } from "./world/planet-view.js";
 import { createPortalSystem } from "./world/space/portal.js";
 import { createRaceHud } from "./missions/race-hud.js";
 import { createSandstoneMaterial } from "./world/arrakis/scenery.js";
@@ -141,13 +142,7 @@ export let postFX = null;
 function renderFrame() {
   updateSurfaceVisibility();
   const view = renderCamera();
-  if (caladanWorld?.active) {
-    // Caladan's overcast is graded in its own shaders, and the sea needs its mirror pass first.
-    caladanWorld.update(lastDelta, view);
-    caladanWorld.reflect(view);
-    renderer.render(scene, view);
-    return;
-  }
+  if (planets.renderCaladan(lastDelta, view)) return;
   if (postFX) {
     try {
       postFX.render(scene, view, performance.now() / 1000);
@@ -363,41 +358,17 @@ export const flight = createFlight({
   onBoard: () => { cancelHarvest(); state.shieldActive = false; climbing.reset(); },
 });
 
-// Orbit hides the surface altogether. During descent the city can still be
-// beyond the loaded tiles even after the ground under the camera returns.
-function updateSurfaceVisibility() {
-  const site = terrain.city;
-  if (arrakeen) arrakeen.group.visible = isTerrainVisibleAt(site.x, site.z, site.halfX, site.halfZ);
-  if (settlements) for (const { site, group } of settlements.models) {
-    group.visible = isTerrainVisibleAt(site.x, site.z, site.radius, site.radius);
-  }
-  for (const { model, mode, down, skidOffset } of flight.crafts) {
-    const { x, y, z } = model.group.position;
-    const parked = mode === "landed" && !GameWorld.isOnHeighlinerDeck(x, y - skidOffset, z);
-    const inCity = arrakeen && Math.abs(x - site.x) <= site.halfX && Math.abs(z - site.z) <= site.halfZ;
-    const surfaceVisible = onCaladan(x, z) ? caladanWorld?.active
-      : inCity ? arrakeen.group.visible : isTerrainVisibleAt(x, z);
-    model.group.visible = !down && (!parked || surfaceVisible);
-  }
-}
+const updateSurfaceVisibility = createSurfaceVisibility({
+  terrain, arrakeen, settlements, flight, isTerrainVisibleAt,
+});
 
 function isPlayerDown() {
   return state.wormPhase === "devour" || state.wormPhase === "recover" || state.holtzmanDeathTimer > 0 || state.pvpDead;
 }
-// The pilot's frame: flight replaces walking, and wings are loud but leave no footprints.
-function updateFlight(delta) {
-  if (isPlayerDown()) {
-    if (state.wormPhase === "devour") flight.swallowed();
-    else flight.forceExit();
-    return;
-  }
-  const key = (code) => (keyState[code] ? 1 : 0);
-  const active = controls.isLocked && !state.paused;
-  const result = flight.fly(delta, flightInput(key, active, IS_MOBILE ? mobileInput : null, flight.pilot.armed));
-  state.surfaceType = result.airborne ? "air" : getPlayerSurfaceType(player.position.y, 0);
-  updateNoiseSystem(delta, { horizSpeed: 0, crouchActive: false, runActive: false });
-  if (result.noise > 0) emitNoiseImpulse(result.noise);
-}
+const updateFlight = createPilotUpdate({
+  flight, player, controls, state, keyState, mobile: IS_MOBILE ? mobileInput : null,
+  isPlayerDown, getPlayerSurfaceType, updateNoiseSystem, emitNoiseImpulse,
+});
 export const rideReins = createRideReins();
 export const footprints = createFootprints(scene, { capacity: IS_MOBILE ? 120 : 240, life: 22 });
 export const blowingSand = createBlowingSand(scene, {
@@ -652,59 +623,23 @@ setInterval(adminPanel.refresh, 1500); // hides itself once a server connection 
 
 let atlasDialog, caladan;
 // Caladan as part of this game (planets.js): the same character walks both worlds.
-let caladanWorld = null, lastDelta = 0;
-const desertFog = scene.fog;
-function setPlanet(overseas) {
-  caladanWorld.setActive(overseas);
-  scene.fog = overseas ? caladanWorld.fog : desertFog;
-  for (const item of [sun, hemiLight, fillLight, moonLight, skyDome.mesh, stars, blowingSand.group,
-    ...[skyDome.moonA, skyDome.moonB].flatMap((m) => [m.moon, m.glowOuter, m.glowInner, m.aura])])
-    if (item) item.visible = !overseas;
-  setTerrainVisible(!overseas);
-  if (overseas) {
-    camera.far = 4600;
-    camera.near = 0.1;
-    camera.updateProjectionMatrix();
-  }
-  if (overseas) {
-    scene.background.copy(caladanWorld.sky);
-    atmosphere.uniforms.atmoParams.value.w = 0; // no desert sun rim under the cloud
-  }
-}
-let caladanLoading;
-function loadCaladan(directStart = false) {
-  return caladanLoading ??= import("./world/caladan/caladan-world.js").then(({ createCaladanWorld }) => {
-    planetCaladan.world = caladanWorld = createCaladanWorld({ scene, renderer, mobile: IS_MOBILE, flight, directStart, mp });
-  }).catch(error => {
-    caladanLoading = null;
-    throw error;
-  });
-}
-const guild = createGuildPassage({
-  mp, solo: queryParams.has("solo"), player, camera, flight, loadCaladan, isDown: isPlayerDown,
+let lastDelta = 0;
+const planets = createPlanetView({
+  scene, renderer, camera, player, flight, mp, state, mobile: IS_MOBILE,
+  sun, hemiLight, fillLight, moonLight, skyDome, stars, blowingSand, atmosphere, setTerrainVisible,
   foldGlider, climbing, syncMobileLookFromCamera, updateCameraRig,
 });
-async function visitCaladan(at) {
-  await loadCaladan(true);
-  const spot = caladanWorld.toWorld(at === "hideout" ? caladanWorld.cove.start : caladanWorld.harbour.arrival);
-  foldGlider();
-  climbing.reset();
-  player.position.set(spot.x, caladanFooting(spot.x, spot.z, spot.y) + CONFIG.playerStandHeight, spot.z);
-  player.userData.velocity.set(0, 0, 0);
-  player.userData.grounded = true;
-  player.rotation.y = at === "hideout" ? 0 : Math.PI;
-  camera.rotation.set(-0.12, at === "hideout" ? Math.PI : 0, 0, "YXZ");
-  syncMobileLookFromCamera();
-  state.spawnProtectionTimer = 0;
-  updateCameraRig(1);
-}
+const guild = createGuildPassage({
+  mp, solo: queryParams.has("solo"), player, camera, flight, loadCaladan: planets.loadCaladan, isDown: isPlayerDown,
+  foldGlider, climbing, syncMobileLookFromCamera, updateCameraRig,
+});
 if (queryParams.has("solo")) {
   const { createAtlasView } = await import("./world/arrakis/atlas-view.js");
   // Only test starts bypass the Heighliner. The standalone flight prototype
   // has its own controls and camera and must not run during normal play.
   const preview = TEST_SITE && queryParams.has("caladan");
   if (TEST_SITE && queryParams.get("planet") === "caladan") {
-    await visitCaladan(queryParams.get("at"));
+    await planets.visitCaladan(queryParams.get("at"));
   } else if (queryParams.has("port") || preview) {
     const port = ThopterKit.field;
     player.position.set(port.x, port.y + CONFIG.playerStandHeight, port.z);
@@ -778,8 +713,7 @@ function animate() {
     updateWormHiss(true);
     return;
   }
-  const overseas = Boolean(caladanWorld) && onCaladan(player.position.x, player.position.z);
-  if (caladanWorld && overseas !== caladanWorld.active) setPlanet(overseas);
+  const overseas = planets.sync();
   // Offline pause (Esc/alt-tab after starting) freezes the world; the shared online world never pauses.
   if (state.paused && state.hasPlayed && !mp.connected) {
     updateCameraRig(delta);
@@ -792,7 +726,7 @@ function animate() {
   else state.elapsed += delta;
   spaceSystem.update(delta, {
     overseas,
-    zone: overseas ? (player.position.y > 950 ? "CALADAN ORBIT" : player.position.y > 450 ? "CALADAN · STRATOSPHERE" : "CALADAN") : "",
+    zone: overseas ? planets.zone : "",
     routes: guild.routes(overseas),
     piloting: flight.piloting,
     isLighter: flight.isLighter,
@@ -839,7 +773,7 @@ function animate() {
   if (!mp.connected) updateWormActor(delta);
   updateWormBreach(delta);
   craftFX.update(delta, flight.combatants);
-  const wind = overseas ? caladanWorld.wind : desertWind(state.elapsed);
+  const wind = overseas ? planets.wind : desertWind(state.elapsed);
   const previousStep = updateLocalPose(player, climbing, delta, wind, overseas ? 0.6 : windGust);
   if (!overseas) updateDesertFX(delta, previousStep);
   updateTerrainTiles(camera.position.x, camera.position.z);
