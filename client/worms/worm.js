@@ -2,7 +2,6 @@
 import * as THREE from "three";
 import { CONFIG } from "../config.js";
 import { startDeath } from "../player/death.js";
-import { breachStyle, camera, flight, player, rng, sfx, wormHazard } from "../main.js";
 import { sampleStrongestNoiseHotspot } from "./noise.js";
 import { respawnAtBase } from "../player/spawn.js";
 import { cancelHarvest, setSpiceCargoVisual } from "../missions/spice.js";
@@ -10,6 +9,11 @@ import { mp, state, worm, wormRide } from "../state.js";
 import { killTargetsInRadius } from "../targets.js";
 import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight, smoothstep } from "../world/arrakis/terrain.js";
 import { wormRecord } from "./worm-fleet.js";
+
+let breachStyle, camera, flight, player, rng, sfx, wormHazard;
+export function configureWormActor(dependencies) {
+  ({ breachStyle, camera, flight, player, rng, sfx, wormHazard } = dependencies);
+}
 
 const trail = [];
 let leavingWorm = false;

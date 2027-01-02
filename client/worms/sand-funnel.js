@@ -1,10 +1,14 @@
 // Sand moves under a runner's feet. Keep it separate from walking velocity so a
 // jump carries the speed the player built up and landing picks up the flow again.
 import { CONFIG, IS_MOBILE } from "../config.js";
-import { dustFX, player } from "../main.js";
 import { mp, state } from "../state.js";
 import { getSurfaceType, sampleGroundHeight } from "../world/arrakis/terrain.js";
 import { wormRecords } from "./worm-fleet.js";
+
+let dustFX, player;
+export function configureSandFunnel(dependencies) {
+  ({ dustFX, player } = dependencies);
+}
 
 export function carryOnSand(delta) {
   if (!player.userData.grounded || state.surfaceType !== "sand") return;

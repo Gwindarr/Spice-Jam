@@ -39,7 +39,7 @@ import { createFlight } from "./vehicles/flight.js";
 import { createPatrolView } from "./missions/patrol-view.js";
 import { createPilotUpdate } from "./vehicles/pilot-update.js";
 import {
-  createBlowingSand, createDustSystem, createFootprints, createPostFX, createSandMaterial, createWormBody,
+  createBlowingSand, createDustSystem, createFootprints, createPostFX, createSandMaterial,
   createWormMaterials, installAtmosphere,
 } from "./effects/fx.js";
 import { refreshDeathFeedback, refreshHud } from "./hud.js";
@@ -52,7 +52,7 @@ import { updateLasgunBeam, updateLasgunCombat } from "./weapons/lasgun.js";
 import { createMaulaDustFX, updateMaulaCombat, updateMaulaDustFX, updateMaulaProjectiles } from "./weapons/maula.js";
 import { configureMovement, updateMovement } from "./player/movement.js";
 import { initMultiplayer, sendMoveUpdate, tickMultiplayer } from "./multiplayer/connection.js";
-import { emitNoiseHotspot, emitNoiseImpulse, updateNoiseHotspots, updateNoiseSystem } from "./worms/noise.js";
+import { configureNoise, emitNoiseHotspot, emitNoiseImpulse, updateNoiseHotspots, updateNoiseSystem } from "./worms/noise.js";
 import { updateBlood } from "./effects/blood.js";
 import { configureDeathEffects, updateDeaths } from "./player/death.js";
 import { updateLasgunDeaths } from "./weapons/lasgun-death.js";
@@ -88,11 +88,13 @@ import { createTrainingDummy, updateShieldedDummy, updateTrainingDummy } from ".
 import {
   createTerrain, getSurfaceType, invalidateTerrainTiles, isTerrainVisibleAt, sampleGroundHeight, samplePlayerGroundHeight, setTerrainVisible, updateTerrainTiles,
 } from "./world/arrakis/terrain.js";
-import { createThumper, updateThumper } from "./worms/thumper.js";
+import { configureSandFunnel } from "./worms/sand-funnel.js";
+import { configureWormFleet, buildWormBody } from "./worms/worm-fleet.js";
+import { configureThumper, createThumper, updateThumper } from "./worms/thumper.js";
 import { createRaptorWeapons } from "./vehicles/raptor-weapons.js";
-import { createWormHazard, updateWormBreach } from "./worms/worm-breach.js";
-import { createRideReins, updateWormRide } from "./worms/worm-ride.js";
-import { updateWormActor, updateWormHiss, updateWormUiTimers } from "./worms/worm.js";
+import { configureWormBreach, createWormHazard, updateWormBreach } from "./worms/worm-breach.js";
+import { configureWormRide, createRideReins, updateWormRide } from "./worms/worm-ride.js";
+import { configureWormActor, updateWormActor, updateWormHiss, updateWormUiTimers } from "./worms/worm.js";
 
 if (location.protocol === "file:") {
   console.warn("Run npm start and open http://localhost:3001 to play.");
@@ -276,7 +278,7 @@ function placeSietch() {
 }
 placeSietch();
 export const wormMaterials = createWormMaterials();
-export const wormHazard = createWormHazard();
+export const wormHazard = createWormHazard(scene, wormMaterials);
 export const dustFX = createDustSystem(scene, { capacity: IS_MOBILE ? 900 : 2600 });
 export const craftFX = createCraftFX({
   scene, camera, dustFX, groundAt: sampleGroundHeight, noise: sandMaterial.userData.uniforms.uNoise.value,
@@ -285,12 +287,7 @@ export const atomicFX = createAtomicFX({
   scene, camera, sun, dustFX, craftFX, groundAt: sampleGroundHeight, noise: sandMaterial.userData.uniforms.uNoise.value,
   sound: sfx.holtzmanBlast, flash: ui.explosionFlash, mobile: IS_MOBILE, duration: CONFIG.holtzmanExplosionDuration,
 });
-export const wormBody = createWormBody(scene, {
-  materials: wormMaterials,
-  groundHeight: sampleGroundHeight,
-  shadows: CONFIG.shadowEnabled,
-  segments: IS_MOBILE ? 14 : 20,
-});
+export const wormBody = buildWormBody(scene, wormMaterials);
 export const breachStyle = { kind: "rise", dirX: 1, dirZ: 0, lean: 0 };
 // Raptor Scout ornithopters (flight.js). Declared here because animate() reads it.
 const pads = [...GameWorld.aircraftPads(terrain)];
@@ -358,7 +355,7 @@ const updateFlight = createPilotUpdate({
   flight, player, controls, state, keyState, mobile: IS_MOBILE ? mobileInput : null,
   isPlayerDown, getPlayerSurfaceType, updateNoiseSystem, emitNoiseImpulse,
 });
-export const rideReins = createRideReins();
+export const rideReins = createRideReins(scene);
 export const footprints = createFootprints(scene, { capacity: IS_MOBILE ? 120 : 240, life: 22 });
 export const blowingSand = createBlowingSand(scene, {
   sheetCount: IS_MOBILE ? 36 : 72,
@@ -424,13 +421,20 @@ export const harvester = createHarvester({
   emitNoise: (at, strength) => emitNoiseHotspot("harvester", at, strength, { ttl: 2, signLevel: strength, radius: 420 }),
   connected: () => mp.connected,
 });
-export const thumper = createThumper();
+export const thumper = createThumper(scene);
 export const raptorWeapons = createRaptorWeapons();
 export const patrol = createPatrolView({
   camera, player, flight, weapons: raptorWeapons, ground: sampleGroundHeight,
   team: () => mp.connected ? mp.team : offlineTeam || "fremen",
 });
 export const spiceObjective = createSpiceObjective();
+configureNoise({ player });
+configureSandFunnel({ dustFX, player });
+configureThumper({ camera, controls, flight, player, raptorWeapons, rng, sfx, thumper });
+configureWormRide({ terrain, camera, mobileInput, player, scene, spiceObjective });
+configureWormFleet({ breachStyle, dustFX, player, rideReins, scene, sfx, wormBody, wormHazard, wormMaterials });
+configureWormBreach({ breachStyle, flight, player, sfx, thumper, wormHazard });
+configureWormActor({ breachStyle, camera, flight, player, rng, sfx, wormHazard });
 export const updateRaceHud = createRaceHud(scene);
 // The race keeps its original two banks. Solo pilots can bank at their faction's home.
 export const spiceDepots = { fremen: createSpiceDepot(ROCK_PATCHES[0]), harkonnen: createSpiceDepot(ROCK_PATCHES[1]) };

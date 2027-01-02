@@ -1,11 +1,15 @@
 // Thumpers: planting, pulsing and pick-up.
 import * as THREE from "three";
 import { CONFIG, randomRange } from "../config.js";
-import { camera, controls, flight, player, raptorWeapons, rng, scene, sfx, thumper } from "../main.js";
 import { emitNoiseImpulse } from "./noise.js";
 import { glider, mp, state } from "../state.js";
 import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "../world/arrakis/terrain.js";
 import { broadcastWormRadio } from "./worm.js";
+
+let camera, controls, flight, player, raptorWeapons, rng, sfx, thumper;
+export function configureThumper(dependencies) {
+  ({ camera, controls, flight, player, raptorWeapons, rng, sfx, thumper } = dependencies);
+}
 
 const tempThumperPlacement = new THREE.Vector3();
 const tempThumperDirection = new THREE.Vector3();
@@ -134,7 +138,7 @@ export function tryDeployThumper() {
   return true;
 }
 
-export function createThumper() {
+export function createThumper(scene) {
   const group = new THREE.Group();
   group.visible = false;
   const setShadow = (mesh) => {

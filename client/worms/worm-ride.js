@@ -1,7 +1,6 @@
 // Mounting, steering and leaving the worm.
 import * as THREE from "three";
 import { CONFIG, IS_MOBILE } from "../config.js";
-import { terrain, ROCK_PATCHES, camera, mobileInput, player, scene, spiceObjective } from "../main.js";
 import { sendMoveUpdate } from "../multiplayer/connection.js";
 import { tempForward, tempRight } from "../scratch.js";
 import { cancelHarvest, setSpiceNodeActive } from "../missions/spice.js";
@@ -12,13 +11,18 @@ import {
   getDisplayedWormPhase, getDisplayedWormState, startWormRetreat,
 } from "./worm.js";
 
+let terrain, camera, mobileInput, player, scene, spiceObjective;
+export function configureWormRide(dependencies) {
+  ({ terrain, camera, mobileInput, player, scene, spiceObjective } = dependencies);
+}
+
 // Worm riding. Online the server owns the ride; offline the page runs the same rules.
 const WORM_MOUNT_RANGE = CONFIG.wormMountRange;
 const WORM_MOUNT_BODY_RANGE = CONFIG.wormMountBodyRange;
 const tempRidePoint = new THREE.Vector3();
 
 // Reins: two ropes from a rider's hand to hooks set in the worm ahead of them. One set per worm.
-export function createRideReins() {
+export function createRideReins(scene) {
   const ropeMaterial = new THREE.MeshStandardMaterial({ color: 0x3a2c1e, roughness: 0.95 });
   const hookMaterial = new THREE.MeshStandardMaterial({ color: 0x8d8674, roughness: 0.45, metalness: 0.7 });
   const ropeGeometry = new THREE.CylinderGeometry(0.07, 0.07, 1, 6);
@@ -46,7 +50,7 @@ export function updateRidePose(delta) {
     const remoteRider = !mine && mp.connected && r.riderId && r.riderId !== selfId ? remotePlayers.get(r.riderId) : null;
     const figure = mine ? player : (remoteRider ? remoteRider.mesh : null);
     if (!figure && !r.reins) continue; // nobody has ridden this one yet
-    r.reins ??= createRideReins();
+    r.reins ??= createRideReins(scene);
     poseRider(r.reins, figure, r.body, mine ? wormRide.seat : r.rideSeat, delta);
   }
 }
@@ -296,7 +300,7 @@ export function ridingTowardRock() {
     if (GameWorld.isBedrock(terrain, worm.position.x + dx * t, worm.position.z + dz * t)) return true;
   }
   // Closest approach along the next 1.5 seconds of the current heading.
-  return ROCK_PATCHES.some(p => {
+  return terrain.rockPatches.some(p => {
     const x = p.x - worm.position.x, z = p.z - worm.position.z;
     const t = THREE.MathUtils.clamp((x * dx + z * dz) / speedSq, 0, 1.5);
     return (x - dx * t) ** 2 + (z - dz * t) ** 2 <= p.radius ** 2;

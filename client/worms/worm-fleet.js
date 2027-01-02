@@ -5,7 +5,6 @@
 import * as THREE from "three";
 import { CONFIG, IS_MOBILE } from "../config.js";
 import { createWormBody } from "../effects/fx.js";
-import { breachStyle, dustFX, player, rideReins, scene, sfx, wormBody, wormHazard, wormMaterials } from "../main.js";
 import { emitNoiseImpulse } from "./noise.js";
 import { beginWakes, updateWake } from "./sand-wake.js";
 import { drawSandFlow } from "./sand-funnel.js";
@@ -14,6 +13,18 @@ import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "../worl
 import { createWormHazard } from "./worm-breach.js";
 import { startLocalRide, stopLocalRide } from "./worm-ride.js";
 import { broadcastWormRadio, isLocalWormDeathPhase, wormNetTarget, wormProximity } from "./worm.js";
+
+let breachStyle, dustFX, player, rideReins, scene, sfx, wormBody, wormHazard, wormMaterials;
+export function configureWormFleet(dependencies) {
+  ({ breachStyle, dustFX, player, rideReins, scene, sfx, wormBody, wormHazard, wormMaterials } = dependencies);
+}
+
+export function buildWormBody(scene, materials, size = 1) {
+  return createWormBody(scene, {
+    materials, groundHeight: sampleGroundHeight, shadows: CONFIG.shadowEnabled,
+    segments: IS_MOBILE ? 14 : 20, size,
+  });
+}
 
 const BREACH_STYLES = ["rise", "lunge", "gulp"];
 const records = new Map(); // worm id -> record
@@ -29,11 +40,8 @@ function createRecord(id, size) {
     state: "off_map", phase: "idle", timer: 0, cooldown: 0, noisePressure: 0,
     target: new THREE.Vector3(), netTarget: { x: 0, z: 0, glide: false }, targetHotspot: null,
     style: first ? breachStyle : { kind: "rise", dirX: 1, dirZ: 0, lean: 0 },
-    hazard: first ? wormHazard : createWormHazard(size),
-    body: first ? wormBody : createWormBody(scene, {
-      materials: wormMaterials, groundHeight: sampleGroundHeight, shadows: CONFIG.shadowEnabled,
-      segments: IS_MOBILE ? 14 : 20, size,
-    }),
+    hazard: first ? wormHazard : createWormHazard(scene, wormMaterials, size),
+    body: first ? wormBody : buildWormBody(scene, wormMaterials, size),
     reins: first ? rideReins : null, // made the first time someone rides it
     riderId: null, rideSeat: 0, rideLeft: 0, stun: 0,
     visualsEnabled: true,

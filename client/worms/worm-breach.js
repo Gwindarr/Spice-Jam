@@ -2,7 +2,6 @@
 import * as THREE from "three";
 import { CONFIG } from "../config.js";
 import { buildWormMaw, wormFlapAngle } from "../effects/fx.js";
-import { breachStyle, flight, player, scene, sfx, thumper, wormHazard, wormMaterials } from "../main.js";
 import { emitNoiseImpulse } from "./noise.js";
 import { mp, state } from "../state.js";
 import { killTargetsInRadius } from "../targets.js";
@@ -15,10 +14,15 @@ import {
   isLocalWormDeathPhase, startWormRetreat, wormProximity,
 } from "./worm.js";
 
+let breachStyle, flight, player, sfx, thumper, wormHazard;
+export function configureWormBreach(dependencies) {
+  ({ breachStyle, flight, player, sfx, thumper, wormHazard } = dependencies);
+}
+
 const tempDevourTarget = new THREE.Vector3();
 
 // size: this worm's girth against the standard worm, for its mouth.
-export function createWormHazard(size = 1) {
+export function createWormHazard(scene, wormMaterials, size = 1) {
   const group = new THREE.Group();
   group.visible = false;
 

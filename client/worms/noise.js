@@ -1,11 +1,15 @@
 // Noise the player makes and the hotspots that draw the worm.
 import * as THREE from "three";
 import { CONFIG } from "../config.js";
-import { player } from "../main.js";
 import { isShieldOperational } from "../shield.js";
 import { state } from "../state.js";
 import { getSurfaceType, sampleGroundHeight } from "../world/arrakis/terrain.js";
 import { getThumperHotspot } from "./thumper.js";
+
+let player;
+export function configureNoise(dependencies) {
+  ({ player } = dependencies);
+}
 
 export function emitNoiseImpulse(amount) {
   state.noiseImpulse = THREE.MathUtils.clamp(state.noiseImpulse + amount, 0, 1);
