@@ -56,7 +56,7 @@ import { updateBlood } from "./effects/blood.js";
 import { configureDeathEffects, updateDeaths } from "./player/death.js";
 import { updateLasgunDeaths } from "./weapons/lasgun-death.js";
 import { createNpc, npcs, updateNpcs } from "./missions/npcs.js";
-import { wreckBlast } from "./blast.js";
+import { wreckBlast } from "./weapons/blast.js";
 import { createPlayerModels, updateCrouch } from "./player/player-model.js";
 import { createGuildPassage, guildColliders } from "./world/space/guild-passage.js";
 import { onCaladan } from "./world/planets.js";
@@ -71,7 +71,7 @@ import { mulberry32, readStoredServerSeed } from "./world/seed.js";
 import {
   createShieldVisual, triggerHoltzmanDetonation, updateHoltzmanDeath,
   updateShieldSystem, updateShieldVisual,
-} from "./shield.js";
+} from "./weapons/shield.js";
 import {
   createHoltzmanWarningSign, createMesaWeaponSign, createSpiceCarrySign, createWormWarningSign,
 } from "./world/arrakis/signs.js";
@@ -83,7 +83,7 @@ import {
   updateSpiceObjective, loadSoloCargo, setSpiceNodeActive, spillSoloCargo,
 } from "./missions/spice.js";
 import { glider, keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";
-import { updateShieldedDummy, updateTrainingDummy } from "./targets.js";
+import { updateShieldedDummy, updateTrainingDummy } from "./weapons/targets.js";
 import {
   createTerrain, getSurfaceType, invalidateTerrainTiles, isTerrainVisibleAt, sampleGroundHeight, samplePlayerGroundHeight, setTerrainVisible, updateTerrainTiles,
 } from "./world/arrakis/terrain.js";

@@ -5,7 +5,7 @@ import { enableAudio } from "../audio/bank.js";
 import { CONFIG, IS_MOBILE, OPERATION, PAGE_PARAMS } from "../config.js";
 import { foldGlider, jumpFromWorm, openGlider } from "./glider.js";
 import { touchLook } from "./mobile-controls.js";
-import { toggleShieldVisual } from "../shield.js";
+import { toggleShieldVisual } from "../weapons/shield.js";
 import { isNearDepot } from "../missions/spice.js";
 import { glider, keyState, mp, state, ui, wormRide } from "../state.js";
 import { holdTrigger, releaseTrigger } from "../weapons/trigger.js";

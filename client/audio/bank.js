@@ -6,7 +6,7 @@ import { createFootstep } from "./footsteps.js";
 import { createLauncherCue } from "./launcher-cue.js";
 import { createLasgunHum } from "./lasgun-hum.js";
 import { audioState, controls, player, sfx } from "../main.js";
-import { createHoltzmanBlast } from "../shield.js";
+import { createHoltzmanBlast } from "../weapons/shield.js";
 import { state } from "../state.js";
 import { createPatrolEngine } from "./patrol-engine.js";
 import { createWormHiss } from "./worm-sound.js";

@@ -4,7 +4,7 @@ import { CONFIG } from "../config.js";
 import { buildWormMaw, wormFlapAngle } from "../effects/fx.js";
 import { emitNoiseImpulse } from "./noise.js";
 import { mp, state } from "../state.js";
-import { killTargetsInRadius } from "../targets.js";
+import { killTargetsInRadius } from "../weapons/targets.js";
 import { sampleGroundHeight, smoothstep } from "../world/arrakis/terrain.js";
 import { setThumperActive } from "./thumper.js";
 import { mirrorFocusWorm, refocusWorms, wormRecords } from "./worm-fleet.js";

@@ -13,10 +13,10 @@ import {
   tempForward, tempKnifeDir, tempLasgunAimPoint, tempMaulaOrigin,
   tempProjectileCenter, tempSupportNormal,
 } from "../scratch.js";
-import { cutLasgun, triggerHoltzmanDetonation } from "../shield.js";
+import { cutLasgun, triggerHoltzmanDetonation } from "./shield.js";
 import { cancelHarvest } from "../missions/spice.js";
 import { mp, remotePlayers, state } from "../state.js";
-import { hitTarget, triggerRemoteShieldBlockFeedback } from "../targets.js";
+import { hitTarget, triggerRemoteShieldBlockFeedback } from "./targets.js";
 import { setThumperActive } from "../worms/thumper.js";
 import { aimAndGetMuzzle } from "./muzzle.js";
 import { broadcastWormRadio } from "../worms/worm.js";

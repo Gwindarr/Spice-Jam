@@ -10,7 +10,7 @@ import { triggerKnifeImpact } from "../weapons/knife.js";
 import { flight, player, sfx } from "../main.js";
 import { npcClearView, npcFacingPlayer, npcSpotsPlayer } from "./npcs.js";
 import { animateStride, applyHolster, bodyCenter, updateCrouch } from "../player/player-model.js";
-import { isShieldOperational } from "../shield.js";
+import { isShieldOperational } from "../weapons/shield.js";
 import { mp, state } from "../state.js";
 import { sampleGroundHeight, shortestAngleDelta } from "../world/arrakis/terrain.js";
 

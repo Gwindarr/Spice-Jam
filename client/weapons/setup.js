@@ -1,8 +1,8 @@
 // Combat startup: hands each weapon system what it needs, then builds the
 // training targets and the weapon controller.
-import { configureBlast } from "../blast.js";
-import { configureShield } from "../shield.js";
-import { configureTargets, createTrainingDummy, setTrainingTargets } from "../targets.js";
+import { configureBlast } from "./blast.js";
+import { configureShield } from "./shield.js";
+import { configureTargets, createTrainingDummy, setTrainingTargets } from "./targets.js";
 import { createWeaponController } from "./controller.js";
 import { configureKnife } from "./knife.js";
 import { configureLasgun } from "./lasgun.js";

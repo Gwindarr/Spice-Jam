@@ -1,15 +1,15 @@
 // Holtzman shield and the explosion when a lasgun hits one.
 import * as THREE from "three";
-import { CONFIG } from "./config.js";
-import { startDeath } from "./player/death.js";
-import { getAllTrainingDummies } from "./weapons/training-dummies.js";
-import { emitNoiseHotspot, emitNoiseImpulse } from "./worms/noise.js";
-import { npcs } from "./missions/npcs.js";
-import { respawnAtBase } from "./player/spawn.js";
-import { glider, mp, state } from "./state.js";
+import { CONFIG } from "../config.js";
+import { startDeath } from "../player/death.js";
+import { getAllTrainingDummies } from "./training-dummies.js";
+import { emitNoiseHotspot, emitNoiseImpulse } from "../worms/noise.js";
+import { npcs } from "../missions/npcs.js";
+import { respawnAtBase } from "../player/spawn.js";
+import { glider, mp, state } from "../state.js";
 import { hitTarget, killHazardTarget } from "./targets.js";
-import { getSurfaceType, isInsideStartMesaSafeZone } from "./world/arrakis/terrain.js";
-import { broadcastWormRadio } from "./worms/worm.js";
+import { getSurfaceType, isInsideStartMesaSafeZone } from "../world/arrakis/terrain.js";
+import { broadcastWormRadio } from "../worms/worm.js";
 
 let atomicFX, audioState, flight, maxSunIntensity, player, raptorWeapons, sfx, shieldedDummies, sun;
 export function configureShield(dependencies) {

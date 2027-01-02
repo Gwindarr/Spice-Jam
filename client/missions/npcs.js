@@ -8,7 +8,7 @@ import { tempCapsuleHit, tempPlayerCapsule } from "../scratch.js";
 import { spawnDroppedSpice } from "./spice.js";
 import { mp, state } from "../state.js";
 import { concealed } from "../player/sand-cloak.js";
-import { hitTarget, resetDamageableTargetState } from "../targets.js";
+import { hitTarget, resetDamageableTargetState } from "../weapons/targets.js";
 import { samplePlayerGroundHeight } from "../world/arrakis/terrain.js";
 import { broadcastWormRadio } from "../worms/worm.js";
 

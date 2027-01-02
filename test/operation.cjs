@@ -45,7 +45,7 @@ const { chromium } = require('playwright');
         window.actors = await import('/client/missions/npcs.js');
         window.weaponController = (await import('/client/main.js')).weaponController;
         window.knife = await import('/client/weapons/knife.js');
-        window.shield = await import('/client/shield.js');
+        window.shield = await import('/client/weapons/shield.js');
         window.trainingCount = actors.npcs.length;
         st.wormCooldown = 300;
         st.adminDayTime = .06;
@@ -285,7 +285,7 @@ const { chromium } = require('playwright');
         assert.deepEqual(combat.death, ['knife', 0]);
         assert.ok(combat.recovered);
         const squad = await page.evaluate(async () => {
-          const { hitTarget } = await import('/client/targets.js');
+          const { hitTarget } = await import('/client/weapons/targets.js');
           const { operation, player } = game;
           const { fighters } = operation.ambush;
           const crawler = operation.targets[2];

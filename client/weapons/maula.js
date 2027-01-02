@@ -12,7 +12,7 @@ import {
   tempProjectileCenter, tempProjectileDelta, tempSupportNormal, tempUp,
 } from "../scratch.js";
 import { maulaProjectiles, mp, remotePlayers, state } from "../state.js";
-import { hitTarget, triggerRemoteShieldBlockFeedback } from "../targets.js";
+import { hitTarget, triggerRemoteShieldBlockFeedback } from "./targets.js";
 import { isInsideWorldBounds } from "../world/arrakis/terrain.js";
 import { setThumperActive } from "../worms/thumper.js";
 import { broadcastWormRadio } from "../worms/worm.js";

@@ -11,7 +11,7 @@ import { npcClearView, npcFacingPlayer, npcs } from "../missions/npcs.js";
 import { tempKnifeDir, tempKnifeOffset, tempProjectileCenter } from "../scratch.js";
 import { cancelHarvest } from "../missions/spice.js";
 import { mp, remotePlayers, state, wormRide } from "../state.js";
-import { hitTarget } from "../targets.js";
+import { hitTarget } from "./targets.js";
 import { setThumperActive } from "../worms/thumper.js";
 import { broadcastWormRadio } from "../worms/worm.js";
 
