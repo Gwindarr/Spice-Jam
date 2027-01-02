@@ -179,6 +179,17 @@ function buildTerrainTile(x0, z0, step, segments = CONFIG.terrainTileSegments) {
   return mesh;
 }
 
+// Sample the same grid as the nearest dune tiles, including regional colour,
+// ridge lighting and the world-space ripple map. The caller owns only the geometry.
+export function createSandPatch({ x, z }) {
+  const step = CONFIG.terrainSteps[0], segments = 16;
+  const start = v => (Math.round(v / step) - segments / 2) * step;
+  const mesh = buildTerrainTile(start(x), start(z), step, segments);
+  mesh.geometry.setIndex(new THREE.Uint16BufferAttribute(duneIndices(segments, 0), 1));
+  mesh.castShadow = false;
+  return mesh;
+}
+
 // A low moving crest of loose sand. Reuse the terrain shader so the
 // ripples stay fixed in world space as the sand heaves underneath them.
 export function createSandWake(post) {

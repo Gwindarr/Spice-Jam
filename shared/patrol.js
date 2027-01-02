@@ -231,7 +231,7 @@
           if (d < nearest) { target = p; nearest = d; }
         }
         // Only a raid can engage infantry. Keep ordinary patrols aircraft-only.
-        if (objective && !objective.down && defender && inSector(defender) &&
+        if (objective && !objective.down && defender && !defender.concealed && inSector(defender) &&
             distance(defender, leader) < nearest) target = defender;
         // Keep attacking the installation on alternate passes.
         if (objective && !objective.down && (!target || Math.floor(age / 12) % 2 === 0)) target = objective;

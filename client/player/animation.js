@@ -22,7 +22,7 @@ export function animateCharacter(figure, delta, {
 }
 
 // Markers and heading interpolation need the new stance before the mesh moves.
-export function prepareRemotePose(rp, delta, riding, groundHeight) {
+export function prepareRemotePose(rp, delta, riding, groundHeight, createSandPatch) {
   rp.mesh.rotation.x = 0;
   rp.mesh.userData.swimming = !!rp.data.swimming;
   rp.mesh.userData.sailing = !!rp.data.boatId;
@@ -31,7 +31,7 @@ export function prepareRemotePose(rp, delta, riding, groundHeight) {
     ? remoteRollPhase(rp.mesh.userData.rollPhase, rp.data.rollPhase, delta) : 0;
   rp.mesh.userData.rollPhase = rolling;
   updateCrouch(rp.mesh, Boolean(rolling || (onFoot && rp.data.crouching)), delta);
-  fitCloak(rp.mesh, groundHeight);
+  fitCloak(rp.mesh, groundHeight, createSandPatch);
   return rolling;
 }
 

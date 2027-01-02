@@ -21,7 +21,7 @@ import { emitNoiseImpulse, updateNoiseSystem } from "../worms/noise.js";
 import { carryOnSand } from "../worms/sand-funnel.js";
 import { tempForward, tempRight, tempUp } from "../scratch.js";
 import { glider, keyState, mp, state, wormRide } from "../state.js";
-import { sampleGroundHeight, footstepSurface, samplePlayerGroundHeight, sampleSlopeFactor } from "../world/arrakis/terrain.js";
+import { sampleGroundHeight, createSandPatch, footstepSurface, samplePlayerGroundHeight, sampleSlopeFactor } from "../world/arrakis/terrain.js";
 
 const tempInput = new THREE.Vector3();
 const stepStart = new THREE.Vector3();
@@ -53,7 +53,7 @@ export function updateMovement(delta) {
   const hiding = updateCloak(player.userData, keyState, canAct && !rolling &&
     getClimbStyle() === "hands" && state.surfaceType === "sand" && !state.shieldActive &&
     !state.harvestNode && !onCaladan(player.position.x, player.position.z), player.position);
-  fitCloak(player, sampleGroundHeight);
+  fitCloak(player, sampleGroundHeight, createSandPatch);
   const controlActive = keyState.Control || keyState.ControlLeft || keyState.ControlRight;
   const stayLow = hiding || keyState.KeyC || controlActive;
   const crouchActive = !glider.active && (rolling || stayLow);

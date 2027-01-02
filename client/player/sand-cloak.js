@@ -26,10 +26,10 @@ export function cloakStatus(data, now = performance.now()) {
 }
 
 // Fit the cloak to the local dune plane once per hiding spot.
-export function fitCloak(figure, height) {
+export function fitCloak(figure, height, createSandPatch) {
   const d = figure.userData;
-  if (!d.cloakUntil) { d.coverSlope = null; return; }
-  if (d.coverSlope) return;
+  if (!(d.cloakUntil > performance.now())) { releaseCover(d); return; }
+  if (d.sandCover) return;
   const { x, z } = figure.position;
   const dx = (height(x+1, z) - height(x-1, z)) / 2;
   const dz = (height(x, z+1) - height(x, z-1)) / 2;
@@ -37,32 +37,43 @@ export function fitCloak(figure, height) {
   const up = new THREE.Vector3(0, 1, 0);
   normal.applyAxisAngle(up, -figure.rotation.y);
   d.coverSlope = new THREE.Quaternion().setFromUnitVectors(up, normal);
+  const cloth = d.sandCover = createSandPatch(figure.position);
+  cloth.visible = false;
+  figure.add(cloth);
+  const { position } = cloth.geometry.attributes;
+  const base = new Float32Array(position.count);
+  const lift = new Float32Array(position.count);
+  const sin = Math.sin(figure.rotation.y), cos = Math.cos(figure.rotation.y);
+  for (let i = 0; i < position.count; i++) {
+    const dx = position.getX(i) - x, dz = position.getZ(i) - z;
+    const u = (dx * cos - dz * sin) / 1.65, v = (dx * sin + dz * cos) / 3.15;
+    // An uneven hem disappears below the actual dune, leaving a shallow ridge.
+    const r = u * u + v * v + .09 * Math.sin(6 * v + 3 * u);
+    lift[i] = (1 - smooth(r, 0, 1)) * (1 + .07 * Math.sin(9 * u + v));
+    base[i] = position.getY(i) - .045;
+  }
+  d.coverShape = { base, lift };
 }
 
-// The hem spreads out from the shoulders and the hood slides over last.
-// A shallow ridge over the pack and uneven pleats keep a silhouette in grazing light.
-function makeCover(figure) {
-  const geometry = new THREE.PlaneGeometry(2, 2, 24, 32);
-  const cloth = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
-    color: 0xc79b69, roughness: 1, side: THREE.DoubleSide,
-  }));
-  cloth.receiveShadow = true;
-  cloth.castShadow = true;
-  figure.add(cloth);
-  return cloth;
+export function releaseCover(d) {
+  if (!d.sandCover) return;
+  d.sandCover.removeFromParent();
+  d.sandCover.geometry.dispose();
+  d.sandCover = d.coverShape = d.coverSlope = null;
+  d.packGroup.visible = d.cloakMesh.visible = d.scarfTailMesh.visible = true;
+  d.cloakReach = 0;
+  if (d.rollPivot) d.rollPivot.visible = true;
 }
 
 export function poseCloak(figure, pivot) {
   const d = figure.userData;
   const left = d.cloakUntil - performance.now();
   if (!(left > 0) || d.deathBody || !d.crouching) {
-    if (d.sandCover) {
-      d.sandCover.visible = false;
-      d.packGroup.visible = d.cloakMesh.visible = d.scarfTailMesh.visible = true;
-      d.cloakReach = 0;
-    }
+    releaseCover(d);
     return;
   }
+  const cloth = d.sandCover;
+  if (!cloth) return;
   const age = duration - left;
   const down = smooth(age, 0, settle * .72);
   const pull = smooth(age, settle * .24, settle);
@@ -71,24 +82,24 @@ export function poseCloak(figure, pivot) {
   d.packGroup.visible = d.cloakMesh.visible = d.scarfTailMesh.visible = pull < .6;
   pivot.rotation.x = 1.49 * down;
   pivot.position.set(0, .02 * down, -1.8 * down);
-  const cloth = d.sandCover ??= makeCover(figure);
+  pivot.quaternion.premultiply(d.coverSlope);
+  pivot.position.applyQuaternion(d.coverSlope);
+  // Once covered, render the sand-covered silhouette in place of the underlying
+  // rig. The figure, hit tests and simulation stay at their original positions.
+  pivot.visible = pull < .8;
   cloth.visible = pull > 0;
-  if (d.coverSlope) {
-    cloth.quaternion.copy(d.coverSlope);
-    pivot.quaternion.premultiply(d.coverSlope);
-    pivot.position.applyQuaternion(d.coverSlope);
-  }
-  const { position, uv } = cloth.geometry.attributes;
-  for (let i = 0; i < position.count; i++) {
-    const u = uv.getX(i) * 2 - 1, v = uv.getY(i) * 2 - 1;
-    const edge = (1 - u*u) * (1 - v*v);
-    const fold = .105 * Math.cos(u * 19 + v * 2 + Math.sin(v * 7 + age * .002))
-      + .04 * Math.sin(31 * u - 5 * v);
-    const x = u * (1.85 + .16 * v + .09 * Math.sin(v * 8)) * (.42 + .58 * pull);
-    const z = .15 + v * 3.1 * pull - .55 * slip * (v + 1);
-    const y = -.08 + (1.48 + .1 * v + fold) * edge ** .78 + (1 - pull) * 1.6;
-    position.setXYZ(i, x, y, z);
-  }
+  if (!cloth.visible) return;
+  // Tile vertices are already in world space. Cancel the parent transform,
+  // including any turn or interpolation of the player under the cover.
+  figure.updateWorldMatrix(true, false);
+  cloth.matrix.copy(figure.matrixWorld).invert();
+  cloth.matrixWorldNeedsUpdate = true;
+  const { base, lift } = d.coverShape;
+  const { position } = cloth.geometry.attributes;
+  // Keep the dune normals so grazing light stays continuous across the hem.
+  const breath = .006 * Math.sin(age * .003);
+  const rise = 1.35 * smooth(pull, 0, .8) * (1 - smooth(pull, .8, 1));
+  const height = rise + pull * (.098 + breath + .31 * slip);
+  for (let i = 0; i < position.count; i++) position.setY(i, base[i] + lift[i] * height);
   position.needsUpdate = true;
-  cloth.geometry.computeVertexNormals();
 }

@@ -231,7 +231,7 @@ module.exports = async function checkFootControls() {
   keyState.KeyW = true;
   updateMovement(1/60);
   solveFigure(player);
-  check(!d.sandCover.visible && !d.cloakUntil && d.cloakReady > performance.now(), 'Walking must break cover');
+  check(!d.sandCover && d.rollPivot.visible && !d.cloakUntil && d.cloakReady > performance.now(), 'Walking must break cover');
   keyState.KeyV = keyState.KeyW = false;
   const { addRemotePlayer, removeRemotePlayer, updateRemotePlayers } = await import('/client/multiplayer/remote-players.js');
   addRemotePlayer({ id:'hidden', name:'Scout', team:'fremen', x:player.position.x+12,
@@ -243,7 +243,7 @@ module.exports = async function checkFootControls() {
   check(other.sandCover?.visible && !other.teamIndicator.visible, 'Remote cloak and marker');
   other.cloakUntil = performance.now() - 1;
   updateRemotePlayers(1/60);
-  check(!other.sandCover.visible && other.teamIndicator.visible, 'Remote expiry without another packet');
+  check(!other.sandCover && other.rollPivot.visible && other.teamIndicator.visible, 'Remote expiry without another packet');
   Object.assign(remote.data, {cloakMs:0, rollPhase:.49, rotY:1.2});
   updateRemotePlayers(1/60);
   const first = other.rollPhase;

@@ -44,6 +44,11 @@ animate();
       await page.waitForFunction(() => window.__t.controls.isLocked && document.activeElement !== document.querySelector('#overlayCta'));
       return page;
     }
+    if (process.argv.includes('--cloak')) {
+      await require('./online-cloak.cjs')(open);
+      assert.deepEqual(errors, []);
+      return;
+    }
     const read = page => page.evaluate(() => {
       const t = window.__t, p = t.player.position, d = t.player.userData;
       return {

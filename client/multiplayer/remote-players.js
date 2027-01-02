@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { getWorldCollisionHitNormal, raptorFootPosition, raycastWorldCollision } from "../world/collision.js";
 import { prepareRemotePose, updateRemotePose } from "../player/animation.js";
-import { concealed } from "../player/sand-cloak.js";
+import { concealed, releaseCover } from "../player/sand-cloak.js";
 import { CONFIG } from "../config.js";
 import { endDeath } from "../player/death.js";
 import { updatePlayerCount } from "../hud.js";
@@ -14,7 +14,7 @@ import { setPlayerTeamColor } from "../player/player-model.js";
 import { tempSupportNormal, tempUp, tempWormTarget } from "../scratch.js";
 import { disposeObject3D, setSpiceCargoVisual } from "../missions/spice.js";
 import { pendingRemoteCarry, remoteDarts, remotePlayers, state } from "../state.js";
-import { sampleGroundHeight } from "../world/arrakis/terrain.js";
+import { sampleGroundHeight, createSandPatch } from "../world/arrakis/terrain.js";
 import { noteRemoteShot } from "../player/weapon-pose.js";
 
 const remoteFxParts = {
@@ -142,6 +142,7 @@ export function removeRemotePlayer(id) {
   if (!rp) return;
   endDeath(rp.mesh);
   scene.remove(rp.mesh);
+  releaseCover(rp.mesh.userData);
   disposeObject3D(rp.mesh);
   if (rp.beamFx) scene.remove(rp.beamFx);
   if (rp.thumperFx) scene.remove(rp.thumperFx);
@@ -275,7 +276,7 @@ export function updateRemotePlayers(delta) {
       continue; // death.js moves the body
     }
     const riding = isWormRider(rp.data.id);
-    const rolling = prepareRemotePose(rp, delta, riding, sampleGroundHeight);
+    const rolling = prepareRemotePose(rp, delta, riding, sampleGroundHeight, createSandPatch);
     const showMarker = !rp.mesh.userData.crouching || !concealed(rp.mesh.userData, player.position.distanceTo(rp.mesh.position));
     rp.mesh.userData.teamIndicator.visible = showMarker;
     if (rp.mesh.userData.nameplate) rp.mesh.userData.nameplate.visible = showMarker;

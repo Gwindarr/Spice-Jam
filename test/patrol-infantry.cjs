@@ -8,13 +8,14 @@ module.exports = async function checkPatrolInfantry() {
   const x = west.x, z = west.z + 35;
   ground.updateTerrainTiles(x, z, Infinity);
   if (ground.getSurfaceType(x, z) !== 'sand') throw Error('Expected open sand near the outpost');
-  for (const mode of ['protected', 'shielded', 'exposed']) {
+  for (const mode of ['protected', 'concealed', 'shielded', 'exposed']) {
     operation.reset();
     player.position.set(x, ground.samplePlayerGroundHeight(x, z), z);
     player.userData.velocity.set(0, 0, 0);
     Object.assign(state, { hasPlayed: true, paused: false, playerHealth: 100, surfaceType: 'sand',
       shieldActive: mode === 'shielded', shieldCharge: 1, shieldFlash: 0,
       spawnProtectionTimer: mode === 'protected' ? 60 : 0 });
+    player.userData.cloakUntil = mode === 'concealed' ? performance.now() + 12000 : 0;
     let targeted = false;
     for (let i = 0; i < 75 * 30 && state.playerHealth && !west.down; i++) {
       state.elapsed += 1 / 30;
@@ -26,7 +27,7 @@ module.exports = async function checkPatrolInfantry() {
       }
       if (mode !== 'exposed' && i >= 30 * 30) break;
     }
-    if (targeted !== (mode !== 'protected')) throw Error('Incorrect patrol warning while ' + mode);
+    if (targeted !== (mode === 'shielded' || mode === 'exposed')) throw Error('Incorrect patrol warning while ' + mode);
     if (west.health === west.frame.hp) throw Error('Patrol ignored the objective');
     if (mode === 'exposed') {
       if (state.playerHealth || state.killedByRaider !== 'patrol') throw Error('No patrol kill on open sand');

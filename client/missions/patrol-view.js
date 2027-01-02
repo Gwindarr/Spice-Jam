@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { raycastWorldCollision } from "../world/collision.js";
 import { OPERATION } from "../config.js";
 import { updateVehicleShield } from "../vehicles/vehicle-shield.js";
+import { concealed } from "../player/sand-cloak.js";
 import { bodyCenter } from "../player/player-model.js";
 import { exposedPlayer, raiderHit } from "./raider.js";
 import { mp, state } from "../state.js";
@@ -69,7 +70,10 @@ export function createPatrolView({ camera, player, flight, weapons, ground, team
     else if (state.hasPlayed) {
       const pilots = flight.pilot && (local.objective || team() === "fremen") ? [flight.pilot] : [];
       const onFoot = OPERATION && local.objective && team() === "fremen" && exposedPlayer();
-      if (onFoot) bodyCenter(player, defender);
+      if (onFoot) {
+        bodyCenter(player, defender);
+        defender.concealed = concealed(player.userData, Infinity);
+      }
       local.step(dt, pilots, !OPERATION, onFoot ? defender : null);
     }
     wing.forEach((c, i) => {
