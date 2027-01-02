@@ -2,7 +2,7 @@
 module.exports = async function checkFootControls() {
   const { THREE, state, controls, keyState, player, camera, climbing, updateMovement,
     updateCameraRig, ROCK_PATCHES, worldCollisionMesh } = window.game;
-  const { animateStride } = await import('/client/player/player-model.js');
+  const { animateStride, updateCrouch } = await import('/client/player/player-model.js');
   const { solveFigure, advanceArms } = await import('/client/player/arms.js');
   const { samplePlayerGroundHeight, sampleGroundHeight, getSurfaceType } = await import('/client/world/arrakis/terrain.js');
   const d = player.userData, home = GameWorld.CONFIG.bases.fremen;
@@ -40,6 +40,21 @@ module.exports = async function checkFootControls() {
     Object.assign(d, { grounded:true, rollCooldown:0, controlTap:undefined, jumpBuffer:0, crouchPhase:0 });
     camera.rotation.set(-.2, 0, 0, 'YXZ');
   }
+  const { applyGliderPose } = await import('/client/player/glider-model.js');
+  applyGliderPose(player, {enabled:true, active:false, spread:0}, 1/60);
+  const folded = d.gliderRig.stow;
+  const packOffset = () => d.packGroup.worldToLocal(folded.getWorldPosition(new THREE.Vector3()));
+  const resting = packOffset();
+  const checkPack = () => check(folded.visible && resting.distanceTo(packOffset()) < .001,
+    'Folded glider separated from backpack');
+  reset();
+  for (const low of [true, false]) {
+    for (let i = 0; i < 30; i++) {
+      updateCrouch(player, low, 1/60);
+      animateStride(player, 0, true, 1/60);
+      checkPack();
+    }
+  }
   for (const fps of [30,60,120]) {
     reset();
     player.rotation.y = Math.PI;
@@ -56,6 +71,7 @@ module.exports = async function checkFootControls() {
       advanceArms(player, {weapon:'knife', holstered:!!d.rollPhase, swing:1, recoil:0, reload:0}, 1/fps);
       animateStride(player, d.velocity.length(), d.grounded, 1/fps);
       solveFigure(player);
+      checkPack();
       if (!d.rollPhase) continue;
       player.updateMatrixWorld(true);
       const t = d.rollPhase;
@@ -231,6 +247,7 @@ module.exports = async function checkFootControls() {
   Object.assign(remote.data, {cloakMs:0, rollPhase:.49, rotY:1.2});
   updateRemotePlayers(1/60);
   const first = other.rollPhase;
+  check(other.gliderRig.stow?.parent === other.packGroup, "Remote roll detached the folded glider");
   updateRemotePlayers(1/60);
   check(remote.mesh.rotation.y === 1.2 && first > 0 && first < other.rollPhase && other.rollPhase < .49,
     'Remote roll must follow the same heading and move between packets');

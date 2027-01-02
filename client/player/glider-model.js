@@ -118,7 +118,8 @@ function createStow(figure) {
     new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ roughness: 0.92 }), 24
   );
   stow.name = "Stowed glider";
-  stow.position.set(0, 2.72, -0.54);
+  // Nest the folded spars between the pack and the torso in pack-local space.
+  stow.position.set(0, -0.1, 0.1);
   stow.rotation.x = 0.1;
   stow.count = 0;
   const part = new THREE.Object3D();
@@ -147,7 +148,7 @@ function createStow(figure) {
   add(0, 0.42, -0.07, 0.86, 0.07, 0.03, 0x493220);
   add(0, -0.42, -0.07, 0.8, 0.07, 0.03, 0x493220);
   add(0, 0.42, -0.09, 0.1, 0.1, 0.03, 0xb3935c);
-  figure.add(stow);
+  figure.userData.packGroup.add(stow);
   return stow;
 }
 

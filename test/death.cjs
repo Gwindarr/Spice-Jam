@@ -222,15 +222,18 @@ const SHOTS = process.env.SHOTS;
     assert.ok(await solo.evaluate(() => __t.player.userData.deathBody && __t.state.deathByFall), 'a long fall drops the player');
     await solo.evaluate(() => { for (let i = 0; i < 70; i += 1) __t.animate(); });
     if (SHOTS) await solo.screenshot({ path: path.join(SHOTS, 'real-fall.png') });
-    const wingOn = () => solo.evaluate(() => { const p = __t.player, w = p.getObjectByName('Stowed glider'); return w && (w.parent === p.userData.upperBody ? 'back' : w.parent === p ? 'figure' : 'lost'); });
-    assert.equal(await wingOn(), 'back', 'the folded glider falls with the body');
+    const onPack = () => solo.evaluate(() => {
+      const p = __t.player;
+      return p.getObjectByName('Stowed glider')?.parent === p.userData.packGroup;
+    });
+    assert.ok(await onPack(), 'the folded glider falls with the backpack');
     const again = await solo.evaluate(() => {
       const t = __t;
       for (let i = 0; i < 90; i += 1) t.animate();
       return { body: t.player.userData.deathBody, tilt: Math.abs(t.player.rotation.x) + Math.abs(t.player.userData.pelvis.rotation.x), hp: t.state.playerHealth };
     });
     assert.ok(!again.body && again.tilt < 0.01 && again.hp === 100, `respawns upright ${JSON.stringify(again)}`);
-    assert.equal(await wingOn(), 'figure', 'and goes back where it was');
+    assert.ok(await onPack(), 'the folded glider stays on the backpack after respawn');
 
     // Solo: a rocket's blast kills and throws the player; an exploding craft catches a training enemy; a knife draws blood.
     const area = await solo.evaluate(async spot => {

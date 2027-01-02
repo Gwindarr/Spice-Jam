@@ -145,11 +145,6 @@ function createBody(figure, how, from, velocity, way) {
   // A crouch or a lunge starts with some links shorter or longer than at rest; ease those in.
   const startLength = links.map(([a, b]) => p[a].distanceTo(p[b]));
 
-  // The folded glider hangs from the figure itself; strap it to the back while the body is loose.
-  const wing = figure.getObjectByName("Stowed glider");
-  const worn = wing && { position: wing.position.clone(), quaternion: wing.quaternion.clone() };
-  if (wing) chest.attach(wing);
-
   // The push, from the source alone.
   const facing = vec(Math.sin(figure.rotation.y), 0, Math.cos(figure.rotation.y));
   const push = vec();
@@ -463,11 +458,6 @@ function createBody(figure, how, from, velocity, way) {
       part.position.copy(saved[i].position);
       part.rotation.copy(saved[i].rotation);
     });
-    if (wing) {
-      figure.add(wing);
-      wing.position.copy(worn.position);
-      wing.quaternion.copy(worn.quaternion);
-    }
     for (const [name, w] of Object.entries(weapons)) w.visible = drawn[name];
     figure.rotation.set(0, figure.rotation.y, 0);
   }
