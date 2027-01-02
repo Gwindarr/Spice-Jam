@@ -26,7 +26,7 @@ import { configureCameraRig, renderCamera, updateCameraRig } from "./player/came
 import { createCraftFX } from "./effects/craft-fx.js";
 import { createClimbing } from "./player/climbing.js";
 import {
-  buildRockInstances, generateCollisionBVH, getPlayerSurfaceType, getWorldCollisionHitNormal, raycastWorldCollision,
+  buildRockInstances, configureCollision, generateCollisionBVH, getPlayerSurfaceType, getWorldCollisionHitNormal, raycastWorldCollision,
   resolveRockCollisions,
 } from "./world/collision.js";
 import { CONFIG, DAY_NIGHT_KEYS, IS_MOBILE, MOON_RENDER_LAYER, OPERATION, PAGE_PARAMS, TEST_SITE } from "./config.js";
@@ -202,7 +202,7 @@ export const audioState = {
   enabled: false,
   footstepTimer: 0,
 };
-export const sfx = createSfxBank();
+export const sfx = createSfxBank({ audioState, controls, player });
 
 export const queryParams = new URLSearchParams(window.location.search);
 const _urlSeed = queryParams.get("seed");
@@ -238,6 +238,10 @@ ui.hudSeed.textContent = `Seed: ${MAP_SEED.toString(16).toUpperCase().padStart(6
 export const sandMaterial = createSandMaterial({ detail: IS_MOBILE ? 0 : 1 });
 
 createTerrain();
+configureCollision({
+  getShieldedDummies: () => shieldedDummies, getWorldCollisionMesh: () => worldCollisionMesh,
+  mapSeed: MAP_SEED, player, rockMaterial, rockPatches: ROCK_PATCHES, scene, terrain,
+});
 const { visualGroup: rockMesh, collisionMesh: rockCollisionMesh, monuments: rockMonuments } = buildRockInstances();
 StaticCollisionGroup.add(rockMesh);
 const arrakeen = terrain.city ? buildArrakeen(terrain.city, { shadows: CONFIG.shadowEnabled }) : null;

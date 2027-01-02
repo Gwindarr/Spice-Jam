@@ -3,9 +3,6 @@ import { CALADAN, onCaladan } from "./planets.js";
 import * as THREE from "three";
 import { MeshBVH, StaticGeometryGenerator } from "three-mesh-bvh";
 import { CONFIG, randomRange } from "../config.js";
-import {
-  MAP_SEED, ROCK_PATCHES, terrain, player, rockMaterial, scene, shieldedDummies, worldCollisionMesh,
-} from "../main.js";
 import { getAllTrainingDummies } from "../weapons/training-dummies.js";
 import { npcs } from "../missions/npcs.js";
 import { buildRockField } from "./arrakis/scenery.js";
@@ -16,6 +13,11 @@ import {
   getRockPatchBaseHeight, getRockPatchTopY, isInStartZone, sampleDuneHeight, sampleGroundHeight,
   sampleRockPatchHeight, sampleSlopeAngle, shortestAngleDelta,
 } from "./arrakis/terrain.js";
+
+let getShieldedDummies, getWorldCollisionMesh, mapSeed, player, rockMaterial, rockPatches, scene, terrain;
+export function configureCollision(dependencies) {
+  ({ getShieldedDummies, getWorldCollisionMesh, mapSeed, player, rockMaterial, rockPatches, scene, terrain } = dependencies);
+}
 
 const ROCK_PLATFORMS = [];
 const ROCK_COLLIDERS = [];
@@ -99,8 +101,8 @@ function isPointInsideOrientedEllipse(worldX, worldZ, shape, padding = 0) {
 export function buildRockInstances() {
   return buildRockField({
     CONFIG,
-    MAP_SEED,
-    ROCK_PATCHES,
+    MAP_SEED: mapSeed,
+    ROCK_PATCHES: rockPatches,
     terrain,
     ROCK_PLATFORMS,
     ROCK_COLLIDERS,
@@ -155,12 +157,12 @@ const nearSurface = { point: new THREE.Vector3() };
 
 // Static geometry is baked in world space. A bounded query skips distant rocks.
 export function distanceToScenery(point, radius) {
-  const tree = worldCollisionMesh?.geometry.boundsTree;
+  const tree = getWorldCollisionMesh()?.geometry.boundsTree;
   return tree?.closestPointToPoint(point, nearSurface, 0, radius)?.distance ?? Infinity;
 }
 
 export function raycastWorldCollision(origin, direction, maxDistance, minDistance = 0) {
-  return raycastCollider(worldCollisionMesh, origin, direction, maxDistance, minDistance);
+  return raycastCollider(getWorldCollisionMesh(), origin, direction, maxDistance, minDistance);
 }
 
 // Static geometry and the terrain height field can both block a sight line.
@@ -196,7 +198,7 @@ function raycastCollider(mesh, origin, direction, maxDistance, minDistance = 0) 
 export function getWorldCollisionHitNormal(hit, out = tempSupportNormal) {
   if (hit.face?.normal) {
     out.copy(hit.face.normal);
-    tempCollisionNormalMatrix.getNormalMatrix(worldCollisionMesh.matrixWorld);
+    tempCollisionNormalMatrix.getNormalMatrix(getWorldCollisionMesh().matrixWorld);
     out.applyMatrix3(tempCollisionNormalMatrix).normalize();
     return out;
   }
@@ -243,7 +245,7 @@ export function getRockPlatformSupport(worldX, worldZ, feetY = Infinity, velocit
 }
 
 function detectRockSurfaceBelow(feetY = player.position.y) {
-  if (!worldCollisionMesh?.geometry?.boundsTree) return null;
+  if (!getWorldCollisionMesh()?.geometry?.boundsTree) return null;
 
   tempSupportRayOrigin.set(
     player.position.x,
@@ -265,7 +267,7 @@ function detectRockSurfaceBelow(feetY = player.position.y) {
 }
 
 export function sampleWorldCollisionSupportHeight(worldX, worldZ, feetY = Infinity, velocityY = 0) {
-  if (!worldCollisionMesh?.geometry?.boundsTree) return -Infinity;
+  if (!getWorldCollisionMesh()?.geometry?.boundsTree) return -Infinity;
   const descending = velocityY <= 0.45;
   if (Number.isFinite(feetY) && !descending) return -Infinity;
 
@@ -357,7 +359,7 @@ function resolveCylinderDummyCollision(dummy, velocity) {
 
 export function resolveDummyCollision(velocity) {
   for (const dummy of getAllTrainingDummies()) resolveCylinderDummyCollision(dummy, velocity);
-  for (const sd of shieldedDummies) resolveCylinderDummyCollision(sd, velocity);
+  for (const sd of getShieldedDummies()) resolveCylinderDummyCollision(sd, velocity);
   for (const npc of npcs) resolveCylinderDummyCollision(npc, velocity);
 }
 
@@ -375,7 +377,7 @@ function setPlayerCapsule(out = tempPlayerCapsule) {
   return out;
 }
 
-export function intersectWorldCapsule(capsule, out = tempCapsuleHit, margin = 0, mesh = worldCollisionMesh) {
+export function intersectWorldCapsule(capsule, out = tempCapsuleHit, margin = 0, mesh = getWorldCollisionMesh()) {
   if (!mesh?.geometry?.boundsTree) return null;
 
   out.depth = 0;
@@ -416,13 +418,13 @@ export function intersectWorldCapsule(capsule, out = tempCapsuleHit, margin = 0,
       // Buried rock bases have no usable underside. The vaulted passages do,
       // and so does the underside of a raised hull.
       const site = terrain.overlook?.site;
-      if (mesh === worldCollisionMesh && tempCollisionWorldNormal.y < -0.1 &&
+      if (mesh === getWorldCollisionMesh() && tempCollisionWorldNormal.y < -0.1 &&
           (!site || !Number.isFinite(insideFloor(site, player.position.x, player.position.z)))) return false;
 
       // Project wall contacts to horizontal so player is pushed sideways, not floated upward.
       // Only project if the XZ magnitude is large enough — if it's near-zero the normal is
       // almost purely vertical and the floor-contact filter below should handle it instead.
-      const side = mesh === worldCollisionMesh ? tempCollisionWorldNormal.y > 0 : tempCollisionWorldNormal.y > -0.6;
+      const side = mesh === getWorldCollisionMesh() ? tempCollisionWorldNormal.y > 0 : tempCollisionWorldNormal.y > -0.6;
       if (side && tempCollisionWorldNormal.y < 0.6) {
         const hLenSq = tempCollisionWorldNormal.x * tempCollisionWorldNormal.x
           + tempCollisionWorldNormal.z * tempCollisionWorldNormal.z;
