@@ -2,7 +2,7 @@
 const Attraction = require('../shared/worm-attraction');
 const Pursuit = require('../shared/worm-pursuit');
 
-function createWormTargeting({ worm, players, owns, noiseHotspots, getNearestTrackedPlayerDistance, spiceCarry, maxRunSpeed }) {
+function createWormTargeting({ worm, players, hears, noiseHotspots, getNearestTrackedPlayerDistance, spiceCarry, maxRunSpeed }) {
   function getLockedThumperHotspot() {
     if (worm.targetSource !== "thumper" || !worm.targetOwnerId) return null;
     const owner = players.get(worm.targetOwnerId);
@@ -35,7 +35,7 @@ function createWormTargeting({ worm, players, owns, noiseHotspots, getNearestTra
     let strongest = null;
 
     const consider = (x, z, rawStrength, signLevel, source, radius = Infinity, ownerId = null) => {
-      if (!Number.isFinite(x) || !Number.isFinite(z) || !owns(x, z)) return;
+      if (!Number.isFinite(x) || !Number.isFinite(z) || !hears(x, z)) return;
       const distance = Number.isFinite(radius) ? getNearestTrackedPlayerDistance(x, z) : 0;
       const score = Attraction.score(rawStrength, signLevel, distance, radius, strongest);
       if (score) strongest = { x, z, ...score, source, ownerId };

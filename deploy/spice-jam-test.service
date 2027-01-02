@@ -11,6 +11,7 @@ ExecStart=/opt/node-v22/bin/node /opt/spice-jam-test/current/server.js
 Environment=NODE_ENV=production
 Environment=HOST=127.0.0.1
 Environment=PORT=3003
+Environment=WORMS=4
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=yes

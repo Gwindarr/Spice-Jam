@@ -182,6 +182,30 @@ function world(count) {
   return { worms, events, players, place, rider, tick, gap };
 }
 
+test('only the nearest neighbor hears the border, including beyond the core', () => {
+  const list = R.ranges(4, CORE, WORLD);
+  const band = Tuning.wormTerritoryOverlap;
+  const hearing = (x, z) => list.map((_, id) => id).filter(id => R.hears(list, id, x, z, band));
+  assert.deepEqual(hearing(-band, -600), [0, 1]);
+  assert.deepEqual(hearing(band + 1, -600), [1]);
+  assert.deepEqual(hearing(600, -1), [1, 3]);
+  assert.deepEqual(hearing(0, 0), [2, 3]);
+  assert.deepEqual(hearing(-1, WORLD / 2 - 1), [2, 3]);
+  assert.deepEqual(hearing(CORE / 2, 600), [3]);
+});
+
+test('a border thumper alerts home first and draws one neighbor from its own side', () => {
+  const { worms, players, tick } = world(4);
+  const p = { id: 'border', x: 20, z: 600, health: 100, surfaceType: 'rock' };
+  players.set(p.id, p);
+  worms.pulse(p, { ...p, kind: 'thumper', strength: 1 }, () => {});
+  const awake = () => worms.all.filter(w => w.worm.state !== 'off_map').map(w => w.id);
+  assert.deepEqual(awake(), [3]);
+  for (let i = 0; i < 50 && awake().length === 1; i++) tick();
+  assert.deepEqual(awake(), [2, 3]);
+  assert.ok(worms.all[2].worm.position.x < 0);
+});
+
 test('a planted pulse outlasts the cooldown of its own worm and cannot relocate or refresh it', () => {
   const { worms, players, tick } = world(4);
   const p = { id: 'planter', x: 600, z: 600, health: 100, surfaceType: 'rock' };
@@ -470,4 +494,18 @@ test('wild worms heading for each other break off and never meet', () => {
   }
   assert.ok(closest > 40, 'they kept apart: ' + closest);
   assert.ok(closest < Tuning.wormKeepApart + 20, 'having come close enough to notice each other: ' + closest);
+});
+
+test('a rider can steer beyond the overlap into another home range', () => {
+  const { worms, place, rider, tick } = world(4);
+  const home = worms.all[0];
+  place(home, -50, -600, 60, 0, 'retreat');
+  worms.mount(rider('driver', home));
+  for (let i = 0; i < 60; i++) {
+    worms.steer('driver', -Math.PI / 2, 1);
+    tick();
+  }
+  assert.equal(home.worm.state, 'ridden');
+  assert.ok(home.worm.position.x > Tuning.wormTerritoryOverlap);
+  assert.equal(R.rangeAt(worms.ranges, home.worm.position.x, home.worm.position.z), 1);
 });

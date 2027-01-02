@@ -1,4 +1,4 @@
-// Every worm on the server. A wild worm hunts noise inside its own range and keeps away from
+// Every worm on the server. A wild worm hunts noise in its home range and border strip and keeps away from
 // the others; a player can climb onto a travelling worm and drive it anywhere. Two worms that
 // touch jolt each other (see worm-rules.js). server.js only asks; every decision is made here.
 const World = require('../shared/world');
@@ -94,7 +94,8 @@ function createWorms({ count = 1, seed, terrain, players, noiseHotspots, nodes, 
     };
 
     const selectTarget = createWormTargeting({
-      worm, players, owns, noiseHotspots, getNearestTrackedPlayerDistance, spiceCarry, maxRunSpeed,
+      worm, players, hears: (x, z) => !ranged || WormRules.hears(ranges, id, x, z, Tuning.wormTerritoryOverlap),
+      noiseHotspots, getNearestTrackedPlayerDistance, spiceCarry, maxRunSpeed,
     });
 
     function spawnWormOutsideCluster(target, worldTime) {

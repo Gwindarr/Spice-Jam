@@ -148,6 +148,7 @@
     wormSizeMin: 0.85,          // smallest and largest worm, as a share of the standard worm;
     wormSizeMax: 1.2,           // the first worm is always exactly 1
     wormTurnSizePower: 1.5,     // turn rate = size ^ -this: a small worm turns tighter than a big one
+    wormTerritoryOverlap: 150, // metres on either side where a neighbor can hear sustained noise
     wormKeepApart: 150,         // a wild worm breaks off when another worm's body is this close
     wormAvoidDistance: 260,     // a ridden worm starts to shy from a head-on meeting at this range
     wormHeadonVeer: 0.5,        // radians it has turned aside by the last moment; the driver can steer against it

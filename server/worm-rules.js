@@ -28,6 +28,27 @@ function rangeAt(list, x, z) {
   return list.findIndex(r => cx >= r.minX && cx < r.maxX && cz >= r.minZ && cz < r.maxZ);
 }
 
+// Only the closest shared edge carries sound. At a junction the X edge
+// wins ties, so a single lure never summons all four quadrants.
+function hears(list, id, x, z, overlap) {
+  const home = rangeAt(list, x, z);
+  if (home === id) return true;
+  const r = list[home];
+  let nearest = Infinity, neighbor = -1;
+  function across(distance, px, pz) {
+    if (distance < 0 || distance > overlap || distance >= nearest) return;
+    const other = rangeAt(list, px, pz);
+    if (other === home) return;
+    nearest = distance;
+    neighbor = other;
+  }
+  across(x - r.minX, r.minX - 1e-6, z);
+  across(r.maxX - x, r.maxX, z);
+  across(z - r.minZ, x, r.minZ - 1e-6);
+  across(r.maxZ - z, x, r.maxZ);
+  return neighbor === id;
+}
+
 function clampToRange(range, x, z, inset = 0) {
   return { x: Math.min(range.maxX - inset, Math.max(range.minX + inset, x)),
     z: Math.min(range.maxZ - inset, Math.max(range.minZ + inset, z)) };
@@ -109,4 +130,4 @@ function headonVeer(a, b, tuning) {
   return (cross < 0 ? -1 : 1) * tuning.wormHeadonVeer * (1 - d / tuning.wormAvoidDistance);
 }
 
-module.exports = { ranges, rangeAt, clampToRange, size, turnScale, headingDiff, contact, severity, outcome, headonVeer };
+module.exports = { ranges, rangeAt, hears, clampToRange, size, turnScale, headingDiff, contact, severity, outcome, headonVeer };

@@ -39,7 +39,7 @@ filesystem view and cannot access home directories. Its definition is in
    those changes first. Extract `api.tar.gz` into a new release directory,
    verify `release.sha256` there and install with `npm ci --omit=dev`.
    Keep releases root-owned and readable by the service user.
-5. Start the candidate on a separate loopback port. Use an SSH forward to
+5. Start the candidate on a separate loopback port with the test service’s `WORMS=4`. Use an SSH forward to
    test it with `GAME_URL=http://127.0.0.1:<port> npm run test:api`. Recheck
    the previous release is still active before switching the test symlink.
    Restart only `spice-jam-test.service`.
