@@ -1,16 +1,24 @@
 // Things that take damage: training dummies, hit numbers and death visuals.
 import * as THREE from "three";
-import { CONFIG } from "./config.js";
-import { endDeath, startDeath } from "./player/death.js";
-import { burnAway } from "./weapons/lasgun-death.js";
-import { triggerKnifeImpact } from "./weapons/knife.js";
-import { camera, scene, sfx, shieldedDummies, trainingDummy } from "./main.js";
-import { getAllTrainingDummies } from "./weapons/training-dummies.js";
-import { npcs } from "./missions/npcs.js";
-import { tempKnifeDir } from "./scratch.js";
-import { setSpiceCargoVisual } from "./missions/spice.js";
-import { state, ui } from "./state.js";
-import { samplePlayerGroundHeight, smoothstep } from "./world/arrakis/terrain.js";
+import { CONFIG } from "../config.js";
+import { endDeath, startDeath } from "../player/death.js";
+import { burnAway } from "./lasgun-death.js";
+import { triggerKnifeImpact } from "./knife.js";
+import { getAllTrainingDummies } from "./training-dummies.js";
+import { npcs } from "../missions/npcs.js";
+import { tempKnifeDir } from "../scratch.js";
+import { setSpiceCargoVisual } from "../missions/spice.js";
+import { state, ui } from "../state.js";
+import { samplePlayerGroundHeight, smoothstep } from "../world/arrakis/terrain.js";
+
+let camera, scene, sfx;
+export function configureTargets(dependencies) {
+  ({ camera, scene, sfx } = dependencies);
+}
+let shieldedDummies = [], trainingDummy;
+export function setTrainingTargets(targets) {
+  ({ shieldedDummies, trainingDummy } = targets);
+}
 
 export function createTrainingDummy(opts = {}) {
   const ox = opts.offsetX !== undefined ? opts.offsetX : CONFIG.trainingDummyOffsetX;

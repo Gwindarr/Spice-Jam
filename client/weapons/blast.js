@@ -1,15 +1,19 @@
 // Blast damage on this page: craft blowing up, and what blasts do to bots and their shields.
 // Online, the server works out players and craft (server.js, raptor-weapons.js) from the same numbers.
-import { clearPath } from "./world/collision.js";
-import { startDeath } from "./player/death.js";
-import { flight, player, sfx, shieldedDummies } from "./main.js";
-import { getAllTrainingDummies } from "./weapons/training-dummies.js";
-import { npcs } from "./missions/npcs.js";
-import { exposedPlayer } from "./missions/raider.js";
+import { clearPath } from "../world/collision.js";
+import { startDeath } from "../player/death.js";
+import { getAllTrainingDummies } from "./training-dummies.js";
+import { npcs } from "../missions/npcs.js";
+import { exposedPlayer } from "../missions/raider.js";
 import { isShieldOperational } from "./shield.js";
-import { mp, state } from "./state.js";
+import { mp, state } from "../state.js";
 import { hitTarget } from "./targets.js";
 import * as THREE from "three";
+
+let flight, player, sfx, shieldedDummies;
+export function configureBlast(dependencies) {
+  ({ flight, player, sfx, shieldedDummies } = dependencies);
+}
 
 const kit = globalThis.ThopterKit;
 

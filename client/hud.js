@@ -8,7 +8,7 @@ import { MAX_RIDGE_LIFT } from "./world/arrakis/ridge-lift.js";
 import { getClimbStyle, isHolstered } from "./player/movement.js";
 import { getSynchronizedWorldTimeSeconds } from "./multiplayer/clock.js";
 import { CALADAN, caladan, inCaladanWater } from "./world/planets.js";
-import { getShieldHotspotStrength, isShieldOperational } from "./shield.js";
+import { getShieldHotspotStrength, isShieldOperational } from "./weapons/shield.js";
 import { formatCycleTime } from "./effects/sky.js";
 import { cloakStatus } from "./player/sand-cloak.js";
 import { glider, keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";

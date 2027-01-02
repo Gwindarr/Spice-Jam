@@ -44,8 +44,7 @@ import {
 } from "./effects/fx.js";
 import { refreshDeathFeedback, refreshHud } from "./hud.js";
 import { configureInput, bindEvents, clearMovementInput, createMobileInput, createMobileControlsShim, initMobileControlScheme, syncMobileLookFromCamera } from "./player/input.js";
-import { createWeaponController } from "./weapons/controller.js";
-import { registerTrainingDummy } from "./weapons/training-dummies.js";
+import { createCombat } from "./weapons/setup.js";
 import { createKnifeHitFX, updateKnifeCombat, updateKnifeHitFX } from "./weapons/knife.js";
 import { createLasgunEffects } from "./effects/lasgun.js";
 import { updateLasgunBeam, updateLasgunCombat } from "./weapons/lasgun.js";
@@ -57,7 +56,7 @@ import { updateBlood } from "./effects/blood.js";
 import { configureDeathEffects, updateDeaths } from "./player/death.js";
 import { updateLasgunDeaths } from "./weapons/lasgun-death.js";
 import { createNpc, npcs, updateNpcs } from "./missions/npcs.js";
-import { wreckBlast } from "./blast.js";
+import { wreckBlast } from "./weapons/blast.js";
 import { createPlayerModels, updateCrouch } from "./player/player-model.js";
 import { createGuildPassage, guildColliders } from "./world/space/guild-passage.js";
 import { onCaladan } from "./world/planets.js";
@@ -72,7 +71,7 @@ import { mulberry32, readStoredServerSeed } from "./world/seed.js";
 import {
   createShieldVisual, triggerHoltzmanDetonation, updateHoltzmanDeath,
   updateShieldSystem, updateShieldVisual,
-} from "./shield.js";
+} from "./weapons/shield.js";
 import {
   createHoltzmanWarningSign, createMesaWeaponSign, createSpiceCarrySign, createWormWarningSign,
 } from "./world/arrakis/signs.js";
@@ -84,7 +83,7 @@ import {
   updateSpiceObjective, loadSoloCargo, setSpiceNodeActive, spillSoloCargo,
 } from "./missions/spice.js";
 import { glider, keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";
-import { createTrainingDummy, updateShieldedDummy, updateTrainingDummy } from "./targets.js";
+import { updateShieldedDummy, updateTrainingDummy } from "./weapons/targets.js";
 import {
   createTerrain, getSurfaceType, invalidateTerrainTiles, isTerrainVisibleAt, sampleGroundHeight, samplePlayerGroundHeight, setTerrainVisible, updateTerrainTiles,
 } from "./world/arrakis/terrain.js";
@@ -450,21 +449,9 @@ export function homeDepot() {
 }
 export const operation = OPERATION ? createOperation({ scene, camera, player, flight, patrol, ordnance: raptorWeapons.ordnance, dustFX, settlements, state, team: () => offlineTeam }) : null;
 export const portalSystem = createPortalSystem();
-export const trainingDummy = createTrainingDummy();
-registerTrainingDummy(trainingDummy);
-export const shieldedDummies = [
-  createTrainingDummy({ offsetX: -16, offsetZ: 3, hasShield: true }),
-  createTrainingDummy({ offsetX: -25, offsetZ: 0, hasShield: true }),
-  createTrainingDummy({ offsetX: -50, offsetZ: 0, hasShield: true }),
-  createTrainingDummy({ offsetX: -80, offsetZ: 0, hasShield: true }),
-  createTrainingDummy({ offsetX: -110, offsetZ: 0, hasShield: true }),
-  createTrainingDummy({ offsetX: -150, offsetZ: 0, hasShield: true }),
-  createTrainingDummy({ offsetX: -200, offsetZ: 0, hasShield: true }),
-  createTrainingDummy({ offsetX: -250, offsetZ: 0, hasShield: true }),
-];
-
-export const weaponController = createWeaponController({
-  camera, climbing, controls, flight, player, raptorWeapons, sfx, shieldedDummies, spaceSystem,
+export const { shieldedDummies, trainingDummy, weaponController } = createCombat({
+  atomicFX, audioState, camera, climbing, controls, flight, getWorldCollisionMesh: () => worldCollisionMesh,
+  maxSunIntensity: MAX_SUN_INTENSITY, player, raptorWeapons, scene, sfx, spaceSystem, sun, thumper,
 });
 
 const mesaWeaponSign = createMesaWeaponSign();
@@ -473,8 +460,8 @@ const wormWarningSign = createWormWarningSign();
 const spiceCarrySign = createSpiceCarrySign();
 const lasgunEffects = createLasgunEffects(scene, player, state);
 export const lasgunBeam = lasgunEffects.beam;
-export const maulaDustFX = createMaulaDustFX();
-export const knifeHitFX = createKnifeHitFX();
+createMaulaDustFX();
+createKnifeHitFX();
 // All player systems must be ready before the initial spawn resets the view and loadout.
 const getOfflineTeam = () => offlineTeam;
 const locomotion = { camera, climbing, controls, flight, mobileInput, player, terrain };

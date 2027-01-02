@@ -13,7 +13,7 @@ import { sendMoveUpdate } from "../multiplayer/connection.js";
 import { emitNoiseHotspot, emitNoiseImpulse } from "../worms/noise.js";
 import { npcs } from "../missions/npcs.js";
 import { mp, remotePlayers, state, ui } from "../state.js";
-import { hitTarget, triggerRemoteShieldBlockFeedback } from "../targets.js";
+import { hitTarget, triggerRemoteShieldBlockFeedback } from "../weapons/targets.js";
 import { getSurfaceType, isInsideWorldBounds, sampleGroundHeight } from "../world/arrakis/terrain.js";
 import { createOrdnance } from "./thopter-ordnance.js";
 import { plantThumper } from "../worms/thumper.js";

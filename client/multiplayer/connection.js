@@ -17,14 +17,14 @@ import {
   addRemotePlayer, removeRemotePlayer, spawnRemoteDart, updateRemoteCombatFx, updateRemotePlayers,
 } from "./remote-players.js";
 import { rememberServerSeed, stripSeedFromUrl } from "../world/seed.js";
-import { isShieldOperational, showReaction } from "../shield.js";
+import { isShieldOperational, showReaction } from "../weapons/shield.js";
 import { respawnAtBase } from "../player/spawn.js";
 import {
   applyNetworkSpiceNodeState, cancelHarvest, droppedSpicePickups, removeDropById, setDropAmountById,
   setSpiceCargoVisual, setSpiceNodeActive, spawnDroppedSpice, triggerSpicePickupNumber, showCargoDelivery,
 } from "../missions/spice.js";
 import { glider, mp, pendingRemoteCarry, remotePlayers, state, ui, wormRide } from "../state.js";
-import { triggerDamageNumberAtPosition, triggerRemoteShieldBlockFeedback } from "../targets.js";
+import { triggerDamageNumberAtPosition, triggerRemoteShieldBlockFeedback } from "../weapons/targets.js";
 import { sampleGroundHeight } from "../world/arrakis/terrain.js";
 import { setThumperActive } from "../worms/thumper.js";
 import { applyNetworkWorm, applyNetworkWormJolt, applyNetworkWormRide, applyNetworkWorms, resetWormList, restoreWorms } from "../worms/worm-fleet.js";

@@ -1,8 +1,12 @@
 // A desktop hold repeats only the rifle press that started it. A draw-only
 // click, boarding, or switching weapons must not leave the trigger down.
-import { controls, flight } from "../main.js";
 import { isHolstered } from "../player/movement.js";
 import { state } from "../state.js";
+
+let controls, flight;
+export function configureTrigger(dependencies) {
+  ({ controls, flight } = dependencies);
+}
 
 let held = false;
 

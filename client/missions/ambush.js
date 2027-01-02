@@ -8,7 +8,7 @@ import { createNpc, npcs } from "./npcs.js";
 import { animateStride, applyHolster, updateCrouch } from "../player/player-model.js";
 import { advanceToPost, createRaiderCombat, exposedPlayer } from "./raider.js";
 import { createSquad } from "./squad.js";
-import { resetDamageableTargetState } from "../targets.js";
+import { resetDamageableTargetState } from "../weapons/targets.js";
 import { createSandWake, getSurfaceType, sampleGroundHeight, smoothstep } from "../world/arrakis/terrain.js";
 
 const ground = (x, z) => new THREE.Vector3(x, sampleGroundHeight(x, z), z);

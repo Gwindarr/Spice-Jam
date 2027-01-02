@@ -103,7 +103,7 @@ Keep private rules and network handlers in `server/`. The browser can request ev
   player: the one they ride, else the one attacking or nearest them. Solo play has one worm.
   Shared live data is in `state.js`, and tunable numbers are in `config.js`.
 - `client/player/death.js` simulates falling bodies. `client/weapons/lasgun-death.js` turns a body to ash,
-  `client/effects/blood.js` marks a knife cut, and `blast.js` handles area damage.
+  `client/effects/blood.js` marks a knife cut, and `client/weapons/blast.js` handles area damage.
 - `client/player/` owns controls, camera, movement, climbing, gliding and spawning.
   At startup, `main.js` supplies each system with its dependencies before spawning the player.
   Keep imports from `main.js` out of player modules. `client/core/viewport.js` owns camera

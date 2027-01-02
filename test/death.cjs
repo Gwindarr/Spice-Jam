@@ -237,7 +237,7 @@ const SHOTS = process.env.SHOTS;
 
     // Solo: a rocket's blast kills and throws the player; an exploding craft catches a training enemy; a knife draws blood.
     const area = await solo.evaluate(async spot => {
-      const t = __t, blast = await import('/client/blast.js'), knife = await import('/client/weapons/knife.js'), V = t.THREE.Vector3;
+      const t = __t, blast = await import('/client/weapons/blast.js'), knife = await import('/client/weapons/knife.js'), V = t.THREE.Vector3;
       const y = t.samplePlayerGroundHeight(spot.x, spot.z);
       const bot = t.npcs[0];
       t.death.endDeath(bot.root);
@@ -335,7 +335,7 @@ const SHOTS = process.env.SHOTS;
 
     // Online, rockets and wrecks reach the training enemies, which only this page knows.
     const online = await a.evaluate(async () => {
-      const t = __t, blast = await import('/client/blast.js');
+      const t = __t, blast = await import('/client/weapons/blast.js');
       const hit = () => {
         const bot = t.npcs.find(n => !n.dead && !n.shieldActive), before = bot.health, at = bot.root.position.clone();
         at.y += 1; at.x += 4;
