@@ -13,7 +13,7 @@ const BOARD_RANGE = 19;          // units from the craft a player may board from
 // onDestroyed({ craft, pilotId, attackerId, cause }) is told when a craft is destroyed, so the
 // server can kill its pilot. later(fn, ms) is setTimeout unless a test replaces it.
 function createVehicles({ terrain, broadcast, patrol = [], getPlayer = () => null, random = Math.random,
-    onReaction = () => {}, onDestroyed = () => {}, onPassengerExit = () => {},
+    onPatrolHit = () => {}, onReaction = () => {}, onDestroyed = () => {}, onPassengerExit = () => {},
     onLoaded = () => {}, onDelivery = () => false, onSpill = () => {},
     later = (fn, ms) => { setTimeout(fn, ms).unref(); } }) {
   const pads = [...World.aircraftPads(terrain), ...(terrain.caladan?.pads ?? [])];
@@ -284,6 +284,7 @@ function createVehicles({ terrain, broadcast, patrol = [], getPlayer = () => nul
 
   function damage(craft, amount, attackerId, cause) {
     if (!craft || craft.down || !(amount > 0)) return false;
+    if (craft.patrol && attackerId) onPatrolHit(attackerId);
     const hit = Kit.shieldHit(craft, amount, cause);
     if (hit.detonate) {
       react(center(craft), attackerId);

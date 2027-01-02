@@ -424,7 +424,7 @@ export const harvester = createHarvester({
 export const thumper = createThumper(scene);
 export const raptorWeapons = createRaptorWeapons();
 export const patrol = createPatrolView({
-  camera, player, flight, weapons: raptorWeapons, ground: sampleGroundHeight,
+  camera, player, flight, engine: sfx.patrolEngine, weapons: raptorWeapons, ground: sampleGroundHeight,
   team: () => mp.connected ? mp.team : offlineTeam || "fremen",
 });
 export const spiceObjective = createSpiceObjective();

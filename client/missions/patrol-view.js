@@ -7,7 +7,7 @@ import { bodyCenter } from "../player/player-model.js";
 import { exposedPlayer, raiderHit } from "./raider.js";
 import { mp, state } from "../state.js";
 
-export function createPatrolView({ camera, player, flight, weapons, ground, team }) {
+export function createPatrolView({ camera, player, flight, engine, weapons, ground, team }) {
   const wing = flight.patrol;
   const origin = new THREE.Vector3(), direction = new THREE.Vector3();
   // Keep identity stable so rounds in flight trace against the updated position.
@@ -93,6 +93,7 @@ export function createPatrolView({ camera, player, flight, weapons, ground, team
     const event = mp.connected ? packet : local;
     const phase = event?.phase || "idle";
     if (phase === "idle") {
+      engine(Infinity, 0);
       if (!hud.hidden) hud.hidden = true;
       for (const { mark } of markers) if (!mark.hidden) mark.hidden = true;
       return;
@@ -117,6 +118,9 @@ export function createPatrolView({ camera, player, flight, weapons, ground, team
       mark.classList.toggle("shielded", c.shield.active);
       bar.style.transform = "scaleX(" + (c.shield.active ? c.shield.charge : c.health / c.frame.hp) + ")";
     });
+    const right = camera.matrixWorld.elements;
+    const side = nearest ? ((nearest.x - pos.x) * right[0] + (nearest.z - pos.z) * right[2]) / Math.max(1, range) : 0;
+    engine(state.hasPlayed ? range : Infinity, Math.max(-1, Math.min(1, side)));
     hud.hidden = !state.hasPlayed || (nearest ? range > HarkonnenPatrol.contactRange : phase !== "cleared");
     if (hud.hidden) return;
     needle.hidden = !nearest;
@@ -125,7 +129,7 @@ export function createPatrolView({ camera, player, flight, weapons, ground, team
       const turn = Math.atan2(nearest.x - pos.x, pos.z - nearest.z) - Math.atan2(direction.x, -direction.z);
       needle.style.transform = "rotate(" + turn + "rad)";
     }
-    const targeted = event.target && (event.target === flight.pilot?.id || event.target === defender.id);
+    const targeted = event.target && (event.target === flight.pilot?.id || event.target === defender.id || event.target === mp.socket?.id);
     const label = phase === "cleared" ? "Both scouts down" : phase === "leaving" ? "Breaking off"
       : friendly ? "Friendly" : phase === "inbound" ? "Inbound" : targeted ? "Evade or engage"
         : event.target ? "Engaged" : "Searching";

@@ -8,6 +8,7 @@ import { createLasgunHum } from "./lasgun-hum.js";
 import { audioState, controls, player, sfx } from "../main.js";
 import { createHoltzmanBlast } from "../shield.js";
 import { state } from "../state.js";
+import { createPatrolEngine } from "./patrol-engine.js";
 import { createWormHiss } from "./worm-sound.js";
 
 export function enableAudio() {
@@ -113,6 +114,7 @@ export function createSfxBank() {
     // The 112 ms report and 77 ms impact decay within one 125 ms firing interval.
     raptorGun: createAudioEffect("assets/audio/raptor/cannon.wav", { volume: 0.77, poolSize: 4, varyPitch: true, playbackRateMin: 0.925, playbackRateMax: 0.995 }),
     rifleFire: createAudioEffect("assets/audio/custom/rifle-fire.wav", { volume: 0.68, poolSize: 4, varyPitch: true, playbackRateMin: 0.96, playbackRateMax: 1.04 }),
+    patrolEngine: createPatrolEngine(() => audioState.enabled, .65 * CONFIG.sfxMasterVolume),
     launcherCue: createLauncherCue(audioState),
     lanceFire: createAudioEffect("assets/audio/custom/lance-fire.wav", { volume: .77, poolSize: 3, varyPitch: true, playbackRateMin: .98, playbackRateMax: 1.03 }),
     hammerFire: createAudioEffect("assets/audio/custom/hammer-fire.wav", { volume: .65, poolSize: 3, varyPitch: true, playbackRateMin: .97, playbackRateMax: 1.02 }),

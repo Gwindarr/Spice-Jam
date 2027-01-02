@@ -27,13 +27,14 @@
       && !World.onCaladan(c.x, c.z) && distance(c, Kit.field) > 180 && bases.every(b => distance(c, b) > 170);
   }
 
-  function create({ wing = ships(), ground, obstacle, shoot, damage, observers }) {
+  function create({ wing = ships(), ground, obstacle, shoot, damage, observers, desert }) {
     let phase = "idle", age = 0, wait = 0, serial = 0, lost = 0, anchor, target;
     let approach, objective, outOfSight;
     let nextBurst = 0, turn = 0, exposure = 0, exitYaw = 0;
     const rounds = [];
 
     function clear(delay = 0) {
+      desert?.reset();
       objective = null;
       target = null;
       phase = "idle";
@@ -62,7 +63,7 @@
         const z = p.z + (540 + 65 * i) * cos - side * 48 * sin;
         Object.assign(c, { x, z, y: Math.max(p.y + 18, ground(x, z) + 62) + i * 14,
           yaw: wrap(yaw + Math.PI), bank: 0, pitch: 0, speed: 60, mode: "glide", side,
-          entryYaw: wrap(yaw + Math.PI - side * (i ? 0.65 : 0.37)), entryHeight: p.y + (i ? 65 : 10),
+          entryYaw: desert?.active ? wrap(yaw + Math.PI) : wrap(yaw + Math.PI - side * (i ? 0.65 : 0.37)), entryHeight: p.y + (i ? 65 : 10),
           shield: { ...Kit.newShield(), active: true }, lastHits: 0, kick: null, raiseShield: false, lowerAt: warning + (i ? 3.5 : 1),
           evadeUntil: 0, readyAt: 0, lastHealth: frame.hp,
           down: false, downCause: undefined, health: frame.hp, ammo: frame.rounds, burst: 0, breakUntil: 0 });
@@ -95,6 +96,10 @@
         desired = c.evadeYaw;
         speed = 90;
         height = c.evadeHeight;
+      } else if (desert?.active && !prey && !desert.searching) {
+        desired = c.entryYaw;
+        speed = 58;
+        height = ground(c.x, c.z) + 65 + c.side * 8;
       } else if (phase === "inbound") {
         desired = age < 4 ? c.entryYaw : Math.atan2(approach.x - c.x, approach.z - c.z);
         speed = 56;
@@ -163,7 +168,7 @@
     }
 
     function validTarget(p, pilots, defender) {
-      if (p.infantry) return p === defender;
+      if (p.infantry) return desert?.active ? desert.update(p) : p === defender;
       return p === objective ? !p.down : pilots.includes(p) && exposed(p);
     }
 
@@ -206,6 +211,10 @@
         const p = pilots.find(exposed);
         exposure = p ? exposure + dt : 0;
         if (exposure >= 25) start(p);
+        else if (desert && !p) {
+          const route = desert.approach(dt);
+          if (route) start(route);
+        }
         return;
       }
       age += dt;
@@ -220,7 +229,10 @@
         rounds.length = 0;
         return;
       }
-      if (phase === "inbound" && age >= warning) phase = "sweep";
+      if (phase === "inbound" && (age >= warning || desert?.provoked)) {
+        phase = "sweep";
+        if (desert?.provoked) nextBurst = age;
+      }
       const leader = wing.find(c => !c.down);
       let nearest = 720;
       target = null;
@@ -230,7 +242,14 @@
           const d = distance(p, leader);
           if (d < nearest) { target = p; nearest = d; }
         }
-        // Only a raid can engage infantry. Keep ordinary patrols aircraft-only.
+        if (desert?.active) {
+          const foot = desert.scan(wing, dt);
+          if (foot && (!target || desert.provoked || distance(foot, leader) < nearest)) {
+            target = foot;
+            anchor = { x: foot.x, z: foot.z };
+          }
+          if (!target && (desert.searching ? lost >= 8 : age >= 14)) withdraw();
+        }
         if (objective && !objective.down && defender && !defender.concealed && inSector(defender) &&
             distance(defender, leader) < nearest) target = defender;
         // Keep attacking the installation on alternate passes.
@@ -253,7 +272,7 @@
         if (c.shield.active && (age >= c.lowerAt || phase === "leaving")) Kit.toggleShield(c.shield);
         Kit.stepShield(c.shield, dt);
         steer(c, target, dt);
-        if (target) attack(c, target, i);
+        if (target && (!desert?.active || !target.infantry || desert.canSee(c, target))) attack(c, target, i);
         else c.burst = 0;
       });
       for (let i = rounds.length - 1; i >= 0; i--) {

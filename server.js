@@ -14,6 +14,7 @@ const { createBoats } = require("./server/boats");
 const { buildCaladan, connectGuild } = require("./server/guild-passage");
 const { createVehicles, createTransportRecall } = require("./server/vehicles");
 const Kit = require("./shared/thopter-kit");
+const { createDesertPatrol } = require("./server/desert-patrol");
 const Patrol = require("./shared/patrol");
 const City = require("./server/city-collision");
 const { createRaptorWeapons } = require("./server/raptor-weapons");
@@ -701,15 +702,19 @@ setInterval(() => {
 
 const { httpServer, io } = createTransport(__dirname, MAP_SEED, getWorldTimeSeconds);
 const boats = createBoats(terrain.caladan, (event, data) => io.emit(event, data));
+const desert = createDesertPatrol({ players, terrain, protectedPlayer: isSpawnProtected, riding: worms.driving });
 const patrol = Patrol.create({
+  desert,
   observers: () => players.values(),
   ground: (x, z) => World.groundHeight(terrain, x, z),
   obstacle: (p, d, length) => City.hit(terrain.city, p, d, length),
   shoot: data => io.emit("raptorFired", data),
-  damage: (craft, amount) => vehicles.damage(craft, amount, "patrol", "patrol"),
+  damage: (target, amount) => target.infantry
+    ? applyPlayerDamage(target.id, amount, "patrol", "raptorGuns")
+    : vehicles.damage(target, amount, "patrol", "patrol"),
 });
 const vehicles = createVehicles({
-  patrol: patrol.wing,
+  patrol: patrol.wing, onPatrolHit: desert.hit,
   getPlayer: id => players.get(id),
   onReaction: finishReaction,
   terrain, broadcast: (event, data) => io.emit(event, data),
@@ -837,7 +842,7 @@ function applyPlayerDamage(targetId, damage, attackerId, attackType = "generic",
     clearPlayerTransientState(target, { clearCarry: true });
     emitPlayerCarry(target);
     io.emit("playerKilled", { id: targetId, killerId: attackerId, attackType, from: extra?.from });
-    emitDeathEvent(targetId, attackerId, attackType);
+    emitDeathEvent(targetId, attackerId, attackerId === "patrol" ? "patrol" : attackType);
     schedulePlayerRespawn(targetId, 3000);
   }
   return true;
