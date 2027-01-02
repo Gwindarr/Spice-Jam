@@ -1,9 +1,6 @@
 // Holtzman shield and the explosion when a lasgun hits one.
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
-import {
-  MAX_SUN_INTENSITY, atomicFX, audioState, flight, player, raptorWeapons, sfx, shieldedDummies, sun,
-} from "./main.js";
 import { startDeath } from "./player/death.js";
 import { getAllTrainingDummies } from "./weapons/training-dummies.js";
 import { emitNoiseHotspot, emitNoiseImpulse } from "./worms/noise.js";
@@ -14,6 +11,11 @@ import { hitTarget, killHazardTarget } from "./targets.js";
 import { getSurfaceType, isInsideStartMesaSafeZone } from "./world/arrakis/terrain.js";
 import { broadcastWormRadio } from "./worms/worm.js";
 
+let atomicFX, audioState, flight, maxSunIntensity, player, raptorWeapons, sfx, shieldedDummies, sun;
+export function configureShield(dependencies) {
+  ({ atomicFX, audioState, flight, maxSunIntensity, player, raptorWeapons, sfx, shieldedDummies, sun } = dependencies);
+}
+
 export function isShieldOperational() {
   return state.shieldActive
     && state.shieldCharge > 0.001
@@ -23,7 +25,7 @@ export function isShieldOperational() {
 function getShieldRechargeFactor() {
   const daylight = THREE.MathUtils.clamp(
     (sun.intensity - CONFIG.shieldRechargeSunFloor)
-      / Math.max(0.001, MAX_SUN_INTENSITY - CONFIG.shieldRechargeSunFloor),
+      / Math.max(0.001, maxSunIntensity - CONFIG.shieldRechargeSunFloor),
     0,
     1
   );

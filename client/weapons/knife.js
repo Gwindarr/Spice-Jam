@@ -3,9 +3,6 @@ import * as THREE from "three";
 import { spillBlood } from "../effects/blood.js";
 import { raycastWorldCollision } from "../world/collision.js";
 import { CONFIG, randomRange } from "../config.js";
-import {
-  camera, controls, flight, knifeHitFX, player, scene, sfx, shieldedDummies, thumper,
-} from "../main.js";
 import { resolveImpactDamage } from "./damage.js";
 import { getAllTrainingDummies } from "./training-dummies.js";
 import { sendMoveUpdate } from "../multiplayer/connection.js";
@@ -17,6 +14,12 @@ import { mp, remotePlayers, state, wormRide } from "../state.js";
 import { hitTarget } from "../targets.js";
 import { setThumperActive } from "../worms/thumper.js";
 import { broadcastWormRadio } from "../worms/worm.js";
+
+let camera, controls, flight, player, scene, sfx, shieldedDummies, thumper;
+export function configureKnife(dependencies) {
+  ({ camera, controls, flight, player, scene, sfx, shieldedDummies, thumper } = dependencies);
+}
+let knifeHitFX;
 
 const tempKnifeRayOrigin = new THREE.Vector3();
 const tempKnifeAimCenter = new THREE.Vector3();
@@ -294,7 +297,8 @@ export function createKnifeHitFX() {
     scene.add(mesh);
     return { mesh, mat, timer: 0 };
   });
-  return { particles, flashes, _pi: 0, _fi: 0 };
+  knifeHitFX = { particles, flashes, _pi: 0, _fi: 0 };
+  return knifeHitFX;
 }
 
 export function triggerKnifeImpact(pos, strikeDir, { shielded = false, blocked = false, body = false } = {}) {

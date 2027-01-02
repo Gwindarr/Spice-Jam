@@ -5,10 +5,6 @@ import { CONFIG, randomRange } from "../config.js";
 import { resolveImpactDamage } from "./damage.js";
 import { getAllTrainingDummies } from "./training-dummies.js";
 import { segmentHitsSphere } from "./targeting.js";
-import {
-  flight, maulaDustFX, player, scene, sfx, shieldedDummies, thumper,
-  worldCollisionMesh,
-} from "../main.js";
 import { emitNoiseImpulse } from "../worms/noise.js";
 import { npcs } from "../missions/npcs.js";
 import { bodyCenter } from "../player/player-model.js";
@@ -20,6 +16,12 @@ import { hitTarget, triggerRemoteShieldBlockFeedback } from "../targets.js";
 import { isInsideWorldBounds } from "../world/arrakis/terrain.js";
 import { setThumperActive } from "../worms/thumper.js";
 import { broadcastWormRadio } from "../worms/worm.js";
+
+let flight, getWorldCollisionMesh, player, scene, sfx, shieldedDummies, thumper;
+export function configureMaula(dependencies) {
+  ({ flight, getWorldCollisionMesh, player, scene, sfx, shieldedDummies, thumper } = dependencies);
+}
+let maulaDustFX;
 
 const tempMaulaVelocity = new THREE.Vector3();
 const tempProjectileStart = new THREE.Vector3();
@@ -193,6 +195,7 @@ export function updateMaulaProjectiles(delta) {
     // snap the dart mesh there. Entity checks below run on the shortened
     // segment so an enemy *between* the dart and the rock still wins.
     let rockHit = null;
+    const worldCollisionMesh = getWorldCollisionMesh();
     if (worldCollisionMesh?.geometry?.boundsTree) {
       tempProjectileDelta.subVectors(tempProjectileEnd, tempProjectileStart);
       const segLen = tempProjectileDelta.length();
@@ -415,7 +418,8 @@ export function createMaulaDustFX() {
   });
   const Z_AXIS = new THREE.Vector3(0, 0, 1);
   const tempQ = new THREE.Quaternion();
-  return { particles, flashes, Z_AXIS, tempQ, _pi: 0, _fi: 0 };
+  maulaDustFX = { particles, flashes, Z_AXIS, tempQ, _pi: 0, _fi: 0 };
+  return maulaDustFX;
 }
 
 export function triggerMaulaDustPuff(pos, normal) {

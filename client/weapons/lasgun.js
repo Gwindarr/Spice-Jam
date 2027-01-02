@@ -3,10 +3,6 @@ import * as THREE from "three";
 import { getWorldCollisionHitNormal, raycastWorldCollision } from "../world/collision.js";
 import { CONFIG } from "../config.js";
 import { getWorldAimPoint, segmentHitsSphere, snapWeaponAim } from "./targeting.js";
-import {
-  camera, controls, flight, player, sfx,
-  shieldedDummies, thumper,
-} from "../main.js";
 import { getAllTrainingDummies } from "./training-dummies.js";
 import { isHolstered } from "../player/movement.js";
 import { sendMoveUpdate } from "../multiplayer/connection.js";
@@ -24,6 +20,11 @@ import { hitTarget, triggerRemoteShieldBlockFeedback } from "../targets.js";
 import { setThumperActive } from "../worms/thumper.js";
 import { aimAndGetMuzzle } from "./muzzle.js";
 import { broadcastWormRadio } from "../worms/worm.js";
+
+let camera, controls, flight, player, sfx, shieldedDummies, thumper;
+export function configureLasgun(dependencies) {
+  ({ camera, controls, flight, player, sfx, shieldedDummies, thumper } = dependencies);
+}
 
 const tempLasgunImpact = new THREE.Vector3();
 const tempLasgunEnd = new THREE.Vector3();
