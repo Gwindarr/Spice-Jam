@@ -73,7 +73,7 @@ import {
   updateShieldSystem, updateShieldVisual,
 } from "./weapons/shield.js";
 import {
-  createHoltzmanWarningSign, createMesaWeaponSign, createSpiceCarrySign, createWormWarningSign,
+  configureSigns, createHoltzmanWarningSign, createMesaWeaponSign, createSpiceCarrySign, createWormWarningSign,
 } from "./world/arrakis/signs.js";
 import { createSkyDome, createStarField, updateDayNight } from "./effects/sky.js";
 import { createSpaceSystem } from "./world/space/space.js";
@@ -85,7 +85,7 @@ import {
 import { glider, keyState, mp, remotePlayers, state, ui, worm, wormRide } from "./state.js";
 import { updateShieldedDummy, updateTrainingDummy } from "./weapons/targets.js";
 import {
-  createTerrain, getSurfaceType, invalidateTerrainTiles, isTerrainVisibleAt, sampleGroundHeight, samplePlayerGroundHeight, setTerrainVisible, updateTerrainTiles,
+  configureTerrain, createTerrain, getSurfaceType, invalidateTerrainTiles, isTerrainVisibleAt, sampleGroundHeight, samplePlayerGroundHeight, setTerrainVisible, updateTerrainTiles,
 } from "./world/arrakis/terrain.js";
 import { configureSandFunnel } from "./worms/sand-funnel.js";
 import { configureWormFleet, buildWormBody } from "./worms/worm-fleet.js";
@@ -216,7 +216,6 @@ export const MAP_SEED = _urlSeed
   ? (parseInt(_urlSeed, 16) >>> 0)
   : (serverSeed ?? storedServerSeed ?? DEFAULT_MAP_SEED);
 export const rng = mulberry32(MAP_SEED);
-export const portalInboundParams = queryParams;
 
 // Only explicit solo sessions can use a painted map. Networked games use
 // the same chart as the server, including while disconnected.
@@ -237,6 +236,7 @@ export const rockMaterial = createSandstoneMaterial({ seed: MAP_SEED, drift: 0.2
 ui.hudSeed.textContent = `Seed: ${MAP_SEED.toString(16).toUpperCase().padStart(6, "0")}`;
 export const sandMaterial = createSandMaterial({ detail: IS_MOBILE ? 0 : 1 });
 
+configureTerrain({ rockPatches: ROCK_PATCHES, sandMaterial, scene, terrain });
 createTerrain();
 configureCollision({
   getShieldedDummies: () => shieldedDummies, getWorldCollisionMesh: () => worldCollisionMesh,
@@ -452,12 +452,13 @@ export function homeDepot() {
   return spiceDepots[mp.team ?? offlineTeam] || spiceDepot;
 }
 export const operation = OPERATION ? createOperation({ scene, camera, player, flight, patrol, ordnance: raptorWeapons.ordnance, dustFX, settlements, state, team: () => offlineTeam }) : null;
-export const portalSystem = createPortalSystem();
+export const portalSystem = createPortalSystem({ camera, controls, player, portalInboundParams: queryParams, rng, scene, spiceDepot });
 export const { shieldedDummies, trainingDummy, weaponController } = createCombat({
   atomicFX, audioState, camera, climbing, controls, flight, getWorldCollisionMesh: () => worldCollisionMesh,
   maxSunIntensity: MAX_SUN_INTENSITY, player, raptorWeapons, scene, sfx, spaceSystem, sun, thumper,
 });
 
+configureSigns({ scene });
 const mesaWeaponSign = createMesaWeaponSign();
 const holtzmanWarningSign = createHoltzmanWarningSign();
 const wormWarningSign = createWormWarningSign();

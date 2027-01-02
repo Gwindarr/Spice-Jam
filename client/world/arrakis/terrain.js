@@ -6,8 +6,13 @@ import {
 } from "../collision.js";
 import { CONFIG } from "../../config.js";
 import { duneIndices, duneTiles } from "./dune-grid.js";
-import { terrain, ROCK_PATCHES, sandMaterial, scene } from "../../main.js";
 import { wallHeight } from "./sietch-site.js";
+
+let rockPatches, sandMaterial, scene, terrain;
+
+export function configureTerrain(dependencies) {
+  ({ rockPatches, sandMaterial, scene, terrain } = dependencies);
+}
 
 const tempRockColor = new THREE.Color();
 const terrainTiles = new Map();
@@ -67,7 +72,7 @@ function sampleRockPatchBlend(worldX, worldZ, patches) {
   return blend;
 }
 
-export function sampleRockPatchHeight(worldX, worldZ, patches = ROCK_PATCHES) {
+export function sampleRockPatchHeight(worldX, worldZ, patches = rockPatches) {
   let height = -Infinity;
   for (const patch of patches) {
     const dx = worldX - patch.x;
@@ -87,7 +92,7 @@ function buildTerrainTile(x0, z0, step, segments = CONFIG.terrainTileSegments) {
   const ring = side + 2;
   const heights = new Float32Array(ring * ring);
   // Broad phase for the entire tile including its normal samples.
-  const patches = ROCK_PATCHES.filter(p => p.x + p.radius >= x0 - step && p.x - p.radius <= x0 + size + step
+  const patches = rockPatches.filter(p => p.x + p.radius >= x0 - step && p.x - p.radius <= x0 + size + step
     && p.z + p.radius >= z0 - step && p.z - p.radius <= z0 + size + step);
   const layers = new Float32Array(side * side * 4);
   const erg = new Float32Array(side * side); // Only used for vertex tint.
@@ -353,7 +358,7 @@ export function sampleSlopeFactor(worldX, worldZ, feetY) {
 // Use the same rock blend as the dune tiles only when the feet touch that mesh.
 export function footstepSurface({ x, y, z }, surface) {
   if (surface !== "rock" || onCaladan(x, z) || GameWorld.isBedrock(terrain, x, z)) return surface;
-  if (sampleRockPatchBlend(x, z, ROCK_PATCHES) >= .45) return "rock";
+  if (sampleRockPatchBlend(x, z, rockPatches) >= .45) return "rock";
   return Math.abs(y - sampleGroundHeight(x, z, y)) < .15 ? "sand" : "rock";
 }
 

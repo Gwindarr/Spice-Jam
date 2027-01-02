@@ -2,7 +2,6 @@
 import * as THREE from "three";
 import { updateCameraRig } from "../../player/camera.js";
 import { CONFIG, randomRange } from "../../config.js";
-import { camera, controls, player, portalInboundParams, rng, scene, spiceDepot } from "../../main.js";
 import { getPreferredPlayerName } from "../../multiplayer/identity.js";
 import { keyState, mp, state, ui } from "../../state.js";
 import {
@@ -54,7 +53,7 @@ function createPortalLabel(text, color = "#ffe6b0") {
   return sprite;
 }
 
-export function createPortalSystem() {
+export function createPortalSystem({ camera, controls, player, portalInboundParams, rng, scene, spiceDepot }) {
   function findPortalPlacement(anchorX, anchorZ, minDist, maxDist) {
     for (let i = 0; i < 180; i += 1) {
       const angle = rng() * Math.PI * 2;

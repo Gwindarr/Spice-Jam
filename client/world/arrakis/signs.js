@@ -1,8 +1,13 @@
 // Billboard labels and warning signs.
 import * as THREE from "three";
 import { CONFIG } from "../../config.js";
-import { scene } from "../../main.js";
 import { sampleGroundHeight } from "./terrain.js";
+
+let scene;
+
+export function configureSigns(dependencies) {
+  ({ scene } = dependencies);
+}
 
 export function createMesaWeaponSign() {
   const sign = createHintLabel(["WEAPONS", "1 KNIFE   2 DARTS   3 LASGUN   4 RIFLE   5 ROCKETS"], "#ffe2a8", 11.5, 2.1);
