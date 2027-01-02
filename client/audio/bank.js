@@ -5,11 +5,12 @@ import { footstepSurface } from "../world/arrakis/terrain.js";
 import { createFootstep } from "./footsteps.js";
 import { createLauncherCue } from "./launcher-cue.js";
 import { createLasgunHum } from "./lasgun-hum.js";
-import { audioState, controls, player, sfx } from "../main.js";
 import { createHoltzmanBlast } from "../weapons/shield.js";
 import { state } from "../state.js";
 import { createPatrolEngine } from "./patrol-engine.js";
 import { createWormHiss } from "./worm-sound.js";
+
+let audioState, controls, player, sfx;
 
 export function enableAudio() {
   audioState.enabled = true;
@@ -83,8 +84,9 @@ function createAudioEffect(sources, options = {}) {
   };
 }
 
-export function createSfxBank() {
-  return {
+export function createSfxBank(dependencies) {
+  ({ audioState, controls, player } = dependencies);
+  sfx = {
     sandStep: createFootstep({
       urls: [1, 2, 3, 4, 5].map(n => `assets/audio/custom/sand-step-${n}.wav`),
       volume: 0.1 * CONFIG.sfxMasterVolume,
@@ -139,6 +141,7 @@ export function createSfxBank() {
     wormDevour: createAudioEffect("assets/audio/kenney/worm/explosionCrunch_001.ogg", { volume: 0.58, poolSize: 1, playbackRateMin: 0.82, playbackRateMax: 0.92 }),
     spiceBlow: createAudioEffect("assets/audio/kenney/worm/lowFrequency_explosion_000.ogg", { volume: 0.85, poolSize: 1, playbackRateMin: 0.42, playbackRateMax: 0.55 }),
   };
+  return sfx;
 }
 
 export function playSurfaceFootstep(surfaceType, volumeMultiplier = 1, playbackRate = 1) {
