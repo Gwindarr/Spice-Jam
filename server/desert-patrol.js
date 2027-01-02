@@ -10,7 +10,7 @@ function createDesertPatrol({ players, terrain, protectedPlayer, riding, random 
   let elapsed, route, spotted, attacker, retaliation, delay;
   function reset() {
     elapsed = retaliation = 0;
-    delay = 35 + random() * 25;
+    delay = 90 + random() * 60; // seconds of walking on open sand
     route = attacker = null;
     spotted = false;
     bodies.clear();

@@ -23,16 +23,16 @@ function encounter() {
 test('base traffic and Harkonnen walkers never summon a desert sweep', () => {
   const { advance, p, patrol } = encounter();
   Object.assign(p, World.CONFIG.bases.fremen);
-  advance(70);
+  advance(160);
   assert.equal(patrol.phase, 'idle');
   Object.assign(p, { x: 0, z: 0, team: 'harkonnen' });
-  advance(70);
+  advance(160);
   assert.equal(patrol.phase, 'idle');
 });
 
 test('two scouts fly past a concealed walker without acquiring or firing', () => {
   const { advance, p, patrol, shots } = encounter();
-  advance(36);
+  advance(91);
   assert.equal(patrol.phase, 'inbound');
   p.cloakUntil = Date.now() + 15000;
   advance(14);
@@ -43,7 +43,7 @@ test('two scouts fly past a concealed walker without acquiring or firing', () =>
 
 test('exposure draws fire, concealment stops new shots but allows a round in flight', () => {
   const { advance, p, patrol, shots, hits } = encounter();
-  for (let i = 0; i < 50 * 30 && !shots.length; i++) advance(1 / 30);
+  for (let i = 0; i < 105 * 30 && !shots.length; i++) advance(1 / 30);
   assert.equal(patrol.target, p.id);
   assert.equal(shots.length, 1);
   p.cloakUntil = Date.now() + 15000;
@@ -57,13 +57,13 @@ test('exposure draws fire, concealment stops new shots but allows a round in fli
 
 test('an exposed stationary player takes repeated direct hits', () => {
   const { advance, hits } = encounter();
-  advance(110);
+  advance(165);
   assert.ok(hits.reduce((sum, [, damage]) => sum + damage, 0) >= 100);
 });
 
 test('a hit draws attention before the pass but a ridge still blocks sight', () => {
   const { advance, p, patrol, desert, terrain } = encounter();
-  advance(36);
+  advance(91);
   desert.hit(p.id);
   terrain.rockPatches.push({ x: 0, z: 120, plateauRadius: 50, radius: 75, rise: 130 });
   advance(.1);
@@ -91,4 +91,17 @@ test('sandbox call gives four seconds before arrival and six more before detecti
   patrol.dismiss();
   advance(12);
   assert.equal(patrol.phase, 'idle');
+});
+
+test('a walker gets minutes of quiet between patrols', () => {
+  const { advance, patrol } = encounter();
+  advance(89);
+  assert.equal(patrol.phase, 'idle');
+  advance(2);
+  assert.equal(patrol.phase, 'inbound');
+  patrol.dismiss();
+  advance(8 * 60);
+  assert.equal(patrol.phase, 'idle');
+  advance(31);
+  assert.equal(patrol.phase, 'inbound');
 });

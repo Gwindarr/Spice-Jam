@@ -11,7 +11,7 @@
   const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   const frame = Kit.frames["dragonfly-solo"];
   const limit = World.CONFIG.worldSize / 2 - 40;
-  const callDelay = 4, warning = 6, duration = 75, cooldown = 150;
+  const callDelay = 4, warning = 6, duration = 75, cooldown = 420;
   const bases = Object.values(World.CONFIG.bases);
   const contactRange = 1250;
 
