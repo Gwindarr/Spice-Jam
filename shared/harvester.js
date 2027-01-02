@@ -19,8 +19,66 @@
   const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
   const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
+  // Deck, crawler housings, cargo bins, cab and rear ramp in local coordinates.
+  const HP = 280;
+  const boxes = [
+    [0, 7.8, 0, 8, .8, 21], [0, 5, 0, 7.5, 2, 20],
+    ...[-12, 12].map(x => [x, 4.5, 0, 4.6, 4.4, 29]),
+    [0, 11.5, -10, 7.6, 3, 9], [-4, 12, 13, 4.5, 3.5, 4.5],
+    [0, 4.2, -29, 4, .5, 9.5, -Math.asin(8.2 / 19)],
+    [0, 4, 26, 8, 2.5, 3], [0, 5, 30, 17, 1.6, 1],
+  ];
+  function attitude(h, ground) {
+    const s = Math.sin(h.heading), c = Math.cos(h.heading);
+    const at = (a, b) => ground(h.x + s*a + c*b, h.z + c*a - s*b);
+    const bow = at(LENGTH*.4, 0), stern = at(-LENGTH*.4, 0);
+    const port = at(0, -WIDTH*.35), starboard = at(0, WIDTH*.35);
+    return { y: (bow + stern + port + starboard) / 4,
+      pitch: clamp(-Math.atan2(bow - stern, LENGTH*.8), -.3, .3),
+      roll: clamp(Math.atan2(starboard - port, WIDTH*.7), -.25, .25) };
+  }
+  function target(h, pose) {
+    if (!h || h.phase === 'lost') return null;
+    const s = Math.sin(h.heading), c = Math.cos(h.heading);
+    const cp = Math.cos(pose.pitch), sp = Math.sin(pose.pitch);
+    const cr = Math.cos(pose.roll), sr = Math.sin(pose.roll);
+    function local(x, y, z) {
+      const u = c*x - s*z, w = s*x + c*z, v = cp*y + sp*w;
+      return [cr*u + sr*v, cr*v - sr*u, cp*w - sp*y];
+    }
+    function intersect(origin, d, length, pad = 0) {
+      const [x,y,z] = local(origin.x-h.x, origin.y-pose.y, origin.z-h.z);
+      const [dx,dy,dz] = local(d.x,d.y,d.z);
+      let nearest = null;
+      for (const [bx,by,bz,w,height,depth,angle = 0] of boxes) {
+        const co = Math.cos(angle), si = Math.sin(angle);
+        const a = [x-bx, (y-by)*co+(z-bz)*si, (z-bz)*co-(y-by)*si];
+        const v = [dx, dy*co+dz*si, dz*co-dy*si];
+        const half = [w+pad, height+pad, depth+pad];
+        let enter = 0, leave = nearest ?? length;
+        for (let i=0; i<3; i++) {
+          if (Math.abs(v[i]) < 1e-8) {
+            if (Math.abs(a[i]) > half[i]) leave = -1;
+            continue;
+          }
+          const lo = (-half[i]-a[i])/v[i], hi = (half[i]-a[i])/v[i];
+          enter = Math.max(enter, Math.min(lo,hi));
+          leave = Math.min(leave, Math.max(lo,hi));
+        }
+        if (enter <= leave) nearest = enter;
+      }
+      return nearest;
+    }
+    return { id: 'sandcomb', machine: h, x: h.x, y: pose.y + 6, z: h.z, intersect };
+  }
+  function damage(h, amount) {
+    if (!h || h.phase === 'lost' || !(amount > 0)) return;
+    h.health = Math.max(0, h.health - amount);
+    if (!h.health) lose(h);
+  }
+
   function create(x, z, heading = 0) {
-    return { x, z, heading, speed: 0, phase: "idle", target: null, rake: 0, fields: 0, fill: 0, lost: 0, home: { x, z, heading } };
+    return { x, z, heading, health: HP, speed: 0, phase: "idle", target: null, rake: 0, fields: 0, fill: 0, lost: 0, home: { x, z, heading } };
   }
 
   // The nearest live field with a straight run of sand to it.
@@ -125,7 +183,7 @@
 
   // What everyone needs to draw it.
   function view(h) {
-    return { x: h.x, z: h.z, heading: h.heading, speed: h.speed, phase: h.phase, fill: h.fill, target: h.target };
+    return { health: h.health, x: h.x, z: h.z, heading: h.heading, speed: h.speed, phase: h.phase, fill: h.fill, target: h.target };
   }
 
   // Where it starts: a little way off the live field nearest the middle of the map.
@@ -147,5 +205,5 @@
     return create(best.x, best.z + 60, Math.PI);
   }
 
-  return { LENGTH, WIDTH, DECK, SPEED, RAKE_SECONDS, CAPACITY, RETURN_SECONDS, FULL_SECONDS, create, start, pick, step, lose, aboard, view };
+  return { HP, target, attitude, damage, LENGTH, WIDTH, DECK, SPEED, RAKE_SECONDS, CAPACITY, RETURN_SECONDS, FULL_SECONDS, create, start, pick, step, lose, aboard, view };
 });

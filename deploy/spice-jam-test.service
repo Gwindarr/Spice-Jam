@@ -12,6 +12,7 @@ Environment=NODE_ENV=production
 Environment=HOST=127.0.0.1
 Environment=PORT=3003
 Environment=WORMS=4
+EnvironmentFile=-/etc/spice-jam-test-events.env
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=yes

@@ -687,6 +687,9 @@ export function createFlight(deps) {
   // Where the segment from start to end enters a craft's hull box (grown by pad), nearest first.
   function hitTest(start, end, pad = 0, shooter = pilot) {
     let best = null;
+    const machine = deps.getHarvester?.();
+    const distanceToHull = machine?.target()?.intersect(start, end.clone().sub(start).normalize(), start.distanceTo(end), pad);
+    if (distanceToHull != null) best = { craft: machine.craft, distance: distanceToHull };
     for (const craft of combatants) {
       if (craft.down || craft === shooter) continue;
       const g = craft.model.group.position;
@@ -737,6 +740,7 @@ export function createFlight(deps) {
 
   // A weapon hit a craft. Online the server decides the damage; solo, soloDamage is applied here.
   function strike(craft, attackType, soloDamage) {
+    if (!online() && craft.id === "sandcomb") return craft.damage(soloDamage);
     if (!online()) { damageLocal(craft, soloDamage, attackType); return; }
     const now = performance.now();
     if (attackType === "lasgun" && !craft.shield.active && now - lastStrikeAt < 50) return; // the beam reports 20 times a second

@@ -26,6 +26,9 @@ function createDesertPatrol({ players, terrain, protectedPlayer, riding, random 
     elapsed = walkers.length ? elapsed + dt : 0;
     if (elapsed < delay) return;
     const p = walkers[Math.floor(random() * walkers.length)];
+    return routeOver(p);
+  }
+  function routeOver(p) {
     route = { x: p.x, y: p.y, z: p.z, yaw: random() * Math.PI * 2 };
     return route;
   }
@@ -64,7 +67,7 @@ function createDesertPatrol({ players, terrain, protectedPlayer, riding, random 
     Object.assign(body, { x: p.x, y: p.y + (p.crouching ? 1.4 : 2.56), z: p.z });
     return true;
   }
-  return { reset, approach, hit, scan, update, canSee: (c, body) => Rules.visible(terrain, c, players.get(body.id)), get active() { return !!route; },
+  return { reset, approach, routeOver, hit, scan, update, canSee: (c, body) => Rules.visible(terrain, c, players.get(body.id)), get active() { return !!route; },
     get searching() { return spotted; }, get provoked() { return retaliation > 0; } };
 }
 module.exports = { createDesertPatrol };

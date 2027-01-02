@@ -6,13 +6,13 @@ import { createSandcomb } from "../../assets/sandcomb.js";
 
 const Rules = globalThis.GameHarvester;
 
-export function createHarvester({ scene, groundHeight, surfaceType, nodes, clearNode, emitNoise, connected }) {
+export function createHarvester({ scene, craftFX, sfx, camera, groundHeight, surfaceType, nodes, clearNode, emitNoise, connected }) {
   let model = null;
   let sim = null;                 // solo: the machine itself. Online: unused.
   let server = null;              // online: the latest word from the server
   const shown = { x: 0, z: 0, heading: 0, speed: 0, phase: "lost", fill: 0, placed: false };
   // Shaped like a craft so the hull collision, carrying and camera code can treat it as one.
-  const craft = { id: "sandcomb", modelType: "sandcomb", mode: "landed", down: false, occupant: "crew", hullVy: 0, model: null };
+  const craft = { id: "sandcomb", frame: {}, shield: { active: false }, modelType: "sandcomb", mode: "landed", down: false, occupant: "crew", hullVy: 0, model: null };
   let cachedCrafts = null, cachedFrom = null, cachedCount = -1;
   let noiseIn = 0;
   const plain = [];
@@ -37,18 +37,13 @@ export function createHarvester({ scene, groundHeight, surfaceType, nodes, clear
 
   function settle(dt) {
     const { position, rotation } = model.group;
-    const sin = Math.sin(shown.heading), cos = Math.cos(shown.heading);
-    const at = (along, across) => groundHeight(shown.x + sin * along + cos * across, shown.z + cos * along - sin * across);
-    const bow = at(Rules.LENGTH * 0.4, 0), stern = at(-Rules.LENGTH * 0.4, 0);
-    const port = at(0, -Rules.WIDTH * 0.35), starboard = at(0, Rules.WIDTH * 0.35);
+    const { y, pitch, roll } = Rules.attitude(shown, groundHeight);
     const k = dt > 0 ? 1 - Math.exp(-3 * dt) : 1;
     position.x = shown.x;
     position.z = shown.z;
-    position.y += ((bow + stern + port + starboard) / 4 - position.y) * k;
+    position.y += (y - position.y) * k;
     rotation.order = "YXZ";
     rotation.y = shown.heading;
-    const pitch = THREE.MathUtils.clamp(-Math.atan2(bow - stern, Rules.LENGTH * 0.8), -0.3, 0.3);
-    const roll = THREE.MathUtils.clamp(Math.atan2(starboard - port, Rules.WIDTH * 0.7), -0.25, 0.25);
     rotation.x += (pitch - rotation.x) * k;
     rotation.z += (roll - rotation.z) * k;
   }
@@ -79,6 +74,12 @@ export function createHarvester({ scene, groundHeight, surfaceType, nodes, clear
       view = sim;
     }
     if (!view || view.phase === "lost") {
+      if (shown.placed && view?.health === 0) {
+        const point = model.group.position.clone();
+        point.y += 7;
+        craftFX.explode(point);
+        sfx.craftBlast.play({ volumeMultiplier: Math.min(1, 140 / (1 + camera.position.distanceTo(point))) });
+      }
       if (model) model.group.visible = false;
       shown.placed = false;
       shown.phase = "lost";
@@ -105,8 +106,9 @@ export function createHarvester({ scene, groundHeight, surfaceType, nodes, clear
     shown.speed = view.speed;
     shown.phase = view.phase;
     shown.fill = view.fill;
+    shown.health = view.health;
     settle(dt);
-    model.update(dt, { speed: view.speed, working: view.phase === "rake" ? 1 : 0, fill: view.fill });
+    model.update(dt, { damage: 1 - view.health / Rules.HP, speed: view.speed, working: view.phase === "rake" ? 1 : 0, fill: view.fill });
   }
 
   // The craft list with the harvester added, for hull collision and the camera.
@@ -130,10 +132,17 @@ export function createHarvester({ scene, groundHeight, surfaceType, nodes, clear
   }
 
   function describe() {
-    if (shown.phase === "lost") return connected() ? "Sandcomb: lost to a worm, another is on its way" : "Sandcomb: not out";
+    if (shown.phase === "lost") return connected() ? "Sandcomb: lost, another is on its way" : "Sandcomb: not out";
     const doing = { idle: "looking for a field", travel: "rolling to a field", rake: "raking", full: "hoppers full, waiting to be emptied" }[shown.phase];
     return `Sandcomb: ${doing} · hoppers ${Math.round(shown.fill * 100)}% · at ${Math.round(shown.x)}, ${Math.round(shown.z)}`;
   }
 
-  return { set, update, hullsWith, bring, describe, shown, craft, get model() { return model; } };
+  function target() {
+    if (!shown.placed) return null;
+    const g = model.group;
+    return Rules.target(shown, { y: g.position.y, pitch: g.rotation.x, roll: g.rotation.z });
+  }
+  craft.damage = amount => Rules.damage(sim, amount);
+  shown.damage = craft.damage;
+  return { target, set, update, hullsWith, bring, describe, shown, craft, get model() { return model; } };
 }

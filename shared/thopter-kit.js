@@ -285,6 +285,11 @@
     }
     for (const t of targets) {
       if (t.id === p.source || t.id === p.owner) continue;
+      if (t.machine) {
+        const entry = t.intersect(p, d, reach);
+        if (entry != null) { reach = entry; hit = t; part = null; }
+        continue;
+      }
       if (handheld && t.hull?.frame?.parts) {
         const entry = Hitboxes.contact(p, d, reach, t);
         if (entry) { reach = entry.distance; hit = t; part = entry; }
@@ -310,6 +315,11 @@
     const shielded = Boolean(hit.hull?.shield?.active || hit.dummy?.shieldActive || hit.player?.shieldActive);
     const critical = Boolean(shoulder && part?.weak && !shielded);
     const contact = { zone: part?.name, shielded, critical };
+    if (hit.machine) {
+      contact.zone = "Sandcomb";
+      contact.loss = Math.min(hit.machine.health, damage(p, hit, hit));
+      contact.destroyed = contact.loss >= hit.machine.health;
+    }
     if (part) {
       contact.loss = shielded ? 0 : Math.min(hit.hull.health, damage(p, hit, hit, contact));
       contact.destroyed = contact.loss >= hit.hull.health;
@@ -439,7 +449,7 @@
   }
 
   function damage(p, direct, target, contact) {
-    const kit = projectiles[p.kind], full = target.hull ? kit.hull : kit.foot;
+    const kit = projectiles[p.kind], full = target.hull || target.machine ? kit.hull : kit.foot;
     if ((target.id === p.source || target.id === p.owner) && (target === direct || !kit.radius)) return 0;
     if (target === direct) return contact?.critical ? target.hull.frame.hp : full;
     if (!kit.radius) return 0;

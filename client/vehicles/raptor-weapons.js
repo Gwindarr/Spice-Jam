@@ -30,7 +30,7 @@ const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 // Seconds to fall `drop` units when let go at vertical speed vy (up is positive).
 const fallSeconds = (drop, vy) => (vy + Math.sqrt((vy * vy) + (2 * CONFIG.raptorThumperGravity * Math.max(0, drop)))) / CONFIG.raptorThumperGravity;
 
-export function createRaptorWeapons() {
+export function createRaptorWeapons(harvester) {
   const steel = new THREE.MeshStandardMaterial({ color: 0x3b3d3c, roughness: 0.42, metalness: 0.6 });
   const brass = new THREE.MeshStandardMaterial({ color: 0xb08a4a, roughness: 0.4, metalness: 0.6 });
   const wood = new THREE.MeshStandardMaterial({ color: 0x5a422f, roughness: 0.85, metalness: 0.1 });
@@ -129,7 +129,7 @@ export function createRaptorWeapons() {
   sight.appendChild(warning);
   document.body.appendChild(sight);
 
-  const ordnance = createOrdnance();
+  const ordnance = createOrdnance(harvester);
   const falling = new Map();    // thumpers in the air: drop id -> { ... }
   const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3();
   const muzzle = new THREE.Vector3(), gunDir = new THREE.Vector3(0, 0, 1), target = new THREE.Vector3();

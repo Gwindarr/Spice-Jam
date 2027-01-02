@@ -27,7 +27,7 @@ const forward = new THREE.Vector3(0, 0, 1);
 const v = new THREE.Vector3(), dir = new THREE.Vector3();
 const rock = (p, d, max) => raycastWorldCollision(v.copy(p), dir.copy(d), max)?.distance;
 
-function targets(includeBots = !mp.connected) {
+function collectTargets(includeBots = !mp.connected) {
   const list = [];
   for (const c of flight.combatants) {
     if (c.down) continue;
@@ -55,7 +55,9 @@ function damage(p, hit, list, contact) {
     const deathOrigin = new THREE.Vector3().copy(kit.cameFrom(p, t === hit));
     const amount = kit.damage(p, hit, t, contact);
     if (!amount || (t !== hit && kit.projectiles[p.kind].rocket && !clearPath(p, t))) continue;
-    if (t.player) {
+    if (t.machine) {
+      t.machine.damage(amount);
+    } else if (t.player) {
       raiderHit(p.kind, amount, deathOrigin);
     } else if (t.hull) {
       flight.strike(t.hull, p.kind, amount);
@@ -67,7 +69,13 @@ function damage(p, hit, list, contact) {
   }
 }
 
-export function createOrdnance() {
+export function createOrdnance(harvester) {
+  function targets(includeBots) {
+    const list = collectTargets(includeBots);
+    const machine = harvester.target();
+    if (machine) list.push(machine);
+    return list;
+  }
   const sight = createAircraftSight(camera);
   const rockets = createRocketSight(camera, clearPath, sfx.launcherCue);
   function aimDistance(direction, range) {
@@ -259,7 +267,7 @@ export function createOrdnance() {
     mesh?.removeFromParent();
     if (data.expired) return;
     const point = new THREE.Vector3().copy(data);
-    const hull = data.hit && flight.combatants.some(c => c.id === data.hit);
+    const hull = data.hit === "sandcomb" || data.hit && flight.combatants.some(c => c.id === data.hit);
     onlineBlast(point, p.kind);
     const ours = p.owner === (mp.socket?.id ?? "local");
     if (ours) sight.report(data.contact);

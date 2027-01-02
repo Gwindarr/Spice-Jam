@@ -2,6 +2,7 @@
 // The page asks to fire, reports hits and picks where to drop; everything is checked here against
 // where the server has the craft. The page's half is client/vehicles/raptor-weapons.js and the numbers are
 // in tuning.js.
+const Harvester = require('../shared/harvester');
 const World = require('../shared/world');
 const Rules = require('./game-rules');
 const Tuning = require('../shared/tuning');
@@ -15,7 +16,7 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 // Seconds to fall `drop` units when let go at vertical speed vy (up is positive).
 const fallSeconds = (drop, vy) => (vy + Math.sqrt(vy * vy + 2 * Tuning.raptorThumperGravity * Math.max(0, drop))) / Tuning.raptorThumperGravity;
 
-function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map(), broadcast, hurt, detonate }) {
+function createRaptorWeapons({ terrain, vehicles, surfaceAt, getHarvester = () => null, players = new Map(), broadcast, hurt, detonate }) {
   const flyingCraft = player => {
     const craft = player && player.health > 0 ? vehicles.craftOf(player) : null;
     return craft?.armed && craft.fuel > 0 && !craft.down && craft.mode !== 'landed' ? craft : null;
@@ -161,8 +162,44 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map()
   let serial = 0;
   const ground = (x, z) => World.groundHeight(terrain, x, z);
   const obstacle = (p, d, range) => City.hit(terrain.city, p, d, range);
+  function harvesterTarget() {
+    const h = getHarvester();
+    return h && h.phase !== 'lost' ? Harvester.target(h, Harvester.attitude(h, ground)) : null;
+  }
+
+  // Only accept a client impact if its stored shot or equipped beam reaches the hull.
+  function strikeHarvester(player, kind, shotId, now = Date.now()) {
+    const t = harvesterTarget();
+    if (!t || !player || player.health <= 0) return;
+    const gun = kind === 'raptorGuns';
+    const shot = gun ? vehicles.craftOf(player)?.shots?.find(s => s.id === shotId) : player.shot;
+    if (!gun && (player.vehicle || !['maula', 'lasgun'].includes(kind))) return;
+    const laser = kind === 'lasgun';
+    if (laser ? !player.beamEnd : !shot?.direction) return;
+    const source = laser ? player : shot;
+    const origin = gun ? shot : Kit.footOrigin(source, source.crouching);
+    let d = shot?.direction;
+    if (laser) {
+      const end = player.beamEnd;
+      const length = Math.hypot(end.x-origin.x, end.y-origin.y, end.z-origin.z);
+      if (!length) return;
+      d = { x: (end.x-origin.x)/length, y: (end.y-origin.y)/length, z: (end.z-origin.z)/length };
+    }
+    const entry = t.intersect(origin, d, gun ? Tuning.raptorGunRange : laser ? Tuning.lasgunRange : 90, 1);
+    if (entry == null) return;
+    const point = { x: origin.x+d.x*entry, y: origin.y+d.y*entry, z: origin.z+d.z*entry };
+    if (gun) {
+      if (reaches(player, shotId, [point], 2, now)) Harvester.damage(t.machine, Tuning.raptorGunHullDamage);
+    } else {
+      const victim = { ...point, y: point.y - 2.56, id: t.id, health: t.machine.health };
+      Harvester.damage(t.machine, Rules.hit(player, victim, kind, terrain, now));
+    }
+  }
+
   function targets() {
     const list = [];
+    const machine = harvesterTarget();
+    if (machine) list.push(machine);
     for (const c of vehicles.combatants) {
       if (c.down) continue;
       const floor = c.y ?? (c.id === 'arrakeen' ? Kit.field.y : ground(c.x, c.z));
@@ -182,7 +219,9 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map()
     for (const t of list) {
       const amount = Kit.damage(p, hit, t, result.contact);
       if (!amount || (t !== hit && !Rules.visible(terrain, p, t))) continue;
-      if (t.hull) {
+      if (t.machine) {
+        Harvester.damage(t.machine, amount);
+      } else if (t.hull) {
         vehicles.damage(t.hull, amount, p.owner, p.kind);
         if (Kit.projectiles[p.kind].rocket && !t.hull.down) {
           const impulse = Kit.missileImpulse(p, hit, t, amount);
@@ -239,7 +278,7 @@ function createRaptorWeapons({ terrain, vehicles, surfaceAt, players = new Map()
       if (result) resolve(p, result, list);
     }
   }
-  return { fire, hitPlayer, hitCraft, groundHit, noise, drop, fireRifle, fireRocket, special, tick,
+  return { strikeHarvester, fire, hitPlayer, hitCraft, groundHit, noise, drop, fireRifle, fireRocket, special, tick,
     snapshot: () => Array.from(active.values()), reset: () => active.clear() };
 }
 

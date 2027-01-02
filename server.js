@@ -4,7 +4,7 @@ const Tuning = require("./shared/tuning");
 const Race = require("./server/race");
 const Storm = require("./shared/storm");
 const Harvester = require("./shared/harvester");
-const crypto = require("node:crypto");
+const { connectEvents } = require("./server/event-admin");
 const { createTransport } = require("./server/transport");
 const sanitizePlayerName = require("./shared/player-name");
 const {
@@ -762,6 +762,7 @@ function wreckBlast({ craft, attackerId, cause }) {
 
 // The craft's guns and thumper (raptor-weapons.js).
 const raptorWeapons = createRaptorWeapons({
+  getHarvester: () => harvester,
   terrain, vehicles, surfaceAt, players, broadcast: (event, data) => io.emit(event, data),
   hurt: applyPlayerDamage, detonate: detonateShield,
 });
@@ -1093,16 +1094,9 @@ io.on("connection", (socket) => {
     socket.broadcast.emit("playerMoved", movedPayload(p));
   });
 
-  // A hard landing. The client reports its impact speed; the damage is worked out here.
-  // Calling or clearing a storm needs the server's admin key.
-  socket.on("stormControl", (data) => {
-    const p = players.get(socket.id);
-    const key = Buffer.from(typeof data?.key === "string" ? data.key : ""), wanted = Buffer.from(STORM_ADMIN_KEY);
-    if (!p || !wanted.length || key.length !== wanted.length || !crypto.timingSafeEqual(key, wanted)) {
-      socket.emit("stormRefused");
-      return;
-    }
-    if (["call", "peak", "clear"].includes(data.action)) stormControl(p, data.action);
+  connectEvents(socket, player, {
+    key: STORM_ADMIN_KEY, storm: stormControl, patrol, desert, worms, surfaceAt,
+    broadcast: (event, data) => io.emit(event, data),
   });
 
   socket.on("fallDamage", (data) => {
@@ -1275,6 +1269,7 @@ io.on("connection", (socket) => {
 
   // ── Raptor Scout damage ──
   socket.on("hitRaptor", ({ id, attackType } = {}) => {
+    if (id === "sandcomb") return raptorWeapons.strikeHarvester(player, attackType);
     const craft = vehicles.combatants.find(c => c.id === id);
     const damage = vehicles.strike(players.get(socket.id), craft, attackType);
     if (damage > 0) vehicles.damage(craft, damage, socket.id, attackType);
@@ -1314,6 +1309,7 @@ io.on("connection", (socket) => {
   socket.on("raptorHit", ({ shot, craftId, targetId }) => {
     const p = players.get(socket.id);
     if (!p || p.health <= 0) return;
+    if (craftId === "sandcomb") return raptorWeapons.strikeHarvester(p, "raptorGuns", shot);
     if (craftId) {
       const craft = vehicles.combatants.find(c => c.id === craftId);
       vehicles.damage(craft, raptorWeapons.hitCraft(p, craft, shot), socket.id, "raptorGuns");

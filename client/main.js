@@ -297,6 +297,7 @@ if (OPERATION) {
   pads.find(p => p.id === "arrakeen").yaw = -Math.PI / 2;
 }
 export const flight = createFlight({
+  getHarvester: () => harvester,
   scene, camera, player,
   touch: IS_MOBILE,
   loadCargo: loadSoloCargo,
@@ -413,6 +414,7 @@ export const stormSystem = createStormSystem({
 });
 // The Sandcomb harvester: run by the server in a match, and by the same rules here in solo play.
 export const harvester = createHarvester({
+  craftFX, sfx, camera,
   scene,
   groundHeight: (x, z) => sampleGroundHeight(x, z),
   surfaceType: (x, z) => getSurfaceType(x, z),
@@ -422,7 +424,7 @@ export const harvester = createHarvester({
   connected: () => mp.connected,
 });
 export const thumper = createThumper(scene);
-export const raptorWeapons = createRaptorWeapons();
+export const raptorWeapons = createRaptorWeapons(harvester);
 export const patrol = createPatrolView({
   camera, player, flight, engine: sfx.patrolEngine, weapons: raptorWeapons, ground: sampleGroundHeight,
   team: () => mp.connected ? mp.team : offlineTeam || "fremen",
@@ -524,6 +526,7 @@ frameTimer.reset();
 const caladanStart = "solo&planet=caladan";
 const adminPanel = createAdminPanel({
   available: () => !mp.connected,
+  eventSocket: () => mp.socket,
   testSite: TEST_SITE,
   activity: () => operation ? "solo&mission&team=" + offlineTeam
     : onCaladan(player.position.x, player.position.z) ? caladanStart : PAGE_PARAMS.has("solo") ? "solo" : "",

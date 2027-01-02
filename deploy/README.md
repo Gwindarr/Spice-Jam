@@ -47,6 +47,14 @@ filesystem view and cannot access home directories. Its definition is in
    client files, missions, team switching, pause screen, vehicle armor, explosions
    and multiplayer snapshot. Record the revision and result before calling it live.
 
+## API event controls
+
+The test service reads `STORM_ADMIN_KEY` from the optional root-only file
+`/etc/spice-jam-test-events.env`. Keep it outside the release and use the same
+environment file on the isolated candidate. Without the key, requests fail closed.
+Enter the key in Admin → Multiplayer events. The tab remembers it for the session.
+Never put the key in a URL or commit it.
+
 ## Promotion
 
 After approval on API, promote the same verified release directory to
